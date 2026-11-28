@@ -243,7 +243,7 @@ export default function UploadCenterScreen() {
               ) : null}
             ) : null}
             {item.processingError ? <Text style={s.assetError}>{item.processingError}</Text> : null}
-            {item.status === 'ready' && item.processingMetadata.format ? <Text style={s.assetMeta}>{String(item.processingMetadata.format)}{typeof item.processingMetadata.words === 'number' ? ' · ' + item.processingMetadata.words.toLocaleString('id-ID') + ' kata' : typeof item.processingMetadata.width === 'number' ? ' · ' + item.processingMetadata.width + ' × ' + item.processingMetadata.height + ' px' : ''}</Text> : null}
+            {item.status === 'ready' && item.processingMetadata.format ? <Text style={s.assetMeta}>{String(item.processingMetadata.format)}{typeof item.processingMetadata.pageCount === 'number' ? ' · ' + item.processingMetadata.pageCount + ' halaman' : typeof item.processingMetadata.words === 'number' ? ' · ' + item.processingMetadata.words.toLocaleString('id-ID') + ' kata' : typeof item.processingMetadata.width === 'number' ? ' · ' + item.processingMetadata.width + ' × ' + item.processingMetadata.height + ' px' : ''}</Text> : null}
             {item.status === 'uploaded' || item.status === 'failed' ? <Pressable disabled={processingId !== null} onPress={() => void runProcessing(item)} style={s.processButton}><Text style={s.processText}>{processingId === item.id ? 'Memeriksa…' : item.status === 'failed' ? 'Coba lagi' : 'Periksa berkas'}</Text></Pressable> : null}
             {item.status === 'ready' && item.assetType === 'manuscript' ? <Pressable onPress={() => router.push('/creator/works/' + id + '/import?assetId=' + encodeURIComponent(item.id))} style={s.processButton}><Text style={s.processText}>Ekstrak & tinjau bab</Text></Pressable> : null}
           </View>
@@ -252,7 +252,7 @@ export default function UploadCenterScreen() {
       )) : (
         <View style={s.emptyLibrary}><Ionicons name="folder-open-outline" size={25} color={palette.muted} /><Text style={s.cardBody}>Belum ada aset. Berkas yang berhasil diunggah akan muncul di sini.</Text></View>
       )}
-      <Text style={s.footnote}>Pemeriksaan struktur bukan pemindaian malware atau persetujuan moderasi. EPUB/TXT dapat diekstrak menjadi usulan bab untuk ditinjau dan disimpan sebagai draf. Ekstraksi PDF belum tersedia; tidak ada konten yang diterbitkan otomatis.</Text>
+      <Text style={s.footnote}>Pemeriksaan struktur bukan pemindaian malware atau persetujuan moderasi. EPUB/TXT dapat diekstrak menjadi usulan bab untuk ditinjau dan disimpan sebagai draf. PDF kini dapat diperiksa dan diekstrak menjadi usulan bab. Teks hasil ekstraksi tetap harus ditinjau kreator; tidak ada konten yang diterbitkan otomatis.</Text>
     </ScrollView>
   );
 }
