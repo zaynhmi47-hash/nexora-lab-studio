@@ -69,9 +69,9 @@ def process_pending_nexverse_manuscript_extractions(*, limit=5, max_attempts=3, 
                 .select_related("session")
                 .filter(
                     Q(status=NexverseManuscriptExtractionJob.Status.QUEUED, available_at__lte=now)
-                    | Q(
-                        status=NexverseManuscriptExtractionJob.Status.PROCESSING,
-                        locked_at__lt=now - timedelta(minutes=lease_minutes),
+                    | (
+                        Q(status=NexverseManuscriptExtractionJob.Status.PROCESSING)
+                        & (Q(locked_at__isnull=True) | Q(locked_at__lt=now - timedelta(minutes=lease_minutes)))
                     ),
                     deleted_at__isnull=True,
                     session__deleted_at__isnull=True,
@@ -95,11 +95,12 @@ def process_pending_nexverse_manuscript_extractions(*, limit=5, max_attempts=3, 
         stop, thread = _start_heartbeat(job.pk, claim_token, lease_minutes)
         result_reference = None
         try:
+            storage = FirebaseProviderRegistry().storage()
             source_reference = ObjectReference(
                 namespace="nexverse",
                 key=session.storage_path.removeprefix("nexverse/"),
             )
-            data = FirebaseProviderRegistry().storage().download(source_reference)
+            data = storage.download(source_reference)
             if len(data) != session.expected_size_bytes or len(data) > 50 * 1024 * 1024:
                 raise ValueError("Ukuran manuskrip tidak cocok dengan sesi upload.")
             proposals = extract_chapter_proposals(data, session.content_type, session.original_filename)
@@ -118,7 +119,7 @@ def process_pending_nexverse_manuscript_extractions(*, limit=5, max_attempts=3, 
                 raise ValueError("Hasil ekstraksi terlalu besar untuk ditinjau sekaligus. Pecah manuskrip menjadi beberapa berkas.")
             key = f"{job.pk}/{claim_token}.json"
             result_reference = ObjectReference(namespace=RESULT_NAMESPACE, key=key)
-            FirebaseProviderRegistry().storage().upload(UploadRequest(
+            storage.upload(UploadRequest(
                 reference=result_reference,
                 content=BytesIO(encoded),
                 content_type="application/json",
@@ -172,6 +173,11 @@ def process_pending_nexverse_manuscript_extractions(*, limit=5, max_attempts=3, 
                 )
                 if committed:
                     completed += 1
+                elif result_reference is not None:
+                    try:
+                        FirebaseProviderRegistry().storage().delete(result_reference)
+                    except Exception:
+                        logger.exception("Could not clean stale manuscript extraction result for job %s", job.pk)
         finally:
             stop.set()
             thread.join(timeout=2)
