@@ -22,7 +22,8 @@ export default function ManuscriptImportScreen() {
   const [filename, setFilename] = useState('');
   const [format, setFormat] = useState('');
   const [chapters, setChapters] = useState<ManuscriptChapterProposal[]>([]);
-  const [loading, setLoading] = useState(true);\n  const [loadingStage, setLoadingStage] = useState<'queued' | 'processing'>('queued');
+  const [loading, setLoading] = useState(true);
+  const [loadingStage, setLoadingStage] = useState<'queued' | 'processing'>('queued');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
