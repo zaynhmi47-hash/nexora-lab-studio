@@ -51,6 +51,23 @@ class Command(BaseCommand):
                 status=NexverseAssetProcessingJob.Status.COMPLETED
             ).count(),
         }
+        extraction_jobs = NexverseManuscriptExtractionJob.objects.filter(deleted_at__isnull=True)
+        summary["manuscriptExtractionQueued"] = extraction_jobs.filter(
+            status=NexverseManuscriptExtractionJob.Status.QUEUED
+        ).count()
+        summary["manuscriptExtractionProcessing"] = extraction_jobs.filter(
+            status=NexverseManuscriptExtractionJob.Status.PROCESSING
+        ).count()
+        summary["manuscriptExtractionStale"] = extraction_jobs.filter(
+            status=NexverseManuscriptExtractionJob.Status.PROCESSING
+        ).filter(Q(locked_at__isnull=True) | Q(locked_at__lt=stale_before)).count()
+        summary["manuscriptExtractionFailed"] = extraction_jobs.filter(
+            status=NexverseManuscriptExtractionJob.Status.FAILED
+        ).count()
+        summary["manuscriptExtractionCompleted"] = extraction_jobs.filter(
+            status=NexverseManuscriptExtractionJob.Status.COMPLETED
+        ).count()
+
         oldest_queued = jobs.filter(
             status=NexverseAssetProcessingJob.Status.QUEUED,
             available_at__lte=now,
