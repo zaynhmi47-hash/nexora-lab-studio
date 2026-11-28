@@ -742,6 +742,28 @@ class NexverseManuscriptExtractionQueueTests(APITestCase):
         self.assertEqual(response.data["totalChapters"], 2)
         self.assertEqual(response.data["proposals"][0]["title"], "BAB 1")
 
+    def test_other_user_cannot_read_extraction_status_or_result(self):
+        other = NexoraUser.objects.create(
+            email="async-extract-intruder@example.test",
+            status=NexoraUser.Status.ACTIVE,
+        )
+        NexverseManuscriptExtractionJob.objects.create(session=self.session)
+        self.client.force_authenticate(user=other)
+
+        response = self.client.get(self.endpoint)
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_queue_inspection_includes_manuscript_extraction_counts(self):
+        queued = NexverseManuscriptExtractionJob.objects.create(session=self.session)
+        output = StringIO()
+        call_command("inspect_nexverse_asset_queue", "--json", stdout=output)
+        summary = json.loads(output.getvalue())
+
+        self.assertEqual(summary["manuscriptExtractionQueued"], 1)
+        self.assertEqual(summary["manuscriptExtractionProcessing"], 0)
+        self.assertEqual(queued.status, NexverseManuscriptExtractionJob.Status.QUEUED)
+
     @patch("apps.nexverse.manuscript_extraction_worker.FirebaseProviderRegistry")
     def test_worker_retries_transient_storage_failure(self, registry):
         job = NexverseManuscriptExtractionJob.objects.create(session=self.session)
