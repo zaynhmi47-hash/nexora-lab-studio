@@ -335,5 +335,6 @@ class NexverseRoyaltyEntry(AuditableBaseModel):
         return f"{self.author_id}:{self.purchase_id}:{self.entry_type}"
 
 
-# Upload sessions are kept in a separate module to keep asset lifecycle concerns isolated.
+# Upload lifecycle models are kept in separate modules.
 from .assets import NexverseUploadSession  # noqa: E402,F401
+from .processing_jobs import NexverseAssetProcessingJob  # noqa: E402,F401
