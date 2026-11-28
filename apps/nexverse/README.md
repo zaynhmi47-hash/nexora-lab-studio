@@ -317,3 +317,26 @@ Update this report in the same milestone whenever backend or frontend work is me
 - Added/updated Django tests for queued job creation, worker success, invalid file rejection, transient storage retry, and owner isolation.
 - Source files and commits were written to `main`; Django tests, migration execution, mobile typecheck, Expo diagnostics and Android build have **not** been run in the Codespace during this turn. Runtime behavior remains unverified.
 - Overall product estimate remains **34%**. No percentage increase is recorded until the worker, migrations and mobile polling are executed and validated.
+
+
+## Engineering Update — Upload worker visibility and safe telemetry
+
+**Date:** 29 November 2026  
+**Branch:** `main`
+
+### Backend
+- Extended the owner-scoped upload library response with a compact `processingJob` object: queue status, attempt count, next eligible time, lease time and completion time.
+- Upload sessions are fetched with `select_related("processing_job")` to avoid a per-item database query when listing the creator's assets.
+- Raw worker exception text and internal storage details are deliberately excluded from the API payload.
+
+### Mobile
+- Extended the upload API type contract with the processing-job state.
+- Upload Center now distinguishes a queued job from active worker execution and shows the attempt count while processing. Existing polling and retry behavior are retained.
+
+### Verification
+- Added a backend regression test for the owner upload library's job-state payload and its omission of raw internal errors.
+- GitHub source writes completed on `main`. Django tests, migration checks, mobile typecheck, Expo diagnostics and Android build were **not executed** in this environment. Runtime behavior remains unverified.
+- CI status has not yet been checked for this milestone.
+
+### Progress
+- Overall product estimate remains **34%**; no increase is recorded until executable verification and end-to-end validation are completed.
