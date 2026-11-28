@@ -227,24 +227,26 @@ class NexverseManuscriptExtractView(APIView):
         session = self._owned_session(request, session_id)
         if session is None:
             return Response({"detail": "Manuskrip siap ekstraksi tidak ditemukan."}, status=404)
-        job, created = NexverseManuscriptExtractionJob.objects.get_or_create(
-            session=session,
-            defaults={"status": NexverseManuscriptExtractionJob.Status.QUEUED},
-        )
-        if not created and job.status == NexverseManuscriptExtractionJob.Status.FAILED:
-            job.status = NexverseManuscriptExtractionJob.Status.QUEUED
-            job.attempts = 0
-            job.available_at = timezone.now()
-            job.locked_at = None
-            job.claim_token = None
-            job.completed_at = None
-            job.result_storage_key = ""
-            job.result_bytes = 0
-            job.last_error = ""
-            job.save(update_fields=(
-                "status", "attempts", "available_at", "locked_at", "claim_token",
-                "completed_at", "result_storage_key", "result_bytes", "last_error", "updated_at",
-            ))
+        with transaction.atomic():
+            locked_session = NexverseUploadSession.objects.select_for_update().get(pk=session.pk)
+            job, created = NexverseManuscriptExtractionJob.objects.get_or_create(
+                session=locked_session,
+                defaults={"status": NexverseManuscriptExtractionJob.Status.QUEUED},
+            )
+            if not created and job.status == NexverseManuscriptExtractionJob.Status.FAILED:
+                job.status = NexverseManuscriptExtractionJob.Status.QUEUED
+                job.attempts = 0
+                job.available_at = timezone.now()
+                job.locked_at = None
+                job.claim_token = None
+                job.completed_at = None
+                job.result_storage_key = ""
+                job.result_bytes = 0
+                job.last_error = ""
+                job.save(update_fields=(
+                    "status", "attempts", "available_at", "locked_at", "claim_token",
+                    "completed_at", "result_storage_key", "result_bytes", "last_error", "updated_at",
+                ))
         return Response({
             "assetId": str(session.id),
             "jobId": str(job.id),
