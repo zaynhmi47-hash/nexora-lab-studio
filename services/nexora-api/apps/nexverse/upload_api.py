@@ -5,6 +5,7 @@ from pathlib import PurePath
 from uuid import uuid4
 import re
 
+from django.db import transaction
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
@@ -17,7 +18,7 @@ from infrastructure.firebase.registry import FirebaseProviderRegistry
 
 from .assets import NexverseUploadSession
 from .asset_processing import AssetValidationError, inspect_asset
-from .models import NexverseWork
+from .models import NexverseAssetProcessingJob, NexverseWork
 
 
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
@@ -229,6 +230,8 @@ class NexverseAssetProcessView(APIView):
             return Response({"detail": "Asset not found."}, status=404)
         if session.status == NexverseUploadSession.Status.READY:
             return Response(_session_payload(session))
+        if session.status == NexverseUploadSession.Status.PROCESSING:
+            return Response(_session_payload(session), status=status.HTTP_202_ACCEPTED)
         if session.status not in {
             NexverseUploadSession.Status.UPLOADED,
             NexverseUploadSession.Status.FAILED,
@@ -238,77 +241,50 @@ class NexverseAssetProcessView(APIView):
                 status=409,
             )
 
-        # Claim the session with one conditional UPDATE. A read-then-save sequence
-        # allows two concurrent requests to both start processing the same object.
-        claimed = NexverseUploadSession.objects.filter(
-            pk=session.pk,
-            owner=request.user,
-            status__in=(
-                NexverseUploadSession.Status.UPLOADED,
-                NexverseUploadSession.Status.FAILED,
-            ),
-            deleted_at__isnull=True,
-        ).update(
-            status=NexverseUploadSession.Status.PROCESSING,
-            processing_error="",
-            updated_at=timezone.now(),
+        # Claim the upload and create/reset its durable job in one transaction.
+        with transaction.atomic():
+            claimed = NexverseUploadSession.objects.filter(
+                pk=session.pk,
+                owner=request.user,
+                status__in=(
+                    NexverseUploadSession.Status.UPLOADED,
+                    NexverseUploadSession.Status.FAILED,
+                ),
+                deleted_at__isnull=True,
+            ).update(
+                status=NexverseUploadSession.Status.PROCESSING,
+                processing_error="",
+                updated_at=timezone.now(),
+            )
+            if claimed == 1:
+                job, created = NexverseAssetProcessingJob.objects.get_or_create(
+                    session_id=session.pk,
+                    defaults={
+                        "status": NexverseAssetProcessingJob.Status.QUEUED,
+                        "available_at": timezone.now(),
+                    },
+                )
+                if not created:
+                    job.status = NexverseAssetProcessingJob.Status.QUEUED
+                    job.attempts = 0
+                    job.available_at = timezone.now()
+                    job.locked_at = None
+                    job.completed_at = None
+                    job.last_error = ""
+                    job.save(update_fields=(
+                        "status", "attempts", "available_at", "locked_at",
+                        "completed_at", "last_error", "updated_at",
+                    ))
+
+        session.refresh_from_db()
+        if session.status == NexverseUploadSession.Status.PROCESSING:
+            return Response(_session_payload(session), status=status.HTTP_202_ACCEPTED)
+        if session.status == NexverseUploadSession.Status.READY:
+            return Response(_session_payload(session))
+        return Response(
+            {"detail": "This asset is already being processed or its state changed. Refresh the upload library.", "code": "ASSET_PROCESSING_CONFLICT"},
+            status=409,
         )
-        if claimed != 1:
-            return Response(
-                {"detail": "This asset is already being processed or its state changed. Refresh the upload library.", "code": "ASSET_PROCESSING_CONFLICT"},
-                status=409,
-            )
-
-        reference = ObjectReference(
-            namespace="nexverse",
-            key=session.storage_path.removeprefix("nexverse/"),
-        )
-        try:
-            data = FirebaseProviderRegistry().storage().download(reference)
-            metadata = inspect_asset(
-                data,
-                asset_type=session.asset_type,
-                content_type=session.content_type,
-                filename=session.original_filename,
-            )
-        except AssetValidationError as exc:
-            session.status = NexverseUploadSession.Status.REJECTED
-            session.processing_error = str(exc)[:500]
-            session.save(update_fields=("status", "processing_error", "updated_at"))
-            return Response(
-                {"detail": session.processing_error, "code": "ASSET_VALIDATION_FAILED"},
-                status=422,
-            )
-        except Exception:
-            session.status = NexverseUploadSession.Status.FAILED
-            session.processing_error = "Processing service is temporarily unavailable. You can retry."
-            session.save(update_fields=("status", "processing_error", "updated_at"))
-            return Response(
-                {"detail": session.processing_error, "code": "ASSET_PROCESSING_UNAVAILABLE"},
-                status=503,
-            )
-
-        if len(data) != session.expected_size_bytes:
-            session.status = NexverseUploadSession.Status.REJECTED
-            session.processing_error = "Downloaded object size does not match the verified upload session."
-            session.save(update_fields=("status", "processing_error", "updated_at"))
-            return Response(
-                {"detail": session.processing_error, "code": "ASSET_SIZE_MISMATCH"},
-                status=422,
-            )
-
-        session.processing_metadata = metadata
-        session.processing_error = ""
-        session.status = NexverseUploadSession.Status.READY
-        session.processed_at = timezone.now()
-        session.save(update_fields=(
-            "processing_metadata",
-            "processing_error",
-            "status",
-            "processed_at",
-            "updated_at",
-        ))
-        return Response(_session_payload(session))
 
 
 class NexverseUploadCancelView(APIView):
