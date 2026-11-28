@@ -4,7 +4,7 @@ from io import StringIO
 from uuid import uuid4
 from unittest.mock import patch
 
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
@@ -502,7 +502,7 @@ class NexverseAssetProcessingClaimTests(APITestCase):
 
     def test_queue_inspection_rejects_non_positive_stale_threshold(self):
         output = StringIO()
-        with self.assertRaises(Exception):
+        with self.assertRaises(CommandError):
             call_command(
                 "inspect_nexverse_asset_queue",
                 "--stale-after-minutes",
