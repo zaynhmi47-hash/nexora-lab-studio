@@ -172,7 +172,7 @@ The product scope includes books, PDFs, articles, video, music, creator/publishe
 ### P1 — complete the core publishing lifecycle
 - Finish upload retry/resume UX, progress, cancellation and failure recovery.
 - Operationalize the asynchronous processing worker with a production scheduler/process manager; add monitoring and alerting for queued, stale, and exhausted jobs.
-- Add PDF text extraction/OCR with resource limits and safe parsing.
+- Add OCR for scanned/image-only PDFs with resource limits and safe parsing.
 - Add malware scanning and secure private preview/delivery; structural validation is not antivirus.
 - Implement revision/version history, autosave and conflict handling for creator editing.
 - Complete publication scheduling, correction, archive and takedown workflows.
@@ -416,3 +416,29 @@ Use this output in scheduled monitoring. Tune the stale threshold consistently w
 - Changes are committed directly to `main`.
 - Django tests, migration checks, mobile typecheck, Expo diagnostics and Android build have not been executed in this environment. Queue metrics are therefore implemented but not yet runtime-verified.
 - Overall Nexverse estimate remains **34%** pending executable and end-to-end verification.
+
+
+## Engineering Update — PDF manuscript processing
+
+**Date:** 29 November 2026  
+**Branch:** main
+
+### Backend
+- Added pypdf>=5.0,<7.0 to backend requirements.
+- Background asset inspection now parses PDF structure, rejects unreadable/encrypted documents, records the page count and title, and enforces a 500-page maximum.
+- The creator manuscript extraction endpoint now supports PDF text extraction page-by-page with a 20-million-character cap. Extracted text is passed through the existing chapter-heading proposal logic; encrypted, corrupt, oversized and text-empty PDFs do not create chapters automatically.
+- The existing owner-scoped chapter import endpoint remains the only persistence path. It creates draft chapters only after explicit creator confirmation.
+
+### Mobile
+- Manuscript extraction types now include PDF.
+- Upload Center displays the PDF page count and exposes the existing review/import action for ready PDF manuscripts. The review screen continues to support editing, reordering and removing proposals before saving drafts.
+
+### Boundaries
+- PDF text extraction is not OCR. Scanned/image-only PDFs may have no extractable text; OCR is a separate future capability.
+- The 50 MiB upload cap remains in force. PDF parsing is capped at 500 pages and extracted text at 20 million characters.
+- No PDF content is auto-imported or published. Structural parsing is not malware scanning.
+
+### Verification
+- Backend and mobile source changes were committed directly to main.
+- Django tests, migration checks, mobile TypeScript typecheck, Expo diagnostics and Android build were not executed in this environment. Runtime behavior remains unverified.
+- Overall Nexverse progress remains 34% pending executable verification and end-to-end validation.
