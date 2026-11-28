@@ -156,7 +156,7 @@ export type ManuscriptChapterProposal = {
 export type ManuscriptExtraction = {
   assetId: string;
   filename: string;
-  format: 'EPUB' | 'TXT';
+  format: 'PDF' | 'EPUB' | 'TXT';
   proposals: ManuscriptChapterProposal[];
   totalChapters: number;
 };
