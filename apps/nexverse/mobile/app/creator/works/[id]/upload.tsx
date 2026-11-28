@@ -35,16 +35,16 @@ export default function UploadCenterScreen() {
   const [processingId, setProcessingId] = useState<string | null>(null);
   const cancelUploadRef = useRef<(() => void) | null>(null);
 
-  const refreshLibrary = useCallback(async () => {
+  const refreshLibrary = useCallback(async (silent = false) => {
     if (!id) return;
-    setLoadingLibrary(true);
+    if (!silent) setLoadingLibrary(true);
     setLibraryError('');
     try {
       setLibrary(await getCreatorUploadLibrary(id));
     } catch (cause) {
       setLibraryError(cause instanceof Error ? cause.message : 'Perpustakaan aset gagal dimuat.');
     } finally {
-      setLoadingLibrary(false);
+      if (!silent) setLoadingLibrary(false);
     }
   }, [id]);
 
@@ -54,7 +54,7 @@ export default function UploadCenterScreen() {
 
   useEffect(() => {
     if (!library?.items.some(item => item.status === 'processing')) return;
-    const timer = setTimeout(() => { void refreshLibrary(); }, 2500);
+    const timer = setTimeout(() => { void refreshLibrary(true); }, 2500);
     return () => clearTimeout(timer);
   }, [library, refreshLibrary]);
 
