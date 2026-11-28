@@ -1,6 +1,6 @@
 from datetime import timedelta
 import json
-from io import StringIO
+from io import BytesIO, StringIO
 from uuid import uuid4
 from unittest.mock import patch
 
@@ -10,6 +10,8 @@ from rest_framework.test import APITestCase
 
 from apps.identity.models import IdentityProviderAccount, NexoraUser
 from .assets import NexverseUploadSession
+from .asset_processing import AssetValidationError, inspect_asset
+from .manuscript_pipeline import extract_chapter_proposals
 from .models import NexverseAssetProcessingJob, NexverseAuthor, NexverseChapter, NexverseWork
 from .processing_worker import process_pending_nexverse_asset_jobs, refresh_nexverse_job_lease
 
@@ -606,3 +608,65 @@ class NexverseUploadCleanupCommandTests(APITestCase):
         uploaded.refresh_from_db()
         self.assertEqual(expired.status, NexverseUploadSession.Status.EXPIRED)
         self.assertEqual(uploaded.status, NexverseUploadSession.Status.UPLOADED)
+
+
+class NexversePdfProcessingTests(APITestCase):
+    @patch("apps.nexverse.asset_processing.PdfReader")
+    def test_pdf_asset_inspection_records_page_count(self, reader_class):
+        reader = reader_class.return_value
+        reader.is_encrypted = False
+        reader.pages = [object(), object(), object()]
+        reader.metadata = None
+
+        metadata = inspect_asset(
+            b"%PDF-1.7\\n%%EOF",
+            asset_type="manuscript",
+            content_type="application/pdf",
+            filename="draft.pdf",
+        )
+
+        self.assertEqual(metadata["format"], "PDF")
+        self.assertEqual(metadata["pageCount"], 3)
+
+    @patch("apps.nexverse.asset_processing.PdfReader")
+    def test_pdf_asset_inspection_rejects_encrypted_document(self, reader_class):
+        reader = reader_class.return_value
+        reader.is_encrypted = True
+        reader.decrypt.return_value = 0
+
+        with self.assertRaises(AssetValidationError):
+            inspect_asset(
+                b"%PDF-1.7\\n%%EOF",
+                asset_type="manuscript",
+                content_type="application/pdf",
+                filename="locked.pdf",
+            )
+
+    @patch("apps.nexverse.manuscript_pipeline.PdfReader")
+    def test_pdf_extraction_proposes_chapters_from_text(self, reader_class):
+        page = reader_class.return_value.pages.__getitem__.return_value
+        page.extract_text.return_value = "BAB 1\\nPembukaan cerita.\\nBAB 2\\nKelanjutan cerita."
+        reader_class.return_value.is_encrypted = False
+        reader_class.return_value.pages.__len__.return_value = 1
+
+        proposals = extract_chapter_proposals(
+            b"%PDF-1.7\\n%%EOF",
+            "application/pdf",
+            "novel.pdf",
+        )
+
+        self.assertEqual([item["title"] for item in proposals], ["BAB 1", "BAB 2"])
+        self.assertIn("Pembukaan cerita", proposals[0]["content"])
+
+    @patch("apps.nexverse.manuscript_pipeline.PdfReader")
+    def test_pdf_extraction_rejects_more_than_500_pages(self, reader_class):
+        reader_class.return_value.is_encrypted = False
+        reader_class.return_value.pages.__len__.return_value = 501
+
+        with self.assertRaisesMessage(ValueError, "500 halaman"):
+            extract_chapter_proposals(
+                b"%PDF-1.7\\n%%EOF",
+                "application/pdf",
+                "large.pdf",
+            )
+
