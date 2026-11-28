@@ -619,7 +619,7 @@ class NexversePdfProcessingTests(APITestCase):
         reader.metadata = None
 
         metadata = inspect_asset(
-            b"%PDF-1.7\\n%%EOF",
+            b"%PDF-1.7\n%%EOF",
             asset_type="manuscript",
             content_type="application/pdf",
             filename="draft.pdf",
@@ -636,7 +636,7 @@ class NexversePdfProcessingTests(APITestCase):
 
         with self.assertRaises(AssetValidationError):
             inspect_asset(
-                b"%PDF-1.7\\n%%EOF",
+                b"%PDF-1.7\n%%EOF",
                 asset_type="manuscript",
                 content_type="application/pdf",
                 filename="locked.pdf",
@@ -645,12 +645,12 @@ class NexversePdfProcessingTests(APITestCase):
     @patch("apps.nexverse.manuscript_pipeline.PdfReader")
     def test_pdf_extraction_proposes_chapters_from_text(self, reader_class):
         page = reader_class.return_value.pages.__getitem__.return_value
-        page.extract_text.return_value = "BAB 1\\nPembukaan cerita.\\nBAB 2\\nKelanjutan cerita."
+        page.extract_text.return_value = "BAB 1\nPembukaan cerita.\nBAB 2\nKelanjutan cerita."
         reader_class.return_value.is_encrypted = False
         reader_class.return_value.pages.__len__.return_value = 1
 
         proposals = extract_chapter_proposals(
-            b"%PDF-1.7\\n%%EOF",
+            b"%PDF-1.7\n%%EOF",
             "application/pdf",
             "novel.pdf",
         )
@@ -665,7 +665,7 @@ class NexversePdfProcessingTests(APITestCase):
 
         with self.assertRaisesMessage(ValueError, "500 halaman"):
             extract_chapter_proposals(
-                b"%PDF-1.7\\n%%EOF",
+                b"%PDF-1.7\n%%EOF",
                 "application/pdf",
                 "large.pdf",
             )
