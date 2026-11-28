@@ -180,7 +180,7 @@ export async function extractCreatorManuscript(
       status?: 'queued' | 'processing' | 'completed' | 'failed';
       attempts?: number;
       jobId?: string;
-    }> (endpoint, { signal });
+    >}(endpoint, { signal });
     if (response.status === 'queued' || response.status === 'processing') onStatus?.(response.status);
     if (response.status === 'completed' || Array.isArray(response.proposals)) {
       return response as ManuscriptExtraction;
