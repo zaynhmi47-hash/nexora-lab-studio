@@ -81,8 +81,7 @@ firebase deploy --only storage --project nexora-73cfa
 
 - 50 MiB per file; resumable Firebase Storage upload is enabled on the client.
 - Manuscripts: PDF, EPUB, TXT. Covers: JPEG, PNG, WEBP. Attachments: PDF, JPEG, PNG.
-- The current processing endpoint is synchronous and creator-triggered, not a background worker.
-  It performs structural/type validation and basic metadata extraction; it is **not** antivirus or
+- Asset validation now runs through a durable database-backed job queue. Start a worker with `python manage.py run_nexverse_asset_worker --limit 20`; schedule it as a separate long-running/periodic process in deployment. The API only enqueues work and returns HTTP 202. The worker uses a 15-minute lease, recovers stale processing jobs, retries transient failures with exponential backoff, and marks a session failed after five attempts. This is **not** antivirus or
   malware scanning, a complete PDF parser/OCR engine, moderation approval, or publication.
 - TXT extracts UTF-8 word/character counts and a short private preview; EPUB checks ZIP limits,
   safe paths, the EPUB mimetype/container/package, and title metadata; PDF checks basic header/end
@@ -118,3 +117,13 @@ firebase deploy --only storage --project nexora-73cfa
 - The cleanup command is bounded with `--limit`, supports `--dry-run`, checks object existence before deletion, and leaves database records as audit history. Failed Storage operations are logged for a later retry.
 - Run a preview from `services/nexora-api` with `python manage.py cleanup_nexverse_uploads --dry-run`; execute with `python manage.py cleanup_nexverse_uploads`. Production deployment must schedule this command periodically (for example, an operations cron or existing scheduler); no scheduler has been configured by this code change.
 - This cleanup is a retention/recovery mechanism, not resumable cross-process upload recovery. The current mobile client restarts a failed transfer as a new session.
+
+## Asynchronous asset processing
+
+- `NexverseAssetProcessingJob` is a one-to-one durable job record for each upload session. The migration backfills legacy sessions already marked `processing` so they can be recovered by the worker.
+- `POST /creator/uploads/{session_id}/process/` is owner-scoped and idempotent while a job is active. It atomically claims only `uploaded` or retryable `failed` sessions, queues one job, and responds with HTTP 202. The session remains `processing` while the job is queued or running.
+- Run one worker batch from `services/nexora-api` with `python manage.py run_nexverse_asset_worker --limit 20`. Tune `--max-attempts` and `--lease-minutes` for deployment. The command does not run automatically; production must schedule or supervise it.
+- Transient storage/worker exceptions are retried with exponential backoff. Structural validation errors and verified size mismatches are terminal and move the upload to `rejected`. Exhausted transient failures move the upload to `failed`, which the creator can retry from Upload Center.
+- Upload Center polls the creator-owned upload library while an asset is `processing`, without repeatedly replacing the visible library with a loading screen. It reports the queued/processing state and displays the final validation result when the worker updates the session.
+- The queue uses database row locking (`select_for_update(skip_locked=True)`). Use a production database with row-lock support such as PostgreSQL before running multiple worker processes; use a single worker process in SQLite development environments. No Celery/Redis dependency was introduced.
+- The queue is for structural validation and metadata extraction only. It does not provide malware scanning, PDF OCR, transcoding, publication approval, or reader delivery.
