@@ -692,7 +692,7 @@ class NexverseManuscriptExtractionQueueTests(APITestCase):
             slug="async-extract-work",
             title="Async Extract Work",
         )
-        self.data = b"BAB 1\\nPembukaan cerita.\\nBAB 2\\nKelanjutan cerita."
+        self.data = b"BAB 1\nPembukaan cerita.\nBAB 2\nKelanjutan cerita."
         self.session = NexverseUploadSession.objects.create(
             work=self.work,
             owner=self.user,
