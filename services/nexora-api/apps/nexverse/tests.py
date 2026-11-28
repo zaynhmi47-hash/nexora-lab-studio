@@ -754,6 +754,21 @@ class NexverseManuscriptExtractionQueueTests(APITestCase):
 
         self.assertEqual(response.status_code, 404)
 
+    def test_stale_extraction_claim_is_failed_after_attempt_budget(self):
+        job = NexverseManuscriptExtractionJob.objects.create(
+            session=self.session,
+            status=NexverseManuscriptExtractionJob.Status.PROCESSING,
+            attempts=3,
+            claim_token=uuid4(),
+            locked_at=timezone.now() - timedelta(minutes=30),
+        )
+
+        self.assertEqual(process_pending_nexverse_manuscript_extractions(limit=1), 0)
+        job.refresh_from_db()
+        self.assertEqual(job.status, NexverseManuscriptExtractionJob.Status.FAILED)
+        self.assertIsNone(job.claim_token)
+        self.assertIn("worker interruptions", job.last_error)
+
     def test_extraction_lease_refresh_is_fenced_by_claim_token(self):
         token = uuid4()
         job = NexverseManuscriptExtractionJob.objects.create(
