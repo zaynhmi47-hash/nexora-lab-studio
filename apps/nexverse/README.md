@@ -442,3 +442,37 @@ Use this output in scheduled monitoring. Tune the stale threshold consistently w
 - Backend and mobile source changes were committed directly to main.
 - Django tests, migration checks, mobile TypeScript typecheck, Expo diagnostics and Android build were not executed in this environment. Runtime behavior remains unverified.
 - Overall Nexverse progress remains 34% pending executable verification and end-to-end validation.
+
+
+## Engineering Update — Durable manuscript extraction jobs
+
+**Date:** 29 November 2026  
+**Branch:** main
+
+### Backend
+- Added `NexverseManuscriptExtractionJob` with a one-to-one relation to the ready upload session, queued/processing/completed/failed states, attempt count, lease, claim token, retry time and private result object reference. Migration: `0013_nexverse_manuscript_extraction_jobs`.
+- The creator extraction API now starts an idempotent job with HTTP 202. GET returns queue status, a generic terminal failure, or the completed proposal payload.
+- Added a dedicated extraction worker command. It runs PDF/EPUB/TXT parsing outside the API request, uses claim fencing, heartbeat and stale recovery, retries transient failures with bounded backoff, and stores results in private Firebase Storage.
+- The database stores only the private result key and byte count, not extracted manuscript contents. Result payloads are capped at 8 MiB and verified before delivery.
+- Queue inspection now includes extraction job counts.
+
+### Mobile
+- Manuscript review starts the durable extraction job and polls with bounded backoff. The existing edit/reorder/remove/save-as-draft screen is unchanged.
+- A polling timeout does not cancel the backend job; the creator can reopen the screen after the worker completes.
+
+### Operations and boundaries
+Run the asset validation and manuscript extraction workers as separate supervised processes from `services/nexora-api`:
+```bash
+python manage.py run_nexverse_asset_worker --limit 20
+python manage.py run_nexverse_manuscript_extraction_worker --limit 5
+python manage.py inspect_nexverse_asset_queue --json
+```
+- Production needs separate worker supervision and alerting for both queues.
+- Extraction results are private Storage objects. Stale claim output is deleted best-effort; a scheduled orphan-object retention sweep is still required.
+- PDF OCR, malware scanning, hard process-level timeouts and production scheduler configuration remain outstanding.
+- Imported chapters still require explicit creator confirmation and are saved only as drafts.
+
+### Verification
+- Source, migration and focused API/worker tests have been committed to main.
+- Django tests, migration checks, mobile typecheck, Expo diagnostics and Android build were not executed in this environment. Runtime behavior remains unverified.
+- Overall product estimate remains 34% pending executable verification.
