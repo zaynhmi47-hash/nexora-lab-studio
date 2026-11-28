@@ -161,10 +161,27 @@ export type ManuscriptExtraction = {
   totalChapters: number;
 };
 
-export function extractCreatorManuscript(sessionId: string) {
-  return nexverseApiRequest<ManuscriptExtraction>(
-    '/nexverse/creator/uploads/' + encodeURIComponent(sessionId) + '/extract/',
+export async function extractCreatorManuscript(sessionId: string) {
+  const endpoint = '/nexverse/creator/uploads/' + encodeURIComponent(sessionId) + '/extract/';
+  await nexverseApiRequest<{ assetId: string; jobId: string; status: string; attempts: number }>(
+    endpoint,
+    { method: 'POST', body: '{}' },
   );
+
+  let delayMs = 1500;
+  for (let attempt = 0; attempt < 240; attempt += 1) {
+    await new Promise<void>(resolve => setTimeout(resolve, delayMs));
+    const response = await nexverseApiRequest<ManuscriptExtraction & {
+      status?: 'queued' | 'processing' | 'completed' | 'failed';
+      attempts?: number;
+      jobId?: string;
+    }>(endpoint);
+    if (response.status === 'completed' || Array.isArray(response.proposals)) {
+      return response as ManuscriptExtraction;
+    }
+    delayMs = Math.min(5000, Math.round(delayMs * 1.25));
+  }
+  throw new Error('Ekstraksi masih berjalan. Kembali ke Upload Center dan coba buka hasilnya beberapa saat lagi.');
 }
 
 export function importCreatorManuscriptChapters(
