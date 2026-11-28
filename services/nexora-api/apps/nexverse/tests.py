@@ -374,7 +374,7 @@ class NexverseAssetProcessingApiTests(APITestCase):
         )
 
         self.assertEqual(response.status_code, 404)
-        self.assertFalse(NexverseAssetProcessingJob.objects.filter(session=session).exists())
+        self.assertEqual(NexverseAssetProcessingJob.objects.filter(session=session).count(), 1)
 
 
 class NexverseAssetProcessingClaimTests(APITestCase):
@@ -404,6 +404,7 @@ class NexverseAssetProcessingClaimTests(APITestCase):
             status=NexverseUploadSession.Status.PROCESSING,
             expires_at=timezone.now() + timedelta(minutes=10),
         )
+        NexverseAssetProcessingJob.objects.create(session=session)
         self.client.force_authenticate(user=user)
 
         response = self.client.post(
