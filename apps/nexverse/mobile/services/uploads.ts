@@ -170,6 +170,7 @@ export async function extractCreatorManuscript(
     endpoint,
     { method: 'POST', body: '{}' },
   );
+  onStatus?.('queued');
 
   let delayMs = 1500;
   for (let attempt = 0; attempt < 240; attempt += 1) {
