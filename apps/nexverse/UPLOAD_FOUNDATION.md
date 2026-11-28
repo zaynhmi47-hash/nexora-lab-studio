@@ -175,3 +175,12 @@ The command deliberately excludes `last_error`, claim tokens, storage paths, fil
 - Mobile starts the job and polls the owner-scoped endpoint with bounded backoff. It opens the same editable review screen after the worker completes. If polling times out, the job continues and can be reopened later from the Upload Center.
 - Queue inspection now includes manuscript extraction queued/processing/stale/failed/completed counts. The worker must be supervised separately in production. The existing asset worker does not process extraction jobs.
 - Result objects use a claim-specific key to prevent stale workers overwriting newer output. A result object from a worker that loses its fencing claim is deleted best-effort; orphan cleanup still needs operational monitoring.
+
+
+## Manuscript extraction result retention and integrity
+
+- Completed extraction results now store a SHA-256 digest, byte count and expiry timestamp. The worker sets a 30-day retention period when it commits a completed result.
+- The owner-scoped GET endpoint rejects expired or already-cleaned results with HTTP 410 (MANUSCRIPT_RESULT_EXPIRED). Before returning a result, it verifies the byte count, 8 MiB maximum and SHA-256 digest. A mismatch or unavailable object returns a generic 503 response; internal storage details are not exposed.
+- Run a non-mutating preview from services/nexora-api with python manage.py cleanup_nexverse_manuscript_results --dry-run. Execute cleanup with python manage.py cleanup_nexverse_manuscript_results. The command supports --limit and --grace-hours, deletes only completed result objects whose recorded expiry has passed, and clears the object pointer while preserving the completed job and expiry metadata for audit.
+- Schedule the cleanup command in production. The storage adapter currently exposes object-level exists, download and delete, but no prefix-list operation; this stage therefore does not claim to sweep unreferenced claim-specific orphan objects. Best-effort stale-worker deletion and operational monitoring remain necessary.
+- The 30-day period is a retention policy for temporary extraction previews, not a permanent manuscript archive. Authors should explicitly import desired chapters into their draft work before the result expires; they can start extraction again if needed.
