@@ -9,7 +9,7 @@ from rest_framework.test import APITestCase
 from apps.identity.models import IdentityProviderAccount, NexoraUser
 from .assets import NexverseUploadSession
 from .models import NexverseAssetProcessingJob, NexverseAuthor, NexverseChapter, NexverseWork
-from .processing_worker import process_pending_nexverse_asset_jobs
+from .processing_worker import process_pending_nexverse_asset_jobs, refresh_nexverse_job_lease
 
 
 class NexversePublicApiTests(APITestCase):
@@ -459,6 +459,49 @@ class NexverseAssetProcessingClaimTests(APITestCase):
         session.refresh_from_db()
         self.assertEqual(session.status, NexverseUploadSession.Status.PROCESSING)
         self.assertFalse(NexverseAssetProcessingJob.objects.filter(session=session).exists())
+
+    def test_lease_heartbeat_refreshes_only_the_current_claim(self):
+        user = NexoraUser.objects.create(
+            email="lease-heartbeat@example.test",
+            status=NexoraUser.Status.ACTIVE,
+        )
+        author = NexverseAuthor.objects.create(
+            user=user,
+            slug="lease-heartbeat",
+            pen_name="Lease Heartbeat",
+        )
+        work = NexverseWork.objects.create(
+            author=author,
+            slug="lease-heartbeat-work",
+            title="Lease Heartbeat Work",
+        )
+        session = NexverseUploadSession.objects.create(
+            work=work,
+            owner=user,
+            asset_type=NexverseUploadSession.AssetType.MANUSCRIPT,
+            original_filename="chapter.txt",
+            content_type="text/plain",
+            expected_size_bytes=12,
+            storage_path="nexverse/lease-heartbeat/chapter.txt",
+            status=NexverseUploadSession.Status.PROCESSING,
+            expires_at=timezone.now() + timedelta(minutes=10),
+        )
+        token = uuid4()
+        job = NexverseAssetProcessingJob.objects.create(
+            session=session,
+            status=NexverseAssetProcessingJob.Status.PROCESSING,
+            claim_token=token,
+            locked_at=timezone.now() - timedelta(minutes=5),
+        )
+        previous_lock = job.locked_at
+
+        self.assertTrue(refresh_nexverse_job_lease(job.pk, token))
+        job.refresh_from_db()
+        self.assertGreater(job.locked_at, previous_lock)
+
+        self.assertFalse(refresh_nexverse_job_lease(job.pk, uuid4()))
+        job.refresh_from_db()
+        self.assertEqual(job.claim_token, token)
 
 
 class NexverseUploadCleanupCommandTests(APITestCase):
