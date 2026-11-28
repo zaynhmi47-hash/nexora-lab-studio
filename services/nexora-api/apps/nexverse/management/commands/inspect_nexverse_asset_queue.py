@@ -5,7 +5,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db.models import Q
 from django.utils import timezone
 
-from apps.nexverse.models import NexverseAssetProcessingJob
+from apps.nexverse.models import NexverseAssetProcessingJob, NexverseManuscriptExtractionJob
 
 
 class Command(BaseCommand):
