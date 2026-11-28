@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+import uuid
 
 from django.db import transaction
 from django.db.models import Q
@@ -41,17 +42,20 @@ def process_pending_nexverse_asset_jobs(*, limit=20, max_attempts=5, lease_minut
             )
             if job is None:
                 break
+            claim_token = uuid.uuid4()
             job.status = NexverseAssetProcessingJob.Status.PROCESSING
             job.attempts += 1
             job.locked_at = now
+            job.claim_token = claim_token
             job.last_error = ""
-            job.save(update_fields=("status", "attempts", "locked_at", "last_error", "updated_at"))
+            job.save(update_fields=("status", "attempts", "locked_at", "claim_token", "last_error", "updated_at"))
             session = job.session
             if session.status != NexverseUploadSession.Status.PROCESSING:
                 job.status = NexverseAssetProcessingJob.Status.FAILED
                 job.locked_at = None
+                job.claim_token = None
                 job.last_error = "Upload session is no longer in processing state."
-                job.save(update_fields=("status", "locked_at", "last_error", "updated_at"))
+                job.save(update_fields=("status", "locked_at", "claim_token", "last_error", "updated_at"))
                 continue
 
         try:
@@ -72,55 +76,76 @@ def process_pending_nexverse_asset_jobs(*, limit=20, max_attempts=5, lease_minut
             )
         except AssetValidationError as exc:
             message = str(exc)[:500]
-            NexverseUploadSession.objects.filter(pk=session.pk).update(
-                status=NexverseUploadSession.Status.REJECTED,
-                processing_error=message,
-                updated_at=timezone.now(),
-            )
-            NexverseAssetProcessingJob.objects.filter(pk=job.pk).update(
-                status=NexverseAssetProcessingJob.Status.FAILED,
-                locked_at=None,
-                last_error=message,
-                updated_at=timezone.now(),
-            )
+            now = timezone.now()
+            with transaction.atomic():
+                claimed = NexverseAssetProcessingJob.objects.filter(
+                    pk=job.pk,
+                    status=NexverseAssetProcessingJob.Status.PROCESSING,
+                    claim_token=claim_token,
+                ).update(
+                    status=NexverseAssetProcessingJob.Status.FAILED,
+                    locked_at=None,
+                    claim_token=None,
+                    last_error=message,
+                    updated_at=now,
+                )
+                if claimed:
+                    NexverseUploadSession.objects.filter(pk=session.pk).update(
+                        status=NexverseUploadSession.Status.REJECTED,
+                        processing_error=message,
+                        updated_at=now,
+                    )
         except Exception as exc:
             message = (str(exc) or "Processing service is temporarily unavailable.")[:500]
             retry_at = timezone.now() + timedelta(
                 seconds=min(3600, 30 * (2 ** (job.attempts - 1)))
             )
             exhausted = job.attempts >= max_attempts
-            NexverseAssetProcessingJob.objects.filter(pk=job.pk).update(
-                status=(
-                    NexverseAssetProcessingJob.Status.FAILED
-                    if exhausted else NexverseAssetProcessingJob.Status.QUEUED
-                ),
-                locked_at=None,
-                available_at=retry_at,
-                last_error=message,
-                updated_at=timezone.now(),
-            )
-            if exhausted:
-                NexverseUploadSession.objects.filter(pk=session.pk).update(
-                    status=NexverseUploadSession.Status.FAILED,
-                    processing_error="Processing failed after repeated attempts. Retry from Upload Center.",
+            with transaction.atomic():
+                claimed = NexverseAssetProcessingJob.objects.filter(
+                    pk=job.pk,
+                    status=NexverseAssetProcessingJob.Status.PROCESSING,
+                    claim_token=claim_token,
+                ).update(
+                    status=(
+                        NexverseAssetProcessingJob.Status.FAILED
+                        if exhausted else NexverseAssetProcessingJob.Status.QUEUED
+                    ),
+                    locked_at=None,
+                    claim_token=None,
+                    available_at=retry_at,
+                    last_error=message,
                     updated_at=timezone.now(),
                 )
+                if claimed and exhausted:
+                    NexverseUploadSession.objects.filter(pk=session.pk).update(
+                        status=NexverseUploadSession.Status.FAILED,
+                        processing_error="Processing failed after repeated attempts. Retry from Upload Center.",
+                        updated_at=timezone.now(),
+                    )
         else:
             now = timezone.now()
-            NexverseUploadSession.objects.filter(pk=session.pk).update(
-                status=NexverseUploadSession.Status.READY,
-                processing_metadata=metadata,
-                processing_error="",
-                processed_at=now,
-                updated_at=now,
-            )
-            NexverseAssetProcessingJob.objects.filter(pk=job.pk).update(
-                status=NexverseAssetProcessingJob.Status.COMPLETED,
-                completed_at=now,
-                locked_at=None,
-                last_error="",
-                updated_at=now,
-            )
+            with transaction.atomic():
+                claimed = NexverseAssetProcessingJob.objects.filter(
+                    pk=job.pk,
+                    status=NexverseAssetProcessingJob.Status.PROCESSING,
+                    claim_token=claim_token,
+                ).update(
+                    status=NexverseAssetProcessingJob.Status.COMPLETED,
+                    completed_at=now,
+                    locked_at=None,
+                    claim_token=None,
+                    last_error="",
+                    updated_at=now,
+                )
+                if claimed:
+                    NexverseUploadSession.objects.filter(pk=session.pk).update(
+                        status=NexverseUploadSession.Status.READY,
+                        processing_metadata=metadata,
+                        processing_error="",
+                        processed_at=now,
+                        updated_at=now,
+                    )
             completed += 1
 
     return completed
