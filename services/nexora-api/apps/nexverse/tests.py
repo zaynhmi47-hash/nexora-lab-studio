@@ -7,7 +7,8 @@ from rest_framework.test import APITestCase
 
 from apps.identity.models import IdentityProviderAccount, NexoraUser
 from .assets import NexverseUploadSession
-from .models import NexverseAuthor, NexverseChapter, NexverseWork
+from .models import NexverseAssetProcessingJob, NexverseAuthor, NexverseChapter, NexverseWork
+from .processing_worker import process_pending_nexverse_asset_jobs
 
 
 class NexversePublicApiTests(APITestCase):
@@ -283,61 +284,80 @@ class NexverseAssetProcessingApiTests(APITestCase):
             uploaded_at=timezone.now(),
         )
 
-    @patch("apps.nexverse.upload_api.FirebaseProviderRegistry")
-    def test_valid_utf8_manuscript_becomes_ready_with_metadata(self, registry):
-        data = b"Hello Nexverse\nThis is a chapter."
-        session = self.make_uploaded_session(data=data)
-        registry.return_value.storage.return_value.download.return_value = data
-
+    def queue_processing(self, session):
         response = self.client.post(
             f"/api/v1/nexverse/creator/uploads/{session.id}/process/",
             data={},
             format="json",
         )
-
-        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.status_code, 202, response.data)
         session.refresh_from_db()
+        self.assertEqual(session.status, NexverseUploadSession.Status.PROCESSING)
+        job = NexverseAssetProcessingJob.objects.get(session=session)
+        self.assertEqual(job.status, NexverseAssetProcessingJob.Status.QUEUED)
+        return job
+
+    @patch("apps.nexverse.processing_worker.FirebaseProviderRegistry")
+    def test_valid_utf8_manuscript_is_processed_by_background_worker(self, registry):
+        data = b"Hello Nexverse\nThis is a chapter."
+        session = self.make_uploaded_session(data=data)
+        self.queue_processing(session)
+        registry.return_value.storage.return_value.download.return_value = data
+
+        completed = process_pending_nexverse_asset_jobs(limit=10)
+
+        self.assertEqual(completed, 1)
+        session.refresh_from_db()
+        job = NexverseAssetProcessingJob.objects.get(session=session)
         self.assertEqual(session.status, NexverseUploadSession.Status.READY)
         self.assertEqual(session.processing_metadata["format"], "TXT")
         self.assertGreater(session.processing_metadata["words"], 0)
         self.assertIsNotNone(session.processed_at)
+        self.assertEqual(job.status, NexverseAssetProcessingJob.Status.COMPLETED)
 
-    @patch("apps.nexverse.upload_api.FirebaseProviderRegistry")
-    def test_mime_spoofed_pdf_is_rejected_by_signature(self, registry):
+    @patch("apps.nexverse.processing_worker.FirebaseProviderRegistry")
+    def test_mime_spoofed_pdf_is_rejected_by_worker(self, registry):
         data = b"not a pdf file"
         session = self.make_uploaded_session(
             filename="chapter.pdf",
             content_type="application/pdf",
             data=data,
         )
+        self.queue_processing(session)
         registry.return_value.storage.return_value.download.return_value = data
 
-        response = self.client.post(
-            f"/api/v1/nexverse/creator/uploads/{session.id}/process/",
-            data={},
-            format="json",
-        )
+        process_pending_nexverse_asset_jobs(limit=10)
 
-        self.assertEqual(response.status_code, 422)
-        self.assertEqual(response.data["code"], "ASSET_VALIDATION_FAILED")
         session.refresh_from_db()
+        job = NexverseAssetProcessingJob.objects.get(session=session)
         self.assertEqual(session.status, NexverseUploadSession.Status.REJECTED)
+        self.assertIn("signature", session.processing_error.lower())
+        self.assertEqual(job.status, NexverseAssetProcessingJob.Status.FAILED)
 
-    @patch("apps.nexverse.upload_api.FirebaseProviderRegistry")
-    def test_storage_failure_is_retryable(self, registry):
-        session = self.make_uploaded_session()
-        registry.return_value.storage.return_value.download.side_effect = RuntimeError("storage unavailable")
+    @patch("apps.nexverse.processing_worker.FirebaseProviderRegistry")
+    def test_storage_failure_is_retried_by_worker(self, registry):
+        data = b"Retry this manuscript."
+        session = self.make_uploaded_session(data=data)
+        job = self.queue_processing(session)
+        registry.return_value.storage.return_value.download.side_effect = [
+            RuntimeError("storage unavailable"),
+            data,
+        ]
 
-        response = self.client.post(
-            f"/api/v1/nexverse/creator/uploads/{session.id}/process/",
-            data={},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 503)
+        self.assertEqual(process_pending_nexverse_asset_jobs(limit=1, max_attempts=3), 0)
+        job.refresh_from_db()
         session.refresh_from_db()
-        self.assertEqual(session.status, NexverseUploadSession.Status.FAILED)
-        self.assertTrue(session.processing_error)
+        self.assertEqual(job.status, NexverseAssetProcessingJob.Status.QUEUED)
+        self.assertEqual(job.attempts, 1)
+        self.assertEqual(session.status, NexverseUploadSession.Status.PROCESSING)
+
+        NexverseAssetProcessingJob.objects.filter(pk=job.pk).update(available_at=timezone.now())
+        self.assertEqual(process_pending_nexverse_asset_jobs(limit=1, max_attempts=3), 1)
+        session.refresh_from_db()
+        job.refresh_from_db()
+        self.assertEqual(session.status, NexverseUploadSession.Status.READY)
+        self.assertEqual(job.status, NexverseAssetProcessingJob.Status.COMPLETED)
+        self.assertEqual(job.attempts, 2)
 
     def test_other_user_cannot_process_asset(self):
         session = self.make_uploaded_session()
@@ -354,6 +374,7 @@ class NexverseAssetProcessingApiTests(APITestCase):
         )
 
         self.assertEqual(response.status_code, 404)
+        self.assertFalse(NexverseAssetProcessingJob.objects.filter(session=session).exists())
 
 
 class NexverseAssetProcessingClaimTests(APITestCase):
@@ -391,10 +412,10 @@ class NexverseAssetProcessingClaimTests(APITestCase):
             format="json",
         )
 
-        self.assertEqual(response.status_code, 409)
-        self.assertEqual(response.data["code"], "ASSET_NOT_UPLOADED")
+        self.assertEqual(response.status_code, 202)
         session.refresh_from_db()
         self.assertEqual(session.status, NexverseUploadSession.Status.PROCESSING)
+        self.assertFalse(NexverseAssetProcessingJob.objects.filter(session=session).exists())
 
 
 class NexverseUploadCleanupCommandTests(APITestCase):
