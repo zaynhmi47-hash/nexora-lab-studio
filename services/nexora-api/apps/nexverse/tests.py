@@ -14,6 +14,8 @@ from .asset_processing import AssetValidationError, inspect_asset
 from .manuscript_pipeline import extract_chapter_proposals
 from .models import NexverseAssetProcessingJob, NexverseAuthor, NexverseChapter, NexverseWork
 from .processing_worker import process_pending_nexverse_asset_jobs, refresh_nexverse_job_lease
+from .manuscript_extraction_worker import process_pending_nexverse_manuscript_extractions
+from .processing_jobs import NexverseManuscriptExtractionJob
 
 
 class NexversePublicApiTests(APITestCase):
@@ -670,4 +672,92 @@ class NexversePdfProcessingTests(APITestCase):
                 "application/pdf",
                 "large.pdf",
             )
+
+
+
+
+class NexverseManuscriptExtractionQueueTests(APITestCase):
+    def setUp(self):
+        self.user = NexoraUser.objects.create(
+            email="async-extract@example.test",
+            status=NexoraUser.Status.ACTIVE,
+        )
+        author = NexverseAuthor.objects.create(
+            user=self.user,
+            slug="async-extract",
+            pen_name="Async Extract",
+        )
+        self.work = NexverseWork.objects.create(
+            author=author,
+            slug="async-extract-work",
+            title="Async Extract Work",
+        )
+        self.data = b"BAB 1\\nPembukaan cerita.\\nBAB 2\\nKelanjutan cerita."
+        self.session = NexverseUploadSession.objects.create(
+            work=self.work,
+            owner=self.user,
+            asset_type=NexverseUploadSession.AssetType.MANUSCRIPT,
+            original_filename="novel.txt",
+            content_type="text/plain",
+            expected_size_bytes=len(self.data),
+            storage_path="nexverse/async-extract/novel.txt",
+            status=NexverseUploadSession.Status.READY,
+            expires_at=timezone.now() + timedelta(hours=1),
+        )
+        self.client.force_authenticate(user=self.user)
+        self.endpoint = f"/api/v1/nexverse/creator/uploads/{self.session.id}/extract/"
+
+    def test_extract_endpoint_queues_durable_job_idempotently(self):
+        first = self.client.post(self.endpoint, data={}, format="json")
+        second = self.client.post(self.endpoint, data={}, format="json")
+
+        self.assertEqual(first.status_code, 202)
+        self.assertEqual(second.status_code, 202)
+        self.assertEqual(first.data["jobId"], second.data["jobId"])
+        self.assertEqual(
+            NexverseManuscriptExtractionJob.objects.filter(session=self.session).count(),
+            1,
+        )
+        status_response = self.client.get(self.endpoint)
+        self.assertEqual(status_response.status_code, 202)
+        self.assertEqual(status_response.data["status"], "queued")
+
+    @patch("apps.nexverse.manuscript_extraction_worker.FirebaseProviderRegistry")
+    def test_worker_stores_proposals_and_api_returns_them_after_completion(self, registry):
+        job = NexverseManuscriptExtractionJob.objects.create(session=self.session)
+        storage = registry.return_value.storage.return_value
+        storage.download.return_value = self.data
+
+        self.assertEqual(process_pending_nexverse_manuscript_extractions(limit=1), 1)
+        job.refresh_from_db()
+        self.assertEqual(job.status, NexverseManuscriptExtractionJob.Status.COMPLETED)
+        self.assertTrue(job.result_storage_key)
+        self.assertGreater(job.result_bytes, 0)
+        stored_payload = {
+            "assetId": str(self.session.id),
+            "filename": "novel.txt",
+            "format": "TXT",
+            "proposals": [
+                {"number": 1, "title": "BAB 1", "content": "Pembukaan cerita.", "characters": 18},
+                {"number": 2, "title": "BAB 2", "content": "Kelanjutan cerita.", "characters": 19},
+            ],
+            "totalChapters": 2,
+        }
+        storage.download.side_effect = [self.data, json.dumps(stored_payload).encode("utf-8")]
+        response = self.client.get(self.endpoint)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["totalChapters"], 2)
+        self.assertEqual(response.data["proposals"][0]["title"], "BAB 1")
+
+    @patch("apps.nexverse.manuscript_extraction_worker.FirebaseProviderRegistry")
+    def test_worker_retries_transient_storage_failure(self, registry):
+        job = NexverseManuscriptExtractionJob.objects.create(session=self.session)
+        registry.return_value.storage.return_value.download.side_effect = RuntimeError("storage offline")
+
+        self.assertEqual(process_pending_nexverse_manuscript_extractions(limit=1), 0)
+        job.refresh_from_db()
+        self.assertEqual(job.status, NexverseManuscriptExtractionJob.Status.QUEUED)
+        self.assertEqual(job.attempts, 1)
+        self.assertIsNone(job.claim_token)
 
