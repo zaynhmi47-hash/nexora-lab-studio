@@ -161,7 +161,10 @@ export type ManuscriptExtraction = {
   totalChapters: number;
 };
 
-export async function extractCreatorManuscript(\n  sessionId: string,\n  onStatus?: (status: 'queued' | 'processing') => void,\n) {
+export async function extractCreatorManuscript(
+  sessionId: string,
+  onStatus?: (status: 'queued' | 'processing') => void,
+) {
   const endpoint = '/nexverse/creator/uploads/' + encodeURIComponent(sessionId) + '/extract/';
   await nexverseApiRequest<{ assetId: string; jobId: string; status: string; attempts: number }>(
     endpoint,
@@ -176,7 +179,8 @@ export async function extractCreatorManuscript(\n  sessionId: string,\n  onStatu
       attempts?: number;
       jobId?: string;
     }>(endpoint);
-    if (response.status === 'queued' || response.status === 'processing') onStatus?.(response.status);\n    if (response.status === 'completed' || Array.isArray(response.proposals)) {
+    if (response.status === 'queued' || response.status === 'processing') onStatus?.(response.status);
+    if (response.status === 'completed' || Array.isArray(response.proposals)) {
       return response as ManuscriptExtraction;
     }
     delayMs = Math.min(5000, Math.round(delayMs * 1.25));
