@@ -164,11 +164,12 @@ export type ManuscriptExtraction = {
 export async function extractCreatorManuscript(
   sessionId: string,
   onStatus?: (status: 'queued' | 'processing') => void,
+  signal?: AbortSignal,
 ) {
   const endpoint = '/nexverse/creator/uploads/' + encodeURIComponent(sessionId) + '/extract/';
   await nexverseApiRequest<{ assetId: string; jobId: string; status: string; attempts: number }>(
     endpoint,
-    { method: 'POST', body: '{}' },
+    { method: 'POST', body: '{}', signal },
   );
   onStatus?.('queued');
 
@@ -179,7 +180,7 @@ export async function extractCreatorManuscript(
       status?: 'queued' | 'processing' | 'completed' | 'failed';
       attempts?: number;
       jobId?: string;
-    }>(endpoint);
+    }> (endpoint, { signal });
     if (response.status === 'queued' || response.status === 'processing') onStatus?.(response.status);
     if (response.status === 'completed' || Array.isArray(response.proposals)) {
       return response as ManuscriptExtraction;
