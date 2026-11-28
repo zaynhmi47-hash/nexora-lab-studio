@@ -88,7 +88,7 @@ firebase deploy --only storage --project nexora-73cfa
   markers; images are decoded and checked for dimensions.
 - Upload Center shows per-asset processing state, metadata, validation errors, retry, and the
   manuscript review action for ready EPUB/TXT files. PDF text extraction, OCR, malware scanning,
-  secure preview delivery, malware scanning, PDF OCR and media transcoding remain subsequent work.
+  secure preview delivery and media transcoding remain subsequent work.
 
 
 ## Creator Chapter Studio
@@ -124,6 +124,7 @@ firebase deploy --only storage --project nexora-73cfa
 - `POST /creator/uploads/{session_id}/process/` is owner-scoped and idempotent while a job is active. It atomically claims only `uploaded` or retryable `failed` sessions, queues one job, and responds with HTTP 202. The session remains `processing` while the job is queued or running.
 - Run one worker batch from `services/nexora-api` with `python manage.py run_nexverse_asset_worker --limit 20`. Tune `--max-attempts` and `--lease-minutes` for deployment. The command does not run automatically; production must schedule or supervise it.
 - Transient storage/worker exceptions are retried with exponential backoff. Structural validation errors and verified size mismatches are terminal and move the upload to `rejected`. Exhausted transient failures move the upload to `failed`, which the creator can retry from Upload Center.
-- Upload Center polls the creator-owned upload library while an asset is `processing`, without repeatedly replacing the visible library with a loading screen. It reports the queued/processing state and displays the final validation result when the worker updates the session.
+- The creator-owned upload library includes safe job telemetry: queue state, attempt count, next eligible time, active lease time and completion time. It intentionally does not expose raw worker exception strings or internal storage details.
+- Upload Center polls the creator-owned upload library while an asset is `processing`, without repeatedly replacing the visible library with a loading screen. It distinguishes queued jobs from active worker execution and displays the attempt count and final validation result when the worker updates the session.
 - The queue uses database row locking (`select_for_update(skip_locked=True)`). Use a production database with row-lock support such as PostgreSQL before running multiple worker processes; use a single worker process in SQLite development environments. No Celery/Redis dependency was introduced.
 - The queue is for structural validation and metadata extraction only. It does not provide malware scanning, PDF OCR, transcoding, publication approval, or reader delivery.
