@@ -1,0 +1,73 @@
+import json
+from datetime import timedelta
+
+from django.core.management.base import BaseCommand, CommandError
+from django.db.models import Q
+from django.utils import timezone
+
+from apps.nexverse.models import NexverseAssetProcessingJob
+
+
+class Command(BaseCommand):
+    help = "Report Nexverse asset processing queue health without exposing worker errors."
+
+    def add_arguments(self, parser):
+        parser.add_argument("--stale-after-minutes", type=int, default=15)
+        parser.add_argument("--json", action="store_true", dest="as_json")
+
+    def handle(self, *args, **options):
+        stale_after = options["stale_after_minutes"]
+        if stale_after < 1:
+            raise CommandError("--stale-after-minutes must be positive.")
+
+        now = timezone.now()
+        stale_before = now - timedelta(minutes=stale_after)
+        jobs = NexverseAssetProcessingJob.objects.filter(deleted_at__isnull=True)
+
+        summary = {
+            "generatedAt": now.isoformat(),
+            "staleAfterMinutes": stale_after,
+            "queued": jobs.filter(
+                status=NexverseAssetProcessingJob.Status.QUEUED
+            ).count(),
+            "queuedReady": jobs.filter(
+                status=NexverseAssetProcessingJob.Status.QUEUED,
+                available_at__lte=now,
+            ).count(),
+            "queuedDelayed": jobs.filter(
+                status=NexverseAssetProcessingJob.Status.QUEUED,
+                available_at__gt=now,
+            ).count(),
+            "processing": jobs.filter(
+                status=NexverseAssetProcessingJob.Status.PROCESSING
+            ).count(),
+            "processingStale": jobs.filter(
+                status=NexverseAssetProcessingJob.Status.PROCESSING
+            ).filter(Q(locked_at__isnull=True) | Q(locked_at__lt=stale_before)).count(),
+            "failed": jobs.filter(
+                status=NexverseAssetProcessingJob.Status.FAILED
+            ).count(),
+            "completed": jobs.filter(
+                status=NexverseAssetProcessingJob.Status.COMPLETED
+            ).count(),
+        }
+        oldest_queued = jobs.filter(
+            status=NexverseAssetProcessingJob.Status.QUEUED,
+            available_at__lte=now,
+        ).order_by("available_at").values_list("available_at", flat=True).first()
+        oldest_processing = jobs.filter(
+            status=NexverseAssetProcessingJob.Status.PROCESSING,
+            locked_at__isnull=False,
+        ).order_by("locked_at").values_list("locked_at", flat=True).first()
+        summary["oldestQueuedAt"] = oldest_queued.isoformat() if oldest_queued else None
+        summary["oldestProcessingLeaseAt"] = (
+            oldest_processing.isoformat() if oldest_processing else None
+        )
+
+        if options["as_json"]:
+            self.stdout.write(json.dumps(summary, ensure_ascii=False, sort_keys=True))
+            return
+
+        self.stdout.write("Nexverse asset queue")
+        for key, value in summary.items():
+            self.stdout.write(f"{key}: {value}")
