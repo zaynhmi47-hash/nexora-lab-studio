@@ -8,6 +8,10 @@ import zipfile
 from xml.etree import ElementTree
 
 from PIL import Image, UnidentifiedImageError
+from pypdf import PdfReader
+
+
+MAX_PDF_PAGES = 500
 
 
 MAX_DOCUMENT_BYTES = 50 * 1024 * 1024
@@ -89,6 +93,30 @@ def _inspect_epub(data: bytes) -> dict:
         raise AssetValidationError("EPUB archive structure is invalid.") from exc
 
 
+def _inspect_pdf(data: bytes) -> dict:
+    try:
+        reader = PdfReader(BytesIO(data), strict=False)
+        if reader.is_encrypted:
+            try:
+                decrypted = reader.decrypt("")
+            except Exception as exc:
+                raise AssetValidationError("PDF is encrypted and cannot be opened without a password.") from exc
+            if not decrypted:
+                raise AssetValidationError("PDF is encrypted and cannot be opened without a password.")
+        page_count = len(reader.pages)
+        if page_count < 1:
+            raise AssetValidationError("PDF does not contain any pages.")
+        if page_count > MAX_PDF_PAGES:
+            raise AssetValidationError("PDF exceeds the 500-page processing limit.")
+        info = reader.metadata
+        title = str(info.title or "").strip()[:255] if info else ""
+        return {"format": "PDF", "pageCount": page_count, "title": title}
+    except AssetValidationError:
+        raise
+    except Exception as exc:
+        raise AssetValidationError("PDF structure is invalid or cannot be safely read.") from exc
+
+
 def inspect_asset(data: bytes, *, asset_type: str, content_type: str, filename: str) -> dict:
     if not data or len(data) > MAX_DOCUMENT_BYTES:
         raise AssetValidationError("Asset size is outside the processing limit.")
@@ -107,7 +135,7 @@ def inspect_asset(data: bytes, *, asset_type: str, content_type: str, filename: 
             raise AssetValidationError("PDF file signature is invalid.")
         if b"%%EOF" not in data[-2048:]:
             raise AssetValidationError("PDF end marker is missing.")
-        metadata.update({"format": "PDF", "hasPdfHeader": True, "hasPdfEndMarker": True})
+        metadata.update(_inspect_pdf(data))
         return metadata
 
     if content_type == "application/epub+zip":
