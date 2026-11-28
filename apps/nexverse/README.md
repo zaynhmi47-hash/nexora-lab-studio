@@ -291,3 +291,29 @@ Update this report in the same milestone whenever backend or frontend work is me
 ### Verification
 - GitHub source files were re-fetched after changes. Automated Django tests, mobile typecheck, Expo diagnostics and Android build were not run in this environment; runtime behavior remains unverified.
 - Overall progress estimate remains **34%** pending executable verification and end-to-end validation.
+
+## Engineering Update — Asynchronous asset processing queue
+
+**Date:** 29 November 2026  
+**Branch:** `main`
+
+### Backend
+- Added the durable one-to-one `NexverseAssetProcessingJob` model and migration `0011_nexverse_asset_processing_jobs`. Existing upload sessions already in `processing` are backfilled into the queue.
+- The creator process endpoint now atomically transitions eligible sessions to `processing`, creates/resets one job and returns HTTP 202. Repeated requests while processing return the current state; they do not create another job.
+- Added `process_pending_nexverse_asset_jobs()` and `python manage.py run_nexverse_asset_worker`. The worker has bounded batches, a 15-minute lease, stale-job recovery, exponential retry backoff and a five-attempt default. Structural validation failures are terminal; transient storage failures retry; exhausted jobs move the upload session to `failed`.
+- No Celery/Redis dependency was added. The queue uses database row locking; multiple worker processes require a database with row-lock support (for example PostgreSQL). SQLite development should run one worker process.
+
+### Mobile
+- Upload Center now treats HTTP 202 as queued work rather than claiming the asset has passed inspection.
+- While any asset is processing, the screen silently refreshes the owner-scoped upload library every 2.5 seconds and updates to the final status without the full-screen loading flicker.
+- Existing upload, cancellation, manuscript import and retry controls remain in place.
+
+### Operations
+- Run a worker batch from `services/nexora-api`: `python manage.py run_nexverse_asset_worker --limit 20`.
+- Production must supervise or schedule the worker. The code adds the worker command but does not configure a deployment scheduler or process manager.
+- The queue performs structural validation and metadata extraction only; it is not malware scanning, PDF OCR, transcoding or publication approval.
+
+### Verification
+- Added/updated Django tests for queued job creation, worker success, invalid file rejection, transient storage retry, and owner isolation.
+- Source files and commits were written to `main`; Django tests, migration execution, mobile typecheck, Expo diagnostics and Android build have **not** been run in the Codespace during this turn. Runtime behavior remains unverified.
+- Overall product estimate remains **34%**. No percentage increase is recorded until the worker, migrations and mobile polling are executed and validated.
