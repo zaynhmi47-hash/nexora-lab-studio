@@ -1,6 +1,13 @@
 import uuid
 
 from django.db import migrations, models
+
+def backfill_processing_jobs(apps, schema_editor):
+    Job = apps.get_model("nexverse", "NexverseAssetProcessingJob")
+    UploadSession = apps.get_model("nexverse", "NexverseUploadSession")
+    for session in UploadSession.objects.filter(status="processing", deleted_at__isnull=True).iterator():
+        Job.objects.get_or_create(session_id=session.pk, defaults={"status": "queued"})
+
 import django.db.models.deletion
 import django.utils.timezone
 
@@ -28,19 +35,7 @@ class Migration(migrations.Migration):
             ],
             options={"db_table": "nexverse_asset_processing_jobs"},
         ),
-        migrations.RunPython(
-            code=lambda apps, schema_editor: [
-                apps.get_model("nexverse", "NexverseAssetProcessingJob").objects.get_or_create(
-                    session_id=session.pk,
-                    defaults={"status": "queued"},
-                )
-                for session in apps.get_model("nexverse", "NexverseUploadSession").objects.filter(
-                    status="processing",
-                    deleted_at__isnull=True,
-                ).iterator()
-            ],
-            reverse_code=migrations.RunPython.noop,
-        ),
+        migrations.RunPython(backfill_processing_jobs, migrations.RunPython.noop),
         migrations.AddIndex(
             model_name="nexverseassetprocessingjob",
             index=models.Index(fields=["status", "available_at"], name="nex_asset_job_queue_idx"),
