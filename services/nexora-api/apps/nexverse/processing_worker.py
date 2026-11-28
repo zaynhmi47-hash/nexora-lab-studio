@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from datetime import timedelta
+import logging
+import threading
 import uuid
 
-from django.db import transaction
+from django.db import close_old_connections, transaction
 from django.db.models import Q
 from django.utils import timezone
 
@@ -13,6 +15,42 @@ from infrastructure.firebase.registry import FirebaseProviderRegistry
 from .asset_processing import AssetValidationError, inspect_asset
 from .assets import NexverseUploadSession
 from .models import NexverseAssetProcessingJob
+
+
+logger = logging.getLogger(__name__)
+
+
+def refresh_nexverse_job_lease(job_id, claim_token):
+    """Extend a live claim only while its fencing token still owns the job."""
+    now = timezone.now()
+    return NexverseAssetProcessingJob.objects.filter(
+        pk=job_id,
+        status=NexverseAssetProcessingJob.Status.PROCESSING,
+        claim_token=claim_token,
+    ).update(locked_at=now, updated_at=now) == 1
+
+
+def _start_lease_heartbeat(job_id, claim_token, lease_minutes):
+    """Keep long-running storage/inspection work from being reclaimed prematurely."""
+    stop_event = threading.Event()
+    interval = max(1, min(60, (lease_minutes * 60) // 3))
+
+    def heartbeat():
+        close_old_connections()
+        try:
+            while not stop_event.wait(interval):
+                try:
+                    if not refresh_nexverse_job_lease(job_id, claim_token):
+                        logger.warning("Nexverse asset worker lost lease for job %s", job_id)
+                        return
+                except Exception:
+                    logger.exception("Could not refresh Nexverse asset worker lease for job %s", job_id)
+        finally:
+            close_old_connections()
+
+    thread = threading.Thread(target=heartbeat, name=f"nexverse-lease-{job_id}", daemon=True)
+    thread.start()
+    return stop_event, thread
 
 
 def process_pending_nexverse_asset_jobs(*, limit=20, max_attempts=5, lease_minutes=15):
@@ -58,6 +96,9 @@ def process_pending_nexverse_asset_jobs(*, limit=20, max_attempts=5, lease_minut
                 job.save(update_fields=("status", "locked_at", "claim_token", "last_error", "updated_at"))
                 continue
 
+        stop_heartbeat, heartbeat_thread = _start_lease_heartbeat(
+            job.pk, claim_token, lease_minutes
+        )
         try:
             reference = ObjectReference(
                 namespace="nexverse",
@@ -147,5 +188,8 @@ def process_pending_nexverse_asset_jobs(*, limit=20, max_attempts=5, lease_minut
                         updated_at=now,
                     )
             completed += 1
+        finally:
+            stop_heartbeat.set()
+            heartbeat_thread.join(timeout=2)
 
     return completed
