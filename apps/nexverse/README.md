@@ -384,3 +384,7 @@ Update this report in the same milestone whenever backend or frontend work is me
 
 ### Progress
 - Overall Nexverse estimate remains **34%**. No increase is recorded before executable verification and end-to-end validation.
+
+
+### Additional audit correction
+- During post-change review, the worker completion counter was found to increment even when claim-token fencing correctly rejected a stale worker's finalization. The counter now increments only when the current claim actually commits the completed state. This keeps the management command's reported completion count aligned with durable database state.
