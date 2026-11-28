@@ -1,4 +1,5 @@
 from datetime import timedelta
+from uuid import uuid4
 from unittest.mock import patch
 
 from django.core.management import call_command
@@ -329,6 +330,32 @@ class NexverseAssetProcessingApiTests(APITestCase):
         self.assertGreater(session.processing_metadata["words"], 0)
         self.assertIsNotNone(session.processed_at)
         self.assertEqual(job.status, NexverseAssetProcessingJob.Status.COMPLETED)
+
+    @patch("apps.nexverse.processing_worker.FirebaseProviderRegistry")
+    def test_expired_worker_claim_cannot_overwrite_new_claim_result(self, registry):
+        data = b"Valid manuscript data."
+        session = self.make_uploaded_session(data=data)
+        job = self.queue_processing(session)
+        original_token = job.claim_token
+        replacement_token = uuid4()
+
+        def steal_claim(_reference):
+            NexverseAssetProcessingJob.objects.filter(pk=job.pk).update(
+                claim_token=replacement_token,
+                locked_at=timezone.now(),
+            )
+            return data
+
+        registry.return_value.storage.return_value.download.side_effect = steal_claim
+
+        self.assertEqual(process_pending_nexverse_asset_jobs(limit=1), 0)
+        session.refresh_from_db()
+        job.refresh_from_db()
+        self.assertEqual(session.status, NexverseUploadSession.Status.PROCESSING)
+        self.assertEqual(job.status, NexverseAssetProcessingJob.Status.PROCESSING)
+        self.assertEqual(job.claim_token, replacement_token)
+        self.assertNotEqual(job.claim_token, original_token)
+        self.assertIsNone(session.processed_at)
 
     @patch("apps.nexverse.processing_worker.FirebaseProviderRegistry")
     def test_mime_spoofed_pdf_is_rejected_by_worker(self, registry):
