@@ -337,4 +337,4 @@ class NexverseRoyaltyEntry(AuditableBaseModel):
 
 # Upload lifecycle models are kept in separate modules.
 from .assets import NexverseUploadSession  # noqa: E402,F401
-from .processing_jobs import NexverseAssetProcessingJob  # noqa: E402,F401
+from .processing_jobs import (  # noqa: E402,F401\n    NexverseAssetProcessingJob,\n    NexverseManuscriptExtractionJob,\n)
