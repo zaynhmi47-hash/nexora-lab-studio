@@ -1,4 +1,6 @@
 from datetime import timedelta
+import json
+from io import StringIO
 from uuid import uuid4
 from unittest.mock import patch
 
@@ -459,6 +461,54 @@ class NexverseAssetProcessingClaimTests(APITestCase):
         session.refresh_from_db()
         self.assertEqual(session.status, NexverseUploadSession.Status.PROCESSING)
         self.assertFalse(NexverseAssetProcessingJob.objects.filter(session=session).exists())
+
+    def test_queue_inspection_reports_safe_queue_health(self):
+        queued_session = self.make_uploaded_session(filename="queued.txt")
+        self.queue_processing(queued_session)
+
+        failed_session = self.make_uploaded_session(filename="failed.txt")
+        failed_job = NexverseAssetProcessingJob.objects.create(
+            session=failed_session,
+            status=NexverseAssetProcessingJob.Status.FAILED,
+            attempts=3,
+            last_error="private provider credentials must not appear",
+        )
+        stale_session = self.make_uploaded_session(filename="stale.txt")
+        stale_job = NexverseAssetProcessingJob.objects.create(
+            session=stale_session,
+            status=NexverseAssetProcessingJob.Status.PROCESSING,
+            locked_at=timezone.now() - timedelta(minutes=30),
+            claim_token=uuid4(),
+        )
+
+        output = StringIO()
+        call_command(
+            "inspect_nexverse_asset_queue",
+            "--stale-after-minutes",
+            "15",
+            "--json",
+            stdout=output,
+        )
+        summary = json.loads(output.getvalue())
+
+        self.assertEqual(summary["queued"], 1)
+        self.assertEqual(summary["queuedReady"], 1)
+        self.assertEqual(summary["failed"], 1)
+        self.assertEqual(summary["processing"], 1)
+        self.assertEqual(summary["processingStale"], 1)
+        self.assertNotIn("last_error", summary)
+        self.assertNotIn(failed_job.last_error, output.getvalue())
+        self.assertEqual(stale_job.status, NexverseAssetProcessingJob.Status.PROCESSING)
+
+    def test_queue_inspection_rejects_non_positive_stale_threshold(self):
+        output = StringIO()
+        with self.assertRaises(Exception):
+            call_command(
+                "inspect_nexverse_asset_queue",
+                "--stale-after-minutes",
+                "0",
+                stdout=output,
+            )
 
     def test_lease_heartbeat_refreshes_only_the_current_claim(self):
         user = NexoraUser.objects.create(
