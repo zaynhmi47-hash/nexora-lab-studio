@@ -55,6 +55,8 @@ class NexverseManuscriptExtractionJob(AuditableBaseModel):
     completed_at = models.DateTimeField(null=True, blank=True)
     result_storage_key = models.CharField(max_length=512, blank=True)
     result_bytes = models.PositiveBigIntegerField(default=0)
+    result_sha256 = models.CharField(max_length=64, blank=True)
+    result_expires_at = models.DateTimeField(null=True, blank=True, db_index=True)
     last_error = models.CharField(max_length=500, blank=True)
 
     class Meta:
