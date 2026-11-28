@@ -171,7 +171,7 @@ The product scope includes books, PDFs, articles, video, music, creator/publishe
 
 ### P1 — complete the core publishing lifecycle
 - Finish upload retry/resume UX, progress, cancellation and failure recovery.
-- Add asynchronous processing workers; current processing is synchronous and creator-triggered.
+- Operationalize the asynchronous processing worker with a production scheduler/process manager; add monitoring and alerting for queued, stale, and exhausted jobs.
 - Add PDF text extraction/OCR with resource limits and safe parsing.
 - Add malware scanning and secure private preview/delivery; structural validation is not antivirus.
 - Implement revision/version history, autosave and conflict handling for creator editing.
