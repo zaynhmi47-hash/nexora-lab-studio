@@ -648,6 +648,7 @@ class NexversePdfProcessingTests(APITestCase):
         page.extract_text.return_value = "BAB 1\nPembukaan cerita.\nBAB 2\nKelanjutan cerita."
         reader_class.return_value.is_encrypted = False
         reader_class.return_value.pages.__len__.return_value = 1
+        reader_class.return_value.pages.__iter__.return_value = [page]
 
         proposals = extract_chapter_proposals(
             b"%PDF-1.7\n%%EOF",
