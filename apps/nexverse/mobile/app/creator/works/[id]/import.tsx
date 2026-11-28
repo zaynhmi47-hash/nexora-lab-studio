@@ -30,11 +30,14 @@ export default function ManuscriptImportScreen() {
 
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
     const load = async () => {
       setLoading(true);
       setError('');
       try {
-        const result = await extractCreatorManuscript(assetId, stage => setLoadingStage(stage));
+        const result = await extractCreatorManuscript(assetId, stage => {
+          if (active) setLoadingStage(stage);
+        }, controller.signal);
         if (!active) return;
         setFilename(result.filename);
         setFormat(result.format);
@@ -46,7 +49,10 @@ export default function ManuscriptImportScreen() {
       }
     };
     if (assetId) void load();
-    return () => { active = false; };
+    return () => {
+      active = false;
+      controller.abort();
+    };
   }, [assetId]);
 
   const updateChapter = (index: number, field: 'title' | 'content', value: string) => {
