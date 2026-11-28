@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from html.parser import HTMLParser
+from hashlib import sha256
 import json
 from io import BytesIO
 import re
@@ -242,10 +243,13 @@ class NexverseManuscriptExtractView(APIView):
                 job.completed_at = None
                 job.result_storage_key = ""
                 job.result_bytes = 0
+                job.result_sha256 = ""
+                job.result_expires_at = None
                 job.last_error = ""
                 job.save(update_fields=(
                     "status", "attempts", "available_at", "locked_at", "claim_token",
-                    "completed_at", "result_storage_key", "result_bytes", "last_error", "updated_at",
+                    "completed_at", "result_storage_key", "result_bytes", "result_sha256",
+                    "result_expires_at", "last_error", "updated_at",
                 ))
         return Response({
             "assetId": str(session.id),
@@ -280,11 +284,25 @@ class NexverseManuscriptExtractView(APIView):
                 "code": "MANUSCRIPT_EXTRACTION_FAILED",
                 "status": job.status,
             }, status=422)
+        if not job.result_storage_key or not job.result_sha256:
+            return Response({
+                "detail": "Masa penyimpanan hasil ekstraksi telah berakhir. Jalankan ekstraksi kembali.",
+                "code": "MANUSCRIPT_RESULT_EXPIRED",
+            }, status=410)
+        if job.result_expires_at and job.result_expires_at <= timezone.now():
+            return Response({
+                "detail": "Masa penyimpanan hasil ekstraksi telah berakhir. Jalankan ekstraksi kembali.",
+                "code": "MANUSCRIPT_RESULT_EXPIRED",
+            }, status=410)
         try:
             reference = ObjectReference(namespace="nexverse/manuscript-extractions", key=job.result_storage_key)
             data = FirebaseProviderRegistry().storage().download(reference)
-            if len(data) != job.result_bytes or len(data) > 8 * 1024 * 1024:
-                raise ValueError("Stored extraction result size mismatch.")
+            if (
+                len(data) != job.result_bytes
+                or len(data) > 8 * 1024 * 1024
+                or sha256(data).hexdigest() != job.result_sha256
+            ):
+                raise ValueError("Stored extraction result integrity mismatch.")
             result = json.loads(data.decode("utf-8"))
         except Exception:
             return Response({
