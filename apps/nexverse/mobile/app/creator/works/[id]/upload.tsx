@@ -52,10 +52,16 @@ export default function UploadCenterScreen() {
     void refreshLibrary();
   }, [refreshLibrary]);
 
+  useEffect(() => {
+    if (!library?.items.some(item => item.status === 'processing')) return;
+    const timer = setTimeout(() => { void refreshLibrary(); }, 2500);
+    return () => clearTimeout(timer);
+  }, [library, refreshLibrary]);
+
   const statusLabel = (status: UploadLibraryItem['status']) => ({
     created: 'Menunggu upload',
     uploaded: 'Tersimpan · siap diperiksa',
-    processing: 'Sedang diperiksa',
+    processing: 'Menunggu / sedang diperiksa oleh worker',
     ready: 'Lolos pemeriksaan struktur',
     failed: 'Pemeriksaan gagal · dapat dicoba lagi',
     expired: 'Kedaluwarsa',
@@ -72,7 +78,9 @@ export default function UploadCenterScreen() {
     setSuccess('');
     try {
       const result = await processCreatorAsset(item.id);
-      setSuccess(result.filename + ' lolos pemeriksaan struktur dokumen.');
+      setSuccess(result.status === 'ready'
+        ? result.filename + ' lolos pemeriksaan struktur dokumen.'
+        : result.filename + ' masuk antrean pemeriksaan. Status akan diperbarui otomatis.');
       await refreshLibrary();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Pemeriksaan dokumen gagal.');
