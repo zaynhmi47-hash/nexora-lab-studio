@@ -339,4 +339,5 @@ class NexverseRoyaltyEntry(AuditableBaseModel):
 from .assets import NexverseUploadSession  # noqa: E402,F401
 from .processing_jobs import (  # noqa: E402,F401
     NexverseAssetProcessingJob,
-    NexverseManuscriptExtractionJob,\n)
+    NexverseManuscriptExtractionJob,
+)
