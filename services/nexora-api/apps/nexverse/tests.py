@@ -14,7 +14,7 @@ from .asset_processing import AssetValidationError, inspect_asset
 from .manuscript_pipeline import extract_chapter_proposals
 from .models import NexverseAssetProcessingJob, NexverseAuthor, NexverseChapter, NexverseWork
 from .processing_worker import process_pending_nexverse_asset_jobs, refresh_nexverse_job_lease
-from .manuscript_extraction_worker import process_pending_nexverse_manuscript_extractions
+from .manuscript_extraction_worker import process_pending_nexverse_manuscript_extractions, refresh_nexverse_extraction_lease
 from .processing_jobs import NexverseManuscriptExtractionJob
 
 
@@ -753,6 +753,23 @@ class NexverseManuscriptExtractionQueueTests(APITestCase):
         response = self.client.get(self.endpoint)
 
         self.assertEqual(response.status_code, 404)
+
+    def test_extraction_lease_refresh_is_fenced_by_claim_token(self):
+        token = uuid4()
+        job = NexverseManuscriptExtractionJob.objects.create(
+            session=self.session,
+            status=NexverseManuscriptExtractionJob.Status.PROCESSING,
+            claim_token=token,
+            locked_at=timezone.now() - timedelta(minutes=4),
+        )
+        previous = job.locked_at
+
+        self.assertTrue(refresh_nexverse_extraction_lease(job.pk, token))
+        job.refresh_from_db()
+        self.assertGreater(job.locked_at, previous)
+        self.assertFalse(refresh_nexverse_extraction_lease(job.pk, uuid4()))
+        job.refresh_from_db()
+        self.assertEqual(job.claim_token, token)
 
     def test_queue_inspection_includes_manuscript_extraction_counts(self):
         queued = NexverseManuscriptExtractionJob.objects.create(session=self.session)
