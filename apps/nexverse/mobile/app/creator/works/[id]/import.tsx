@@ -22,7 +22,7 @@ export default function ManuscriptImportScreen() {
   const [filename, setFilename] = useState('');
   const [format, setFormat] = useState('');
   const [chapters, setChapters] = useState<ManuscriptChapterProposal[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(true);\n  const [loadingStage, setLoadingStage] = useState<'queued' | 'processing'>('queued');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -33,7 +33,7 @@ export default function ManuscriptImportScreen() {
       setLoading(true);
       setError('');
       try {
-        const result = await extractCreatorManuscript(assetId);
+        const result = await extractCreatorManuscript(assetId, stage => setLoadingStage(stage));
         if (!active) return;
         setFilename(result.filename);
         setFormat(result.format);
@@ -102,7 +102,7 @@ export default function ManuscriptImportScreen() {
       <Text style={s.subtitle}>Periksa hasil ekstraksi, perbaiki judul dan isi, atur urutan, atau hapus bagian yang tidak diperlukan sebelum menyimpannya ke editor karya.</Text>
 
       {loading ? (
-        <View style={s.loading}><ActivityIndicator color={palette.green} /><Text style={s.muted}>Membaca manuskrip dan menyusun usulan bab…</Text></View>
+        <View style={s.loading}><ActivityIndicator color={palette.green} /><Text style={s.muted}>{loadingStage === 'queued' ? 'Menunggu worker ekstraksi…' : 'Worker sedang membaca dan menyusun usulan bab…'}</Text></View>
       ) : error && chapters.length === 0 ? (
         <View style={s.noticeError}><Text style={s.errorText}>{error}</Text></View>
       ) : (
