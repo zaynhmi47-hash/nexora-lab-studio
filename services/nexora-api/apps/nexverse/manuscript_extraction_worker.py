@@ -111,7 +111,7 @@ def process_pending_nexverse_manuscript_extractions(*, limit=5, max_attempts=3, 
             data = storage.download(source_reference)
             if len(data) != session.expected_size_bytes or len(data) > 50 * 1024 * 1024:
                 raise ValueError("Ukuran manuskrip tidak cocok dengan sesi upload.")
-            expected_digest = session.processing_metadata.get("sha256")
+            expected_digest = (session.processing_metadata or {}).get("sha256")
             if expected_digest and sha256(data).hexdigest() != expected_digest:
                 raise ValueError("Checksum manuskrip berubah setelah validasi upload.")
             proposals = extract_chapter_proposals(data, session.content_type, session.original_filename)
