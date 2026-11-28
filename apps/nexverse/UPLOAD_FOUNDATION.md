@@ -137,3 +137,7 @@ firebase deploy --only storage --project nexora-73cfa
 - The heartbeat interval is bounded to at most 60 seconds and at most one third of the configured lease. The worker stops and joins the heartbeat thread after each job attempt.
 - The creator upload library already exposes `lockedAt`; mobile now displays the latest worker lease refresh time while processing. This is operational visibility, not a promise that a worker is healthy if its database connection or process has failed.
 - Added a focused test for current-token refresh and rejection of a stale token. Django test execution and threaded behavior under the production database still require verification.
+
+
+### Additional audit correction
+- During post-change review, the worker completion counter was found to increment even when claim-token fencing correctly rejected a stale worker's finalization. The counter now increments only when the current claim actually commits the completed state. This keeps the management command's reported completion count aligned with durable database state.
