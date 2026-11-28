@@ -9,6 +9,14 @@ export type LocalUploadAsset = {
   mimeType: string;
   size: number;
 };
+export type UploadProcessingJob = {
+  status: 'queued' | 'processing' | 'completed' | 'failed';
+  attempts: number;
+  availableAt: string;
+  lockedAt: string | null;
+  completedAt: string | null;
+};
+
 export type UploadLibraryItem = {
   id: string;
   assetType: UploadAssetType;
@@ -24,6 +32,7 @@ export type UploadLibraryItem = {
   uploadedAt: string | null;
   processingMetadata: Record<string, string | number | boolean>;
   processingError: string | null;
+  processingJob: UploadProcessingJob | null;
   processedAt: string | null;
 };
 
