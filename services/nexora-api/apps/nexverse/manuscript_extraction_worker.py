@@ -24,6 +24,7 @@ from .processing_jobs import NexverseManuscriptExtractionJob
 logger = logging.getLogger(__name__)
 RESULT_NAMESPACE = "nexverse/manuscript-extractions"
 MAX_RESULT_BYTES = 8 * 1024 * 1024
+RESULT_RETENTION_DAYS = 30
 
 
 def refresh_nexverse_extraction_lease(job_id, claim_token):
@@ -176,6 +177,8 @@ def process_pending_nexverse_manuscript_extractions(*, limit=5, max_attempts=3, 
                     status=NexverseManuscriptExtractionJob.Status.COMPLETED,
                     result_storage_key=result_reference.key,
                     result_bytes=len(encoded),
+                    result_sha256=sha256(encoded).hexdigest(),
+                    result_expires_at=now + timedelta(days=RESULT_RETENTION_DAYS),
                     completed_at=now,
                     locked_at=None,
                     claim_token=None,
