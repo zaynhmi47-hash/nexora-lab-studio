@@ -1,0 +1,126 @@
+from __future__ import annotations
+
+from datetime import timedelta
+
+from django.db import transaction
+from django.db.models import Q
+from django.utils import timezone
+
+from infrastructure.common.types import ObjectReference
+from infrastructure.firebase.registry import FirebaseProviderRegistry
+
+from .asset_processing import AssetValidationError, inspect_asset
+from .assets import NexverseUploadSession
+from .models import NexverseAssetProcessingJob
+
+
+def process_pending_nexverse_asset_jobs(*, limit=20, max_attempts=5, lease_minutes=15):
+    """Process a bounded batch of durable asset jobs; invoke from a separate worker process."""
+    limit = max(1, min(int(limit), 500))
+    max_attempts = max(1, min(int(max_attempts), 20))
+    lease_minutes = max(1, min(int(lease_minutes), 120))
+    completed = 0
+
+    for _ in range(limit):
+        now = timezone.now()
+        with transaction.atomic():
+            job = (
+                NexverseAssetProcessingJob.objects.select_for_update(skip_locked=True)
+                .select_related("session")
+                .filter(
+                    Q(status=NexverseAssetProcessingJob.Status.QUEUED, available_at__lte=now)
+                    | Q(
+                        status=NexverseAssetProcessingJob.Status.PROCESSING,
+                        locked_at__lt=now - timedelta(minutes=lease_minutes),
+                    ),
+                    deleted_at__isnull=True,
+                    session__deleted_at__isnull=True,
+                )
+                .order_by("available_at", "created_at")
+                .first()
+            )
+            if job is None:
+                break
+            job.status = NexverseAssetProcessingJob.Status.PROCESSING
+            job.attempts += 1
+            job.locked_at = now
+            job.last_error = ""
+            job.save(update_fields=("status", "attempts", "locked_at", "last_error", "updated_at"))
+            session = job.session
+            if session.status != NexverseUploadSession.Status.PROCESSING:
+                job.status = NexverseAssetProcessingJob.Status.FAILED
+                job.locked_at = None
+                job.last_error = "Upload session is no longer in processing state."
+                job.save(update_fields=("status", "locked_at", "last_error", "updated_at"))
+                continue
+
+        try:
+            reference = ObjectReference(
+                namespace="nexverse",
+                key=session.storage_path.removeprefix("nexverse/"),
+            )
+            data = FirebaseProviderRegistry().storage().download(reference)
+            if len(data) != session.expected_size_bytes:
+                raise AssetValidationError(
+                    "Downloaded object size does not match the verified upload session."
+                )
+            metadata = inspect_asset(
+                data,
+                asset_type=session.asset_type,
+                content_type=session.content_type,
+                filename=session.original_filename,
+            )
+        except AssetValidationError as exc:
+            message = str(exc)[:500]
+            NexverseUploadSession.objects.filter(pk=session.pk).update(
+                status=NexverseUploadSession.Status.REJECTED,
+                processing_error=message,
+                updated_at=timezone.now(),
+            )
+            NexverseAssetProcessingJob.objects.filter(pk=job.pk).update(
+                status=NexverseAssetProcessingJob.Status.FAILED,
+                locked_at=None,
+                last_error=message,
+                updated_at=timezone.now(),
+            )
+        except Exception as exc:
+            message = (str(exc) or "Processing service is temporarily unavailable.")[:500]
+            retry_at = timezone.now() + timedelta(
+                seconds=min(3600, 30 * (2 ** (job.attempts - 1)))
+            )
+            exhausted = job.attempts >= max_attempts
+            NexverseAssetProcessingJob.objects.filter(pk=job.pk).update(
+                status=(
+                    NexverseAssetProcessingJob.Status.FAILED
+                    if exhausted else NexverseAssetProcessingJob.Status.QUEUED
+                ),
+                locked_at=None,
+                available_at=retry_at,
+                last_error=message,
+                updated_at=timezone.now(),
+            )
+            if exhausted:
+                NexverseUploadSession.objects.filter(pk=session.pk).update(
+                    status=NexverseUploadSession.Status.FAILED,
+                    processing_error="Processing failed after repeated attempts. Retry from Upload Center.",
+                    updated_at=timezone.now(),
+                )
+        else:
+            now = timezone.now()
+            NexverseUploadSession.objects.filter(pk=session.pk).update(
+                status=NexverseUploadSession.Status.READY,
+                processing_metadata=metadata,
+                processing_error="",
+                processed_at=now,
+                updated_at=now,
+            )
+            NexverseAssetProcessingJob.objects.filter(pk=job.pk).update(
+                status=NexverseAssetProcessingJob.Status.COMPLETED,
+                completed_at=now,
+                locked_at=None,
+                last_error="",
+                updated_at=now,
+            )
+            completed += 1
+
+    return completed
