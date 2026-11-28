@@ -27,6 +27,7 @@ MAX_CHAPTER_CHARS = 500_000
 MAX_TEXT_CHARS = 20_000_000
 MAX_IMPORT_TOTAL_CHARS = 20_000_000
 MAX_PDF_PAGES = 500
+MAX_PDF_PAGE_CHARS = 500_000
 
 
 class _TextExtractor(HTMLParser):
@@ -163,6 +164,8 @@ def _pdf_text(data: bytes) -> tuple[str, int]:
                 page_text = page.extract_text() or ""
             except Exception as exc:
                 raise ValueError(f"Teks halaman {page_number} tidak dapat dibaca.") from exc
+            if len(page_text) > MAX_PDF_PAGE_CHARS:
+                raise ValueError(f"Teks halaman {page_number} melebihi batas 500.000 karakter.")
             remaining = MAX_TEXT_CHARS - total
             if len(page_text) > remaining:
                 raise ValueError("Teks PDF melebihi batas ekstraksi 20 juta karakter.")
@@ -170,7 +173,7 @@ def _pdf_text(data: bytes) -> tuple[str, int]:
             if cleaned:
                 parts.append(cleaned)
                 total += len(cleaned)
-        return "\\n\\n".join(parts), page_count
+        return "\n\n".join(parts), page_count
     except ValueError:
         raise
     except Exception as exc:
