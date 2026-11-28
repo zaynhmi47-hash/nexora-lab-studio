@@ -388,3 +388,31 @@ Update this report in the same milestone whenever backend or frontend work is me
 
 ### Additional audit correction
 - During post-change review, the worker completion counter was found to increment even when claim-token fencing correctly rejected a stale worker's finalization. The counter now increments only when the current claim actually commits the completed state. This keeps the management command's reported completion count aligned with durable database state.
+
+
+## Engineering Update — Queue observability
+
+**Date:** 29 November 2026  
+**Branch:** `main`
+
+### Backend operations
+- Added read-only management command `inspect_nexverse_asset_queue`.
+- Reports queued, ready-to-run, delayed retry, processing, stale processing, failed and completed counts, plus oldest queued/lease timestamps.
+- Supports configurable `--stale-after-minutes` (default 15) and machine-readable `--json` output.
+- The report excludes raw exception messages, claim tokens, storage paths, filenames and user identifiers. It does not mutate or retry jobs.
+
+### Regression coverage
+- Added tests for queue state counts, stale-lease detection, omission of sensitive worker error details and invalid stale thresholds.
+
+### Operations
+Run from `services/nexora-api`:
+```bash
+python manage.py inspect_nexverse_asset_queue
+python manage.py inspect_nexverse_asset_queue --stale-after-minutes 20 --json
+```
+Use this output in scheduled monitoring. Tune the stale threshold consistently with worker lease and heartbeat settings; investigate a stale count before manually retrying jobs.
+
+### Verification
+- Changes are committed directly to `main`.
+- Django tests, migration checks, mobile typecheck, Expo diagnostics and Android build have not been executed in this environment. Queue metrics are therefore implemented but not yet runtime-verified.
+- Overall Nexverse estimate remains **34%** pending executable and end-to-end verification.
