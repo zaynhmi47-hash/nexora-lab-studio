@@ -297,6 +297,21 @@ class NexverseAssetProcessingApiTests(APITestCase):
         self.assertEqual(job.status, NexverseAssetProcessingJob.Status.QUEUED)
         return job
 
+    def test_upload_library_exposes_safe_processing_job_state(self):
+        session = self.make_uploaded_session()
+        job = self.queue_processing(session)
+        response = self.client.get(
+            f"/api/v1/nexverse/creator/works/{self.work.id}/uploads/"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        item = next(value for value in response.data["items"] if value["id"] == str(session.id))
+        self.assertEqual(item["processingJob"]["status"], "queued")
+        self.assertEqual(item["processingJob"]["attempts"], 0)
+        self.assertIn("availableAt", item["processingJob"])
+        self.assertNotIn("lastError", item["processingJob"])
+        self.assertEqual(job.status, NexverseAssetProcessingJob.Status.QUEUED)
+
     @patch("apps.nexverse.processing_worker.FirebaseProviderRegistry")
     def test_valid_utf8_manuscript_is_processed_by_background_worker(self, registry):
         data = b"Hello Nexverse\nThis is a chapter."
