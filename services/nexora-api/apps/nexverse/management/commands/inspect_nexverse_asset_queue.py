@@ -67,6 +67,18 @@ class Command(BaseCommand):
         summary["manuscriptExtractionCompleted"] = extraction_jobs.filter(
             status=NexverseManuscriptExtractionJob.Status.COMPLETED
         ).count()
+        summary["manuscriptExtractionResultsExpired"] = extraction_jobs.filter(
+            status=NexverseManuscriptExtractionJob.Status.COMPLETED,
+            result_storage_key__gt="",
+            result_expires_at__isnull=False,
+            result_expires_at__lte=now,
+        ).count()
+        summary["manuscriptExtractionResultsExpiringWithin24Hours"] = extraction_jobs.filter(
+            status=NexverseManuscriptExtractionJob.Status.COMPLETED,
+            result_storage_key__gt="",
+            result_expires_at__gt=now,
+            result_expires_at__lte=now + timedelta(hours=24),
+        ).count()
 
         oldest_queued = jobs.filter(
             status=NexverseAssetProcessingJob.Status.QUEUED,
