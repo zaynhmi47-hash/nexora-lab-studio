@@ -84,6 +84,13 @@ def process_pending_nexverse_manuscript_extractions(*, limit=5, max_attempts=3, 
             )
             if job is None:
                 break
+            if job.attempts >= max_attempts:
+                job.status = NexverseManuscriptExtractionJob.Status.FAILED
+                job.locked_at = None
+                job.claim_token = None
+                job.last_error = "Extraction stopped after repeated worker interruptions."
+                job.save(update_fields=("status", "locked_at", "claim_token", "last_error", "updated_at"))
+                continue
             claim_token = uuid.uuid4()
             job.status = NexverseManuscriptExtractionJob.Status.PROCESSING
             job.attempts += 1
