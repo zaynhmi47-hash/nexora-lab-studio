@@ -88,7 +88,7 @@ firebase deploy --only storage --project nexora-73cfa
   markers; images are decoded and checked for dimensions.
 - Upload Center shows per-asset processing state, metadata, validation errors, retry, and the
   manuscript review action for ready EPUB/TXT files. PDF text extraction, OCR, malware scanning,
-  secure preview delivery, and a background job queue remain subsequent work.
+  secure preview delivery, malware scanning, PDF OCR and media transcoding remain subsequent work.
 
 
 ## Creator Chapter Studio
