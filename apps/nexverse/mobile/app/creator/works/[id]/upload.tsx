@@ -238,6 +238,9 @@ export default function UploadCenterScreen() {
                 {item.processingJob.status === 'queued' ? 'Dalam antrean worker' : 'Worker sedang memeriksa berkas'}
                 {item.processingJob.attempts > 0 ? ' · Percobaan ' + item.processingJob.attempts : ''}
               </Text>
+              {item.processingJob.status === 'processing' && item.processingJob.lockedAt ? (
+                <Text style={s.assetMeta}>Lease worker diperbarui {new Date(item.processingJob.lockedAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}</Text>
+              ) : null}
             ) : null}
             {item.processingError ? <Text style={s.assetError}>{item.processingError}</Text> : null}
             {item.status === 'ready' && item.processingMetadata.format ? <Text style={s.assetMeta}>{String(item.processingMetadata.format)}{typeof item.processingMetadata.words === 'number' ? ' · ' + item.processingMetadata.words.toLocaleString('id-ID') + ' kata' : typeof item.processingMetadata.width === 'number' ? ' · ' + item.processingMetadata.width + ' × ' + item.processingMetadata.height + ' px' : ''}</Text> : null}
