@@ -340,3 +340,25 @@ Update this report in the same milestone whenever backend or frontend work is me
 
 ### Progress
 - Overall product estimate remains **34%**; no increase is recorded until executable verification and end-to-end validation are completed.
+
+
+## Engineering Update — Fenced worker claims
+
+**Date:** 29 November 2026  
+**Branch:** `main`
+
+### Backend
+- Added nullable UUID `claim_token` to `NexverseAssetProcessingJob` with migration `0012_nexverse_processing_job_claim_token`.
+- Each worker claim receives a fresh token. Success, validation rejection and transient retry/failure updates now require the job to remain in `processing` with the same token.
+- Job and upload-session finalization are performed in one database transaction. If a lease expires and another worker claims the job, the older worker cannot overwrite the newer claim's result.
+- The token is internal and is not exposed by the creator upload API.
+
+### Regression coverage
+- Added a test that simulates a replacement claim during storage download and verifies that the stale worker cannot mark the session ready or alter the replacement claim.
+
+### Important boundary
+- Fencing prevents stale workers from committing stale state. It does not stop duplicate computation if a prior worker remains stuck after its lease expires. Processing calls still need bounded execution and a lease longer than expected processing time.
+
+### Verification
+- Migration, Django test suite, mobile typecheck, Expo diagnostics and Android build were not executed in this environment. Runtime and database-lock behavior remain unverified.
+- Overall progress remains **34%** until executable verification and end-to-end checks are completed.
