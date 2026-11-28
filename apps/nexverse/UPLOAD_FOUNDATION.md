@@ -155,3 +155,12 @@ python manage.py inspect_nexverse_asset_queue --stale-after-minutes 20 --json
 The read-only command reports queued, currently eligible, delayed-for-retry, processing, stale-processing, failed and completed job counts, plus the oldest queued and active lease timestamps. The stale threshold is configurable and defaults to 15 minutes. JSON output is intended for deployment monitoring and scheduled health checks.
 
 The command deliberately excludes `last_error`, claim tokens, storage paths, filenames and user identifiers. A stale count is an operational signal, not an automatic retry or mutation; inspect worker/process/database health before taking recovery action. Align the stale threshold with the worker's configured lease and heartbeat interval.
+
+
+## PDF manuscript processing
+
+- The worker parses PDFs with pypdf and records the document page count and title in the upload metadata. A valid PDF must have a readable structure, at least one page, no more than 500 pages, and be readable without a password.
+- The creator extraction endpoint reads text page-by-page and caps extracted text at 20 million characters. The existing chapter detector then proposes sections from common Indonesian/English headings; if no heading is detected, it offers the extracted text as one section.
+- The mobile manuscript review screen accepts the PDF format and retains the same editable title/body, reorder, remove and explicit save-as-draft workflow used for EPUB/TXT.
+- PDF text extraction is not OCR. Image-only/scanned pages may yield no text and should be handled in a later OCR milestone. Structural parsing is not malware scanning. All imported chapters remain drafts until the creator explicitly saves and later submits the work for moderation.
+- Install the backend parser dependency with the service requirements before running the API or worker: pypdf>=5.0,<7.0.
