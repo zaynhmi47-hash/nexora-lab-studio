@@ -782,6 +782,18 @@ class NexverseManuscriptExtractionQueueTests(APITestCase):
         self.assertEqual(queued.status, NexverseManuscriptExtractionJob.Status.QUEUED)
 
     @patch("apps.nexverse.manuscript_extraction_worker.FirebaseProviderRegistry")
+    def test_worker_rejects_manuscript_changed_after_asset_validation(self, registry):
+        self.session.processing_metadata = {"sha256": "not-the-upload-checksum"}
+        self.session.save(update_fields=("processing_metadata", "updated_at"))
+        job = NexverseManuscriptExtractionJob.objects.create(session=self.session)
+        registry.return_value.storage.return_value.download.return_value = self.data
+
+        self.assertEqual(process_pending_nexverse_manuscript_extractions(limit=1), 0)
+        job.refresh_from_db()
+        self.assertEqual(job.status, NexverseManuscriptExtractionJob.Status.FAILED)
+        self.assertIn("Checksum", job.last_error)
+
+    @patch("apps.nexverse.manuscript_extraction_worker.FirebaseProviderRegistry")
     def test_worker_retries_transient_storage_failure(self, registry):
         job = NexverseManuscriptExtractionJob.objects.create(session=self.session)
         registry.return_value.storage.return_value.download.side_effect = RuntimeError("storage offline")
