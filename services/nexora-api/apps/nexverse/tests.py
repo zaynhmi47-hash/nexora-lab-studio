@@ -733,17 +733,9 @@ class NexverseManuscriptExtractionQueueTests(APITestCase):
         self.assertEqual(job.status, NexverseManuscriptExtractionJob.Status.COMPLETED)
         self.assertTrue(job.result_storage_key)
         self.assertGreater(job.result_bytes, 0)
-        stored_payload = {
-            "assetId": str(self.session.id),
-            "filename": "novel.txt",
-            "format": "TXT",
-            "proposals": [
-                {"number": 1, "title": "BAB 1", "content": "Pembukaan cerita.", "characters": 18},
-                {"number": 2, "title": "BAB 2", "content": "Kelanjutan cerita.", "characters": 19},
-            ],
-            "totalChapters": 2,
-        }
-        storage.download.side_effect = [self.data, json.dumps(stored_payload).encode("utf-8")]
+        upload_request = storage.upload.call_args.args[0]
+        stored_result = upload_request.content.getvalue()
+        storage.download.return_value = stored_result
         response = self.client.get(self.endpoint)
 
         self.assertEqual(response.status_code, 200)
