@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from html.parser import HTMLParser
+import json
 from io import BytesIO
 import re
 import zipfile
@@ -8,6 +9,7 @@ from xml.etree import ElementTree
 
 from django.db import IntegrityError, transaction
 from pypdf import PdfReader
+from django.utils import timezone
 from django.utils.text import slugify
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
@@ -19,7 +21,7 @@ from infrastructure.common.types import ObjectReference
 from infrastructure.firebase.registry import FirebaseProviderRegistry
 
 from .assets import NexverseUploadSession
-from .models import NexverseChapter, NexverseWork
+from .models import NexverseChapter, NexverseManuscriptExtractionJob, NexverseWork
 
 
 MAX_CHAPTERS = 200
@@ -214,32 +216,80 @@ class NexverseManuscriptExtractView(APIView):
     authentication_classes = [FirebaseIdentityAuthentication]
     permission_classes = [IsAuthenticated]
 
-    def get(self, request, session_id):
-        session = NexverseUploadSession.objects.filter(
+    def _owned_session(self, request, session_id):
+        return NexverseUploadSession.objects.filter(
             pk=session_id, owner=request.user, work__author__user=request.user,
             asset_type=NexverseUploadSession.AssetType.MANUSCRIPT,
             status=NexverseUploadSession.Status.READY, deleted_at__isnull=True,
         ).first()
+
+    def post(self, request, session_id):
+        session = self._owned_session(request, session_id)
         if session is None:
             return Response({"detail": "Manuskrip siap ekstraksi tidak ditemukan."}, status=404)
-        reference = ObjectReference(namespace="nexverse", key=session.storage_path.removeprefix("nexverse/"))
-        try:
-            data = FirebaseProviderRegistry().storage().download(reference)
-            if len(data) != session.expected_size_bytes or len(data) > 50 * 1024 * 1024:
-                return Response({"detail": "Manuscript size does not match the verified upload session.",
-                                 "code": "MANUSCRIPT_SIZE_MISMATCH"}, status=422)
-            proposals = extract_chapter_proposals(data, session.content_type, session.original_filename)
-        except (ValueError, UnicodeDecodeError, zipfile.BadZipFile, KeyError, ElementTree.ParseError) as exc:
-            return Response({"detail": str(exc), "code": "MANUSCRIPT_EXTRACTION_FAILED"}, status=422)
-        except Exception:
-            return Response({"detail": "Layanan ekstraksi sementara tidak tersedia.", "code": "MANUSCRIPT_EXTRACTION_UNAVAILABLE"}, status=503)
+        job, created = NexverseManuscriptExtractionJob.objects.get_or_create(
+            session=session,
+            defaults={"status": NexverseManuscriptExtractionJob.Status.QUEUED},
+        )
+        if not created and job.status == NexverseManuscriptExtractionJob.Status.FAILED:
+            job.status = NexverseManuscriptExtractionJob.Status.QUEUED
+            job.attempts = 0
+            job.available_at = timezone.now()
+            job.locked_at = None
+            job.claim_token = None
+            job.completed_at = None
+            job.result_storage_key = ""
+            job.result_bytes = 0
+            job.last_error = ""
+            job.save(update_fields=(
+                "status", "attempts", "available_at", "locked_at", "claim_token",
+                "completed_at", "result_storage_key", "result_bytes", "last_error", "updated_at",
+            ))
         return Response({
             "assetId": str(session.id),
-            "filename": session.original_filename,
-            "format": "PDF" if session.content_type == "application/pdf" else "EPUB" if session.content_type == "application/epub+zip" else "TXT",
-            "proposals": [{"number": i + 1, **item, "characters": len(item["content"])} for i, item in enumerate(proposals)],
-            "totalChapters": len(proposals),
-        })
+            "jobId": str(job.id),
+            "status": job.status,
+            "attempts": job.attempts,
+        }, status=status.HTTP_202_ACCEPTED if job.status != NexverseManuscriptExtractionJob.Status.COMPLETED else 200)
+
+    def get(self, request, session_id):
+        session = self._owned_session(request, session_id)
+        if session is None:
+            return Response({"detail": "Manuskrip siap ekstraksi tidak ditemukan."}, status=404)
+        job = NexverseManuscriptExtractionJob.objects.filter(
+            session=session, deleted_at__isnull=True
+        ).first()
+        if job is None:
+            return Response({"detail": "Ekstraksi belum dimasukkan ke antrean."}, status=404)
+        if job.status in {
+            NexverseManuscriptExtractionJob.Status.QUEUED,
+            NexverseManuscriptExtractionJob.Status.PROCESSING,
+        }:
+            return Response({
+                "assetId": str(session.id),
+                "jobId": str(job.id),
+                "status": job.status,
+                "attempts": job.attempts,
+                "availableAt": job.available_at.isoformat(),
+            }, status=202)
+        if job.status == NexverseManuscriptExtractionJob.Status.FAILED:
+            return Response({
+                "detail": "Ekstraksi manuskrip gagal. Coba ulangi atau periksa format berkas.",
+                "code": "MANUSCRIPT_EXTRACTION_FAILED",
+                "status": job.status,
+            }, status=422)
+        try:
+            reference = ObjectReference(namespace="nexverse/manuscript-extractions", key=job.result_storage_key)
+            data = FirebaseProviderRegistry().storage().download(reference)
+            if len(data) != job.result_bytes or len(data) > 8 * 1024 * 1024:
+                raise ValueError("Stored extraction result size mismatch.")
+            result = json.loads(data.decode("utf-8"))
+        except Exception:
+            return Response({
+                "detail": "Hasil ekstraksi sementara tidak dapat dibaca.",
+                "code": "MANUSCRIPT_RESULT_UNAVAILABLE",
+            }, status=503)
+        return Response(result)
 
 
 class NexverseImportManuscriptChaptersView(APIView):
