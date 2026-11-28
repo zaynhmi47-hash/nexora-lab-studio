@@ -233,6 +233,12 @@ export default function UploadCenterScreen() {
             <Text style={s.assetName} numberOfLines={1}>{item.filename}</Text>
             <Text style={s.cardBody}>{item.assetType === 'cover' ? 'Cover' : item.assetType === 'manuscript' ? 'Manuskrip' : 'Lampiran'} · {formatBytes(item.uploadedSizeBytes ?? item.expectedSizeBytes)}</Text>
             <Text style={s.assetStatus}>{statusLabel(item.status)}</Text>
+            {item.status === 'processing' && item.processingJob ? (
+              <Text style={s.assetMeta}>
+                {item.processingJob.status === 'queued' ? 'Dalam antrean worker' : 'Worker sedang memeriksa berkas'}
+                {item.processingJob.attempts > 0 ? ' · Percobaan ' + item.processingJob.attempts : ''}
+              </Text>
+            ) : null}
             {item.processingError ? <Text style={s.assetError}>{item.processingError}</Text> : null}
             {item.status === 'ready' && item.processingMetadata.format ? <Text style={s.assetMeta}>{String(item.processingMetadata.format)}{typeof item.processingMetadata.words === 'number' ? ' · ' + item.processingMetadata.words.toLocaleString('id-ID') + ' kata' : typeof item.processingMetadata.width === 'number' ? ' · ' + item.processingMetadata.width + ' × ' + item.processingMetadata.height + ' px' : ''}</Text> : null}
             {item.status === 'uploaded' || item.status === 'failed' ? <Pressable disabled={processingId !== null} onPress={() => void runProcessing(item)} style={s.processButton}><Text style={s.processText}>{processingId === item.id ? 'Memeriksa…' : item.status === 'failed' ? 'Coba lagi' : 'Periksa berkas'}</Text></Pressable> : null}
