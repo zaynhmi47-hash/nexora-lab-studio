@@ -105,9 +105,9 @@ firebase deploy --only storage --project nexora-73cfa
 ## Concurrent processing protection
 
 - The processing endpoint claims an eligible `uploaded` or `failed` session with a conditional database update.
-- Only one request can transition a given session to `processing`; competing requests receive HTTP 409 with `ASSET_PROCESSING_CONFLICT`.
+- Only one request can transition a given session to `processing`; subsequent requests while processing receive HTTP 202 with the current session state and reuse the existing job.
 - This protects against duplicate creator taps, network retries and concurrent requests starting duplicate work against the same private object.
-- Processing remains synchronous in this milestone; the conditional claim is not a background queue.
+- The conditional claim prevents duplicate transitions; the durable job queue and separate worker are documented below.
 
 
 ## Expired upload recovery and object cleanup
