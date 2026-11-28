@@ -7,6 +7,7 @@ import zipfile
 from xml.etree import ElementTree
 
 from django.db import IntegrityError, transaction
+from pypdf import PdfReader
 from django.utils.text import slugify
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
@@ -25,6 +26,7 @@ MAX_CHAPTERS = 200
 MAX_CHAPTER_CHARS = 500_000
 MAX_TEXT_CHARS = 20_000_000
 MAX_IMPORT_TOTAL_CHARS = 20_000_000
+MAX_PDF_PAGES = 500
 
 
 class _TextExtractor(HTMLParser):
@@ -139,6 +141,42 @@ def _epub_sections(data: bytes) -> list[dict]:
         return sections
 
 
+def _pdf_text(data: bytes) -> tuple[str, int]:
+    try:
+        reader = PdfReader(BytesIO(data), strict=False)
+        if reader.is_encrypted:
+            try:
+                decrypted = reader.decrypt("")
+            except Exception as exc:
+                raise ValueError("PDF terenkripsi dan tidak dapat dibuka tanpa kata sandi.") from exc
+            if not decrypted:
+                raise ValueError("PDF terenkripsi dan tidak dapat dibuka tanpa kata sandi.")
+        page_count = len(reader.pages)
+        if page_count < 1:
+            raise ValueError("PDF tidak memiliki halaman.")
+        if page_count > MAX_PDF_PAGES:
+            raise ValueError("PDF melebihi batas 500 halaman.")
+        parts = []
+        total = 0
+        for page_number, page in enumerate(reader.pages, start=1):
+            try:
+                page_text = page.extract_text() or ""
+            except Exception as exc:
+                raise ValueError(f"Teks halaman {page_number} tidak dapat dibaca.") from exc
+            remaining = MAX_TEXT_CHARS - total
+            if len(page_text) > remaining:
+                raise ValueError("Teks PDF melebihi batas ekstraksi 20 juta karakter.")
+            cleaned = _normalise(page_text)
+            if cleaned:
+                parts.append(cleaned)
+                total += len(cleaned)
+        return "\\n\\n".join(parts), page_count
+    except ValueError:
+        raise
+    except Exception as exc:
+        raise ValueError("Struktur PDF rusak atau tidak dapat dibaca.") from exc
+
+
 def extract_chapter_proposals(data: bytes, content_type: str, filename: str) -> list[dict]:
     if len(data) > 50 * 1024 * 1024:
         raise ValueError("Manuskrip melebihi batas 50 MB.")
@@ -149,8 +187,11 @@ def extract_chapter_proposals(data: bytes, content_type: str, filename: str) -> 
         proposals = _split_text(text)
     elif content_type == "application/epub+zip" and filename.lower().endswith(".epub"):
         proposals = _epub_sections(data)
+    elif content_type == "application/pdf" and filename.lower().endswith(".pdf"):
+        text, _page_count = _pdf_text(data)
+        proposals = _split_text(text)
     else:
-        raise ValueError("Ekstraksi bab saat ini mendukung EPUB dan TXT. PDF perlu modul ekstraksi teks khusus.")
+        raise ValueError("Ekstraksi bab mendukung PDF, EPUB, dan TXT dengan batas pemrosesan.")
     if not proposals:
         raise ValueError("Tidak ditemukan isi bab yang dapat diimpor.")
     cleaned = []
@@ -178,9 +219,6 @@ class NexverseManuscriptExtractView(APIView):
         ).first()
         if session is None:
             return Response({"detail": "Manuskrip siap ekstraksi tidak ditemukan."}, status=404)
-        if session.content_type == "application/pdf":
-            return Response({"detail": "Ekstraksi teks PDF belum diaktifkan. Gunakan EPUB atau TXT untuk saat ini.",
-                             "code": "PDF_EXTRACTION_UNAVAILABLE"}, status=422)
         reference = ObjectReference(namespace="nexverse", key=session.storage_path.removeprefix("nexverse/"))
         try:
             data = FirebaseProviderRegistry().storage().download(reference)
@@ -195,7 +233,7 @@ class NexverseManuscriptExtractView(APIView):
         return Response({
             "assetId": str(session.id),
             "filename": session.original_filename,
-            "format": "EPUB" if session.content_type == "application/epub+zip" else "TXT",
+            "format": "PDF" if session.content_type == "application/pdf" else "EPUB" if session.content_type == "application/epub+zip" else "TXT",
             "proposals": [{"number": i + 1, **item, "characters": len(item["content"])} for i, item in enumerate(proposals)],
             "totalChapters": len(proposals),
         })
