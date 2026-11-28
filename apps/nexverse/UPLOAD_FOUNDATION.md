@@ -129,3 +129,11 @@ firebase deploy --only storage --project nexora-73cfa
 - The queue uses database row locking (`select_for_update(skip_locked=True)`) and a per-claim UUID fencing token. Every completion, rejection and retry update is conditional on the worker still owning that token, so a worker whose lease expired cannot overwrite the result from a newer claim.
 - Lease expiry can still cause duplicate computation if an old worker is stuck in a long storage/inspection call; fencing prevents stale writes, not duplicate CPU/storage work. Keep processing bounded and tune the lease above expected processing duration. Use a production database with row-lock support such as PostgreSQL before running multiple worker processes; use a single worker process in SQLite development environments. No Celery/Redis dependency was introduced.
 - The queue is for structural validation and metadata extraction only. It does not provide malware scanning, PDF OCR, transcoding, publication approval, or reader delivery.
+
+## Worker lease heartbeat
+
+- A claimed processing job refreshes `locked_at` periodically while Storage download and asset inspection are running. The heartbeat uses a separate Django database connection and closes old connections around its thread lifecycle.
+- Lease refresh is conditional on both `status=processing` and the exact `claim_token`. A stale worker therefore cannot refresh a replacement worker's lease; finalization remains fenced by the same token.
+- The heartbeat interval is bounded to at most 60 seconds and at most one third of the configured lease. The worker stops and joins the heartbeat thread after each job attempt.
+- The creator upload library already exposes `lockedAt`; mobile now displays the latest worker lease refresh time while processing. This is operational visibility, not a promise that a worker is healthy if its database connection or process has failed.
+- Added a focused test for current-token refresh and rejection of a stale token. Django test execution and threaded behavior under the production database still require verification.
