@@ -70,7 +70,22 @@ def _session_payload(session):
         "uploadedAt": session.uploaded_at.isoformat() if session.uploaded_at else None,
         "processingMetadata": session.processing_metadata,
         "processingError": session.processing_error or None,
+        "processingJob": _processing_job_payload(session),
         "processedAt": session.processed_at.isoformat() if session.processed_at else None,
+    }
+
+
+def _processing_job_payload(session):
+    try:
+        job = session.processing_job
+    except NexverseAssetProcessingJob.DoesNotExist:
+        return None
+    return {
+        "status": job.status,
+        "attempts": job.attempts,
+        "availableAt": job.available_at.isoformat(),
+        "lockedAt": job.locked_at.isoformat() if job.locked_at else None,
+        "completedAt": job.completed_at.isoformat() if job.completed_at else None,
     }
 
 
@@ -87,7 +102,7 @@ class NexverseUploadSessionListCreateView(APIView):
 
         sessions = NexverseUploadSession.objects.filter(
             work=work, owner=request.user, deleted_at__isnull=True
-        )
+        ).select_related("processing_job")
         asset_type = request.query_params.get("assetType")
         if asset_type:
             if asset_type not in NexverseUploadSession.AssetType.values:
