@@ -362,3 +362,25 @@ Update this report in the same milestone whenever backend or frontend work is me
 ### Verification
 - Migration, Django test suite, mobile typecheck, Expo diagnostics and Android build were not executed in this environment. Runtime and database-lock behavior remain unverified.
 - Overall progress remains **34%** until executable verification and end-to-end checks are completed.
+
+
+## Engineering Update — Processing worker lease heartbeat
+
+**Date:** 29 November 2026  
+**Branch:** `main`
+
+### Backend
+- Added a periodic lease heartbeat during Storage download and asset inspection. It refreshes `locked_at` while the worker is alive, so a valid long-running job is less likely to be reclaimed merely because its initial lease elapsed.
+- Heartbeat updates are fenced by the current claim UUID and processing status. A replaced/stale worker cannot refresh another worker's lease; existing fenced finalization remains the final protection against stale writes.
+- Heartbeat uses its own Django connection lifecycle, a bounded interval (maximum 60 seconds; no more than one third of the configured lease), and is stopped/joined after each job attempt.
+
+### Mobile
+- Upload Center now displays the last worker lease refresh time for assets in active processing, using the existing owner-scoped `lockedAt` field.
+
+### Regression coverage and verification
+- Added a focused test proving a current claim can refresh its lease and a stale token cannot.
+- Source changes were committed directly to `main`. Django tests, threaded behavior against PostgreSQL, mobile typecheck, Expo diagnostics and Android build were not executed in this environment.
+- A heartbeat improves recovery semantics but does not replace worker process supervision, database monitoring or execution timeouts. If a worker is blocked indefinitely, operational timeouts and process supervision are still required.
+
+### Progress
+- Overall Nexverse estimate remains **34%**. No increase is recorded before executable verification and end-to-end validation.
