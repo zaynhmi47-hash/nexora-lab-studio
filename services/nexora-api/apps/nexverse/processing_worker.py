@@ -187,7 +187,7 @@ def process_pending_nexverse_asset_jobs(*, limit=20, max_attempts=5, lease_minut
                         processed_at=now,
                         updated_at=now,
                     )
-            completed += 1
+                    completed += 1
         finally:
             stop_heartbeat.set()
             heartbeat_thread.join(timeout=2)
