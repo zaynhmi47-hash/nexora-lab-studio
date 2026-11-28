@@ -33,6 +33,12 @@ MAX_PDF_PAGES = 500
 MAX_PDF_PAGE_CHARS = 500_000
 
 
+def validate_extraction_result(data: bytes, expected_bytes: int, expected_sha256: str) -> bool:
+    if len(data) != expected_bytes or len(data) > 8 * 1024 * 1024:
+        return False
+    return bool(expected_sha256) and sha256(data).hexdigest() == expected_sha256
+
+
 class _TextExtractor(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -297,11 +303,7 @@ class NexverseManuscriptExtractView(APIView):
         try:
             reference = ObjectReference(namespace="nexverse/manuscript-extractions", key=job.result_storage_key)
             data = FirebaseProviderRegistry().storage().download(reference)
-            if (
-                len(data) != job.result_bytes
-                or len(data) > 8 * 1024 * 1024
-                or sha256(data).hexdigest() != job.result_sha256
-            ):
+            if not validate_extraction_result(data, job.result_bytes, job.result_sha256):
                 raise ValueError("Stored extraction result integrity mismatch.")
             result = json.loads(data.decode("utf-8"))
         except Exception:
