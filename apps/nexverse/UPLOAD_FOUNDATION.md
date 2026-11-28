@@ -141,3 +141,17 @@ firebase deploy --only storage --project nexora-73cfa
 
 ### Additional audit correction
 - During post-change review, the worker completion counter was found to increment even when claim-token fencing correctly rejected a stale worker's finalization. The counter now increments only when the current claim actually commits the completed state. This keeps the management command's reported completion count aligned with durable database state.
+
+
+## Queue health inspection
+
+Run from `services/nexora-api`:
+
+```bash
+python manage.py inspect_nexverse_asset_queue
+python manage.py inspect_nexverse_asset_queue --stale-after-minutes 20 --json
+```
+
+The read-only command reports queued, currently eligible, delayed-for-retry, processing, stale-processing, failed and completed job counts, plus the oldest queued and active lease timestamps. The stale threshold is configurable and defaults to 15 minutes. JSON output is intended for deployment monitoring and scheduled health checks.
+
+The command deliberately excludes `last_error`, claim tokens, storage paths, filenames and user identifiers. A stale count is an operational signal, not an automatic retry or mutation; inspect worker/process/database health before taking recovery action. Align the stale threshold with the worker's configured lease and heartbeat interval.
