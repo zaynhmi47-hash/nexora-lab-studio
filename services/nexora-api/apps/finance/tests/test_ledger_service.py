@@ -8,6 +8,7 @@ from apps.finance.models import (
     FinanceJournalEntry,
     FinanceJournalLine,
     FinanceLedgerAccount,
+    FinanceTransaction,
 )
 from apps.finance.services import FinanceTransactionService
 from apps.finance.services.reversal_service import FinanceReversalService
