@@ -56,6 +56,10 @@ function mapTransaction(item: ApiTransaction): FinanceTransaction {
   };
 }
 
+function makeIdempotencyKey(): string {
+  return 'finance-mobile:' + Date.now().toString(36) + ':' + Math.random().toString(36).slice(2, 14);
+}
+
 export function useTransactionApi() {
   const tenantApi = useTenantApi();
 
@@ -85,7 +89,7 @@ export function useTransactionApi() {
   const createTransaction = useCallback(async (input: CreateTransactionInput) => {
     const response = await tenantApi.request<ApiTransaction>('/finance/transactions/', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ direction: input.direction, amount_minor: input.amountMinor, currency: input.currency ?? 'IDR', category: input.category, description: input.description ?? '', occurred_at: input.occurredAt, reference: input.reference ?? '', idempotency_key: input.idempotencyKey ?? '', metadata: input.metadata ?? {} }),
+      body: JSON.stringify({ direction: input.direction, amount_minor: input.amountMinor, currency: input.currency ?? 'IDR', category: input.category, description: input.description ?? '', occurred_at: input.occurredAt, reference: input.reference ?? '', idempotency_key: input.idempotencyKey ?? makeIdempotencyKey(), metadata: input.metadata ?? {} }),
     });
     return mapTransaction(response.data);
   }, [tenantApi]);
