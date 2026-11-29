@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { AdaptiveHeader, ResponsiveContainer, ResponsiveScaffold } from '@/components/layout';
 import { useFinanceAccountsApi, type FinanceAccount } from '@/lib/features/accounts/accountApi';
 import { useAccountTransactionsApi, type AccountTransaction, type AccountTransactionDirection } from '@/lib/features/accounts/accountTransactionsApi';
@@ -8,6 +8,7 @@ import { useAccountReversalsApi } from '@/lib/features/accounts/accountReversals
 import { useTheme } from '@/lib/theme';
 
 export default function AccountDetailScreen() {
+  const router = useRouter();
   const params = useLocalSearchParams<{ accountId: string }>();
   const accountId = Array.isArray(params.accountId) ? params.accountId[0] : params.accountId;
   const { theme } = useTheme();
@@ -93,7 +94,7 @@ export default function AccountDetailScreen() {
               </View>
               <View style={styles.toolbar}>
                 <View style={styles.copy}><Text style={styles.sectionTitle}>Activity</Text><Text style={styles.muted}>{transactions.length} transactions</Text></View>
-                <Pressable onPress={() => { setError(null); setModalOpen(true); }} style={styles.primary}><Text style={styles.primaryText}>+ Add transaction</Text></Pressable>
+                <View style={styles.toolbarActions}><Pressable onPress={() => router.push({ pathname: '/(tabs)/ledger', params: { accountId } } as never)} style={styles.ledgerButton}><Text style={styles.ledgerButtonText}>Ledger</Text></Pressable><Pressable onPress={() => { setError(null); setModalOpen(true); }} style={styles.primary}><Text style={styles.primaryText}>+ Add</Text></Pressable></View>
               </View>
               {transactions.length === 0 ? <View style={styles.empty}><Text style={styles.sectionTitle}>No transactions yet</Text><Text style={styles.muted}>Add an income or expense to start the account history.</Text></View> :
                 <View style={styles.list}>{transactions.map((item) => (
@@ -144,7 +145,7 @@ function createStyles(theme: ReturnType<typeof useTheme>['theme']) {
     balanceCard: { padding: 22, gap: 8, borderRadius: 18, backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border },
     balance: { color: theme.colors.text, fontSize: 30, fontWeight: '900' },
     toolbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: 16, borderRadius: 16, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface },
-    primary: { minHeight: 42, paddingHorizontal: 14, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.primary },
+    toolbarActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },\n    ledgerButton: { minHeight: 42, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.colors.primary, alignItems: 'center', justifyContent: 'center' },\n    ledgerButtonText: { color: theme.colors.primary, fontSize: 13, fontWeight: '800' },\n    primary: { minHeight: 42, paddingHorizontal: 14, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.primary },
     primaryText: { color: '#fff', fontSize: 13, fontWeight: '800' },
     list: { paddingHorizontal: 16, borderRadius: 16, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface },
     row: { minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: 1, borderBottomColor: theme.colors.border },
