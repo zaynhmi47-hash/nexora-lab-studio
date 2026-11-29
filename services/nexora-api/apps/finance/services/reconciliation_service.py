@@ -145,6 +145,10 @@ class FinanceReconciliationService:
             pending = batch.lines.filter(status=FinanceStatementLine.Status.PENDING).exists()
             batch.status = FinanceStatementImport.Status.RECONCILING if pending else FinanceStatementImport.Status.COMPLETED
             batch.save(update_fields=["status", "updated_at"])
+        counts["duplicates"] = FinanceStatementLine.objects.filter(
+            account=account,
+            status=FinanceStatementLine.Status.DUPLICATE,
+        ).count()
         return counts
 
     @classmethod
