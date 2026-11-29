@@ -115,6 +115,7 @@ class FinanceReconciliationService:
         lines = FinanceStatementLine.objects.select_for_update().filter(
             account=account, status=FinanceStatementLine.Status.PENDING,
         ).select_related("account", "statement_import").order_by("transaction_date", "created_at")
+        batch_ids = list(lines.values_list("statement_import_id", flat=True).distinct())
         counts = {"matched": 0, "unmatched": 0, "ambiguous": 0, "duplicates": 0}
         for line in lines:
             candidates = list(cls._candidate_transactions(line=line)[:2])
@@ -140,7 +141,6 @@ class FinanceReconciliationService:
                          "reference_required": bool(line.reference)},
             )
             counts["matched"] += 1
-        batch_ids = lines.values_list("statement_import_id", flat=True).distinct()
         for batch in FinanceStatementImport.objects.filter(pk__in=batch_ids):
             pending = batch.lines.filter(status=FinanceStatementLine.Status.PENDING).exists()
             batch.status = FinanceStatementImport.Status.RECONCILING if pending else FinanceStatementImport.Status.COMPLETED
