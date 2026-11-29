@@ -47,6 +47,10 @@ class FinanceTransaction(AuditableBaseModel):
     reference = models.CharField(max_length=150, blank=True)
     idempotency_key = models.CharField(max_length=100, blank=True)
     metadata = models.JSONField(default=dict, blank=True)
+    reversal_of = models.OneToOneField(
+        "self", null=True, blank=True, on_delete=models.PROTECT,
+        related_name="reversal",
+    )
 
     class Meta:
         db_table = "finance_transactions"
