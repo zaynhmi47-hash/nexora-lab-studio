@@ -3,9 +3,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { WorkDetail } from '@/services/catalog';
-import { getNexverseApiErrorMessage, getWorkDetail } from '@/services/catalog';
+import { getNexverseApiErrorMessage, getPublishedDocument, getWorkDetail } from '@/services/catalog';
 import { palette } from '@/constants/theme';
-import { addBookmark, getPublishedDocument, listBookmarkedWorks, removeBookmark } from '@/services/reading';
+import { addBookmark, listBookmarkedWorks, removeBookmark } from '@/services/reading';
 
 export default function WorkDetailScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
