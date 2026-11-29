@@ -12,12 +12,12 @@ class FinanceFinancialReportsService:
             entry__status=FinanceJournalEntry.Status.POSTED,
         ).select_related("entry", "ledger_account")
         if as_of is not None:
-            records = records.filter(entry__posted_at__date__lte=as_of)
+            records = records.filter(entry__transaction__occurred_at__date__lte=as_of)
         else:
             if start_date is not None:
-                records = records.filter(entry__posted_at__date__gte=start_date)
+                records = records.filter(entry__transaction__occurred_at__date__gte=start_date)
             if end_date is not None:
-                records = records.filter(entry__posted_at__date__lte=end_date)
+                records = records.filter(entry__transaction__occurred_at__date__lte=end_date)
         return records
 
     @classmethod
