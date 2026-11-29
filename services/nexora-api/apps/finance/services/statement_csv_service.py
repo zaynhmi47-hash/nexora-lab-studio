@@ -92,7 +92,12 @@ class FinanceStatementCSVService:
         if missing:
             raise ValidationError({"mapping": f"Column mapping required for: {', '.join(missing)}."})
         try:
-            reader = csv.DictReader(io.StringIO(csv_text.lstrip("\ufeff")))
+            sample = csv_text.lstrip("\ufeff")[:8192]
+            try:
+                dialect = csv.Sniffer().sniff(sample, delimiters=",;\\t")
+            except csv.Error:
+                dialect = csv.excel
+            reader = csv.DictReader(io.StringIO(csv_text.lstrip("\ufeff")), dialect=dialect)
             headers = reader.fieldnames or []
             if not headers:
                 raise ValidationError({"csv_text": "CSV header row is missing."})
