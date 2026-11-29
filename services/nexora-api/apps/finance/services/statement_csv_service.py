@@ -100,7 +100,8 @@ class FinanceStatementCSVService:
             headers = reader.fieldnames or []
             if not headers:
                 raise ValidationError({"csv_text": "CSV header row is missing."})
-            mapped = [mapping[key] for key in required]
+            column_keys = ("date", "amount", "direction", "description", "reference", "external_id")
+            mapped = [mapping[key] for key in column_keys if mapping.get(key)]
             unknown = [column for column in mapped if column not in headers]
             if unknown:
                 raise ValidationError({"mapping": f"Mapped columns not found: {', '.join(unknown)}."})
