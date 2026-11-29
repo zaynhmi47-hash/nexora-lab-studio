@@ -65,3 +65,17 @@ class FinanceStatementCSVServiceTests(SimpleTestCase):
         )
         self.assertFalse(result["can_import"])
         self.assertIn("Unsupported direction", result["errors"][0]["message"])
+
+    def test_preview_detects_semicolon_delimited_csv(self):
+        csv_text = (
+            "Tanggal;Nominal;Jenis;Keterangan\\n"
+            "29/11/2026;125000;Debit;Pembelian\\n"
+        )
+        result = FinanceStatementCSVService.preview(csv_text=csv_text, mapping={
+            "date": "Tanggal",
+            "amount": "Nominal",
+            "direction": "Jenis",
+            "description": "Keterangan",
+        })
+        self.assertTrue(result["can_import"])
+        self.assertEqual(result["rows"][0]["amount_minor"], 125000)
