@@ -6,6 +6,7 @@ and text-based PDF extraction do not require OCR packages at import time.
 from __future__ import annotations
 
 from io import BytesIO
+import math
 import os
 
 MAX_OCR_PAGES = 50
@@ -54,6 +55,12 @@ def extract_scanned_pdf_pages(data: bytes, page_texts: list[str]) -> dict[int, s
         for index in targets:
             page = document.load_page(index)
             scale = OCR_DPI / 72
+            bounds = page.rect
+            estimated_pixels = math.ceil(bounds.width * scale) * math.ceil(bounds.height * scale)
+            if estimated_pixels > MAX_RENDER_PIXELS:
+                raise ValueError(
+                    f"Resolusi halaman {index + 1} terlalu besar untuk OCR."
+                )
             pixmap = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
             if pixmap.width * pixmap.height > MAX_RENDER_PIXELS:
                 raise ValueError(
