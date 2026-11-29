@@ -509,3 +509,12 @@ python manage.py inspect_nexverse_asset_queue --json
 - The mobile Upload Center exposes inline preview for PDF and image assets through the short-lived URL. EPUB and TXT remain on the manuscript extraction/review flow; they are not advertised as inline previews.
 - Missing ownership, deleted assets, legacy-unscanned files, infected files, and assets not yet ready do not receive a URL. Provider failures return a generic unavailable response without leaking Storage paths or provider errors.
 - Signed URLs are bearer capabilities until expiry. Do not log or persist them. For highly sensitive content, a future authenticated streaming proxy or CDN tokenized delivery layer may be preferable; this endpoint is currently creator-preview only and does not replace reader publication/entitlement delivery.
+
+
+## Reader document delivery
+
+- Work detail reports `documentAvailable` only for a manuscript source explicitly bound to an approved publication by the moderation decision. A ready upload by itself is never considered published.
+- On approval, the moderation transaction clears previous source markers and binds the newest ready, malware-clean PDF/EPUB manuscript. Unscanned, infected, incomplete and subsequently uploaded draft assets remain private. Existing assets default to unpublished after migration and must go through the review workflow to become eligible.
+- `GET /api/v1/nexverse/works/{work_slug}/document/` checks public publication state and issues a five-minute Firebase signed URL only when every published chapter is readable by the requesting account. Anonymous readers need every published chapter marked as free preview; signed-in readers need active paid entitlements for all remaining chapters.
+- The mobile work detail offers a PDF/EPUB handoff only when the approved source exists. The short-lived URL opens in a compatible external viewer. EPUB-derived chapter content remains available through the in-app text reader after creator review and publication.
+- This milestone does not yet embed a native PDF/EPUB rendering engine inside the app. External viewer behavior depends on installed device applications; signed URLs are bearer links until expiry and must not be logged or persisted.
