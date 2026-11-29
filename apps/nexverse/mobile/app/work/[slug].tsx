@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { WorkDetail } from '@/services/catalog';
 import { getNexverseApiErrorMessage, getWorkDetail } from '@/services/catalog';
 import { palette } from '@/constants/theme';
-import { addBookmark, listBookmarkedWorks, removeBookmark } from '@/services/reading';
+import { addBookmark, getPublishedDocument, listBookmarkedWorks, removeBookmark } from '@/services/reading';
 
 export default function WorkDetailScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
@@ -15,6 +15,8 @@ export default function WorkDetailScreen() {
   const [bookmarked, setBookmarked] = useState(false);
   const [bookmarkBusy, setBookmarkBusy] = useState(false);
   const [bookmarkMessage, setBookmarkMessage] = useState<string | null>(null);
+  const [documentBusy, setDocumentBusy] = useState(false);
+  const [documentMessage, setDocumentMessage] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!slug) return;
@@ -57,6 +59,22 @@ export default function WorkDetailScreen() {
       setBookmarkMessage(cause instanceof Error ? cause.message : 'Koleksi memerlukan sesi akun Nexora.');
     } finally {
       setBookmarkBusy(false);
+    }
+  };
+
+
+  const openPublishedDocument = async () => {
+    if (!story || documentBusy) return;
+    setDocumentBusy(true);
+    setDocumentMessage(null);
+    try {
+      const access = await getPublishedDocument(story.slug);
+      await Linking.openURL(access.url);
+      setDocumentMessage('Tautan dokumen berlaku 5 menit dan dibuka melalui aplikasi penampil yang tersedia.');
+    } catch (cause) {
+      setDocumentMessage(cause instanceof Error ? cause.message : 'Dokumen belum dapat dibuka.');
+    } finally {
+      setDocumentBusy(false);
     }
   };
 
@@ -105,6 +123,15 @@ export default function WorkDetailScreen() {
         <Text style={styles.bookmarkText}>{bookmarkBusy ? 'Menyimpan…' : bookmarked ? 'Tersimpan di koleksi' : 'Simpan ke koleksi'}</Text>
       </Pressable>
       {bookmarkMessage ? <Text style={styles.bookmarkMessage}>{bookmarkMessage}</Text> : null}
+      {story.documentAvailable ? (
+        <>
+          <Pressable onPress={() => void openPublishedDocument()} disabled={documentBusy} style={styles.documentButton}>
+            <Ionicons name="document-text-outline" size={18} color={palette.green} />
+            <Text style={styles.documentButtonText}>{documentBusy ? 'Menyiapkan dokumen…' : 'Buka edisi PDF / EPUB'}</Text>
+          </Pressable>
+          {documentMessage ? <Text style={styles.documentMessage}>{documentMessage}</Text> : null}
+        </>
+      ) : null}
       <Text style={styles.section}>Tentang cerita</Text>
       <Text style={styles.synopsis}>{story.synopsis || 'Belum ada sinopsis untuk cerita ini.'}</Text>
       <View style={styles.chapterHeading}><Text style={styles.section}>Daftar bab</Text><Text style={styles.chapterCount}>{story.chapterList.length} bab tersedia</Text></View>
@@ -137,6 +164,7 @@ const styles = StyleSheet.create({
   back: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12, marginBottom: 22 }, backText: { color: palette.ink, fontSize: 13, fontWeight: '600' },
   hero: { flexDirection: 'row', gap: 17, alignItems: 'center' }, cover: { width: 128, height: 174, borderRadius: 14, backgroundColor: palette.mint }, coverFallback: { alignItems: 'center', justifyContent: 'center' },
   heroText: { flex: 1 }, genre: { color: palette.green, fontSize: 9, fontWeight: '800', letterSpacing: 1.4 }, title: { color: palette.ink, fontSize: 23, lineHeight: 28, fontWeight: '800', marginTop: 8 }, author: { color: palette.muted, fontSize: 12, marginTop: 7 }, status: { color: palette.green, fontSize: 11, fontWeight: '700', marginTop: 12 }, rating: { color: palette.muted, fontSize: 10, marginTop: 5 },
+  documentButton: { marginTop: 12, paddingVertical: 12, paddingHorizontal: 15, borderRadius: 12, borderWidth: 1, borderColor: palette.line, backgroundColor: palette.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 }, documentButtonText: { color: palette.greenDark, fontSize: 12, fontWeight: '800' }, documentMessage: { color: palette.muted, fontSize: 10, textAlign: 'center', marginTop: 7 },
   bookmarkButton: { marginTop: 18, paddingVertical: 12, paddingHorizontal: 15, borderRadius: 12, borderWidth: 1, borderColor: palette.green, backgroundColor: palette.mint, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 }, bookmarkText: { color: palette.greenDark, fontSize: 12, fontWeight: '800' }, bookmarkMessage: { color: palette.muted, fontSize: 10, textAlign: 'center', marginTop: 7 },
   stats: { flexDirection: 'row', justifyContent: 'space-around', backgroundColor: palette.surface, borderRadius: 15, padding: 16, marginTop: 22, borderWidth: 1, borderColor: palette.line },
   statValue: { color: palette.ink, fontWeight: '800', fontSize: 17, textAlign: 'center' }, statLabel: { color: palette.muted, fontSize: 10, marginTop: 4, textAlign: 'center' },
