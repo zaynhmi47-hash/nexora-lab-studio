@@ -129,6 +129,9 @@ export default function AccountDetailScreen() {
                       <View key={item.id} style={styles.ledgerAccount}>
                         <Text style={styles.transactionTitle}>{item.name}</Text>
                         <Text style={styles.muted}>{item.account_type}</Text>
+                        <Text style={styles.ledgerAccountBalance}>
+                          {new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(item.balance_minor)}
+                        </Text>
                       </View>
                     ))}
                   </View>
@@ -197,6 +200,7 @@ function createStyles(theme: ReturnType<typeof useTheme>['theme']) {
     ledgerCount: { color: theme.colors.primary, fontSize: 12, fontWeight: '800' },
     ledgerAccounts: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     ledgerAccount: { minWidth: '45%', padding: 10, borderRadius: 10, backgroundColor: theme.colors.background },
+    ledgerAccountBalance: { color: theme.colors.text, fontSize: 13, fontWeight: '900', marginTop: 5 },
     journalEntry: { paddingTop: 12, borderTopWidth: 1, borderTopColor: theme.colors.border, gap: 7 },
     journalLine: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
     journalAmount: { color: theme.colors.text, fontSize: 12, fontWeight: '800' },
