@@ -8,6 +8,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.identity.authentication import FirebaseIdentityAuthentication
+from infrastructure.common.types import ObjectReference
+from infrastructure.firebase.registry import FirebaseProviderRegistry
 
 from .assets import NexverseUploadSession
 from .models import (
@@ -68,6 +70,7 @@ def _moderation_payload(work, include_content=False):
             "verified": work.author.is_verified,
         },
         "chapters": chapters,
+        "documentSource": _moderation_document_source(work) if include_content else None,
         "reviewHistory": [
             {
                 "decision": event.decision,
@@ -77,6 +80,28 @@ def _moderation_payload(work, include_content=False):
             }
             for event in work.review_events.all()
         ],
+    }
+
+
+
+def _moderation_document_source(work):
+    source = NexverseUploadSession.objects.filter(
+        work=work,
+        owner=work.author.user,
+        asset_type=NexverseUploadSession.AssetType.MANUSCRIPT,
+        content_type__in=("application/pdf", "application/epub+zip"),
+        status=NexverseUploadSession.Status.READY,
+        malware_scan_status=NexverseUploadSession.MalwareScanStatus.CLEAN,
+        deleted_at__isnull=True,
+    ).order_by("-processed_at", "-created_at").first()
+    if source is None:
+        return {"available": False}
+    return {
+        "available": True,
+        "filename": source.original_filename,
+        "contentType": source.content_type,
+        "scanStatus": source.malware_scan_status,
+        "sizeBytes": source.uploaded_size_bytes,
     }
 
 
@@ -160,6 +185,9 @@ class NexverseModerationDecisionView(APIView):
                 NexverseModerator.Role.REVIEWER, NexverseModerator.Role.ADMIN
             ):
                 return Response({"detail": "Reviewer or administrator role is required to reject a submission."}, status=403)
+            publish_document = request.data.get("publishDocument", False)
+            if not isinstance(publish_document, bool):
+                return Response({"detail": "publishDocument must be a boolean."}, status=400)
             if decision == "approve":
                 if not work.chapters.exists():
                     return Response({"detail": "A work must contain at least one chapter."}, status=409)
@@ -176,16 +204,18 @@ class NexverseModerationDecisionView(APIView):
                     is_published_source=False,
                     updated_at=now,
                 )
-                published_source = NexverseUploadSession.objects.filter(
-                    work=work,
-                    owner=work.author.user,
-                    asset_type=NexverseUploadSession.AssetType.MANUSCRIPT,
-                    content_type__in=("application/pdf", "application/epub+zip"),
-                    status=NexverseUploadSession.Status.READY,
-                    malware_scan_status=NexverseUploadSession.MalwareScanStatus.CLEAN,
-                    deleted_at__isnull=True,
-                ).order_by("-processed_at", "-created_at").first()
-                if published_source is not None:
+                if publish_document:
+                    published_source = NexverseUploadSession.objects.filter(
+                        work=work,
+                        owner=work.author.user,
+                        asset_type=NexverseUploadSession.AssetType.MANUSCRIPT,
+                        content_type__in=("application/pdf", "application/epub+zip"),
+                        status=NexverseUploadSession.Status.READY,
+                        malware_scan_status=NexverseUploadSession.MalwareScanStatus.CLEAN,
+                        deleted_at__isnull=True,
+                    ).order_by("-processed_at", "-created_at").first()
+                    if published_source is None:
+                        return Response({"detail": "A clean ready PDF/EPUB source is required to publish the document."}, status=409)
                     published_source.is_published_source = True
                     published_source.save(update_fields=("is_published_source", "updated_at"))
                 event_decision = NexverseReviewEvent.Decision.APPROVED
@@ -214,3 +244,53 @@ class NexverseModerationDecisionView(APIView):
             "reviewedAt": work.reviewed_at.isoformat(),
             "reviewNote": work.review_note,
         }, status=status.HTTP_200_OK)
+
+
+class NexverseModerationDocumentPreviewView(APIView):
+    authentication_classes = [FirebaseIdentityAuthentication]
+    permission_classes = [IsAuthenticated, IsActiveNexverseModerator]
+
+    def get(self, request, work_id):
+        if request.nexverse_moderator.role not in (NexverseModerator.Role.PUBLISHER, NexverseModerator.Role.ADMIN):
+            return Response({"detail": "Publisher or administrator role is required to inspect source documents."}, status=403)
+        work = NexverseWork.objects.filter(
+            pk=work_id,
+            review_status=NexverseWork.ReviewStatus.SUBMITTED,
+        ).select_related("author").first()
+        if work is None:
+            return Response({"detail": "Submitted work not found."}, status=404)
+        source = NexverseUploadSession.objects.filter(
+            work=work,
+            owner=work.author.user,
+            asset_type=NexverseUploadSession.AssetType.MANUSCRIPT,
+            content_type__in=("application/pdf", "application/epub+zip"),
+            status=NexverseUploadSession.Status.READY,
+            malware_scan_status=NexverseUploadSession.MalwareScanStatus.CLEAN,
+            deleted_at__isnull=True,
+        ).order_by("-processed_at", "-created_at").first()
+        if source is None:
+            return Response({"detail": "A clean ready source document is unavailable."}, status=404)
+        reference = ObjectReference(
+            namespace="nexverse",
+            key=source.storage_path.removeprefix("nexverse/"),
+        )
+        expires_at = timezone.now() + timezone.timedelta(minutes=5)
+        try:
+            storage = FirebaseProviderRegistry().storage()
+            if not storage.exists(reference):
+                return Response({"detail": "Source document is unavailable."}, status=404)
+            access = storage.create_access_reference(reference, expires_at=expires_at)
+        except Exception:
+            return Response({"detail": "Source document preview is temporarily unavailable."}, status=503)
+        if not access.url:
+            return Response({"detail": "Source document preview is temporarily unavailable."}, status=503)
+        response = Response({
+            "url": access.url,
+            "filename": source.original_filename,
+            "contentType": source.content_type,
+            "expiresAt": expires_at.isoformat(),
+            "expiresInSeconds": 300,
+        })
+        response["Cache-Control"] = "private, no-store"
+        response["Pragma"] = "no-cache"
+        return response
