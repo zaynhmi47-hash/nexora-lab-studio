@@ -4,10 +4,12 @@ on:
   push:
     paths:
       - "services/nexora-api/**"
+      - "apps/dignity/README.md"
       - ".github/workflows/backend-ci.yml"
   pull_request:
     paths:
       - "services/nexora-api/**"
+      - "apps/dignity/README.md"
       - ".github/workflows/backend-ci.yml"
 
 permissions:
