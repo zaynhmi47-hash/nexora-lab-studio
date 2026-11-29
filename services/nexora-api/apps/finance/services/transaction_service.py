@@ -9,6 +9,27 @@ from apps.finance.models import FinanceTransaction
 
 class FinanceTransactionService:
     @staticmethod
+    def _get_idempotent_replay(*, existing: FinanceTransaction, direction: str, amount_minor: int,
+                               category: str, occurred_at, currency: str, description: str,
+                               reference: str, metadata: dict | None) -> FinanceTransaction:
+        requested = {
+            "direction": direction,
+            "amount_minor": amount_minor,
+            "category": category,
+            "occurred_at": occurred_at,
+            "currency": currency,
+            "description": description,
+            "reference": reference,
+            "metadata": {} if metadata is None else metadata,
+        }
+        persisted = {field: getattr(existing, field) for field in requested}
+        if persisted != requested:
+            raise ConflictException(
+                "This idempotency key was already used with a different transaction payload."
+            )
+        return existing
+
+    @staticmethod
     @transaction.atomic
     def create_transaction(*, organization, direction: str, amount_minor: int, category: str,
                            occurred_at, currency: str = "IDR", description: str = "",
@@ -18,7 +39,11 @@ class FinanceTransactionService:
                 organization=organization, idempotency_key=idempotency_key
             ).first()
             if existing is not None:
-                return existing
+                return FinanceTransactionService._get_idempotent_replay(
+                    existing=existing, direction=direction, amount_minor=amount_minor,
+                    category=category, occurred_at=occurred_at, currency=currency,
+                    description=description, reference=reference, metadata=metadata,
+                )
         record = FinanceTransaction(
             organization=organization, direction=direction, amount_minor=amount_minor,
             currency=currency, category=category, description=description,
@@ -33,7 +58,11 @@ class FinanceTransactionService:
                     organization=organization, idempotency_key=idempotency_key
                 ).first()
                 if existing is not None:
-                    return existing
+                    return FinanceTransactionService._get_idempotent_replay(
+                        existing=existing, direction=direction, amount_minor=amount_minor,
+                        category=category, occurred_at=occurred_at, currency=currency,
+                        description=description, reference=reference, metadata=metadata,
+                    )
             raise ConflictException("A transaction with this idempotency key already exists.") from exc
         except ValidationError as exc:
             raise ValidationException("Transaction data is invalid.", details=exc.message_dict) from exc
