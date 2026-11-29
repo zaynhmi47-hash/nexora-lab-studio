@@ -546,6 +546,10 @@ class NexverseAssetProcessingClaimTests(APITestCase):
         return NexverseAssetProcessingJob.objects.get(session=session)
 
     def test_processing_session_cannot_be_claimed_again(self):
+        session = self.make_uploaded_session()
+        session.status = NexverseUploadSession.Status.PROCESSING
+        session.save(update_fields=("status", "updated_at"))
+        job = NexverseAssetProcessingJob.objects.create(session=session)
 
         response = self.client.post(
             f"/api/v1/nexverse/creator/uploads/{session.id}/process/",
@@ -555,9 +559,10 @@ class NexverseAssetProcessingClaimTests(APITestCase):
 
         self.assertEqual(response.status_code, 202)
         session.refresh_from_db()
+        job.refresh_from_db()
         self.assertEqual(session.status, NexverseUploadSession.Status.PROCESSING)
-        job = NexverseAssetProcessingJob.objects.get(session=session)
         self.assertEqual(job.status, NexverseAssetProcessingJob.Status.QUEUED)
+        self.assertEqual(NexverseAssetProcessingJob.objects.filter(session=session).count(), 1)
 
     def test_queue_inspection_reports_safe_queue_health(self):
         queued_session = self.make_uploaded_session(filename="queued.txt")
@@ -854,9 +859,12 @@ class NexverseManuscriptExtractionQueueTests(APITestCase):
         self.assertEqual(status_response.data["status"], "queued")
 
     @patch("apps.nexverse.manuscript_extraction_worker.FirebaseProviderRegistry")
-    def test_worker_stores_proposals_and_api_returns_them_after_completion(self, registry):
+    @patch("apps.nexverse.manuscript_pipeline.FirebaseProviderRegistry")
+    def test_worker_stores_proposals_and_api_returns_them_after_completion(
+        self, result_registry, worker_registry
+    ):
         job = NexverseManuscriptExtractionJob.objects.create(session=self.session)
-        storage = registry.return_value.storage.return_value
+        storage = worker_registry.return_value.storage.return_value
         storage.download.return_value = self.data
 
         self.assertEqual(process_pending_nexverse_manuscript_extractions(limit=1), 1)
@@ -866,7 +874,7 @@ class NexverseManuscriptExtractionQueueTests(APITestCase):
         self.assertGreater(job.result_bytes, 0)
         upload_request = storage.upload.call_args.args[0]
         stored_result = upload_request.content.getvalue()
-        storage.download.return_value = stored_result
+        result_registry.return_value.storage.return_value.download.return_value = stored_result
         response = self.client.get(self.endpoint)
 
         self.assertEqual(response.status_code, 200)
