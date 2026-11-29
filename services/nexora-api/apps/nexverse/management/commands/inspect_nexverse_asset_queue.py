@@ -5,7 +5,8 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db.models import Q
 from django.utils import timezone
 
-from apps.nexverse.models import NexverseAssetProcessingJob, NexverseManuscriptExtractionJob\nfrom apps.nexverse.assets import NexverseUploadSession
+from apps.nexverse.models import NexverseAssetProcessingJob, NexverseManuscriptExtractionJob
+from apps.nexverse.assets import NexverseUploadSession
 
 
 class Command(BaseCommand):
