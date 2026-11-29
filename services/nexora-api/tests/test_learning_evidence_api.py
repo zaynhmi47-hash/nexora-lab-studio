@@ -337,6 +337,28 @@ def test_only_authorized_organization_reviewer_can_review_explicitly_shared_evid
     assert mastery.assessed_by_id == reviewer.id
     assert mastery.assessed_at is not None
 
+    # Revoking consent removes future organization access, but does not erase
+    # the learner-owned historical assessment snapshot or its evidence link.
+    revoke_assessed_evidence = learner_client.delete(
+        "/api/v1/learning/evidence/shares/",
+        {"evidenceId": str(evidence.id), "organizationId": str(organization.id)},
+        format="json",
+    )
+    assert revoke_assessed_evidence.status_code == 204
+    learner_history = learner_client.get("/api/v1/learning/assessment-history/")
+    assert learner_history.status_code == 200
+    historical_event = next(item for item in learner_history.json() if item["id"] == str(event.id))
+    assert historical_event["evidenceId"] == str(evidence.id)
+    assert historical_event["level"] == 3
+    assert reviewer_client.get(
+        f"/api/v1/learning/organizations/{organization.id}/evidence/review/"
+    ).json() == []
+    assert reviewer_client.post(
+        f"/api/v1/learning/organizations/{organization.id}/evidence/{evidence.id}/review/",
+        {"decision": "verified", "reviewNote": "Must be denied after revocation."},
+        format="json",
+    ).status_code == 404
+
     revoked_evidence = LearningEvidence.objects.create(
         user=learner,
         outcome=outcome,
