@@ -84,6 +84,27 @@ class FinanceJournalEntry(AuditableBaseModel):
             models.Index(fields=("finance_account", "entry_date"), name="finance_journal_acct_date_idx"),
         ]
 
+    def clean(self):
+        super().clean()
+        if self.transaction_id and self.finance_account_id:
+            transaction_record = self.transaction
+            if transaction_record.account_id != self.finance_account_id:
+                raise ValidationError({"finance_account": "Journal account must match the source transaction account."})
+            if transaction_record.status != transaction_record.Status.POSTED:
+                raise ValidationError({"transaction": "Only posted transactions can be journaled."})
+        if self.status == self.Status.POSTED:
+            if self.posted_at is None:
+                raise ValidationError({"posted_at": "A posted journal entry requires a posting timestamp."})
+            if self.pk:
+                totals = self.lines.aggregate(
+                    debit=models.Sum("debit_minor"),
+                    credit=models.Sum("credit_minor"),
+                )
+                if (totals["debit"] or 0) != self.debit_total_minor or (totals["credit"] or 0) != self.credit_total_minor:
+                    raise ValidationError("Journal line totals must match the balanced entry totals.")
+                if self.lines.count() < 2:
+                    raise ValidationError("A posted journal entry requires at least two lines.")
+
     def save(self, *args, **kwargs):
         if self.pk and FinanceJournalEntry.objects.filter(pk=self.pk, status=self.Status.POSTED).exists():
             raise ValidationError("Posted journal entries are immutable.")
