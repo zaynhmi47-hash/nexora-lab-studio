@@ -1,11 +1,11 @@
+import { StatusBar } from 'react-native';
 import { Stack } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
 import { colors } from '@/constants/theme';
 
 export default function RootLayout() {
   return (
     <>
-      <StatusBar style="dark" />
+      <StatusBar barStyle="dark-content" backgroundColor={colors.background} />
       <Stack screenOptions={{
         headerStyle: { backgroundColor: colors.background },
         headerTintColor: colors.text,
