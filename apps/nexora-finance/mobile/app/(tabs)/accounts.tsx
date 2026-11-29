@@ -63,7 +63,7 @@ export default function AccountsScreen() {
           <AdaptiveHeader title="Accounts" subtitle="Separate personal money from business finances." />
           <View style={styles.toolbar}>
             <View style={styles.copy}><Text style={styles.title}>Financial accounts</Text><Text style={styles.muted}>{accounts.length} account{accounts.length === 1 ? '' : 's'}</Text></View>
-            <Pressable onPress={() => { setError(null); setModalOpen(true); }} style={styles.primary}><Text style={styles.primaryText}>+ Add account</Text></Pressable>
+            <View style={styles.toolbarActions}><Pressable onPress={() => router.push("/(tabs)/transfer" as never)} style={styles.secondary}><Text style={styles.secondaryText}>Transfer</Text></Pressable><Pressable onPress={() => { setError(null); setModalOpen(true); }} style={styles.primary}><Text style={styles.primaryText}>+ Add account</Text></Pressable></View>
           </View>
           <View style={styles.filters}>
             {(['all', 'personal', 'business'] as const).map((item) => (
@@ -116,6 +116,9 @@ function createStyles(theme: ReturnType<typeof useTheme>['theme']) {
     muted: { color: theme.colors.muted, fontSize: 13, lineHeight: 19 },
     primary: { minHeight: 42, paddingHorizontal: 14, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.primary },
     primaryText: { color: '#fff', fontSize: 13, fontWeight: '800' },
+    toolbarActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    secondary: { minHeight: 42, paddingHorizontal: 13, borderRadius: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: theme.colors.primary },
+    secondaryText: { color: theme.colors.primary, fontSize: 13, fontWeight: '800' },
     filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     filter: { paddingHorizontal: 13, paddingVertical: 9, borderRadius: 10, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface },
     filterActive: { borderColor: theme.colors.primary, backgroundColor: theme.colors.primary + '14' },
