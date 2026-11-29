@@ -180,6 +180,7 @@ class LearningAssessmentHistoryView(APIView):
         ).select_related("outcome", "outcome__competency", "assessed_by")[:100]
         return Response([{
             "id": str(event.id),
+            "evidenceId": str(event.evidence_id) if event.evidence_id else None,
             "outcomeKey": event.outcome.key,
             "outcomeTitle": event.outcome.title,
             "competencyTitle": event.outcome.competency.title,
