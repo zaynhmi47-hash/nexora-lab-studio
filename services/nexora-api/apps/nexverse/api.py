@@ -146,6 +146,7 @@ class NexverseWorkDetailView(APIView):
         )
         work.document_available = NexverseUploadSession.objects.filter(
             work=work,
+            owner=work.author.user,
             asset_type=NexverseUploadSession.AssetType.MANUSCRIPT,
             content_type__in=("application/pdf", "application/epub+zip"),
             is_published_source=True,
