@@ -1,0 +1,93 @@
+# Dignity — Product & Implementation Status
+
+Last updated: 2026-11-29
+
+## Product definition
+
+Dignity is Nexora's lifelong human-development platform. It is not limited to LMS, SIAKAD, or job search. Six bounded domains connect through a privacy-aware Dignity Profile:
+
+- **Learn** — structured learning, practice, outcomes, competency evidence and assessment.
+- **Academic** — institution-authoritative education operations and records.
+- **Grow** — personal goals, habits, reflection, milestones and development reviews.
+- **Career** — career experiences, projects and professional evidence.
+- **Research** — research projects, contributions, outputs and verification.
+- **AI** — consent-aware assistance; not a diagnosis or an authority over official records.
+
+Development cycle: Discover → Assess → Design → Learn → Practice → Reflect → Improve → Demonstrate → repeat.
+
+The ten development pillars are lenses for reflection and planning, not diagnostic scores or rankings.
+
+## Progress dashboard
+
+**Estimated feature implementation: 62%**  
+**Production/release readiness: 30%**
+
+These are roadmap estimates, not measured code coverage. Feature completion and release readiness are tracked separately. A feature is not marked fully complete until its backend contract, frontend integration, authorization/privacy behavior, automated tests and CI checks are verified.
+
+| Workstream | Estimate | Current state |
+|---|---:|---|
+| Parent app, identity and organization context | 85% | Main shell, Nexora identity session, organization context and domain navigation implemented |
+| Learn | 75% | Courses, lesson content, quizzes, progress, competencies, evidence, review and development planning implemented in code |
+| Grow | 70% | Goals, journal, habits, insights, timeline, milestones and reviews implemented in code |
+| Academic | 55% | Curriculum, offerings, enrollment, KRS/prerequisites, schedules, gradebook and progress foundations implemented in code |
+| Career | 40% | Experience and project workflows implemented; deeper career planning and matching remain |
+| Research | 60% | Projects, contributions, outputs and verification workflow implemented; broader collaboration/publishing remains |
+| AI | 5% | Product boundaries and navigation only; provider/model integration is not claimed |
+| Cross-domain profile, evidence and governance | 55% | Identity and evidence links exist; deeper aggregation, consent UX and operational controls remain |
+
+### Completed implementation slices (code present on this recovery branch)
+
+- Dignity parent mobile experience and domain navigation.
+- Nexora Identity session integration and active organization context.
+- Learn course/lesson/quiz/progress flows and modular lesson content.
+- Competency taxonomy, evidence portfolio, evidence sharing/review, explicit mastery assessment, assessment history and development plans/tasks.
+- Grow goals, private journal, habits, insights, timeline, milestones and development reviews.
+- Academic foundations for curriculum, course offerings, enrollment, study plans/KRS, prerequisite validation, schedules, gradebook and progress.
+- Career experience/project APIs and mobile flows.
+- Research project/output/contribution flows and evidence verification.
+- CI/workflow guardrails and product/security documentation.
+
+### Not yet complete / not claimed
+
+- AI provider integration and production AI governance.
+- Production deployment, observability, backup/restore, load/security testing and operational runbooks.
+- Full web parity for all mobile domains.
+- End-to-end tests across identity → domain APIs → mobile UX.
+- Production-grade private file delivery, malware scanning and retention workflows.
+- Full institutional onboarding, policy configuration and reporting.
+- Accessibility and device QA across supported Android/iOS devices.
+
+## Parallel implementation policy
+
+Every vertical slice is developed in parallel:
+
+1. **Backend:** models/migrations, domain services, API contract, authorization, audit and regression tests.
+2. **Frontend:** Expo Router screens, typed API integration, loading/empty/error states, mutation feedback and navigation.
+3. **Integration:** validate API request/response contracts and privacy boundaries across both sides.
+4. **Verification:** run backend CI, frontend typecheck/build, API guardrails and dependency-boundary checks.
+5. **Documentation:** update this file and the relevant domain README after each completed stage.
+
+Backend is not treated as a prerequisite phase that must finish before frontend begins. Both sides progress together against explicit contracts.
+
+## Recovery note
+
+The previous Dignity PR #40 was closed without being merged. Its Dignity-related changes were therefore not assumed to exist on `main`. The 204 changed paths from that implementation were ported onto a new branch based on the current `main` commit, preserving newer unrelated `main` work. This recovery branch is `feat/dignity-parallel-evidence-foundation`. CI validation of the recovered tree is pending; do not merge until all checks pass and the diff is reviewed.
+
+## Next implementation stages
+
+1. Verify the recovered backend/frontend baseline and correct any integration or migration drift.
+2. Finish the competency assessment workflow end-to-end: verified evidence → authorized assessor → versioned rubric → criterion scores → immutable assessment history → profile/portfolio projection.
+3. Complete evidence sharing and reviewer workspace contract validation, including consent revocation behavior.
+4. Harden Growth and Career cross-domain evidence provenance without exposing private journals or personal reflections.
+5. Complete Academic ↔ Learn outcome mapping and institution-scoped learner views.
+6. Add end-to-end contract tests, accessibility checks and small-device UI QA.
+7. Design AI integration only after consent, context filtering, provider policy and audit boundaries are explicit.
+
+## Privacy and authority rules
+
+- Personal Grow data and journals are private by default.
+- Organization membership or selection does not grant access to personal evidence.
+- Evidence verification does not automatically increase competency mastery.
+- Mastery changes only through an explicit, authorized assessment workflow.
+- AI output is advisory and must not silently change grades, attendance, KRS, enrollment or official records.
+- Academic source-of-truth remains institution-authoritative; Dignity Profile is an aggregation view, not a permission bypass.
