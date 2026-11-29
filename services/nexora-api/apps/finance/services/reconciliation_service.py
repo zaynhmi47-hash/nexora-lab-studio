@@ -1,0 +1,185 @@
+from datetime import timedelta
+
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+
+from apps.finance.models import (
+    FinanceReconciliationEvent,
+    FinanceStatementImport,
+    FinanceStatementLine,
+    FinanceTransaction,
+)
+
+
+class FinanceReconciliationService:
+    @staticmethod
+    def _same_statement_fingerprint(*, account, row, exclude_id=None):
+        candidates = FinanceStatementLine.objects.filter(
+            account=account,
+            amount_minor=row["amount_minor"],
+            direction=row["direction"],
+            currency=row.get("currency", "IDR"),
+            transaction_date__date=row["transaction_date"].date(),
+        ).exclude(status=FinanceStatementLine.Status.DUPLICATE)
+        if exclude_id:
+            candidates = candidates.exclude(pk=exclude_id)
+        reference = (row.get("reference") or "").strip().casefold()
+        external_id = (row.get("external_id") or "").strip()
+        for candidate in candidates.order_by("created_at"):
+            if external_id and candidate.external_id == external_id:
+                return candidate
+            candidate_reference = (candidate.reference or "").strip().casefold()
+            if reference and candidate_reference == reference:
+                return candidate
+            if not reference and not candidate_reference:
+                left = (row.get("description") or "").strip().casefold()
+                right = (candidate.description or "").strip().casefold()
+                if left and left == right:
+                    return candidate
+        return None
+
+    @classmethod
+    @transaction.atomic
+    def import_statement(cls, *, account, source_name, lines, actor=None, external_account_ref="",
+                         statement_start=None, statement_end=None):
+        if not lines:
+            raise ValidationError("At least one statement line is required.")
+        if len(lines) > 5000:
+            raise ValidationError("A single import is limited to 5,000 statement lines.")
+        batch = FinanceStatementImport.objects.create(
+            account=account,
+            source_name=source_name,
+            external_account_ref=external_account_ref,
+            statement_start=statement_start,
+            statement_end=statement_end,
+        )
+        imported = 0
+        duplicates = 0
+        for row in lines:
+            values = {
+                "external_id": (row.get("external_id") or "").strip(),
+                "transaction_date": row["transaction_date"],
+                "direction": row["direction"],
+                "amount_minor": row["amount_minor"],
+                "currency": row.get("currency", "IDR"),
+                "description": row.get("description", ""),
+                "reference": row.get("reference", ""),
+            }
+            duplicate = cls._same_statement_fingerprint(account=account, row=values)
+            line = FinanceStatementLine.objects.create(
+                account=account,
+                statement_import=batch,
+                **values,
+                status=FinanceStatementLine.Status.DUPLICATE if duplicate else FinanceStatementLine.Status.PENDING,
+                duplicate_of=duplicate,
+            )
+            event_type = (
+                FinanceReconciliationEvent.EventType.DUPLICATE_DETECTED
+                if duplicate else FinanceReconciliationEvent.EventType.IMPORTED
+            )
+            FinanceReconciliationEvent.objects.create(
+                statement_line=line,
+                event_type=event_type,
+                actor=actor,
+                details={"source_name": source_name, "duplicate_of": str(duplicate.pk) if duplicate else None},
+            )
+            imported += 1
+            duplicates += int(duplicate is not None)
+        batch.imported_count = imported
+        batch.save(update_fields=["imported_count", "updated_at"])
+        return {"batch": batch, "imported_count": imported, "duplicate_count": duplicates}
+
+    @staticmethod
+    def _candidate_transactions(*, line):
+        start = line.transaction_date - timedelta(days=1)
+        end = line.transaction_date + timedelta(days=1)
+        candidates = FinanceTransaction.objects.active().filter(
+            account=line.account,
+            status=FinanceTransaction.Status.POSTED,
+            direction=line.direction,
+            amount_minor=line.amount_minor,
+            currency=line.currency,
+            occurred_at__gte=start,
+            occurred_at__lte=end,
+            reversal__isnull=True,
+        ).exclude(reconciled_statement_line__isnull=False)
+        if line.reference:
+            candidates = candidates.filter(reference__iexact=line.reference)
+        return candidates.order_by("occurred_at")
+
+    @classmethod
+    @transaction.atomic
+    def auto_match(cls, *, account, actor=None):
+        lines = FinanceStatementLine.objects.select_for_update().filter(
+            account=account, status=FinanceStatementLine.Status.PENDING,
+        ).select_related("account", "statement_import").order_by("transaction_date", "created_at")
+        counts = {"matched": 0, "unmatched": 0, "ambiguous": 0, "duplicates": 0}
+        for line in lines:
+            candidates = list(cls._candidate_transactions(line=line)[:2])
+            if not candidates:
+                counts["unmatched"] += 1
+                continue
+            if len(candidates) > 1:
+                counts["ambiguous"] += 1
+                continue
+            record = candidates[0]
+            line.status = FinanceStatementLine.Status.MATCHED
+            line.matched_transaction = record
+            line.match_method = FinanceStatementLine.MatchMethod.AUTOMATIC
+            line.matched_at = timezone.now()
+            line.matched_by = actor
+            line.save()
+            FinanceReconciliationEvent.objects.create(
+                statement_line=line,
+                event_type=FinanceReconciliationEvent.EventType.AUTO_MATCHED,
+                transaction=record,
+                actor=actor,
+                details={"rule": "same_account_direction_amount_currency_and_date_within_one_day",
+                         "reference_required": bool(line.reference)},
+            )
+            counts["matched"] += 1
+        batch_ids = lines.values_list("statement_import_id", flat=True).distinct()
+        for batch in FinanceStatementImport.objects.filter(pk__in=batch_ids):
+            pending = batch.lines.filter(status=FinanceStatementLine.Status.PENDING).exists()
+            batch.status = FinanceStatementImport.Status.RECONCILING if pending else FinanceStatementImport.Status.COMPLETED
+            batch.save(update_fields=["status", "updated_at"])
+        return counts
+
+    @classmethod
+    @transaction.atomic
+    def manual_match(cls, *, account, statement_line_id, transaction_id, actor, reason):
+        if not reason or not reason.strip():
+            raise ValidationError({"reason": "A reason is required for manual reconciliation."})
+        line = FinanceStatementLine.objects.select_for_update().filter(
+            pk=statement_line_id, account=account,
+        ).first()
+        if line is None:
+            raise ValidationError("Statement line was not found in this finance account.")
+        if line.status != FinanceStatementLine.Status.PENDING:
+            raise ValidationError("Only pending statement lines can be manually matched.")
+        record = FinanceTransaction.objects.select_for_update().filter(
+            pk=transaction_id, account=account, status=FinanceTransaction.Status.POSTED,
+        ).first()
+        if record is None:
+            raise ValidationError("Posted transaction was not found in this finance account.")
+        if (record.direction, record.amount_minor, record.currency) != (
+            line.direction, line.amount_minor, line.currency,
+        ):
+            raise ValidationError("Statement and internal transaction amount, direction, and currency must match.")
+        if FinanceStatementLine.objects.filter(matched_transaction=record).exists():
+            raise ValidationError("This internal transaction has already been reconciled.")
+        line.status = FinanceStatementLine.Status.MATCHED
+        line.matched_transaction = record
+        line.match_method = FinanceStatementLine.MatchMethod.MANUAL
+        line.matched_at = timezone.now()
+        line.matched_by = actor
+        line.save()
+        FinanceReconciliationEvent.objects.create(
+            statement_line=line,
+            event_type=FinanceReconciliationEvent.EventType.MANUALLY_MATCHED,
+            transaction=record,
+            actor=actor,
+            details={"reason": reason.strip()},
+        )
+        return line
