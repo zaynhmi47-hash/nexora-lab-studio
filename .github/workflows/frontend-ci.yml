@@ -9,6 +9,7 @@ on:
     paths:
       - 'apps/**/mobile/**'
       - 'apps/**/web/**'
+      - 'apps/dignity/README.md'
       - 'packages/**'
       - 'package.json'
       - 'pnpm-workspace.yaml'
@@ -21,6 +22,7 @@ on:
     paths:
       - 'apps/**/mobile/**'
       - 'apps/**/web/**'
+      - 'apps/dignity/README.md'
       - 'packages/**'
       - 'package.json'
       - 'pnpm-workspace.yaml'
