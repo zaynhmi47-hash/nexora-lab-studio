@@ -28,6 +28,11 @@ export default function ProfileScreen() {
       <View style={{ flex: 1 }}><Text style={styles.settingsText}>Skill profile & evidence</Text><Text style={styles.rowDetail}>Competencies, portfolio and assessed mastery</Text></View>
       <Ionicons name="chevron-forward" size={16} color={colors.muted} />
     </Pressable>
+    <Pressable onPress={() => router.push('/consent-center')} style={styles.settings}>
+      <Ionicons name="shield-checkmark-outline" size={18} color={colors.primary} />
+      <View style={{ flex: 1 }}><Text style={styles.settingsText}>Consent & privacy center</Text><Text style={styles.rowDetail}>Review and revoke organization evidence access</Text></View>
+      <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+    </Pressable>
     <Pressable onPress={() => router.push('/evidence-review')} style={styles.settings}>
       <Ionicons name="clipboard-outline" size={18} color={colors.primary} />
       <View style={{ flex: 1 }}><Text style={styles.settingsText}>Organization evidence review</Text><Text style={styles.rowDetail}>For organization owners and authorized reviewers</Text></View>
