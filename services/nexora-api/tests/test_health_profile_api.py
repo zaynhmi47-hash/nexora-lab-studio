@@ -1,3 +1,5 @@
+import uuid
+
 import pytest
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -115,3 +117,54 @@ def test_owner_can_grant_and_grantee_can_revoke_via_api():
     assert revoked.status_code == 200
     assert revoked.data["data"]["revoked"] is True
     assert caregiver_client.get(f"/api/v1/health/profiles/{profile.pk}/").status_code == 404
+
+
+
+@pytest.mark.django_db
+def test_grant_unknown_grantee_returns_validation_error_instead_of_server_error():
+    owner = make_user("health-owner@example.com")
+    profile = HealthProfile.objects.create(owner=owner, display_name="Private")
+    client = APIClient()
+    client.force_authenticate(user=owner)
+
+    response = client.post(
+        f"/api/v1/health/profiles/{profile.pk}/access-grants/",
+        {
+            "grantee_id": str(uuid.uuid4()),
+            "scopes": ["profile.read"],
+            "policy_version": "v1",
+        },
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert "grantee_id" in response.data
+
+
+@pytest.mark.django_db
+def test_grant_or_revoke_unknown_profile_returns_validation_error():
+    owner = make_user("health-owner@example.com")
+    caregiver = make_user("health-caregiver@example.com")
+    missing_profile_id = uuid.uuid4()
+    client = APIClient()
+    client.force_authenticate(user=owner)
+
+    granted = client.post(
+        f"/api/v1/health/profiles/{missing_profile_id}/access-grants/",
+        {
+            "grantee_id": str(caregiver.pk),
+            "scopes": ["profile.read"],
+            "policy_version": "v1",
+        },
+        format="json",
+    )
+    revoked = client.delete(
+        f"/api/v1/health/profiles/{missing_profile_id}/access-grants/",
+        {"grantee_id": str(caregiver.pk)},
+        format="json",
+    )
+
+    assert granted.status_code == 400
+    assert "profile_id" in granted.data
+    assert revoked.status_code == 400
+    assert "profile_id" in revoked.data

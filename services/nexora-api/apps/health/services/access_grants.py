@@ -83,13 +83,19 @@ def grant_profile_access(
     if expires_at is not None and expires_at <= now:
         raise ValidationError({"expires_at": "The access expiry must be in the future."})
 
-    profile = HealthProfile.objects.select_for_update().get(pk=profile_id, deleted_at__isnull=True)
+    try:
+        profile = HealthProfile.objects.select_for_update().get(pk=profile_id, deleted_at__isnull=True)
+    except HealthProfile.DoesNotExist as exc:
+        raise ValidationError({"profile_id": "Health profile is not available."}) from exc
     if profile.status != HealthProfile.Status.ACTIVE:
         raise PermissionDenied("Archived health profiles cannot grant access.")
     if profile.owner_id != actor.pk:
         raise PermissionDenied("Only the health-profile owner may grant access.")
 
-    grantee = NexoraUser.objects.select_for_update().get(pk=grantee_id)
+    try:
+        grantee = NexoraUser.objects.select_for_update().get(pk=grantee_id)
+    except NexoraUser.DoesNotExist as exc:
+        raise ValidationError({"grantee_id": "The selected Nexora identity is not available."}) from exc
     if grantee.status != NexoraUser.Status.ACTIVE:
         raise PermissionDenied("Access can only be granted to an active Nexora identity.")
     if grantee.pk == profile.owner_id:
@@ -156,7 +162,10 @@ def grant_profile_access(
 def revoke_profile_access(*, actor: NexoraUser, profile_id, grantee_id) -> bool:
     """Revoke delegated access. The owner or the grantee may revoke it."""
     _require_active_actor(actor)
-    profile = HealthProfile.objects.select_for_update().get(pk=profile_id, deleted_at__isnull=True)
+    try:
+        profile = HealthProfile.objects.select_for_update().get(pk=profile_id, deleted_at__isnull=True)
+    except HealthProfile.DoesNotExist as exc:
+        raise ValidationError({"profile_id": "Health profile is not available."}) from exc
     if profile.owner_id != actor.pk and str(actor.pk) != str(grantee_id):
         raise PermissionDenied("Only the profile owner or the grantee may revoke this access.")
 
