@@ -79,14 +79,13 @@ firebase deploy --only storage --project nexora-73cfa
 
 - 50 MiB per file; resumable Firebase Storage upload is enabled on the client.
 - Manuscripts: PDF, EPUB, TXT. Covers: JPEG, PNG, WEBP. Attachments: PDF, JPEG, PNG.
-- Asset validation now runs through a durable database-backed job queue. Start a worker with `python manage.py run_nexverse_asset_worker --limit 20`; schedule it as a separate long-running/periodic process in deployment. The API only enqueues work and returns HTTP 202. The worker uses a 15-minute lease, recovers stale processing jobs, retries transient failures with exponential backoff, and marks a session failed after five attempts. This is **not** antivirus or
-  malware scanning, a complete PDF parser/OCR engine, moderation approval, or publication.
+- Asset validation now runs through a durable database-backed job queue. Start a worker with `python manage.py run_nexverse_asset_worker --limit 20`; schedule it as a separate long-running/periodic process in deployment. The API only enqueues work and returns HTTP 202. The worker uses a 15-minute lease, recovers stale processing jobs, retries transient failures with exponential backoff, and marks a session failed after five attempts. This is **not** antivirus/malware scanning, moderation approval, or publication.
 - TXT extracts UTF-8 word/character counts and a short private preview; EPUB checks ZIP limits,
   safe paths, the EPUB mimetype/container/package, and title metadata; PDF checks basic header/end
   markers; images are decoded and checked for dimensions.
 - Upload Center shows per-asset processing state, metadata, validation errors, retry, and the
-  manuscript review action for ready PDF/EPUB/TXT files. OCR for scanned PDFs, malware scanning,
-  secure preview delivery and media transcoding remain subsequent work.
+  manuscript review action for ready PDF/EPUB/TXT files. Bounded OCR is integrated in the separate
+  manuscript extraction worker. Malware scanning, secure preview delivery and media transcoding remain subsequent work.
 
 
 ## Creator Chapter Studio
