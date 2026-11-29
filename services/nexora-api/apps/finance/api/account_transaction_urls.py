@@ -1,7 +1,7 @@
 from django.urls import path
 
 from apps.finance.api.account_transaction_views import FinanceAccountTransactionAPIView
-from apps.finance.api.ledger_views import FinanceAccountJournalAPIView, FinanceAccountLedgerAPIView
+from apps.finance.api.ledger_views import FinanceAccountJournalAPIView, FinanceAccountLedgerAPIView, FinanceAccountTrialBalanceAPIView
 from apps.finance.api.reversal_views import FinanceTransactionReversalAPIView
 
 urlpatterns = [
@@ -9,4 +9,5 @@ urlpatterns = [
     path("<uuid:account_id>/transactions/<uuid:transaction_id>/reverse/", FinanceTransactionReversalAPIView.as_view(), name="finance-transaction-reversal"),
     path("<uuid:account_id>/ledger-accounts/", FinanceAccountLedgerAPIView.as_view(), name="finance-account-ledger-accounts"),
     path("<uuid:account_id>/journals/", FinanceAccountJournalAPIView.as_view(), name="finance-account-journals"),
+    path("<uuid:account_id>/trial-balance/", FinanceAccountTrialBalanceAPIView.as_view(), name="finance-account-trial-balance"),
 ]
