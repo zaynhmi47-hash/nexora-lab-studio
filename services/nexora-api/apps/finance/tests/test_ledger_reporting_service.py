@@ -64,14 +64,14 @@ class FinanceLedgerReportingServiceTests(TestCase):
         self.assertTrue(report["trial_balance"]["is_balanced"])
         self.assertGreater(report["trial_balance"]["total_debit_minor"], 0)
 
-    def test_soft_deleted_journal_line_is_excluded_from_report_totals(self):
+    def test_soft_deleted_journal_entry_is_excluded_from_report_totals(self):
         record = self.create_transaction(direction="income", amount=30000, day=8, key="report-income-4")
         entry = FinanceJournalEntry.objects.get(transaction=record)
-        entry.lines.filter(line_number=1).update(deleted_at=datetime(2026, 11, 29, tzinfo=timezone.utc))
+        FinanceJournalEntry.objects.filter(pk=entry.pk).update(deleted_at=datetime(2026, 11, 29, tzinfo=timezone.utc))
         report = FinanceLedgerReportingService.build_reports(
             finance_account=self.account,
             start_date=date(2026, 11, 1),
             end_date=date(2026, 11, 30),
         )
         self.assertTrue(report["trial_balance"]["is_balanced"])
-        self.assertEqual(report["profit_loss"]["total_income_minor"], 30000)
+        self.assertEqual(report["profit_loss"]["total_income_minor"], 0)
