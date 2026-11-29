@@ -149,6 +149,8 @@ class ResearchOutputMappingService:
             output=output,
             created_by=user,
             deleted_at__isnull=True,
+            output__verification_cases__status=ResearchEvidenceVerification.Status.VERIFIED,
+            output__verification_cases__deleted_at__isnull=True,
             outcome__deleted_at__isnull=True,
             outcome__is_published=True,
             outcome__competency__deleted_at__isnull=True,
