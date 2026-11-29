@@ -230,6 +230,7 @@ class NexverseUploadSessionApiTests(APITestCase):
         self.assertEqual(response.data["items"][0]["status"], "created")
         self.assertEqual(response.data["counts"]["created"], 1)
         self.assertEqual(response.data["counts"]["uploaded"], 0)
+        self.assertNotIn("storagePath", response.data["items"][0])
 
     def test_upload_library_supports_asset_type_filter(self):
         self.post_upload({
