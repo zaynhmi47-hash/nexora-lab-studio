@@ -52,6 +52,38 @@ class FinanceTransactionReversalAPIView(APIView):
         if not isinstance(description, str):
             raise ValidationError({"description": "Description must be text."})
 
+        if original.metadata.get("transfer_type") == "internal":
+            transfer_reference = original.metadata.get("transfer_reference")
+            pair = FinanceTransaction.objects.active().filter(
+                metadata__transfer_reference=transfer_reference,
+            ).select_related("account", "organization")
+            for leg in pair:
+                if leg.account_id is None:
+                    raise NotFound("A transfer account could not be found.")
+                if leg.account.ownership_type == FinanceAccount.OwnershipType.PERSONAL:
+                    if leg.account.owner_user_id != request.user.pk:
+                        raise PermissionDenied("Personal transfer account access is denied.")
+                else:
+                    decision = authorize(
+                        user=request.user,
+                        organization=leg.account.organization,
+                        permission_code="finance.write",
+                    )
+                    if not decision.allowed:
+                        raise PermissionDenied("Business transfer reversal access is denied.")
+            result = FinanceReversalService.reverse_transfer(
+                transaction_id=original.pk,
+                actor=request.user,
+                idempotency_key=str(key),
+                description=description,
+            )
+            payload = {
+                "reference": result["reference"],
+                "outgoing": FinanceTransactionSerializer(result["outgoing"]).data,
+                "incoming": FinanceTransactionSerializer(result["incoming"]).data,
+            }
+            return success_response(payload, status=201)
+
         reversal = FinanceReversalService.reverse_transaction(
             transaction_id=original.pk,
             idempotency_key=str(key),
