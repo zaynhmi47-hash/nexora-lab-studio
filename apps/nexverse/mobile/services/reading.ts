@@ -93,3 +93,18 @@ export function removeBookmark(workId: string) {
     { method: 'DELETE' },
   );
 }
+
+
+export type PublishedDocumentAccess = {
+  url: string;
+  filename: string;
+  contentType: 'application/pdf' | 'application/epub+zip';
+  expiresAt: string;
+  expiresInSeconds: number;
+};
+
+export function getPublishedDocument(workSlug: string) {
+  return nexverseApiRequest<PublishedDocumentAccess>(
+    '/nexverse/works/' + encodeURIComponent(workSlug) + '/document/',
+  );
+}
