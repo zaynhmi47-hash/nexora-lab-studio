@@ -18,6 +18,7 @@ from .models import NexverseAssetProcessingJob, NexverseAuthor, NexverseChapter,
 from .processing_worker import process_pending_nexverse_asset_jobs, refresh_nexverse_job_lease
 from .manuscript_extraction_worker import process_pending_nexverse_manuscript_extractions, refresh_nexverse_extraction_lease
 from .processing_jobs import NexverseManuscriptExtractionJob
+from infrastructure.storage.ports.object_storage import StorageAccessReference
 
 
 class NexversePublicApiTests(APITestCase):
@@ -962,3 +963,87 @@ class NexverseMalwareScannerTests(SimpleTestCase):
         call_command("check_nexverse_malware_scanner", stdout=output)
         self.assertIn("returned a clean verdict", output.getvalue())
         scan.assert_called_once()
+
+
+class NexverseCreatorAssetPreviewTests(APITestCase):
+    def setUp(self):
+        self.user = NexoraUser.objects.create(
+            email="preview-owner@example.test",
+            status=NexoraUser.Status.ACTIVE,
+        )
+        author = NexverseAuthor.objects.create(
+            user=self.user,
+            slug="preview-owner",
+            pen_name="Preview Owner",
+        )
+        self.work = NexverseWork.objects.create(
+            author=author,
+            slug="preview-work",
+            title="Preview Work",
+        )
+        self.session = NexverseUploadSession.objects.create(
+            work=self.work,
+            owner=self.user,
+            asset_type=NexverseUploadSession.AssetType.COVER,
+            original_filename="cover.png",
+            content_type="image/png",
+            expected_size_bytes=1024,
+            uploaded_size_bytes=1024,
+            storage_path="nexverse/preview-owner/uploads/preview/cover.png",
+            status=NexverseUploadSession.Status.READY,
+            malware_scan_status=NexverseUploadSession.MalwareScanStatus.CLEAN,
+            expires_at=timezone.now() + timedelta(minutes=10),
+        )
+        self.client.force_authenticate(user=self.user)
+
+    @patch("apps.nexverse.asset_delivery.FirebaseProviderRegistry")
+    def test_clean_ready_asset_gets_five_minute_signed_url(self, registry):
+        storage = registry.return_value.storage.return_value
+        storage.create_access_reference.return_value = StorageAccessReference(
+            reference=ObjectReference(namespace="nexverse", key="preview-owner/uploads/preview/cover.png"),
+            expires_at=timezone.now() + timedelta(minutes=5),
+            url="https://storage.example.test/signed-preview",
+        )
+        response = self.client.get(
+            f"/api/v1/nexverse/creator/uploads/{self.session.id}/preview/"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["url"], "https://storage.example.test/signed-preview")
+        self.assertEqual(response.data["expiresInSeconds"], 300)
+        self.assertNotIn("storagePath", response.data)
+        storage.create_access_reference.assert_called_once()
+
+    @patch("apps.nexverse.asset_delivery.FirebaseProviderRegistry")
+    def test_legacy_unscanned_asset_cannot_receive_preview_url(self, registry):
+        self.session.malware_scan_status = NexverseUploadSession.MalwareScanStatus.LEGACY_UNSCANNED
+        self.session.save(update_fields=("malware_scan_status", "updated_at"))
+        response = self.client.get(
+            f"/api/v1/nexverse/creator/uploads/{self.session.id}/preview/"
+        )
+        self.assertEqual(response.status_code, 404)
+        registry.return_value.storage.return_value.create_access_reference.assert_not_called()
+
+    @patch("apps.nexverse.asset_delivery.FirebaseProviderRegistry")
+    def test_other_creator_cannot_preview_asset(self, registry):
+        other = NexoraUser.objects.create(
+            email="not-owner@example.test",
+            status=NexoraUser.Status.ACTIVE,
+        )
+        self.client.force_authenticate(user=other)
+        response = self.client.get(
+            f"/api/v1/nexverse/creator/uploads/{self.session.id}/preview/"
+        )
+        self.assertEqual(response.status_code, 404)
+        registry.return_value.storage.return_value.create_access_reference.assert_not_called()
+
+    @patch("apps.nexverse.asset_delivery.FirebaseProviderRegistry")
+    def test_manuscript_epub_does_not_get_inline_preview_url(self, registry):
+        self.session.asset_type = NexverseUploadSession.AssetType.MANUSCRIPT
+        self.session.content_type = "application/epub+zip"
+        self.session.original_filename = "book.epub"
+        self.session.save(update_fields=("asset_type", "content_type", "original_filename", "updated_at"))
+        response = self.client.get(
+            f"/api/v1/nexverse/creator/uploads/{self.session.id}/preview/"
+        )
+        self.assertEqual(response.status_code, 415)
+        registry.return_value.storage.return_value.create_access_reference.assert_not_called()
