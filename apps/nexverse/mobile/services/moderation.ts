@@ -11,6 +11,14 @@ export type ModerationChapter = {
   content?: string;
 };
 
+export type ModerationDocumentSource = {
+  available: boolean;
+  filename?: string;
+  contentType?: 'application/pdf' | 'application/epub+zip';
+  scanStatus?: 'clean';
+  sizeBytes?: number | null;
+};
+
 export type ModerationHistoryEvent = {
   decision: ReviewDecision;
   note: string;
@@ -34,6 +42,7 @@ export type ModerationWork = {
   submittedAt: string | null;
   author: { id: string; penName: string; slug: string; verified: boolean };
   chapters: ModerationChapter[];
+  documentSource: ModerationDocumentSource | null;
   reviewHistory: ModerationHistoryEvent[];
 };
 
@@ -129,10 +138,16 @@ export function getModerationWork(workId: string) {
   return nexverseApiRequest<ModerationWork>('/nexverse/moderation/works/' + encodeURIComponent(workId) + '/');
 }
 
-export function submitModerationDecision(workId: string, decision: 'approve' | 'reject', note: string) {
+export function getModerationDocumentPreview(workId: string) {
+  return nexverseApiRequest<{ url: string; filename: string; contentType: string; expiresAt: string; expiresInSeconds: number }>(
+    '/nexverse/moderation/works/' + encodeURIComponent(workId) + '/document-preview/',
+  );
+}
+
+export function submitModerationDecision(workId: string, decision: 'approve' | 'reject', note: string, publishDocument = false) {
   return nexverseApiRequest<ModerationDecisionResponse>(
     '/nexverse/moderation/works/' + encodeURIComponent(workId) + '/decision/',
-    { method: 'POST', body: JSON.stringify({ decision, note: note.trim() }) },
+    { method: 'POST', body: JSON.stringify({ decision, note: note.trim(), publishDocument }) },
   );
 }
 
