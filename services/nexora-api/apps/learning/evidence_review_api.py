@@ -14,6 +14,9 @@ class LearningEvidenceShareView(APIView):
     authentication_classes = [FirebaseIdentityAuthentication]
     permission_classes = [IsAuthenticated]
 
+    def get(self, request):
+        return Response(LearningEvidenceReviewService.consent_history(user=request.user))
+
     def post(self, request):
         if not isinstance(request.data, dict):
             return Response({"detail": "Request body must be a JSON object."}, status=status.HTTP_400_BAD_REQUEST)
