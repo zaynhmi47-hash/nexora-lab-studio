@@ -1,6 +1,7 @@
+from apps.finance.models.account import FinanceAccount
 from apps.finance.models.budget import FinanceBudget
 from apps.finance.models.goal import FinanceGoal
 from apps.finance.models.goal_contribution import FinanceGoalContribution
 from apps.finance.models.transaction import FinanceTransaction
 
-__all__ = ["FinanceBudget", "FinanceGoal", "FinanceGoalContribution", "FinanceTransaction"]
+__all__ = ["FinanceAccount", "FinanceBudget", "FinanceGoal", "FinanceGoalContribution", "FinanceTransaction"]
