@@ -232,7 +232,11 @@ export default function UploadCenterScreen() {
           <View style={s.assetCopy}>
             <Text style={s.assetName} numberOfLines={1}>{item.filename}</Text>
             <Text style={s.cardBody}>{item.assetType === 'cover' ? 'Cover' : item.assetType === 'manuscript' ? 'Manuskrip' : 'Lampiran'} · {formatBytes(item.uploadedSizeBytes ?? item.expectedSizeBytes)}</Text>
-            <Text style={s.assetStatus}>{statusLabel(item.status)}</Text>
+            <Text style={s.assetStatus}>
+              {item.status === 'ready' && item.malwareScan.status === 'legacy_unscanned'
+                ? 'Menunggu pemindaian keamanan ulang'
+                : statusLabel(item.status)}
+            </Text>
             <Text style={s.assetMeta}>
               {item.malwareScan.status === 'clean'
                 ? 'Pemindaian malware: bersih'
@@ -240,7 +244,9 @@ export default function UploadCenterScreen() {
                   ? 'Pemindaian malware: ancaman terdeteksi'
                   : item.malwareScan.status === 'scanning'
                     ? 'Pemindaian malware sedang berlangsung'
-                    : 'Menunggu pemindaian malware'}
+                    : item.malwareScan.status === 'legacy_unscanned'
+                      ? 'Aset lama belum dipindai'
+                      : 'Menunggu pemindaian malware'}
             </Text>
             {item.status === 'processing' && item.processingJob ? (
               <Text style={s.assetMeta}>
@@ -253,7 +259,7 @@ export default function UploadCenterScreen() {
             ) : null}
             {item.processingError ? <Text style={s.assetError}>{item.processingError}</Text> : null}
             {item.status === 'ready' && item.processingMetadata.format ? <Text style={s.assetMeta}>{String(item.processingMetadata.format)}{typeof item.processingMetadata.pageCount === 'number' ? ' · ' + item.processingMetadata.pageCount + ' halaman' : typeof item.processingMetadata.words === 'number' ? ' · ' + item.processingMetadata.words.toLocaleString('id-ID') + ' kata' : typeof item.processingMetadata.width === 'number' ? ' · ' + item.processingMetadata.width + ' × ' + item.processingMetadata.height + ' px' : ''}</Text> : null}
-            {item.status === 'uploaded' || item.status === 'failed' ? <Pressable disabled={processingId !== null} onPress={() => void runProcessing(item)} style={s.processButton}><Text style={s.processText}>{processingId === item.id ? 'Memeriksa…' : item.status === 'failed' ? 'Coba lagi' : 'Periksa berkas'}</Text></Pressable> : null}
+            {item.status === 'uploaded' || item.status === 'failed' || (item.status === 'ready' && item.malwareScan.status === 'legacy_unscanned') ? <Pressable disabled={processingId !== null} onPress={() => void runProcessing(item)} style={s.processButton}><Text style={s.processText}>{processingId === item.id ? 'Memeriksa…' : item.malwareScan.status === 'legacy_unscanned' ? 'Pindai ulang aset lama' : item.status === 'failed' ? 'Coba lagi' : 'Periksa berkas'}</Text></Pressable> : null}
             {item.status === 'ready' && item.assetType === 'manuscript' ? <Pressable onPress={() => router.push('/creator/works/' + id + '/import?assetId=' + encodeURIComponent(item.id))} style={s.processButton}><Text style={s.processText}>Ekstrak & tinjau bab</Text></Pressable> : null}
           </View>
           <Text style={s.assetDate}>{new Date(item.createdAt).toLocaleDateString('id-ID', { day: '2-digit', month: 'short' })}</Text>
