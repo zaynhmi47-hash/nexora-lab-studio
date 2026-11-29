@@ -17,4 +17,4 @@ pnpm --filter nexora-health-mobile start
 ```
 
 ## Current screen
-The initial dashboard loads authorized Health profiles and presents loading, empty, error and retry states. Medical records, vitals, medication and lifestyle modules remain staged until their API contracts and user workflows are ready.
+The dashboard loads authorized Health profiles. Selecting a profile opens the vital-monitoring screen, which supports manual measurement capture and history for blood pressure, heart rate, temperature, weight, height, blood glucose and oxygen saturation. Medical records, medication and lifestyle workflows remain staged.
