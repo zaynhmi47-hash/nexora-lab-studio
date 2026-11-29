@@ -6,7 +6,11 @@ from rest_framework.views import APIView
 
 from apps.identity.authentication import FirebaseIdentityAuthentication
 
-from apps.organizations.models import Organization\n\nfrom .models import (\n    CareerExperience, CareerProject, CareerProjectShareEvent, CareerProjectShareGrant,\n)
+from apps.organizations.models import Organization
+
+from .models import (
+    CareerExperience, CareerProject, CareerProjectShareEvent, CareerProjectShareGrant,
+)
 from .services import CareerService
 
 
@@ -107,7 +111,8 @@ class CareerProjectDetailView(APIView):
         except CareerProject.DoesNotExist:
             return Response({"detail": "Project not found."}, status=404)
         return Response(status=status.HTTP_204_NO_CONTENT)
-\n
+
+
 class CareerProjectShareEventSerializer(serializers.ModelSerializer):
     class Meta:
         model = CareerProjectShareEvent
