@@ -1,7 +1,7 @@
 # Nexora Health
 
 **Product status:** Officially approved in the Nexora ecosystem.  
-**Implementation status:** Backend foundation and Health Identity & Consent services implemented; API and clinical records are not yet exposed.
+**Implementation status:** Backend profile, consent/delegation, audit, and structured medical-record APIs exist on the current implementation branch. Expo mobile foundation is being introduced in parallel. Web client, vital measurements, medication, private attachments, and production privacy controls remain pending.
 
 Nexora Health is the integrated personal and family health platform within Nexora. It brings health profiles, medical records, vital monitoring, medication support, fitness, nutrition, connected devices and carefully bounded AI assistance into one parent application.
 
@@ -29,29 +29,24 @@ Nexora Health is the integrated personal and family health platform within Nexor
 | Analytics & Alerts | Trends, reminders and carefully scoped alerts |
 | Healthcare Network | Provider-facing integrations when approved |
 
-## Implemented backend foundation
-- Django domain registration at `services/nexora-api/apps/health`.
-- `HealthProfile`, `HealthProfileMember` and `HealthConsent` persistence.
-- Fail-closed profile access check with active membership and matching consent requirements.
-- Transactional `grant_profile_access` and `revoke_profile_access` application services.
-- Append-only `HealthAccessAuditEvent` for delegation grants and revocations.
-- Automated tests for ownership isolation, consent, expiry, grant/revoke authorization and audit immutability.
-- CI migration, lint and test commands now include the Health domain.
+## Current backend
+- Django domain at `services/nexora-api/apps/health`.
+- Profile ownership, explicit delegated membership, purpose-specific versioned consent, transactional grant/revoke services and append-only access audit.
+- Profile APIs: list/create/detail and scoped access grant/revoke.
+- Structured medical-record APIs: list/create/detail/update with profile-level authorization and audit events.
+- Medical records distinguish patient-reported, clinician-document and imported sources; verification defaults to unverified.
 
-## Not yet production-ready
-No public API or clinical-record storage is included yet. Read-access audit, DRF endpoints, object-scoped querysets, private attachment storage, retention/export, operational monitoring and full privacy review remain prerequisites.
+## Client workspaces
+- `mobile/`: Expo Router application. Initial navigation, privacy-first dashboard, records/profile empty states and typed API client are in progress.
+- `web/`: not yet scaffolded.
 
-## Repository layout
-- `AGENT.md`: product ownership, security and implementation rules.
-- `mobile/`: planned Expo Router client workspace.
-- `web/`: planned web client workspace.
-- Backend domain: `services/nexora-api/apps/health/`.
+## Production blockers
+- Review and test authorization, consent revocation and read-audit coverage.
+- Add bounded pagination and query-efficient audit strategy.
+- Add private attachment storage, malware scanning, signed downloads and retention/export/deletion.
+- Add vital measurement provenance and validation before any device ingestion.
+- Complete privacy impact assessment, threat model, operational monitoring and applicable regulatory review.
+- Integrate Nexora identity/session and runtime configuration into mobile; do not store access tokens in plain application storage.
 
-## Next milestones
-1. Complete CI and review grant/revoke + audit implementation.
-2. Build Health Profile API with authentication-derived actor and object-level authorization.
-3. Add request-level audit for sensitive reads and profile/consent changes.
-4. Add medical records with private attachments and retention/export contracts.
-5. Add vital measurement capture with provenance, units, measurement time and validation state.
-6. Build mobile workflows and real API integration.
-7. Add medication, lifestyle, device ingestion and AI Health under explicit safety controls.
+## Validation status
+GitHub source inspection only. No local Expo typecheck, Django tests, migration check or runtime verification has been performed in this editing session.
