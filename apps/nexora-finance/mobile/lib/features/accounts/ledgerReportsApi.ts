@@ -29,15 +29,15 @@ export interface FinanceLedgerReports {
   };
 }
 
-export function useFinanceLedgerReportsApi(accountId: string) {
+export function useFinanceLedgerReportsApi() {
   const api = useNexoraApi();
-  const getReports = useCallback(async (startDate: string, endDate: string) => {
+  const getReports = useCallback(async (accountId: string, startDate: string, endDate: string) => {
     const query = '?start_date=' + encodeURIComponent(startDate) + '&end_date=' + encodeURIComponent(endDate);
     const response = await api.request<FinanceLedgerReports>(
       '/api/v1/finance/accounts/' + encodeURIComponent(accountId) + '/reports/' + query,
     );
     return response.data;
-  }, [api, accountId]);
+  }, [api]);
 
   return { getReports };
 }
