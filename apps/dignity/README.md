@@ -116,3 +116,13 @@ The previous Dignity PR #40 was closed without being merged. Its Dignity-related
 - Mastery changes only through an explicit, authorized assessment workflow.
 - AI output is advisory and must not silently change grades, attendance, KRS, enrollment or official records.
 - Academic source-of-truth remains institution-authoritative; Dignity Profile is an aggregation view, not a permission bypass.
+
+## Latest implementation update — explicit Career portfolio sharing
+
+- Backend introduces project-scoped `CareerProjectShareGrant` records and append-only `CareerProjectShareEvent` audit events. Grant creation requires the project owner to hold an active membership in the selected active organization.
+- Owner endpoints: `GET/POST /api/v1/career/projects/{project_id}/shares/` and `DELETE /api/v1/career/projects/{project_id}/shares/{grant_id}/`. Repeated share requests are idempotent while a grant is active; a later re-share after revocation creates a new grant and event history.
+- Organization read endpoint: `GET /api/v1/career/organizations/{organization_id}/shared-projects/`. It requires an active organization membership and returns only explicitly granted projects with a bounded field set. A missing/inactive organization or membership returns 404.
+- `private` and `unlisted` project visibility are not sharing grants. Experiences, Grow journal entries, reflection bodies and other private profile data are not included in the organization response.
+- Mobile Career now reads grant history and allows the owner to share a project to the currently selected organization or revoke an active grant after confirmation. The UI does not share experiences or private Growth data.
+- Regression tests cover explicit share, idempotent share, active membership, no implicit access from `unlisted`, revocation removing organization access, audit retention and cross-owner revoke isolation.
+- CI initially caught a malformed import insertion in the new API module; the import was corrected. The newest head must complete Backend CI, Frontend CI, Nexora API Guardrails and Dependency Boundaries before this slice is marked validated.
