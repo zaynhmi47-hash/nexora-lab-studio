@@ -4,6 +4,7 @@ from .api import NexverseCatalogView, NexverseChapterContentView, NexversePublis
 from .asset_delivery import NexverseCreatorAssetPreviewView
 from .moderation_api import (
     NexverseModerationDecisionView,
+    NexverseModerationDocumentPreviewView,
     NexverseModerationQueueView,
     NexverseModerationWorkDetailView,
 )
@@ -58,4 +59,5 @@ urlpatterns = [
     path("moderation/queue/", NexverseModerationQueueView.as_view(), name="nexverse-moderation-queue"),
     path("moderation/works/<uuid:work_id>/", NexverseModerationWorkDetailView.as_view(), name="nexverse-moderation-work-detail"),
     path("moderation/works/<uuid:work_id>/decision/", NexverseModerationDecisionView.as_view(), name="nexverse-moderation-decision"),
+    path("moderation/works/<uuid:work_id>/document-preview/", NexverseModerationDocumentPreviewView.as_view(), name="nexverse-moderation-document-preview"),
 ]
