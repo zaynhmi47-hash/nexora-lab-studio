@@ -148,3 +148,137 @@ def test_career_project_update_and_delete_are_owner_scoped():
     assert client.delete(f"/api/v1/career/projects/{own.id}/").status_code == 204
     own.refresh_from_db()
     assert own.deleted_at is not None
+
+
+@pytest.mark.django_db
+def test_career_project_sharing_requires_explicit_owner_grant_and_active_membership():
+    from apps.career.models import CareerProjectShareEvent, CareerProjectShareGrant
+    from apps.organizations.services import OrganizationService
+
+    owner = NexoraUser.objects.create(
+        status=NexoraUser.Status.ACTIVE, email="career-share-owner@example.com", display_name="Project Owner"
+    )
+    organization = OrganizationService.create_organization(name="Hiring Organization", created_by=owner)
+    project = CareerProject.objects.create(
+        user=owner, title="Private portfolio project", summary="Selected summary",
+        role="Contributor", skills=["Python"], visibility=CareerProject.Visibility.UNLISTED,
+    )
+    client = APIClient()
+    client.force_authenticate(user=owner)
+
+    shared = client.post(
+        f"/api/v1/career/projects/{project.id}/shares/",
+        {"organization_id": str(organization.id)},
+        format="json",
+    )
+    assert shared.status_code == 201
+    grant_id = shared.json()["id"]
+    assert CareerProjectShareGrant.objects.filter(
+        id=grant_id, owner=owner, project=project, organization=organization, revoked_at__isnull=True
+    ).exists()
+    assert CareerProjectShareEvent.objects.filter(grant_id=grant_id, action="shared", actor=owner).count() == 1
+
+    repeated = client.post(
+        f"/api/v1/career/projects/{project.id}/shares/",
+        {"organization_id": str(organization.id)},
+        format="json",
+    )
+    assert repeated.status_code == 200
+    assert repeated.json()["id"] == grant_id
+    assert CareerProjectShareEvent.objects.filter(grant_id=grant_id).count() == 1
+
+    org_client = APIClient()
+    org_client.force_authenticate(user=owner)
+    visible = org_client.get(
+        f"/api/v1/career/organizations/{organization.id}/shared-projects/"
+    )
+    assert visible.status_code == 200
+    assert len(visible.json()) == 1
+    assert visible.json()[0]["title"] == "Private portfolio project"
+    assert visible.json()[0]["owner_display_name"] == "Project Owner"
+
+
+@pytest.mark.django_db
+def test_career_project_share_revocation_removes_future_org_access_and_retains_audit():
+    from apps.career.models import CareerProjectShareEvent
+    from apps.organizations.services import OrganizationService
+
+    owner = NexoraUser.objects.create(
+        status=NexoraUser.Status.ACTIVE, email="career-revoke-owner@example.com", display_name="Owner"
+    )
+    organization = OrganizationService.create_organization(name="Revocation Org", created_by=owner)
+    project = CareerProject.objects.create(user=owner, title="Shared then revoked")
+    client = APIClient()
+    client.force_authenticate(user=owner)
+
+    shared = client.post(
+        f"/api/v1/career/projects/{project.id}/shares/",
+        {"organization_id": str(organization.id)},
+        format="json",
+    )
+    grant_id = shared.json()["id"]
+    revoked = client.delete(
+        f"/api/v1/career/projects/{project.id}/shares/{grant_id}/"
+    )
+    assert revoked.status_code == 200
+    assert revoked.json()["revoked_at"] is not None
+
+    org_read = client.get(
+        f"/api/v1/career/organizations/{organization.id}/shared-projects/"
+    )
+    assert org_read.status_code == 200
+    assert org_read.json() == []
+    events = list(CareerProjectShareEvent.objects.filter(grant_id=grant_id).order_by("occurred_at"))
+    assert [event.action for event in events] == ["shared", "revoked"]
+
+
+@pytest.mark.django_db
+def test_career_project_unlisted_visibility_does_not_grant_other_org_access():
+    from apps.organizations.services import OrganizationService
+
+    owner = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, email="career-unlisted-owner@example.com")
+    outsider = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, email="career-unlisted-outsider@example.com")
+    organization = OrganizationService.create_organization(name="Unlisted Isolation Org", created_by=owner)
+    CareerProject.objects.create(
+        user=owner, title="Unlisted but not shared", visibility=CareerProject.Visibility.UNLISTED
+    )
+    client = APIClient()
+    client.force_authenticate(user=outsider)
+
+    response = client.get(f"/api/v1/career/organizations/{organization.id}/shared-projects/")
+    assert response.status_code == 404
+
+
+@pytest.mark.django_db
+def test_career_project_share_requires_owner_membership_and_foreign_user_cannot_revoke():
+    from apps.organizations.services import OrganizationService
+
+    owner = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, email="career-no-membership@example.com")
+    member = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, email="career-share-member@example.com")
+    organization = OrganizationService.create_organization(name="Membership Guard Org", created_by=member)
+    project = CareerProject.objects.create(user=owner, title="Not shareable to non-member")
+    owner_client = APIClient()
+    owner_client.force_authenticate(user=owner)
+
+    denied = owner_client.post(
+        f"/api/v1/career/projects/{project.id}/shares/",
+        {"organization_id": str(organization.id)},
+        format="json",
+    )
+    assert denied.status_code == 403
+
+    member_project = CareerProject.objects.create(user=member, title="Member-owned project")
+    member_client = APIClient()
+    member_client.force_authenticate(user=member)
+    shared = member_client.post(
+        f"/api/v1/career/projects/{member_project.id}/shares/",
+        {"organization_id": str(organization.id)},
+        format="json",
+    )
+    assert shared.status_code == 201
+
+    owner_client.force_authenticate(user=owner)
+    forbidden = owner_client.delete(
+        f"/api/v1/career/projects/{member_project.id}/shares/{shared.json()['id']}/"
+    )
+    assert forbidden.status_code == 404
