@@ -2,6 +2,8 @@
 
 Last updated: 2026-11-29
 
+The Dignity tracker is included in the relevant CI path filters so documentation and progress changes receive fresh backend, frontend and API-guardrail validation.
+
 ## Product definition
 
 Dignity is Nexora's lifelong human-development platform. It is not limited to LMS, SIAKAD, or job search. Six bounded domains connect through a privacy-aware Dignity Profile:
