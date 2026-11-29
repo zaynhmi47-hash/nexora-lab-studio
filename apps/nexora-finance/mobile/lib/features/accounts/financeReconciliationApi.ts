@@ -19,6 +19,24 @@ export interface FinanceStatementLine {
   matched_at: string | null;
 }
 
+export interface FinanceCSVPreview {
+  headers: string[];
+  preview: Array<{
+    transaction_date: string;
+    direction: 'income' | 'expense';
+    amount_minor: number;
+    currency: 'IDR';
+    description: string;
+    reference: string;
+    external_id: string;
+  }>;
+  row_count: number;
+  valid_count: number;
+  error_count: number;
+  errors: Array<{ row: number; message: string }>;
+  can_import: boolean;
+}
+
 export interface FinanceReconciliationCandidate {
   id: string;
   occurred_at: string;
@@ -67,6 +85,32 @@ export function useFinanceReconciliationApi(accountId: string) {
     return response.data;
   }, [api, base]);
 
+  const previewCsv = useCallback(async (csvText: string, mapping: Record<string, string>) => {
+    const response = await api.request<FinanceCSVPreview>(base + 'statement-imports/csv-preview/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ csv_text: csvText, mapping }),
+    });
+    return response.data;
+  }, [api, base]);
+
+  const importCsv = useCallback(async (payload: {
+    source_name: string;
+    csv_text: string;
+    mapping: Record<string, string>;
+  }) => {
+    const response = await api.request<{
+      import: { id: string; source_name: string; imported_count: number; status: string; created_at: string };
+      imported_count: number;
+      duplicate_count: number;
+    }>(base + 'statement-imports/csv/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return response.data;
+  }, [api, base]);
+
   const autoMatch = useCallback(async () => {
     const response = await api.request<{ matched: number; unmatched: number; ambiguous: number; duplicates: number }>(
       base + 'reconcile/auto/',
@@ -83,5 +127,5 @@ export function useFinanceReconciliationApi(accountId: string) {
     return response.data;
   }, [api, base]);
 
-  return { getReconciliation, importStatement, autoMatch, manualMatch };
+  return { getReconciliation, importStatement, previewCsv, importCsv, autoMatch, manualMatch };
 }
