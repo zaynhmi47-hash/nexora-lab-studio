@@ -29,6 +29,13 @@ class FinanceLedgerService:
     @staticmethod
     @transaction.atomic
     def post_transaction(*, transaction_record: FinanceTransaction):
+        # Serialize journal creation for the same source transaction. The
+        # OneToOne constraint remains the final database-level duplicate guard.
+        transaction_record = (
+            FinanceTransaction.objects.select_for_update()
+            .select_related("account")
+            .get(pk=transaction_record.pk)
+        )
         if transaction_record.status != FinanceTransaction.Status.POSTED:
             raise ValidationError("Only posted transactions can create ledger journals.")
         if transaction_record.account_id is None:
