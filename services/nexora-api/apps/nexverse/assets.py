@@ -47,7 +47,9 @@ class NexverseUploadSession(AuditableBaseModel):
     uploaded_size_bytes = models.PositiveBigIntegerField(null=True, blank=True)
     checksum_md5 = models.CharField(max_length=64, blank=True)
     uploaded_at = models.DateTimeField(null=True, blank=True)
-    malware_scan_status = models.CharField(max_length=24, choices=MalwareScanStatus.choices, default=MalwareScanStatus.PENDING, db_index=True)\n    malware_scanned_at = models.DateTimeField(null=True, blank=True)\n    malware_scan_engine = models.CharField(max_length=32, blank=True)\n    processing_metadata = models.JSONField(default=dict, blank=True)
+    malware_scan_status = models.CharField(max_length=24, choices=MalwareScanStatus.choices, default=MalwareScanStatus.PENDING, db_index=True)
+    malware_scanned_at = models.DateTimeField(null=True, blank=True)\n    malware_scan_engine = models.CharField(max_length=32, blank=True)
+    processing_metadata = models.JSONField(default=dict, blank=True)
     processing_error = models.CharField(max_length=500, blank=True)
     processed_at = models.DateTimeField(null=True, blank=True)
 
