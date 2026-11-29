@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'expo-router';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '@/constants/theme';
 import { healthApi, type HealthProfile } from '@/lib/health-api';
@@ -18,6 +18,9 @@ export default function HealthHomeScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [newProfileName, setNewProfileName] = useState('');
+  const [creatingProfile, setCreatingProfile] = useState(false);
 
   const loadProfiles = useCallback(async () => {
     setError(null);
@@ -32,6 +35,20 @@ export default function HealthHomeScreen() {
   }, []);
 
   useEffect(() => { void loadProfiles(); }, [loadProfiles]);
+
+  const createProfile = async () => {
+    const displayName = newProfileName.trim();
+    if (!displayName) { Alert.alert('Nama profil diperlukan', 'Masukkan nama untuk profil kesehatan.'); return; }
+    setCreatingProfile(true);
+    try {
+      await healthApi.createProfile({ display_name: displayName });
+      setNewProfileName('');
+      setShowCreateForm(false);
+      await loadProfiles();
+    } catch (cause) {
+      Alert.alert('Profil gagal dibuat', cause instanceof Error ? cause.message : 'Terjadi kesalahan.');
+    } finally { setCreatingProfile(false); }
+  };
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -52,8 +69,15 @@ export default function HealthHomeScreen() {
 
       <View style={styles.sectionHeading}>
         <View><Text style={styles.sectionTitle}>Profil kesehatan</Text><Text style={styles.sectionSub}>Data yang dapat Anda akses</Text></View>
-        <Ionicons name="people-outline" size={22} color={colors.primary} />
+        <Pressable onPress={() => setShowCreateForm(value => !value)} style={styles.addProfile}><Ionicons name="add" size={17} color={colors.primary} /><Text style={styles.addProfileText}>Tambah</Text></Pressable>
       </View>
+      {showCreateForm && <View style={styles.createCard}>
+        <Text style={styles.createTitle}>Buat profil kesehatan</Text>
+        <TextInput value={newProfileName} onChangeText={setNewProfileName} placeholder="Nama profil (mis. Saya)" placeholderTextColor={colors.textMuted} style={styles.createInput} maxLength={120} />
+        <Pressable onPress={() => void createProfile()} disabled={creatingProfile} style={[styles.createButton, creatingProfile && { opacity: 0.6 }]}>
+          {creatingProfile ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.createButtonText}>Simpan profil</Text>}
+        </Pressable>
+      </View>}
 
       {loading ? <View style={styles.stateCard}><ActivityIndicator color={colors.primary} /><Text style={styles.stateText}>Memuat profil...</Text></View> :
         error ? <View style={styles.stateCard}><Ionicons name="cloud-offline-outline" size={24} color={colors.warning} /><Text style={styles.stateText}>{error}</Text><Pressable onPress={() => { setLoading(true); void loadProfiles(); }} style={styles.retry}><Text style={styles.retryText}>Coba lagi</Text></Pressable></View> :
@@ -88,6 +112,13 @@ const styles = StyleSheet.create({
   emptyTitle: { color: colors.text, fontSize: 15, fontWeight: '700' },
   retry: { paddingHorizontal: 16, paddingVertical: 9, backgroundColor: colors.primarySoft, borderRadius: 12, marginTop: 4 },
   retryText: { color: colors.primary, fontWeight: '700', fontSize: 13 },
+  addProfile: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.primarySoft, paddingHorizontal: 11, paddingVertical: 8, borderRadius: 12 },
+  addProfileText: { color: colors.primary, fontWeight: '800', fontSize: 11 },
+  createCard: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 16, padding: 14, marginBottom: 15, gap: 10 },
+  createTitle: { color: colors.text, fontSize: 13, fontWeight: '800' },
+  createInput: { borderWidth: 1, borderColor: colors.border, borderRadius: 11, paddingHorizontal: 12, paddingVertical: 10, color: colors.text, fontSize: 13 },
+  createButton: { backgroundColor: colors.primary, borderRadius: 11, paddingVertical: 11, alignItems: 'center' },
+  createButtonText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
   profileCard: { backgroundColor: colors.surface, borderRadius: 17, padding: 15, borderWidth: 1, borderColor: colors.border, flexDirection: 'row', alignItems: 'center', marginBottom: 24 },
   avatar: { width: 42, height: 42, borderRadius: 15, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
   profileInfo: { flex: 1 },
