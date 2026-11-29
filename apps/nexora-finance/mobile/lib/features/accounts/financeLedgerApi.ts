@@ -15,6 +15,12 @@ export interface FinanceLedgerAccount {
   net_balance_minor: number;
 }
 
+export interface FinanceTrialBalance {
+  debit_total_minor: number;
+  credit_total_minor: number;
+  is_balanced: boolean;
+}
+
 export interface FinanceJournalLine {
   id: string;
   line_number: number;
@@ -48,6 +54,13 @@ export function useFinanceLedgerApi(accountId: string) {
     return response.data;
   }, [accountId, api]);
 
+  const getTrialBalance = useCallback(async () => {
+    const response = await api.request<FinanceTrialBalance>(
+      '/api/v1/finance/accounts/' + encodeURIComponent(accountId) + '/trial-balance/',
+    );
+    return response.data;
+  }, [accountId, api]);
+
   const listJournals = useCallback(async () => {
     const response = await api.request<FinanceJournalEntry[]>(
       '/api/v1/finance/accounts/' + encodeURIComponent(accountId) + '/journals/',
@@ -55,5 +68,5 @@ export function useFinanceLedgerApi(accountId: string) {
     return response.data;
   }, [accountId, api]);
 
-  return { listLedgerAccounts, listJournals };
+  return { listLedgerAccounts, listJournals, getTrialBalance };
 }
