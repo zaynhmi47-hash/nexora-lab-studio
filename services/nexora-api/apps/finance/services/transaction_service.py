@@ -63,6 +63,8 @@ class FinanceTransactionService:
                     category=category, occurred_at=occurred_at, currency=currency,
                     description=description, reference=reference, metadata=metadata, account=account,
                 )
+                FinanceTransactionService._ensure_ledger_journal(replay)
+                return replay
         record = FinanceTransaction(
             **owner, account=account, direction=direction, amount_minor=amount_minor,
             currency=currency, category=category, description=description,
