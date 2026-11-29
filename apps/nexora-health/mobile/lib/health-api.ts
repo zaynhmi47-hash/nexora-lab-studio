@@ -16,6 +16,8 @@ export type MedicalRecord = {
   verificationStatus: string;
 };
 
+export type CreateHealthProfile = { display_name: string; date_of_birth?: string | null };
+
 export type VitalMeasurement = {
   id: string;
   profileId: string;
@@ -94,6 +96,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export const healthApi = {
   listProfiles: () => request<HealthProfile[]>('/profiles/'),
+  createProfile: (payload: CreateHealthProfile) => request<HealthProfile>('/profiles/', { method: 'POST', body: JSON.stringify(payload) }),
   listRecords: (profileId: string) =>
     request<MedicalRecord[]>(`/profiles/${encodeURIComponent(profileId)}/records/`),
   listVitals: (profileId: string) =>
