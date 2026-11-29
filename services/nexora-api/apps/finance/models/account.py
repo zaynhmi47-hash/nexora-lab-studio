@@ -19,8 +19,8 @@ class FinanceAccount(AuditableBaseModel):
         ARCHIVED = "archived", "Archived"
 
     ownership_type = models.CharField(max_length=10, choices=OwnershipType.choices, db_index=True)
-    owner_user = models.ForeignKey("identity.NexoraUser", null=True, blank=True, on_delete=models.CASCADE, related_name="personal_finance_accounts")
-    organization = models.ForeignKey("organizations.Organization", null=True, blank=True, on_delete=models.CASCADE, related_name="finance_accounts")
+    owner_user = models.ForeignKey("identity.NexoraUser", null=True, blank=True, on_delete=models.PROTECT, related_name="personal_finance_accounts")
+    organization = models.ForeignKey("organizations.Organization", null=True, blank=True, on_delete=models.PROTECT, related_name="finance_accounts")
     name = models.CharField(max_length=100)
     account_type = models.CharField(max_length=16, choices=AccountType.choices, default=AccountType.CASH)
     currency = models.CharField(max_length=3, default="IDR")
