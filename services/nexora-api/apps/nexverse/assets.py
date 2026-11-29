@@ -50,6 +50,7 @@ class NexverseUploadSession(AuditableBaseModel):
     malware_scan_status = models.CharField(max_length=24, choices=MalwareScanStatus.choices, default=MalwareScanStatus.PENDING, db_index=True)
     malware_scanned_at = models.DateTimeField(null=True, blank=True)
     malware_scan_engine = models.CharField(max_length=32, blank=True)
+    is_published_source = models.BooleanField(default=False, db_index=True)
     processing_metadata = models.JSONField(default=dict, blank=True)
     processing_error = models.CharField(max_length=500, blank=True)
     processed_at = models.DateTimeField(null=True, blank=True)
