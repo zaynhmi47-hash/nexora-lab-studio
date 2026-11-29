@@ -6,10 +6,10 @@ import { colors } from '@/constants/theme';
 import { healthApi, type HealthProfile } from '@/lib/health-api';
 
 const modules = [
-  { icon: 'document-text-outline' as const, title: 'Rekam medis', detail: 'Riwayat pemeriksaan dan dokumen' },
-  { icon: 'heart-outline' as const, title: 'Vital & kesehatan', detail: 'Tekanan darah, nadi, dan pengukuran' },
-  { icon: 'medkit-outline' as const, title: 'Obat & jadwal', detail: 'Daftar obat dan pengingat' },
-  { icon: 'walk-outline' as const, title: 'Aktivitas & kebugaran', detail: 'Aktivitas, tidur, dan nutrisi' },
+  { icon: 'document-text-outline' as const, title: 'Rekam medis', detail: 'Riwayat pemeriksaan dan dokumen', status: 'Dalam pengembangan' },
+  { icon: 'heart-outline' as const, title: 'Vital & kesehatan', detail: 'Tekanan darah, nadi, dan pengukuran', status: 'Tersedia' },
+  { icon: 'medkit-outline' as const, title: 'Obat & jadwal', detail: 'Daftar obat dan pengingat', status: 'Dalam pengembangan' },
+  { icon: 'walk-outline' as const, title: 'Aktivitas & kebugaran', detail: 'Aktivitas, tidur, dan nutrisi', status: 'Dalam pengembangan' },
 ];
 
 export default function HealthHomeScreen() {
@@ -63,7 +63,7 @@ export default function HealthHomeScreen() {
 
       <View style={styles.sectionHeading}><View><Text style={styles.sectionTitle}>Layanan kesehatan</Text><Text style={styles.sectionSub}>Modul yang dikembangkan bertahap</Text></View></View>
       <View style={styles.moduleGrid}>
-        {modules.map(item => <View key={item.title} style={styles.moduleCard}><View style={styles.moduleIcon}><Ionicons name={item.icon} size={21} color={colors.primary} /></View><Text style={styles.moduleTitle}>{item.title}</Text><Text style={styles.moduleDetail}>{item.detail}</Text><Text style={styles.comingSoon}>Dalam pengembangan</Text></View>)}
+        {modules.map(item => <View key={item.title} style={styles.moduleCard}><View style={styles.moduleIcon}><Ionicons name={item.icon} size={21} color={colors.primary} /></View><Text style={styles.moduleTitle}>{item.title}</Text><Text style={styles.moduleDetail}>{item.detail}</Text><Text style={styles.comingSoon}>{item.status}</Text></View>)}
       </View>
       <Text style={styles.disclaimer}>Nexora Health membantu mengelola informasi kesehatan. Aplikasi ini bukan pengganti diagnosis atau konsultasi tenaga medis.</Text>
     </ScrollView>
