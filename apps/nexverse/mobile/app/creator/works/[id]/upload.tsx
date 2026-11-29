@@ -267,7 +267,7 @@ export default function UploadCenterScreen() {
       )) : (
         <View style={s.emptyLibrary}><Ionicons name="folder-open-outline" size={25} color={palette.muted} /><Text style={s.cardBody}>Belum ada aset. Berkas yang berhasil diunggah akan muncul di sini.</Text></View>
       )}
-      <Text style={s.footnote}>Pemeriksaan struktur bukan pemindaian malware atau persetujuan moderasi. EPUB/TXT dapat diekstrak menjadi usulan bab untuk ditinjau dan disimpan sebagai draf. PDF kini dapat diperiksa dan diekstrak menjadi usulan bab. Teks hasil ekstraksi tetap harus ditinjau kreator; tidak ada konten yang diterbitkan otomatis.</Text>
+      <Text style={s.footnote}>Pemindaian malware ClamAV dan pemeriksaan struktur wajib selesai sebelum aset siap. Pemindaian bukan persetujuan moderasi. EPUB/TXT dapat diekstrak menjadi usulan bab untuk ditinjau dan disimpan sebagai draf. PDF kini dapat diperiksa dan diekstrak menjadi usulan bab. Teks hasil ekstraksi tetap harus ditinjau kreator; tidak ada konten yang diterbitkan otomatis.</Text>
     </ScrollView>
   );
 }
