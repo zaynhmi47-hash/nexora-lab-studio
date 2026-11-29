@@ -240,7 +240,9 @@ class NexverseManuscriptExtractView(APIView):
         return NexverseUploadSession.objects.filter(
             pk=session_id, owner=request.user, work__author__user=request.user,
             asset_type=NexverseUploadSession.AssetType.MANUSCRIPT,
-            status=NexverseUploadSession.Status.READY, deleted_at__isnull=True,
+            status=NexverseUploadSession.Status.READY,
+            malware_scan_status=NexverseUploadSession.MalwareScanStatus.CLEAN,
+            deleted_at__isnull=True,
         ).first()
 
     def post(self, request, session_id):
@@ -339,7 +341,9 @@ class NexverseImportManuscriptChaptersView(APIView):
             session = NexverseUploadSession.objects.select_for_update().filter(
                 pk=session_id, owner=request.user, work__author__user=request.user,
                 asset_type=NexverseUploadSession.AssetType.MANUSCRIPT,
-                status=NexverseUploadSession.Status.READY, deleted_at__isnull=True,
+                status=NexverseUploadSession.Status.READY,
+                malware_scan_status=NexverseUploadSession.MalwareScanStatus.CLEAN,
+                deleted_at__isnull=True,
             ).select_related("work").first()
             if session is None:
                 return Response({"detail": "Manuskrip siap impor tidak ditemukan."}, status=404)
