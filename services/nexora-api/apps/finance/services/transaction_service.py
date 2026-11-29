@@ -51,7 +51,8 @@ class FinanceTransactionService:
             metadata={} if metadata is None else metadata,
         )
         try:
-            record.save()
+            with transaction.atomic():
+                record.save()
         except IntegrityError as exc:
             if idempotency_key:
                 existing = FinanceTransaction.objects.active().filter(
