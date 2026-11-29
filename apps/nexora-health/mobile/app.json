@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "Nexora Health",
+    "slug": "nexora-health",
+    "version": "0.1.0",
+    "scheme": "nexora-health",
+    "plugins": ["expo-router"],
+    "experiments": { "typedRoutes": true },
+    "android": { "package": "com.nexora.health" },
+    "ios": { "bundleIdentifier": "com.nexora.health" }
+  }
+}
