@@ -5,6 +5,7 @@ from uuid import uuid4
 from unittest.mock import patch
 
 from django.core.management import CommandError, call_command
+from django.test import SimpleTestCase
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
@@ -12,6 +13,7 @@ from apps.identity.models import IdentityProviderAccount, NexoraUser
 from .assets import NexverseUploadSession
 from .asset_processing import AssetValidationError, inspect_asset
 from .manuscript_pipeline import extract_chapter_proposals
+from .malware_scanner import MalwareDetected, MalwareScannerUnavailable, scan_upload_bytes
 from .models import NexverseAssetProcessingJob, NexverseAuthor, NexverseChapter, NexverseWork
 from .processing_worker import process_pending_nexverse_asset_jobs, refresh_nexverse_job_lease
 from .manuscript_extraction_worker import process_pending_nexverse_manuscript_extractions, refresh_nexverse_extraction_lease
@@ -860,3 +862,28 @@ class NexverseManuscriptExtractionQueueTests(APITestCase):
         self.assertEqual(job.attempts, 1)
         self.assertIsNone(job.claim_token)
 
+
+
+class NexverseMalwareScannerTests(SimpleTestCase):
+    @patch("apps.nexverse.malware_scanner.socket.create_connection")
+    def test_scanner_connection_failure_is_not_treated_as_clean(self, connect):
+        connect.side_effect = OSError("connection refused")
+        with self.assertRaises(MalwareScannerUnavailable):
+            scan_upload_bytes(b"safe-looking bytes")
+
+    @patch("apps.nexverse.malware_scanner.socket.create_connection")
+    def test_scanner_malware_verdict_raises_detection(self, connect):
+        connection = connect.return_value.__enter__.return_value
+        connection.recv.return_value = b"stream: Eicar-Test-Signature FOUND\\0"
+        with self.assertRaises(MalwareDetected):
+            scan_upload_bytes(b"test payload")
+
+    @patch("apps.nexverse.malware_scanner.socket.create_connection")
+    def test_scanner_clean_verdict_returns_engine(self, connect):
+        connection = connect.return_value.__enter__.return_value
+        connection.recv.return_value = b"stream: OK\\0"
+        self.assertEqual(scan_upload_bytes(b"safe-looking bytes"), "clamav")
+
+    def test_scanner_rejects_payload_over_upload_limit(self):
+        with self.assertRaises(MalwareScannerUnavailable):
+            scan_upload_bytes(b"x" * (50 * 1024 * 1024 + 1))
