@@ -4,6 +4,7 @@ import { useLocalSearchParams, router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,6 +14,7 @@ import {
 import { palette } from '@/constants/theme';
 import {
   getCreatorUploadLibrary,
+  getCreatorAssetPreview,
   processCreatorAsset,
   uploadCreatorAsset,
   type UploadAssetType,
@@ -33,6 +35,7 @@ export default function UploadCenterScreen() {
   const [loadingLibrary, setLoadingLibrary] = useState(true);
   const [libraryError, setLibraryError] = useState('');
   const [processingId, setProcessingId] = useState<string | null>(null);
+  const [previewingId, setPreviewingId] = useState<string | null>(null);
   const cancelUploadRef = useRef<(() => void) | null>(null);
 
   const refreshLibrary = useCallback(async (silent = false) => {
@@ -87,6 +90,20 @@ export default function UploadCenterScreen() {
       await refreshLibrary();
     } finally {
       setProcessingId(null);
+    }
+  };
+
+
+  const openAssetPreview = async (item: UploadLibraryItem) => {
+    setPreviewingId(item.id);
+    setError('');
+    try {
+      const preview = await getCreatorAssetPreview(item.id);
+      await Linking.openURL(preview.url);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Pratinjau aset tidak dapat dibuka.');
+    } finally {
+      setPreviewingId(null);
     }
   };
 
@@ -260,6 +277,7 @@ export default function UploadCenterScreen() {
             {item.processingError ? <Text style={s.assetError}>{item.processingError}</Text> : null}
             {item.status === 'ready' && item.processingMetadata.format ? <Text style={s.assetMeta}>{String(item.processingMetadata.format)}{typeof item.processingMetadata.pageCount === 'number' ? ' · ' + item.processingMetadata.pageCount + ' halaman' : typeof item.processingMetadata.words === 'number' ? ' · ' + item.processingMetadata.words.toLocaleString('id-ID') + ' kata' : typeof item.processingMetadata.width === 'number' ? ' · ' + item.processingMetadata.width + ' × ' + item.processingMetadata.height + ' px' : ''}</Text> : null}
             {item.status === 'uploaded' || item.status === 'failed' || (item.status === 'ready' && item.malwareScan.status === 'legacy_unscanned') ? <Pressable disabled={processingId !== null} onPress={() => void runProcessing(item)} style={s.processButton}><Text style={s.processText}>{processingId === item.id ? 'Memeriksa…' : item.malwareScan.status === 'legacy_unscanned' ? 'Pindai ulang aset lama' : item.status === 'failed' ? 'Coba lagi' : 'Periksa berkas'}</Text></Pressable> : null}
+            {item.status === 'ready' && item.malwareScan.status === 'clean' && ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'].includes(item.contentType) ? <Pressable disabled={previewingId !== null} onPress={() => void openAssetPreview(item)} style={s.processButton}><Text style={s.processText}>{previewingId === item.id ? 'Membuka pratinjau…' : 'Pratinjau aman · tautan 5 menit'}</Text></Pressable> : null}
             {item.status === 'ready' && item.assetType === 'manuscript' ? <Pressable onPress={() => router.push('/creator/works/' + id + '/import?assetId=' + encodeURIComponent(item.id))} style={s.processButton}><Text style={s.processText}>Ekstrak & tinjau bab</Text></Pressable> : null}
           </View>
           <Text style={s.assetDate}>{new Date(item.createdAt).toLocaleDateString('id-ID', { day: '2-digit', month: 'short' })}</Text>
