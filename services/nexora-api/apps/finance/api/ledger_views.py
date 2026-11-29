@@ -1,3 +1,5 @@
+from django.db.models import BigIntegerField, Q, Sum, Value
+from django.db.models.functions import Coalesce
 from rest_framework.authentication import BaseAuthentication
 from rest_framework.exceptions import NotAuthenticated, NotFound, PermissionDenied
 from rest_framework.permissions import IsAuthenticated
@@ -41,8 +43,24 @@ class FinanceAccountLedgerAPIView(APIView):
             if not decision.allowed:
                 raise PermissionDenied("Business finance ledger access is denied.")
 
+        posted_line_filter = Q(
+            journal_lines__entry__status=FinanceJournalEntry.Status.POSTED,
+            journal_lines__entry__deleted_at__isnull=True,
+            journal_lines__deleted_at__isnull=True,
+        )
         ledger_accounts = FinanceLedgerAccount.objects.active().filter(
             finance_account=account,
+        ).annotate(
+            debit_total_minor=Coalesce(
+                Sum("journal_lines__debit_minor", filter=posted_line_filter),
+                Value(0),
+                output_field=BigIntegerField(),
+            ),
+            credit_total_minor=Coalesce(
+                Sum("journal_lines__credit_minor", filter=posted_line_filter),
+                Value(0),
+                output_field=BigIntegerField(),
+            ),
         ).order_by("account_type", "name")
         entries = FinanceJournalEntry.objects.active().filter(
             finance_account=account,
