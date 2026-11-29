@@ -1,7 +1,7 @@
 # Nexora Health
 
 **Product status:** Approved in the Nexora ecosystem.  
-**Implementation status:** Health profiles, consent/access grants, audited medical-record APIs, vital measurements, medication management and the initial Expo mobile workflows are implemented. Shared mobile authentication wiring, private attachments and production privacy controls remain in progress.
+**Implementation status:** Health profiles, consent/access grants, audited medical-record APIs, vital measurements, medication management, and initial mobile workflows for medical records, vitals and medication are implemented. Shared mobile authentication wiring, private attachments and production privacy controls remain in progress.
 
 Nexora Health is the integrated personal and family health platform within Nexora. It brings health profiles, medical records, vital monitoring, medication support, fitness, nutrition, connected devices and carefully bounded AI assistance into one parent application.
 
@@ -54,7 +54,7 @@ Backend lives in `services/nexora-api` and reuses Nexora Core identity and authe
 ## Implemented mobile foundation
 Workspace: `apps/nexora-health/mobile` (Expo SDK 57 / Expo Router 57).
 
-- Health dashboard with profile creation, loading, empty/error states and pull-to-refresh.
+- Health dashboard with profile creation, loading, empty/error states and pull-to-refresh.\n- Medical records screen supports private profile-scoped history and self-reported text records with event dates, source metadata and explicit unverified status.
 - Vital monitoring screen supports manual capture and history for blood pressure, heart rate, temperature, weight, height, blood glucose and oxygen saturation.
 - Medication screen supports medication entry, schedule metadata, pause/resume, taken/skipped dose logging and dose history.
 - API base URL is configured with `EXPO_PUBLIC_NEXORA_API_URL`.
