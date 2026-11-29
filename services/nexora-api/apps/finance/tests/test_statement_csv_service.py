@@ -35,10 +35,8 @@ class FinanceStatementCSVServiceTests(SimpleTestCase):
             "decimal_separator": ",",
             "thousands_separator": ".",
         }
-        result = FinanceStatementCSVService.preview(
-            csv_text="Tanggal,Nominal,Jenis\\n29/11/2026,"1250,00",Debit\\n",
-            mapping=mapping,
-        )
+        csv_text = 'Tanggal,Nominal,Jenis\\n29/11/2026,"1250,00",Debit\\n'
+        result = FinanceStatementCSVService.preview(csv_text=csv_text, mapping=mapping)
         self.assertEqual(result["valid_count"], 1)
         self.assertEqual(result["rows"][0]["amount_minor"], 1250)
 
