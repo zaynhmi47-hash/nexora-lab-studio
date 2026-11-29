@@ -292,8 +292,7 @@ def test_only_authorized_organization_reviewer_can_review_explicitly_shared_evid
     premature_assessment = reviewer_client.post(
         f"/api/v1/learning/organizations/{organization.id}/mastery/assess/",
         {
-            "learnerId": str(learner.id),
-            "outcomeKey": outcome.key,
+            "evidenceId": str(evidence.id),
             "level": 3,
             "status": LearningMastery.Status.PROVISIONAL,
             "assessmentMethod": "reviewed_portfolio",
@@ -301,7 +300,7 @@ def test_only_authorized_organization_reviewer_can_review_explicitly_shared_evid
         },
         format="json",
     )
-    assert premature_assessment.status_code == 400
+    assert premature_assessment.status_code == 404
 
     reviewed = reviewer_client.post(
         f"/api/v1/learning/organizations/{organization.id}/evidence/{evidence.id}/review/",
@@ -337,6 +336,43 @@ def test_only_authorized_organization_reviewer_can_review_explicitly_shared_evid
     mastery = LearningMastery.objects.get(user=learner, outcome=outcome)
     assert mastery.assessed_by_id == reviewer.id
     assert mastery.assessed_at is not None
+
+    revoked_evidence = LearningEvidence.objects.create(
+        user=learner,
+        outcome=outcome,
+        evidence_type=LearningEvidence.EvidenceType.PROJECT,
+        title="Evidence whose consent will be withdrawn",
+    )
+    revoked_share = learner_client.post(
+        "/api/v1/learning/evidence/shares/",
+        {"evidenceId": str(revoked_evidence.id), "organizationId": str(organization.id)},
+        format="json",
+    )
+    assert revoked_share.status_code == 201
+    assert reviewer_client.post(
+        f"/api/v1/learning/organizations/{organization.id}/evidence/{revoked_evidence.id}/review/",
+        {"decision": "verified", "reviewNote": "Reviewed before consent withdrawal."},
+        format="json",
+    ).status_code == 200
+    revoked = learner_client.delete(
+        "/api/v1/learning/evidence/shares/",
+        {"evidenceId": str(revoked_evidence.id), "organizationId": str(organization.id)},
+        format="json",
+    )
+    assert revoked.status_code == 204
+    after_revocation = reviewer_client.post(
+        f"/api/v1/learning/organizations/{organization.id}/mastery/assess/",
+        {
+            "evidenceId": str(revoked_evidence.id),
+            "level": 4,
+            "status": LearningMastery.Status.PROVISIONAL,
+            "assessmentMethod": "reviewed_portfolio",
+            "rationale": "This assessment must not proceed after consent withdrawal.",
+        },
+        format="json",
+    )
+    assert after_revocation.status_code == 404
+    assert not LearningMasteryAssessmentEvent.objects.filter(evidence=revoked_evidence).exists()
 
 
 @pytest.mark.django_db
