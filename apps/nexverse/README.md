@@ -490,3 +490,13 @@ python manage.py inspect_nexverse_asset_queue --json
 - Extraction workers require pypdfium2, pytesseract, the Tesseract executable and configured language data. Default language is `eng+ind`; configure `NEXVERSE_OCR_LANG` to match installed packs. Installing the Python package alone does not install Tesseract.
 - OCR proposals remain editable and require explicit creator confirmation before draft import. OCR is not malware scanning, and the process timeout is not an OS-level resource sandbox.
 - Backend tests, migration checks, mobile typecheck, Expo diagnostics and Android build have not been executed in this environment. Runtime OCR quality and worker resource usage still require validation on the deployment image.
+
+
+## Upload malware scanning
+
+- The asset worker now requires a clean ClamAV verdict before it marks any new upload `ready`. The TCP scanner uses bounded `INSTREAM` chunks and fails closed if ClamAV is unavailable or returns an invalid response.
+- Configure `NEXVERSE_CLAMAV_HOST`, `NEXVERSE_CLAMAV_PORT` (default 3310) and `NEXVERSE_CLAMAV_TIMEOUT_SECONDS` (default 60) on the worker. ClamAV must run on a private internal network; do not expose its daemon port publicly. Keep virus signatures updated.
+- Configure ClamAV stream/file limits above the 50 MiB Nexverse upload cap (for example StreamMaxLength 55M, MaxFileSize 55M, MaxScanSize 100M) and enforce container CPU/memory limits.
+- Creator Upload Center shows pending, scanning, clean and infected verdicts. Infected assets are rejected. Scanner outages are retried, never treated as clean. Signature names and raw scanner output are not returned to clients.
+- Existing ready uploads are marked legacy-unscanned by migration and must be rescanned from Upload Center before manuscript extraction/import. Both extraction and import APIs require a clean verdict.
+- The original object remains in private Storage; this workflow is quarantine-by-access-control, not a separate physical quarantine bucket. ClamAV is one defense layer, not a substitute for structural validation, moderation or authorization.
