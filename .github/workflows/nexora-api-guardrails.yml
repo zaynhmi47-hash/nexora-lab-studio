@@ -49,7 +49,7 @@ jobs:
       - name: Django deployment checks
         run: python manage.py check --deploy --fail-level WARNING
       - name: Django migration consistency check
-        run: python manage.py makemigrations --check --dry-run access learning nexverse places finance health gamification career academic research
+        run: python manage.py makemigrations --check --dry-run access learning nexverse places finance health prayer qibla gamification career academic research
       - name: Control Plane tests
         env:
           DJANGO_SETTINGS_MODULE: config.settings.testing
