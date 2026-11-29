@@ -2,6 +2,7 @@ from django.urls import path
 
 from apps.finance.api.account_transaction_views import FinanceAccountTransactionAPIView
 from apps.finance.api.ledger_views import FinanceAccountJournalAPIView, FinanceAccountLedgerAPIView, FinanceAccountTrialBalanceAPIView
+from apps.finance.api.financial_report_views import FinanceBalanceSheetAPIView, FinanceCashFlowAPIView, FinanceIncomeStatementAPIView
 from apps.finance.api.reversal_views import FinanceTransactionReversalAPIView
 
 urlpatterns = [
@@ -10,4 +11,7 @@ urlpatterns = [
     path("<uuid:account_id>/ledger-accounts/", FinanceAccountLedgerAPIView.as_view(), name="finance-account-ledger-accounts"),
     path("<uuid:account_id>/journals/", FinanceAccountJournalAPIView.as_view(), name="finance-account-journals"),
     path("<uuid:account_id>/trial-balance/", FinanceAccountTrialBalanceAPIView.as_view(), name="finance-account-trial-balance"),
+    path("<uuid:account_id>/reports/income-statement/", FinanceIncomeStatementAPIView.as_view(), name="finance-income-statement"),
+    path("<uuid:account_id>/reports/balance-sheet/", FinanceBalanceSheetAPIView.as_view(), name="finance-balance-sheet"),
+    path("<uuid:account_id>/reports/cash-flow/", FinanceCashFlowAPIView.as_view(), name="finance-cash-flow"),
 ]
