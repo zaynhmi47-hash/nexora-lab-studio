@@ -214,3 +214,12 @@ The command deliberately excludes `last_error`, claim tokens, storage paths, fil
 - The mobile Upload Center exposes inline preview for PDF and image assets through the short-lived URL. EPUB and TXT remain on the manuscript extraction/review flow; they are not advertised as inline previews.
 - Missing ownership, deleted assets, legacy-unscanned files, infected files, and assets not yet ready do not receive a URL. Provider failures return a generic unavailable response without leaking Storage paths or provider errors.
 - Signed URLs are bearer capabilities until expiry. Do not log or persist them. For highly sensitive content, a future authenticated streaming proxy or CDN tokenized delivery layer may be preferable; this endpoint is currently creator-preview only and does not replace reader publication/entitlement delivery.
+
+
+## Reader document delivery
+
+- Published work detail reports `documentAvailable` only when a ready, malware-clean PDF or EPUB manuscript source exists for that work.
+- `GET /api/v1/nexverse/works/{work_slug}/document/` checks that the work is public, approved and published, then issues a five-minute Firebase signed URL only when every published chapter is readable by the requesting account. Anonymous readers can receive a document only when every published chapter is marked free preview; signed-in readers must hold active paid entitlements for every remaining chapter.
+- The endpoint never exposes the Storage object path and sends `Cache-Control: private, no-store`. A missing object, unscanned/ infected source, unpublished work, or incomplete entitlement set cannot receive a URL.
+- The mobile work detail screen offers a PDF/EPUB handoff when a clean published document is available. The short-lived URL opens in a compatible external viewer on the device. Chapter text, including EPUB-derived chapter proposals after creator review and publication, continues to use the in-app reader with synchronized reading progress.
+- This milestone does not yet embed a native PDF/EPUB rendering engine inside the app. External viewer behavior depends on installed device applications; signed URLs remain bearer links until expiry and must not be logged or persisted.
