@@ -38,3 +38,42 @@ class FinanceTransactionIdempotencyTests(TestCase):
             FinanceTransactionService.create_transaction(**{**self.payload, "amount_minor": 250_000})
 
         self.assertEqual(FinanceTransaction.objects.filter(organization=self.organization).count(), 1)
+
+
+class FinanceTransactionImmutabilityTests(TestCase):
+    def setUp(self):
+        self.organization = Organization.objects.create(name="Immutable Co", slug="immutable-co")
+        self.transaction = FinanceTransaction.objects.create(
+            organization=self.organization,
+            direction=FinanceTransaction.Direction.EXPENSE,
+            amount_minor=75_000,
+            category="Supplies",
+            occurred_at=datetime(2026, 11, 29, 10, tzinfo=timezone.utc),
+            currency="IDR",
+            description="Printer paper",
+            status=FinanceTransaction.Status.POSTED,
+        )
+
+    def test_posted_transaction_cannot_be_updated_through_service(self):
+        from apps.core.exceptions import ValidationException
+
+        with self.assertRaises(ValidationException):
+            FinanceTransactionService.update_transaction(
+                transaction_record=self.transaction,
+                amount_minor=1,
+            )
+
+        self.transaction.refresh_from_db()
+        self.assertEqual(self.transaction.amount_minor, 75_000)
+
+    def test_void_transaction_remains_immutable(self):
+        from apps.core.exceptions import ValidationException
+
+        self.transaction.status = FinanceTransaction.Status.VOID
+        self.transaction.save()
+
+        with self.assertRaises(ValidationException):
+            FinanceTransactionService.update_transaction(
+                transaction_record=self.transaction,
+                description="Attempted edit",
+            )
