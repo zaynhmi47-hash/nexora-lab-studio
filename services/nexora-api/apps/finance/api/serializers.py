@@ -8,16 +8,17 @@ class FinanceTransactionSerializer(serializers.ModelSerializer):
     organization_id = serializers.UUIDField(read_only=True)
     owner_user_id = serializers.UUIDField(read_only=True)
     account_id = serializers.UUIDField(read_only=True)
+    reversal_of_id = serializers.UUIDField(read_only=True)
 
     class Meta:
         model = FinanceTransaction
         fields = (
-            "id", "organization_id", "owner_user_id", "account_id", "direction", "amount_minor",
+            "id", "organization_id", "owner_user_id", "account_id", "reversal_of_id", "direction", "amount_minor",
             "currency", "category", "description", "occurred_at", "status", "reference",
             "idempotency_key", "metadata", "created_at", "updated_at",
         )
         read_only_fields = (
-            "id", "organization_id", "owner_user_id", "account_id", "status", "created_at", "updated_at",
+            "id", "organization_id", "owner_user_id", "account_id", "reversal_of_id", "status", "created_at", "updated_at",
         )
         extra_kwargs = {"idempotency_key": {"write_only": True, "required": False}}
 
