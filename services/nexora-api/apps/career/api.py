@@ -6,7 +6,7 @@ from rest_framework.views import APIView
 
 from apps.identity.authentication import FirebaseIdentityAuthentication
 
-from .models import CareerExperience, CareerProject
+from apps.organizations.models import Organization\n\nfrom .models import (\n    CareerExperience, CareerProject, CareerProjectShareEvent, CareerProjectShareGrant,\n)
 from .services import CareerService
 
 
@@ -107,3 +107,94 @@ class CareerProjectDetailView(APIView):
         except CareerProject.DoesNotExist:
             return Response({"detail": "Project not found."}, status=404)
         return Response(status=status.HTTP_204_NO_CONTENT)
+\n
+class CareerProjectShareEventSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CareerProjectShareEvent
+        fields = ("action", "actor_id", "occurred_at")
+
+
+class CareerProjectShareGrantSerializer(serializers.ModelSerializer):
+    organization_name = serializers.CharField(source="organization.name", read_only=True)
+    events = CareerProjectShareEventSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = CareerProjectShareGrant
+        fields = ("id", "project_id", "organization_id", "organization_name", "revoked_at", "created_at", "events")
+
+
+class CareerProjectShareView(APIView):
+    authentication_classes = [FirebaseIdentityAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, project_id):
+        try:
+            CareerService.list_projects(user=request.user).get(id=project_id)
+        except CareerProject.DoesNotExist:
+            return Response({"detail": "Project not found."}, status=404)
+        grants = CareerService.list_project_shares(user=request.user, project_id=project_id)
+        return Response(CareerProjectShareGrantSerializer(grants, many=True).data)
+
+    def post(self, request, project_id):
+        organization_id = request.data.get("organization_id")
+        if not organization_id:
+            return Response({"organization_id": ["This field is required."]}, status=400)
+        try:
+            grant, created = CareerService.share_project(
+                user=request.user, project_id=project_id, organization_id=organization_id
+            )
+        except CareerProject.DoesNotExist:
+            return Response({"detail": "Project not found."}, status=404)
+        except Organization.DoesNotExist:
+            return Response({"detail": "Active organization not found."}, status=404)
+        except PermissionError as exc:
+            return Response({"detail": str(exc)}, status=403)
+        return Response(
+            CareerProjectShareGrantSerializer(grant).data,
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
+
+
+class CareerProjectShareRevokeView(APIView):
+    authentication_classes = [FirebaseIdentityAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request, project_id, grant_id):
+        try:
+            CareerService.list_projects(user=request.user).get(id=project_id)
+        except CareerProject.DoesNotExist:
+            return Response({"detail": "Project not found."}, status=404)
+        grant = CareerService.revoke_project_share(
+            user=request.user, project_id=project_id, grant_id=grant_id
+        )
+        if not grant:
+            return Response({"detail": "Active share grant not found."}, status=404)
+        return Response(CareerProjectShareGrantSerializer(grant).data)
+
+
+class OrganizationCareerSharedProjectsView(APIView):
+    authentication_classes = [FirebaseIdentityAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, organization_id):
+        grants = CareerService.list_organization_shared_projects(
+            user=request.user, organization_id=organization_id
+        )
+        if grants is None:
+            return Response({"detail": "Organization not found or active membership required."}, status=404)
+        data = [{
+            "grant_id": str(grant.id),
+            "project_id": str(grant.project_id),
+            "owner_id": str(grant.owner_id),
+            "owner_display_name": grant.owner.display_name,
+            "title": grant.project.title,
+            "summary": grant.project.summary,
+            "role": grant.project.role,
+            "skills": grant.project.skills,
+            "artifact_url": grant.project.artifact_url,
+            "status": grant.project.status,
+            "started_at": grant.project.started_at,
+            "completed_at": grant.project.completed_at,
+            "shared_at": grant.created_at,
+        } for grant in grants]
+        return Response(data)
