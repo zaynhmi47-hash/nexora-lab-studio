@@ -74,6 +74,11 @@ class FinanceReconciliationEventSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class FinanceManualMatchInputSerializer(serializers.Serializer):
+    transaction_id = serializers.UUIDField()
+    reason = serializers.CharField(min_length=3, max_length=500)
+
+
 class FinanceReconciliationAPIView(FinanceAccountLedgerAPIView):
     def _write_account(self, request, account_id):
         account = self._account(request, account_id)
@@ -147,17 +152,15 @@ class FinanceAutoReconcileAPIView(FinanceAccountLedgerAPIView):
 class FinanceManualReconcileAPIView(FinanceAccountLedgerAPIView):
     def post(self, request, account_id, statement_line_id):
         account = FinanceReconciliationAPIView()._write_account(request, account_id)
-        transaction_id = request.data.get("transaction_id")
-        reason = request.data.get("reason")
-        if not transaction_id:
-            raise serializers.ValidationError({"transaction_id": "Transaction ID is required."})
+        payload = FinanceManualMatchInputSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
         try:
             line = FinanceReconciliationService.manual_match(
                 account=account,
                 statement_line_id=statement_line_id,
-                transaction_id=transaction_id,
+                transaction_id=payload.validated_data["transaction_id"],
                 actor=request.user,
-                reason=reason,
+                reason=payload.validated_data["reason"],
             )
         except DjangoValidationError as exc:
             raise serializers.ValidationError(getattr(exc, 'message_dict', exc.messages)) from exc
