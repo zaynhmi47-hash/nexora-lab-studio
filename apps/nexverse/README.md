@@ -474,7 +474,7 @@ python manage.py inspect_nexverse_asset_queue --json
 - Preview and run cleanup with python manage.py cleanup_nexverse_manuscript_results --dry-run and python manage.py cleanup_nexverse_manuscript_results. The command supports --limit and --grace-hours, preserves job audit rows, and only removes expired completed results. Schedule it in production.
 - The provider-neutral Storage port has no object-prefix listing operation, so automated orphan-prefix sweeping is not implemented. Claim-specific stale output is still deleted best-effort by the worker.
 - Manuscript parsing runs in an isolated Python child process with a hard 90-second timeout. Timed-out children are terminated and handled as retryable worker failures; the parser enforces the 50 MiB input and 8 MiB output limits. This does not yet impose OS-level memory/CPU quotas or provide a malware sandbox.
-- PDF OCR, malware scanning, hard process-level timeouts and production scheduler configuration remain outstanding.
+- PDF OCR, malware scanning, OS-level memory/CPU quotas, and production scheduler configuration remain outstanding. The parser has a 90-second process timeout, but that timeout is not a sandbox.
 - Imported chapters still require explicit creator confirmation and are saved only as drafts.
 
 ### Verification
