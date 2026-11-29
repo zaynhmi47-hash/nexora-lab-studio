@@ -811,6 +811,7 @@ class NexverseManuscriptExtractionQueueTests(APITestCase):
             expected_size_bytes=len(self.data),
             storage_path="nexverse/async-extract/novel.txt",
             status=NexverseUploadSession.Status.READY,
+            malware_scan_status=NexverseUploadSession.MalwareScanStatus.CLEAN,
             expires_at=timezone.now() + timedelta(hours=1),
         )
         self.client.force_authenticate(user=self.user)
