@@ -69,7 +69,8 @@ def _session_payload(session):
         "createdAt": session.created_at.isoformat(),
         "uploadedAt": session.uploaded_at.isoformat() if session.uploaded_at else None,
         "malwareScan": {
-            "status": session.malware_scan_status,\n            "scannedAt": session.malware_scanned_at.isoformat() if session.malware_scanned_at else None,\n            "engine": session.malware_scan_engine or None,
+            "status": session.malware_scan_status,
+            "scannedAt": session.malware_scanned_at.isoformat() if session.malware_scanned_at else None,\n            "engine": session.malware_scan_engine or None,
         },\n        "processingMetadata": session.processing_metadata,
         "processingError": session.processing_error or None,
         "processingJob": _processing_job_payload(session),
