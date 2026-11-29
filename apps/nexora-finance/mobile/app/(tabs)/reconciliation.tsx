@@ -4,7 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 
 import { AdaptiveHeader, ResponsiveContainer, ResponsiveScaffold } from '@/components/layout';
 import { useFinanceReconciliationApi } from '@/lib/features/accounts/financeReconciliationApi';
-import type { FinanceReconciliationCandidate, FinanceStatementLine } from '@/lib/features/accounts/financeReconciliationApi';
+import type { FinanceCSVPreview, FinanceReconciliationCandidate, FinanceStatementLine } from '@/lib/features/accounts/financeReconciliationApi';
 import { useTheme } from '@/lib/theme';
 
 const money = (amount: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(amount);
@@ -16,7 +16,7 @@ export default function FinanceReconciliationScreen() {
   const router = useRouter();
   const { theme } = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
-  const { getReconciliation, importStatement, autoMatch, manualMatch } = useFinanceReconciliationApi(accountId ?? '');
+  const { getReconciliation, importStatement, previewCsv, importCsv, autoMatch, manualMatch } = useFinanceReconciliationApi(accountId ?? '');
   const [lines, setLines] = useState<FinanceStatementLine[]>([]);
   const [candidates, setCandidates] = useState<FinanceReconciliationCandidate[]>([]);
   const [loading, setLoading] = useState(true);
@@ -32,6 +32,16 @@ export default function FinanceReconciliationScreen() {
   const [description, setDescription] = useState('');
   const [selectedLine, setSelectedLine] = useState<string | null>(null);
   const [reason, setReason] = useState('Verified against the original bank statement.');
+  const [csvSource, setCsvSource] = useState('Bank CSV');
+  const [csvText, setCsvText] = useState('');
+  const [dateColumn, setDateColumn] = useState('Tanggal');
+  const [amountColumn, setAmountColumn] = useState('Nominal');
+  const [directionColumn, setDirectionColumn] = useState('Jenis');
+  const [descriptionColumn, setDescriptionColumn] = useState('Keterangan');
+  const [referenceColumn, setReferenceColumn] = useState('Referensi');
+  const [externalIdColumn, setExternalIdColumn] = useState('ID Transaksi');
+  const [csvPreview, setCsvPreview] = useState<FinanceCSVPreview | null>(null);
+  const [csvBusy, setCsvBusy] = useState(false);
 
   const refresh = useCallback(async () => {
     if (!accountId) return;
@@ -49,6 +59,50 @@ export default function FinanceReconciliationScreen() {
   }, [accountId, getReconciliation]);
 
   useEffect(() => { void refresh(); }, [refresh]);
+
+  const csvMapping = () => ({
+    date: dateColumn.trim(),
+    amount: amountColumn.trim(),
+    direction: directionColumn.trim(),
+    description: descriptionColumn.trim(),
+    reference: referenceColumn.trim(),
+    external_id: externalIdColumn.trim(),
+  });
+
+  const runCsvPreview = async () => {
+    if (!csvText.trim()) {
+      setError('Paste CSV content including its header row.');
+      return;
+    }
+    setCsvBusy(true);
+    setError(null);
+    try {
+      const result = await previewCsv(csvText, csvMapping());
+      setCsvPreview(result);
+    } catch (cause) {
+      setCsvPreview(null);
+      setError(cause instanceof Error ? cause.message : 'CSV preview failed.');
+    } finally {
+      setCsvBusy(false);
+    }
+  };
+
+  const confirmCsvImport = async () => {
+    if (!csvPreview?.can_import) return;
+    setCsvBusy(true);
+    setError(null);
+    try {
+      const result = await importCsv({ source_name: csvSource.trim() || 'Bank CSV', csv_text: csvText, mapping: csvMapping() });
+      setError('CSV imported: ' + result.imported_count + ' rows; ' + result.duplicate_count + ' duplicates detected.');
+      setCsvPreview(null);
+      setCsvText('');
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'CSV import failed.');
+    } finally {
+      setCsvBusy(false);
+    }
+  };
 
   const submitImport = async () => {
     const amountValue = Number(amount);
@@ -129,6 +183,30 @@ export default function FinanceReconciliationScreen() {
             <Metric label="Duplicates" value={String(duplicates.length)} />
           </View>
           <View style={styles.section}>
+            <Text style={styles.heading}>Import bank CSV</Text>
+            <Text style={styles.muted}>Paste CSV text with a header row. Map date, amount and direction columns. Maximum 2 MB and 5,000 rows. Supported direction labels include Debit/Kredit and Pengeluaran/Pemasukan.</Text>
+            <Field label="Bank / source name" value={csvSource} onChangeText={setCsvSource} placeholder="Bank CSV" styles={styles} />
+            <Text style={styles.label}>CSV content</Text>
+            <TextInput multiline value={csvText} onChangeText={(value) => { setCsvText(value); setCsvPreview(null); }} placeholder="Tanggal,Nominal,Jenis,Keterangan,Referensi\n29/11/2026,125000,Debit,Pembelian,REF-01" textAlignVertical="top" style={styles.csvInput} />
+            <Text style={styles.heading}>Column mapping</Text>
+            <Field label="Date column (required)" value={dateColumn} onChangeText={setDateColumn} placeholder="Tanggal" styles={styles} />
+            <Field label="Amount column (required)" value={amountColumn} onChangeText={setAmountColumn} placeholder="Nominal" styles={styles} />
+            <Field label="Direction column (required)" value={directionColumn} onChangeText={setDirectionColumn} placeholder="Jenis" styles={styles} />
+            <Field label="Description column (optional)" value={descriptionColumn} onChangeText={setDescriptionColumn} placeholder="Keterangan" styles={styles} />
+            <Field label="Reference column (optional)" value={referenceColumn} onChangeText={setReferenceColumn} placeholder="Referensi" styles={styles} />
+            <Field label="External ID column (optional)" value={externalIdColumn} onChangeText={setExternalIdColumn} placeholder="ID Transaksi" styles={styles} />
+            <Pressable disabled={csvBusy} onPress={() => void runCsvPreview()} style={styles.secondary}>{csvBusy ? <ActivityIndicator color={theme.colors.primary} /> : <Text style={styles.action}>Preview CSV</Text>}</Pressable>
+            {csvPreview ? (
+              <View style={styles.candidates}>
+                <Text style={styles.heading}>Import preview</Text>
+                <Text style={styles.muted}>{csvPreview.valid_count} valid · {csvPreview.error_count} invalid · {csvPreview.row_count} total rows</Text>
+                {csvPreview.preview.map((row, index) => <View key={index} style={styles.candidate}><Text style={styles.lineTitle}>{row.description || row.reference || row.direction}</Text><Text style={styles.muted}>{new Date(row.transaction_date).toLocaleString('id-ID')} · {row.direction} · {money(row.amount_minor)}</Text></View>)}
+                {csvPreview.errors.map((item) => <Text key={item.row} style={styles.bad}>Row {item.row}: {item.message}</Text>)}
+                <Pressable disabled={csvBusy || !csvPreview.can_import} onPress={() => void confirmCsvImport()} style={[styles.primary, !csvPreview.can_import && { opacity: 0.45 }]}>{csvBusy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Confirm and import {csvPreview.valid_count} rows</Text>}</Pressable>
+              </View>
+            ) : null}
+          </View>
+          <View style={styles.section}>
             <Text style={styles.heading}>Add statement entry</Text>
             <Text style={styles.muted}>Initial input supports normalized statement rows. CSV/OFX bank-file parsing is a later adapter; this form does not connect directly to a bank.</Text>
             <Field label="Source / bank" value={sourceName} onChangeText={setSourceName} placeholder="Bank or e-wallet name" styles={styles} />
@@ -204,6 +282,7 @@ function createStyles(theme: ReturnType<typeof useTheme>['theme']) {
     muted: { color: theme.colors.muted, fontSize: 12, lineHeight: 18 },
     label: { color: theme.colors.textSecondary, fontSize: 12, fontWeight: '700' },
     field: { gap: 6 },
+    csvInput: { minHeight: 150, maxHeight: 280, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 10, padding: 12, color: theme.colors.text, backgroundColor: theme.colors.background },
     input: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, color: theme.colors.text, backgroundColor: theme.colors.background },
     row: { flexDirection: 'row', gap: 8 },
     choice: { flex: 1, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 10, padding: 10, alignItems: 'center' },
