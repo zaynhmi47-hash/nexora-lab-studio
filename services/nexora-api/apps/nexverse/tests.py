@@ -18,6 +18,7 @@ from .models import NexverseAssetProcessingJob, NexverseAuthor, NexverseChapter,
 from .processing_worker import process_pending_nexverse_asset_jobs, refresh_nexverse_job_lease
 from .manuscript_extraction_worker import process_pending_nexverse_manuscript_extractions, refresh_nexverse_extraction_lease
 from .processing_jobs import NexverseManuscriptExtractionJob
+from infrastructure.common.types import ObjectReference
 from infrastructure.storage.ports.object_storage import StorageAccessReference
 
 
