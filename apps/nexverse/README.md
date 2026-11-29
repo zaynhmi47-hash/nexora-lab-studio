@@ -173,7 +173,7 @@ The product scope includes books, PDFs, articles, video, music, creator/publishe
 - Finish upload retry/resume UX, progress, cancellation and failure recovery.
 - Operationalize the asynchronous processing worker with a production scheduler/process manager; add monitoring and alerting for queued, stale, and exhausted jobs.
 - Validate and deploy the bounded scanned-PDF OCR pipeline with real worker images and representative scan fixtures.
-- Add malware scanning and secure private preview/delivery; structural validation is not antivirus.
+- Add secure private preview/delivery and operationally validate the ClamAV upload gate; structural validation remains separate from malware detection.
 - Implement revision/version history, autosave and conflict handling for creator editing.
 - Complete publication scheduling, correction, archive and takedown workflows.
 - Add cover/asset management and rights/licensing metadata with auditable ownership claims.
@@ -311,7 +311,7 @@ Update this report in the same milestone whenever backend or frontend work is me
 ### Operations
 - Run a worker batch from `services/nexora-api`: `python manage.py run_nexverse_asset_worker --limit 20`.
 - Production must supervise or schedule the worker. The code adds the worker command but does not configure a deployment scheduler or process manager.
-- The asset-validation queue performs structural validation and metadata extraction only; it is not malware scanning, OCR, transcoding or publication approval. OCR runs in the separate manuscript-extraction worker.
+- The asset worker requires a ClamAV clean verdict before structural validation can mark an upload ready. OCR runs in the separate manuscript-extraction worker; transcoding, publication approval and reader delivery remain separate.
 
 ### Verification
 - Added/updated Django tests for queued job creation, worker success, invalid file rejection, transient storage retry, and owner isolation.
@@ -436,7 +436,7 @@ Use this output in scheduled monitoring. Tune the stale threshold consistently w
 ### Boundaries
 - Scanned-page OCR is now integrated into manuscript extraction. It depends on Tesseract and language data being installed on every extraction worker; OCR results still require creator review.
 - The 50 MiB upload cap remains in force. PDF parsing is capped at 500 pages and extracted text at 20 million characters.
-- No PDF content is auto-imported or published. Structural parsing is not malware scanning.
+- No PDF content is auto-imported or published. ClamAV scanning is required before manuscript extraction; structural parsing is not a malware scanner.
 
 ### Verification
 - Backend and mobile source changes were committed directly to main.
@@ -474,7 +474,7 @@ python manage.py inspect_nexverse_asset_queue --json
 - Preview and run cleanup with python manage.py cleanup_nexverse_manuscript_results --dry-run and python manage.py cleanup_nexverse_manuscript_results. The command supports --limit and --grace-hours, preserves job audit rows, and only removes expired completed results. Schedule it in production.
 - The provider-neutral Storage port has no object-prefix listing operation, so automated orphan-prefix sweeping is not implemented. Claim-specific stale output is still deleted best-effort by the worker.
 - Manuscript parsing runs in an isolated Python child process with a hard 90-second timeout. Timed-out children are terminated and handled as retryable worker failures; the parser enforces the 50 MiB input and 8 MiB output limits. This does not yet impose OS-level memory/CPU quotas or provide a malware sandbox.
-- Malware scanning, OS-level memory/CPU quotas, and production scheduler configuration remain outstanding. The parser has a 90-second process timeout, but that timeout is not a sandbox.
+- OS-level memory/CPU quotas and production scheduler configuration remain outstanding. ClamAV is integrated as a fail-closed upload gate, but the parser timeout is not a sandbox.
 - Imported chapters still require explicit creator confirmation and are saved only as drafts.
 
 ### Verification
