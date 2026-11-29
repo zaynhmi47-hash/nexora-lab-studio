@@ -98,6 +98,44 @@ class FinanceStatementCSVPreviewAPIView(FinanceAccountLedgerAPIView):
         return success_response(result)
 
 
+class FinanceStatementCSVImportInputSerializer(FinanceStatementCSVPreviewInputSerializer):
+    source_name = serializers.CharField(max_length=120)
+    external_account_ref = serializers.CharField(max_length=120, required=False, allow_blank=True, default="")
+    statement_start = serializers.DateField(required=False, allow_null=True)
+    statement_end = serializers.DateField(required=False, allow_null=True)
+
+
+class FinanceStatementCSVImportAPIView(FinanceAccountLedgerAPIView):
+    def post(self, request, account_id):
+        account = FinanceReconciliationAPIView()._write_account(request, account_id)
+        payload = FinanceStatementCSVImportInputSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        values = payload.validated_data
+        try:
+            parsed = FinanceStatementCSVService.preview(csv_text=values["csv_text"], mapping=values["mapping"])
+            if not parsed["can_import"]:
+                raise serializers.ValidationError({
+                    "csv_rows": "Correct all invalid rows before importing.",
+                    "errors": parsed["errors"],
+                })
+            result = FinanceReconciliationService.import_statement(
+                account=account,
+                actor=request.user,
+                source_name=values["source_name"],
+                external_account_ref=values["external_account_ref"],
+                statement_start=values.get("statement_start"),
+                statement_end=values.get("statement_end"),
+                lines=parsed["rows"],
+            )
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(getattr(exc, "message_dict", exc.messages)) from exc
+        return success_response({
+            "import": FinanceStatementImportSerializer(result["batch"]).data,
+            "imported_count": result["imported_count"],
+            "duplicate_count": result["duplicate_count"],
+        }, status=201)
+
+
 class FinanceReconciliationAPIView(FinanceAccountLedgerAPIView):
     def _write_account(self, request, account_id):
         account = self._account(request, account_id)
