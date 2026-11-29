@@ -5,7 +5,6 @@ and text-based PDF extraction do not require OCR packages at import time.
 """
 from __future__ import annotations
 
-from io import BytesIO
 import math
 import os
 
@@ -32,7 +31,6 @@ def extract_scanned_pdf_pages(data: bytes, page_texts: list[str]) -> dict[int, s
 
     try:
         import pypdfium2 as pdfium
-        from PIL import Image
         import pytesseract
     except ImportError as exc:
         raise ValueError(
@@ -46,7 +44,7 @@ def extract_scanned_pdf_pages(data: bytes, page_texts: list[str]) -> dict[int, s
     except Exception as exc:
         raise ValueError("PDF tidak dapat dirender untuk OCR.") from exc
 
-    if document.page_count != len(page_texts):
+    if len(document) != len(page_texts):
         document.close()
         raise ValueError("Jumlah halaman PDF berubah saat proses OCR.")
 
@@ -54,33 +52,39 @@ def extract_scanned_pdf_pages(data: bytes, page_texts: list[str]) -> dict[int, s
     try:
         for index in targets:
             page = document[index]
-            scale = OCR_DPI / 72
-            page_width, page_height = page.get_size()
-            estimated_pixels = math.ceil(page_width * scale) * math.ceil(page_height * scale)
-            if estimated_pixels > MAX_RENDER_PIXELS:
-                raise ValueError(
-                    f"Resolusi halaman {index + 1} terlalu besar untuk OCR."
-                )
-            bitmap = page.render(scale=scale)
-            if bitmap.width * bitmap.height > MAX_RENDER_PIXELS:
-                raise ValueError(
-                    f"Resolusi halaman {index + 1} terlalu besar untuk OCR."
-                )
-            with bitmap.to_pil() as image:
-                try:
-                    text = pytesseract.image_to_string(
-                        image, lang=language, config="--psm 3",
-                        timeout=OCR_PAGE_TIMEOUT_SECONDS,
-                    )
-                except pytesseract.TesseractNotFoundError as exc:
+            try:
+                scale = OCR_DPI / 72
+                page_width, page_height = page.get_size()
+                estimated_pixels = math.ceil(page_width * scale) * math.ceil(page_height * scale)
+                if estimated_pixels > MAX_RENDER_PIXELS:
                     raise ValueError(
-                        "Binary Tesseract tidak ditemukan pada worker OCR."
-                    ) from exc
-                except pytesseract.TesseractError as exc:
-                    raise RuntimeError(
-                        f"Mesin OCR gagal memproses halaman {index + 1}."
-                    ) from exc
-            extracted[index] = text or ""
+                        f"Resolusi halaman {index + 1} terlalu besar untuk OCR."
+                    )
+                bitmap = page.render(scale=scale)
+                try:
+                    if bitmap.width * bitmap.height > MAX_RENDER_PIXELS:
+                        raise ValueError(
+                            f"Resolusi halaman {index + 1} terlalu besar untuk OCR."
+                        )
+                    with bitmap.to_pil() as image:
+                        try:
+                            text = pytesseract.image_to_string(
+                                image, lang=language, config="--psm 3",
+                                timeout=OCR_PAGE_TIMEOUT_SECONDS,
+                            )
+                        except pytesseract.TesseractNotFoundError as exc:
+                            raise ValueError(
+                                "Binary Tesseract tidak ditemukan pada worker OCR."
+                            ) from exc
+                        except pytesseract.TesseractError as exc:
+                            raise RuntimeError(
+                                f"Mesin OCR gagal memproses halaman {index + 1}."
+                            ) from exc
+                    extracted[index] = text or ""
+                finally:
+                    bitmap.close()
+            finally:
+                page.close()
     finally:
         document.close()
     return extracted
