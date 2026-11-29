@@ -120,6 +120,7 @@ def process_pending_nexverse_manuscript_extractions(*, limit=5, max_attempts=3, 
                     deleted_at__isnull=True,
                     session__deleted_at__isnull=True,
                     session__status=NexverseUploadSession.Status.READY,
+                    session__malware_scan_status=NexverseUploadSession.MalwareScanStatus.CLEAN,
                     session__asset_type=NexverseUploadSession.AssetType.MANUSCRIPT,
                 )
                 .order_by("available_at", "created_at")
