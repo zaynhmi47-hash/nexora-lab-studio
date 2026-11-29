@@ -155,7 +155,7 @@ class ResearchOutputMappingService:
             outcome__is_published=True,
             outcome__competency__deleted_at__isnull=True,
             outcome__competency__is_published=True,
-        ).select_related("outcome", "outcome__competency")
+        ).select_related("outcome", "outcome__competency").distinct()
 
     @staticmethod
     @transaction.atomic
