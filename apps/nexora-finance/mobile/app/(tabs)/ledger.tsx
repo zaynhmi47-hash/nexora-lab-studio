@@ -44,7 +44,7 @@ export default function AccountLedgerScreen() {
       <ResponsiveContainer maxWidth={1000}>
         <ScrollView contentContainerStyle={styles.content}>
           <AdaptiveHeader title="General ledger" subtitle="Chart of accounts and posted double-entry journals." />
-          <Pressable onPress={() => router.back()} style={styles.back}><Text style={styles.backText}>Back to account</Text></Pressable>
+          <View style={styles.journalHeader}><Pressable onPress={() => router.back()} style={styles.back}><Text style={styles.backText}>Back to account</Text></Pressable><Pressable onPress={() => router.push({ pathname: '/(tabs)/reports', params: { accountId: accountId ?? '' } })} style={styles.back}><Text style={styles.backText}>Financial reports</Text></Pressable></View>
           {error ? <View style={styles.error}><Text style={styles.errorText}>{error}</Text><Pressable onPress={() => void refresh()}><Text style={styles.action}>Retry</Text></Pressable></View> : null}
           {loading ? <View style={styles.empty}><ActivityIndicator color={theme.colors.primary} /><Text style={styles.muted}>Loading ledger…</Text></View> : (
             <>
