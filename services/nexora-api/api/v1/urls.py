@@ -34,6 +34,7 @@ urlpatterns = [
     path("health/profiles/<uuid:profile_id>/records/<uuid:record_id>/", MedicalRecordDetailView.as_view(), name="health-medical-record-detail"),
     path("identity/", include("apps.identity.api.urls")),
     path("finance/", include("apps.finance.api.account_urls")),
+    path("finance/accounts/", include("apps.finance.api.account_transaction_urls")),
     path("identity/me/", CurrentIdentityView.as_view(), name="identity-me"),
     path("app-state/", CurrentAppStateView.as_view(), name="app-state"),
     path("learning/", include("apps.learning.urls")),
