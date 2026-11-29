@@ -103,7 +103,7 @@ class FinanceReconciliationService:
     def _candidate_transactions(*, line):
         start = line.transaction_date - timedelta(days=1)
         end = line.transaction_date + timedelta(days=1)
-        candidates = FinanceTransaction.objects.active().filter(
+        candidates = FinanceTransaction.objects.select_for_update().active().filter(
             account=line.account,
             status=FinanceTransaction.Status.POSTED,
             direction=line.direction,
