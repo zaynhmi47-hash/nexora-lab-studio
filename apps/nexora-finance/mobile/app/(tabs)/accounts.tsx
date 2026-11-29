@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'expo-router';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { AdaptiveHeader, ResponsiveContainer, ResponsiveScaffold } from '@/components/layout';
@@ -13,6 +14,7 @@ const accountTypes = [
 ] as const;
 
 export default function AccountsScreen() {
+  const router = useRouter();
   const { theme } = useTheme();
   const styles = createStyles(theme);
   const { activeOrganization } = useOrganization();
@@ -74,11 +76,11 @@ export default function AccountsScreen() {
           {loading ? <View style={styles.empty}><ActivityIndicator color={theme.colors.primary} /><Text style={styles.muted}>Loading accounts…</Text></View> :
             accounts.length === 0 ? <View style={styles.empty}><Text style={styles.title}>No accounts yet</Text><Text style={styles.muted}>Add a personal cash wallet, bank account, e-wallet, or business account.</Text></View> :
             <View style={styles.list}>{accounts.map((item) => (
-              <View key={item.id} style={styles.row}>
+              <Pressable key={item.id} onPress={() => router.push({ pathname: "/(tabs)/accounts/[accountId]", params: { accountId: item.id } })} style={styles.row}>
                 <View style={styles.accountIcon}><Text style={styles.accountIconText}>{item.ownership_type === 'personal' ? 'P' : 'B'}</Text></View>
                 <View style={styles.copy}><Text style={styles.accountName}>{item.name}</Text><Text style={styles.muted}>{labelFor(item.account_type)} · {item.currency}</Text></View>
                 <View style={[styles.pill, item.ownership_type === 'personal' ? styles.personalPill : styles.businessPill]}><Text style={styles.pillText}>{item.ownership_type}</Text></View>
-              </View>
+              </Pressable>
             ))}</View>
           }
           <Text style={styles.footnote}>Account balances and transaction linking will be activated in the next ledger integration stage.</Text>
