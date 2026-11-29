@@ -22,8 +22,24 @@ class FinanceAccountListCreateView(APIView):
             return error_response(PermissionDeniedException().code, "Finance account access is denied.")
         return super().handle_exception(exc)
     def get(self, request):
-        organization_ids = Membership.objects.active().filter(user=request.user, status=Membership.Status.ACTIVE, organization__status="active", organization__deleted_at__isnull=True).values_list("organization_id", flat=True)
-        queryset = FinanceAccount.objects.active().filter(Q(owner_user=request.user) | Q(organization_id__in=organization_ids)).order_by("name", "created_at")
+        memberships = Membership.objects.active().select_related("organization").filter(
+            user=request.user,
+            status=Membership.Status.ACTIVE,
+            organization__status="active",
+            organization__deleted_at__isnull=True,
+        )
+        readable_organization_ids = [
+            membership.organization_id
+            for membership in memberships
+            if authorize(
+                user=request.user,
+                organization=membership.organization,
+                permission_code="finance.read",
+            ).allowed
+        ]
+        queryset = FinanceAccount.objects.active().filter(
+            Q(owner_user=request.user) | Q(organization_id__in=readable_organization_ids)
+        ).order_by("name", "created_at")
         ownership_type = request.query_params.get("ownership_type")
         if ownership_type in FinanceAccount.OwnershipType.values:
             queryset = queryset.filter(ownership_type=ownership_type)
