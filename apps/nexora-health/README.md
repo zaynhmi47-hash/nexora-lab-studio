@@ -1,7 +1,7 @@
 # Nexora Health
 
 **Product status:** Officially approved in the Nexora ecosystem.  
-**Implementation status:** Health profile, consent/access grants, audited medical-record APIs, and the initial Expo mobile workspace are implemented. Mobile authentication wiring, vitals, medication, attachments and production privacy controls remain in progress.
+**Implementation status:** Health profile, consent/access grants, audited medical-record APIs, vital-measurement APIs, and the initial Expo mobile vital-monitoring workflow are implemented. Shared mobile authentication wiring, medication, attachments and production privacy controls remain in progress.
 
 Nexora Health is the integrated personal and family health platform within Nexora. It brings health profiles, medical records, vital monitoring, medication support, fitness, nutrition, connected devices and carefully bounded AI assistance into one parent application.
 
@@ -32,7 +32,7 @@ Nexora Health is the integrated personal and family health platform within Nexor
 ## Implemented backend
 Backend lives in `services/nexora-api` and reuses Nexora Core identity and authentication.
 
-- `HealthProfile`, `HealthProfileMember`, `HealthConsent`, `HealthAccessAuditEvent` and `MedicalRecord` models.
+- `HealthProfile`, `HealthProfileMember`, `HealthConsent`, `HealthAccessAuditEvent`, `MedicalRecord` and `VitalMeasurement` models.
 - Fail-closed profile authorization with explicit delegated scopes and active consent.
 - Transactional grant/revoke application services and append-only access audit events.
 - Versioned API routes under `/api/v1/health/`:
@@ -40,16 +40,16 @@ Backend lives in `services/nexora-api` and reuses Nexora Core identity and authe
   - `GET /profiles/{profile_id}/`
   - `POST/DELETE /profiles/{profile_id}/access-grants/`
   - `GET/POST /profiles/{profile_id}/records/`
-  - `GET/PATCH /profiles/{profile_id}/records/{record_id}/`
+  - `GET/PATCH /profiles/{profile_id}/records/{record_id}/`\n  - `GET/POST /profiles/{profile_id}/vitals/`
 - Authentication actor is derived from the Nexora/Firebase-backed request; clients cannot supply an owner or actor ID.
 - Private profile/record lookups avoid resource enumeration and sensitive reads/writes are audited.
-- API tests cover owner access, unrelated-user isolation, delegated scopes, grant/revoke and verification restrictions.
+- Vital measurement values preserve metric, unit, measured timestamp, source type/label and optional notes; blood pressure supports systolic and diastolic values.\n- Vital reads and writes are appended to the health access audit log.\n- API tests cover owner access, unrelated-user isolation, delegated scopes, grant/revoke, medical-record verification restrictions and vital measurement validation.
 
 ## Implemented mobile foundation
 Workspace: `apps/nexora-health/mobile` (Expo SDK 54 / Expo Router 6).
 
 - Initial Health dashboard with profile loading, empty/error/loading states and pull-to-refresh.
-- Typed API client for profile and medical-record list endpoints.
+- Typed API client for profiles, medical records and vital measurement list/create endpoints.\n- Vital monitoring screen supports manual capture of blood pressure, heart rate, temperature, weight, height, blood glucose and oxygen saturation, plus history.
 - API base URL is configured with `EXPO_PUBLIC_NEXORA_API_URL`.
 - Authentication is intentionally injected using `configureHealthSession()`; this workspace does not create a duplicate login or Firebase identity layer.
 - Health service modules are labelled as in development until their APIs and workflows are implemented.
@@ -75,7 +75,7 @@ The current implementation is a development foundation, not a clinically validat
 
 ## Next milestones
 1. Wire mobile to the canonical Nexora session provider without duplicating identity.
-2. Add vital measurements with units, measured/received timestamps, source provenance, validation state and quality flags.
+2. Extend vitals with device ingestion, received timestamps, quality flags, trend visualizations and clinically reviewed reference guidance.
 3. Add private medical attachments with authorization, retention and export contracts.
 4. Add medication schedules and adherence records.
 5. Add family/delegate UX for consent grant, expiry and revocation.
