@@ -125,9 +125,6 @@ class FinanceReversalService:
             raise ValidationException("Only fully posted transfers can be reversed.")
         if outgoing.amount_minor != incoming.amount_minor or outgoing.currency != incoming.currency:
             raise ValidationException("The transfer legs are not balanced and cannot be reversed automatically.")
-        if outgoing.reversal_of_id or incoming.reversal_of_id:
-            raise ConflictException("This transfer has already been reversed.")
-
         if original.owner_user_id:
             if outgoing.owner_user_id != actor.pk or incoming.owner_user_id != actor.pk:
                 raise ValidationException("Both transfer legs must belong to the signed-in user.")
@@ -153,6 +150,8 @@ class FinanceReversalService:
                     "incoming": by_key[key_in],
                 }
             raise ConflictException("This idempotency key is already used by another transaction.")
+        if outgoing.reversal_of_id or incoming.reversal_of_id:
+            raise ConflictException("This transfer has already been reversed.")
 
         reversal_reference = f"internal-transfer-reversal:{idempotency_key}"
         now = timezone.now()
