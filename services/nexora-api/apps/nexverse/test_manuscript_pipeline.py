@@ -24,7 +24,7 @@ class NexverseManuscriptPipelineTests(APITestCase):
             expected_size_bytes=len(self.data),
             uploaded_size_bytes=len(self.data),
             storage_path="nexverse/pipeline/uploads/manuscript.txt",
-            status=NexverseUploadSession.Status.READY,
+            status=NexverseUploadSession.Status.READY,\n            malware_scan_status=NexverseUploadSession.MalwareScanStatus.CLEAN,
             expires_at=timezone.now() + timedelta(minutes=10),
             uploaded_at=timezone.now(),
             processing_metadata={"format": "TXT"},
@@ -72,12 +72,10 @@ class NexverseManuscriptPipelineTests(APITestCase):
         )
         self.assertEqual(response.status_code, 404)
 
-    def test_pdf_extraction_is_explicitly_unavailable(self):
-        self.session.content_type = "application/pdf"
-        self.session.original_filename = "manuscript.pdf"
-        self.session.save(update_fields=("content_type", "original_filename", "updated_at"))
+    def test_manuscript_extraction_is_blocked_until_malware_scan_is_clean(self):
+        self.session.malware_scan_status = NexverseUploadSession.MalwareScanStatus.PENDING
+        self.session.save(update_fields=("malware_scan_status", "updated_at"))
         response = self.client.get(
             f"/api/v1/nexverse/creator/uploads/{self.session.id}/extract/"
         )
-        self.assertEqual(response.status_code, 422)
-        self.assertEqual(response.data["code"], "PDF_EXTRACTION_UNAVAILABLE")
+        self.assertEqual(response.status_code, 404)
