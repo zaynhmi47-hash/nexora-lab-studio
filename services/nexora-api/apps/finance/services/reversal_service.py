@@ -8,6 +8,13 @@ from apps.finance.models import FinanceTransaction
 
 
 class FinanceReversalService:
+    @staticmethod
+    def _post_journals(*records):
+        from apps.finance.services.ledger_service import FinanceLedgerService
+
+        for record in records:
+            FinanceLedgerService.post_transaction(transaction_record=record)
+
     """Create a new posted opposite entry; never mutate the source transaction."""
 
     @staticmethod
@@ -80,6 +87,7 @@ class FinanceReversalService:
             reversal.save()
         except IntegrityError as exc:
             raise ConflictException("This transaction has already been reversed or the key was reused.") from exc
+        FinanceReversalService._post_journals(reversal)
         return reversal
 
 
@@ -197,6 +205,7 @@ class FinanceReversalService:
             reversed_incoming.save()
         except IntegrityError as exc:
             raise ConflictException("This transfer has already been reversed or the key was reused.") from exc
+        FinanceReversalService._post_journals(reversed_outgoing, reversed_incoming)
         return {
             "reference": reversal_reference,
             "outgoing": reversed_incoming,
