@@ -6,11 +6,9 @@ from django.test import TestCase
 from apps.finance.models import (
     FinanceAccount,
     FinanceJournalEntry,
-    FinanceJournalLine,
     FinanceLedgerAccount,
     FinanceTransaction,
 )
-from apps.finance.services.ledger_service import FinanceLedgerService
 from apps.finance.services.reversal_service import FinanceReversalService
 from apps.finance.services.transaction_service import FinanceTransactionService
 from apps.finance.services.transfer_service import FinanceTransferService
