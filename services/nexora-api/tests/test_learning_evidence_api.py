@@ -462,6 +462,83 @@ def test_reviewer_cannot_review_their_own_evidence_even_as_organization_owner():
 
 
 @pytest.mark.django_db
+def test_evidence_share_isolated_between_organizations_for_review_and_assessment():
+    learner = NexoraUser.objects.create(
+        status=NexoraUser.Status.ACTIVE,
+        email="isolated-evidence-learner@example.com",
+    )
+    other_owner = NexoraUser.objects.create(
+        status=NexoraUser.Status.ACTIVE,
+        email="isolated-evidence-org-owner@example.com",
+    )
+    reviewer = NexoraUser.objects.create(
+        status=NexoraUser.Status.ACTIVE,
+        email="isolated-evidence-reviewer@example.com",
+    )
+    sharing_org = OrganizationService.create_organization(
+        name="Evidence Sharing Organization",
+        created_by=learner,
+    )
+    unrelated_org = OrganizationService.create_organization(
+        name="Unrelated Organization",
+        created_by=other_owner,
+    )
+    membership = MembershipService.add_user(user=reviewer, organization_id=unrelated_org.id)
+    assign_role(
+        actor=other_owner,
+        membership=membership,
+        role=unrelated_org.roles.get(slug="admin"),
+    )
+    _, outcome = create_learning_outcome(key="organization-isolated-evidence")
+    evidence = LearningEvidence.objects.create(
+        user=learner,
+        outcome=outcome,
+        evidence_type=LearningEvidence.EvidenceType.PROJECT,
+        title="Evidence shared with one organization only",
+        status=LearningEvidence.Status.VERIFIED,
+        reviewed_by=learner,
+        reviewed_at=timezone.now(),
+    )
+    learner_client = APIClient()
+    learner_client.force_authenticate(user=learner)
+    shared = learner_client.post(
+        "/api/v1/learning/evidence/shares/",
+        {"evidenceId": str(evidence.id), "organizationId": str(sharing_org.id)},
+        format="json",
+    )
+    assert shared.status_code == 201
+
+    reviewer_client = APIClient()
+    reviewer_client.force_authenticate(user=reviewer)
+    queue = reviewer_client.get(
+        f"/api/v1/learning/organizations/{unrelated_org.id}/evidence/review/"
+    )
+    assert queue.status_code == 200
+    assert queue.json() == []
+
+    review = reviewer_client.post(
+        f"/api/v1/learning/organizations/{unrelated_org.id}/evidence/{evidence.id}/review/",
+        {"decision": "verified", "reviewNote": "Cross-organization access must be denied."},
+        format="json",
+    )
+    assert review.status_code == 404
+
+    assessment = reviewer_client.post(
+        f"/api/v1/learning/organizations/{unrelated_org.id}/mastery/assess/",
+        {
+            "evidenceId": str(evidence.id),
+            "level": 4,
+            "status": LearningMastery.Status.PROVISIONAL,
+            "assessmentMethod": "reviewed_portfolio",
+            "rationale": "This organization has no active share for the evidence.",
+        },
+        format="json",
+    )
+    assert assessment.status_code == 404
+    assert not LearningMasteryAssessmentEvent.objects.filter(evidence=evidence).exists()
+
+
+@pytest.mark.django_db
 def test_revoked_share_removes_evidence_from_organization_review_access():
     learner = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, email="revoked-review-learner@example.com")
     reviewer = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, email="revoked-review-admin@example.com")
