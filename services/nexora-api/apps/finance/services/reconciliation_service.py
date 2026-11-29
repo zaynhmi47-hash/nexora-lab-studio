@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, transaction
+from django.db import transaction
 from django.utils import timezone
 
 from apps.finance.models import (
@@ -103,6 +103,7 @@ class FinanceReconciliationService:
             occurred_at__gte=start,
             occurred_at__lte=end,
             reversal__isnull=True,
+            reversal_of__isnull=True,
         ).exclude(reconciled_statement_line__isnull=False)
         if line.reference:
             candidates = candidates.filter(reference__iexact=line.reference)
