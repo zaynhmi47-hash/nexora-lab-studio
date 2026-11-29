@@ -9,6 +9,7 @@ const items = [
   { name: 'index', title: 'Home', icon: 'home-outline' as const, href: '/(tabs)' as const },
   { name: 'transactions', title: 'Finance', icon: 'swap-horizontal-outline' as const, href: '/(tabs)/transactions' as const },
   { name: 'accounts', title: 'Accounts', icon: 'wallet-outline' as const, href: '/(tabs)/accounts' as const },
+  { name: 'reports', title: 'Reports', icon: 'bar-chart-outline' as const, href: '/(tabs)/reports' as const },
   { name: 'budgets', title: 'Budgets', icon: 'pie-chart-outline' as const, href: '/(tabs)/budgets' as const },
   { name: 'goals', title: 'Goals', icon: 'flag-outline' as const, href: '/(tabs)/goals' as const },
   { name: 'profile', title: 'Profile', icon: 'person-outline' as const, href: '/(tabs)/profile' as const },
