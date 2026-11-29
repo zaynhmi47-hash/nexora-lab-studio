@@ -78,7 +78,7 @@ The previous Dignity PR #40 was closed without being merged. Its Dignity-related
 
 ## Latest parallel implementation slices
 
-**Evidence → competency assessment** is implemented in backend and Expo mobile code. **Consent history & revocation governance** is implemented in code. The latest completed combined-head validation passed all four required workflows; the current cross-organization isolation regression is awaiting a fresh CI run.
+**Evidence → competency assessment** is implemented in backend and Expo mobile code. **Consent history & revocation governance** is implemented in code. The latest validated head `81cc8584aee4b621f71d423e6a3cfb0a1a537e85` passed Backend CI, Frontend CI, Nexora API Guardrails and Dependency Boundaries. The subsequent research-consent visibility change is awaiting its own CI run.
 
 - Backend: nullable evidence FK on assessment history for legacy compatibility; migration 0018 plus merge migration 0019; service requires the exact evidence item to be verified, non-deleted and actively shared with the assessor's organization; learner and outcome are resolved from that evidence; assessor permission and self-assessment restrictions remain enforced.
 - Frontend: the evidence review queue offers a direct transition into the versioned rubric workspace; the workspace submits evidenceId rather than learnerId/outcomeKey; assessment history shows evidence provenance.
@@ -96,10 +96,17 @@ The previous Dignity PR #40 was closed without being merged. Its Dignity-related
 
 1. Run all four workflows against the newest head containing the cross-organization evidence-isolation regression.
 2. Consent revocation regression is implemented: it removes organization review access while the learner can still read the historical assessment snapshot and evidence reference.
-3. Existing Growth timeline/insight contracts keep journal body, gratitude, mood and habit notes out of aggregated activity; extend integration tests before exposing any Growth or Career evidence to another domain.
+3. Research competency mappings are now returned only while at least one verification remains active and verified; add a regression proving owner consent withdrawal removes the mapping from the owner-facing API while retaining the audit history. Growth timeline/insight contracts continue to keep journal body, gratitude, mood and habit notes out of aggregated activity.
 4. Complete Academic ↔ Learn outcome mapping and institution-scoped learner views.
 5. Add end-to-end contract tests, accessibility checks and small-device UI QA.
 6. Design AI integration only after consent, context filtering, provider policy and audit boundaries are explicit.
+
+## Latest implementation update — Research consent propagation
+
+- Backend mapping reads now require an active `VERIFIED` research verification; revoked or rejected cases no longer make a mapped output appear as currently verified in the owner-facing competency-mapping API.
+- Regression test extends the verified-output mapping flow: after the owner withdraws consent, the verification transition succeeds and the mapping API returns an empty list. The verification/audit records are retained.
+- This slice deliberately does not introduce a public Career/Research profile endpoint. Career project visibility currently supports only private/unlisted states, so a cross-domain share grant and explicit profile consent contract must be designed before any public aggregation.
+- Current-head CI for this change is pending; do not treat the previous four green workflows as validation of this new commit.
 
 ## Privacy and authority rules
 
