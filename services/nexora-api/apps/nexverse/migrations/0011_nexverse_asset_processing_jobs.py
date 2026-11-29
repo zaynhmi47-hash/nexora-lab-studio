@@ -1,16 +1,15 @@
 import uuid
 
+import django.db.models.deletion
+import django.utils.timezone
 from django.db import migrations, models
+
 
 def backfill_processing_jobs(apps, schema_editor):
     Job = apps.get_model("nexverse", "NexverseAssetProcessingJob")
     UploadSession = apps.get_model("nexverse", "NexverseUploadSession")
     for session in UploadSession.objects.filter(status="processing", deleted_at__isnull=True).iterator():
         Job.objects.get_or_create(session_id=session.pk, defaults={"status": "queued"})
-
-import django.db.models.deletion
-import django.utils.timezone
-
 
 class Migration(migrations.Migration):
     dependencies = [
