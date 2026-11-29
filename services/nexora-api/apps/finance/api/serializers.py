@@ -4,16 +4,20 @@ from apps.finance.models import FinanceTransaction
 
 
 class FinanceTransactionSerializer(serializers.ModelSerializer):
+    def get_is_reversed(self, obj):
+        return getattr(obj, "reversal", None) is not None
+
     id = serializers.UUIDField(read_only=True)
     organization_id = serializers.UUIDField(read_only=True)
     owner_user_id = serializers.UUIDField(read_only=True)
     account_id = serializers.UUIDField(read_only=True)
     reversal_of_id = serializers.UUIDField(read_only=True)
+    is_reversed = serializers.SerializerMethodField()
 
     class Meta:
         model = FinanceTransaction
         fields = (
-            "id", "organization_id", "owner_user_id", "account_id", "reversal_of_id", "direction", "amount_minor",
+            "id", "organization_id", "owner_user_id", "account_id", "reversal_of_id", "is_reversed", "direction", "amount_minor",
             "currency", "category", "description", "occurred_at", "status", "reference",
             "idempotency_key", "metadata", "created_at", "updated_at",
         )
