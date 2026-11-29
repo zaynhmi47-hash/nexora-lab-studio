@@ -1,0 +1,147 @@
+from rest_framework import serializers
+from rest_framework.exceptions import NotFound, PermissionDenied
+from rest_framework.views import APIView
+
+from apps.access.services import authorize
+from apps.core.api.response import success_response
+from apps.finance.api.ledger_views import FinanceAccountLedgerAPIView
+from apps.finance.models import FinanceReconciliationEvent, FinanceStatementImport, FinanceStatementLine
+from apps.finance.services.reconciliation_service import FinanceReconciliationService
+
+
+class FinanceStatementLineInputSerializer(serializers.Serializer):
+    external_id = serializers.CharField(max_length=150, required=False, allow_blank=True, default="")
+    transaction_date = serializers.DateTimeField()
+    direction = serializers.ChoiceField(choices=("income", "expense"))
+    amount_minor = serializers.IntegerField(min_value=1)
+    currency = serializers.CharField(max_length=3, default="IDR")
+    description = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
+    reference = serializers.CharField(max_length=150, required=False, allow_blank=True, default="")
+
+    def validate_currency(self, value):
+        if value != "IDR":
+            raise serializers.ValidationError("Only IDR is supported by the initial finance domain contract.")
+        return value
+
+
+class FinanceStatementImportInputSerializer(serializers.Serializer):
+    source_name = serializers.CharField(max_length=120)
+    external_account_ref = serializers.CharField(max_length=120, required=False, allow_blank=True, default="")
+    statement_start = serializers.DateField(required=False, allow_null=True)
+    statement_end = serializers.DateField(required=False, allow_null=True)
+    lines = FinanceStatementLineInputSerializer(many=True, allow_empty=False)
+
+    def validate(self, attrs):
+        if len(attrs["lines"]) > 5000:
+            raise serializers.ValidationError({"lines": "A single import is limited to 5,000 rows."})
+        if attrs.get("statement_start") and attrs.get("statement_end") and attrs["statement_end"] < attrs["statement_start"]:
+            raise serializers.ValidationError({"statement_end": "Statement end must be on or after its start."})
+        return attrs
+
+
+class FinanceStatementLineSerializer(serializers.ModelSerializer):
+    matched_transaction_id = serializers.UUIDField(read_only=True)
+    duplicate_of_id = serializers.UUIDField(read_only=True)
+
+    class Meta:
+        model = FinanceStatementLine
+        fields = (
+            "id", "statement_import_id", "external_id", "transaction_date", "direction",
+            "amount_minor", "currency", "description", "reference", "status",
+            "matched_transaction_id", "duplicate_of_id", "match_method", "matched_at",
+        )
+        read_only_fields = fields
+
+
+class FinanceStatementImportSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = FinanceStatementImport
+        fields = (
+            "id", "source_name", "external_account_ref", "statement_start",
+            "statement_end", "status", "imported_count", "created_at",
+        )
+        read_only_fields = fields
+
+
+class FinanceReconciliationEventSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = FinanceReconciliationEvent
+        fields = ("id", "event_type", "transaction_id", "actor_id", "details", "created_at")
+        read_only_fields = fields
+
+
+class FinanceReconciliationAPIView(FinanceAccountLedgerAPIView):
+    def _write_account(self, request, account_id):
+        account = self._account(request, account_id)
+        if account.ownership_type == "business":
+            decision = authorize(
+                user=request.user, organization=account.organization, permission_code="finance.write",
+            )
+            if not decision.allowed:
+                raise PermissionDenied("Business finance reconciliation write access is denied.")
+        return account
+
+    def get(self, request, account_id):
+        account = self._account(request, account_id)
+        batches = FinanceStatementImport.objects.active().filter(account=account)
+        lines = FinanceStatementLine.objects.active().filter(account=account).select_related("matched_transaction")
+        status = request.query_params.get("status")
+        if status:
+            if status not in FinanceStatementLine.Status.values:
+                raise serializers.ValidationError({"status": "Unsupported statement line status."})
+            lines = lines.filter(status=status)
+        return success_response({
+            "imports": FinanceStatementImportSerializer(batches, many=True).data,
+            "lines": FinanceStatementLineSerializer(lines, many=True).data,
+        })
+
+    def post(self, request, account_id):
+        account = self._write_account(request, account_id)
+        serializer = FinanceStatementImportInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        values = serializer.validated_data
+        result = FinanceReconciliationService.import_statement(
+            account=account,
+            actor=request.user,
+            **values,
+        )
+        return success_response({
+            "import": FinanceStatementImportSerializer(result["batch"]).data,
+            "imported_count": result["imported_count"],
+            "duplicate_count": result["duplicate_count"],
+        }, status=201)
+
+
+class FinanceAutoReconcileAPIView(FinanceAccountLedgerAPIView):
+    def post(self, request, account_id):
+        account = FinanceReconciliationAPIView()._write_account(request, account_id)
+        result = FinanceReconciliationService.auto_match(account=account, actor=request.user)
+        return success_response(result)
+
+
+class FinanceManualReconcileAPIView(FinanceAccountLedgerAPIView):
+    def post(self, request, account_id, statement_line_id):
+        account = FinanceReconciliationAPIView()._write_account(request, account_id)
+        transaction_id = request.data.get("transaction_id")
+        reason = request.data.get("reason")
+        if not transaction_id:
+            raise serializers.ValidationError({"transaction_id": "Transaction ID is required."})
+        line = FinanceReconciliationService.manual_match(
+            account=account,
+            statement_line_id=statement_line_id,
+            transaction_id=transaction_id,
+            actor=request.user,
+            reason=reason,
+        )
+        return success_response(FinanceStatementLineSerializer(line).data)
+
+
+class FinanceReconciliationEventsAPIView(FinanceAccountLedgerAPIView):
+    def get(self, request, account_id, statement_line_id):
+        account = self._account(request, account_id)
+        if not FinanceStatementLine.objects.active().filter(pk=statement_line_id, account=account).exists():
+            raise NotFound("Statement line not found.")
+        events = FinanceReconciliationEvent.objects.active().filter(
+            statement_line_id=statement_line_id,
+        ).order_by("created_at")
+        return success_response(FinanceReconciliationEventSerializer(events, many=True).data)
