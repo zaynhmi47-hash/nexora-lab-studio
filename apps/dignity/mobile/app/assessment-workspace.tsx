@@ -91,7 +91,7 @@ export default function AssessmentWorkspaceScreen() {
         <Text selectable style={styles.detail}>{evidenceId || 'No verified evidence selected'}</Text>
         <Text style={styles.label}>Outcome key</Text>
         <Text selectable style={styles.detail}>{outcomeKey || 'Not available'}</Text>
-        <Text style={styles.detail}>Learner and outcome are resolved by the server from this evidence record. Client-supplied identity fields are not trusted.</Text>
+        <Text style={styles.detail}>Learner and outcome are resolved by the server from this evidence record. Client-supplied identity fields are not trusted; the evidence reference is retained in assessment history.</Text>
         <Pressable disabled={loadingRubric || !evidenceId || !outcomeKey} onPress={() => void loadRubric()} style={styles.secondaryButton}><Text style={styles.secondaryText}>{loadingRubric ? 'Memuat rubrik…' : 'Muat ulang rubrik aktif'}</Text></Pressable>
       </SurfaceCard>
       {rubric ? <>
