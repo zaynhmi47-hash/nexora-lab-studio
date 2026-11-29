@@ -5,6 +5,7 @@ from django.utils import timezone
 
 from apps.core.exceptions import ConflictException, ValidationException
 from apps.finance.models import FinanceTransaction
+from apps.finance.services.ledger_posting_service import FinanceLedgerPostingService
 
 
 class FinanceReversalService:
@@ -78,6 +79,7 @@ class FinanceReversalService:
         )
         try:
             reversal.save()
+            FinanceLedgerPostingService.post_transaction(transaction_id=reversal.pk)
         except IntegrityError as exc:
             raise ConflictException("This transaction has already been reversed or the key was reused.") from exc
         return reversal
@@ -195,6 +197,8 @@ class FinanceReversalService:
         try:
             reversed_outgoing.save()
             reversed_incoming.save()
+            FinanceLedgerPostingService.post_transaction(transaction_id=reversed_outgoing.pk)
+            FinanceLedgerPostingService.post_transaction(transaction_id=reversed_incoming.pk)
         except IntegrityError as exc:
             raise ConflictException("This transfer has already been reversed or the key was reused.") from exc
         return {
