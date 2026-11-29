@@ -204,8 +204,7 @@ class LearningEvidenceReviewService:
         *,
         assessor,
         organization_id,
-        learner_id,
-        outcome_key: str,
+        evidence_id,
         level: int,
         status: str,
         assessment_method: str,
@@ -235,36 +234,42 @@ class LearningEvidenceReviewService:
             raise ValueError("Assessment method and rationale are required.")
         if len(assessment_method.strip()) > 80 or len(rationale.strip()) > 3000:
             raise ValueError("Assessment method or rationale exceeds the allowed length.")
-        outcome = LearningOutcome.objects.filter(
-            key=outcome_key,
-            is_published=True,
+
+        evidence = LearningEvidence.objects.select_for_update().filter(
+            id=evidence_id,
+            status=LearningEvidence.Status.VERIFIED,
+            reviewed_by__isnull=False,
+            reviewed_at__isnull=False,
             deleted_at__isnull=True,
-            competency__is_published=True,
-            competency__deleted_at__isnull=True,
+            outcome__is_published=True,
+            outcome__deleted_at__isnull=True,
+            outcome__competency__is_published=True,
+            outcome__competency__deleted_at__isnull=True,
+        ).select_related("user", "outcome").first()
+        if evidence is None:
+            raise LearningEvidence.DoesNotExist
+
+        share = LearningEvidenceShare.objects.select_for_update().filter(
+            evidence=evidence,
+            organization=organization,
+            revoked_at__isnull=True,
+            deleted_at__isnull=True,
         ).first()
-        if outcome is None:
-            raise LearningOutcome.DoesNotExist
+        if share is None:
+            raise LearningEvidenceShare.DoesNotExist
+
+        learner_id = evidence.user_id
+        outcome = evidence.outcome
+        if str(assessor.id) == str(learner_id):
+            raise PermissionDeniedException("Assessors cannot assess their own mastery.")
+
         rubric = LearningOutcomeRubric.objects.filter(
             outcome=outcome, is_active=True, deleted_at__isnull=True,
         ).order_by("-version").first()
         validated_scores = validate_rubric_scores(rubric.criteria, criterion_scores) if rubric else {}
         if rubric is None and criterion_scores not in (None, {}):
             raise ValueError("No active rubric exists for this outcome.")
-        if str(assessor.id) == str(learner_id):
-            raise PermissionDeniedException("Assessors cannot assess their own mastery.")
-        has_verified_shared_evidence = LearningEvidence.objects.filter(
-            user_id=learner_id,
-            outcome=outcome,
-            status=LearningEvidence.Status.VERIFIED,
-            reviewed_by__isnull=False,
-            reviewed_at__isnull=False,
-            deleted_at__isnull=True,
-            organization_shares__organization=organization,
-            organization_shares__revoked_at__isnull=True,
-            organization_shares__deleted_at__isnull=True,
-        ).exists()
-        if not has_verified_shared_evidence:
-            raise ValueError("At least one verified evidence item shared with this organization is required.")
+
         mastery = LearningMastery.objects.select_for_update().filter(
             user_id=learner_id,
             outcome=outcome,
@@ -285,6 +290,7 @@ class LearningEvidenceReviewService:
         LearningMasteryAssessmentEvent.objects.create(
             user=mastery.user,
             outcome=mastery.outcome,
+            evidence=evidence,
             level=mastery.level,
             status=mastery.status,
             assessment_method=mastery.assessment_method,
