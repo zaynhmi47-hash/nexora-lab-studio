@@ -77,6 +77,7 @@ describe('contexts/chat-context', () => {
   };
 
   beforeEach(() => {
+    vi.clearAllMocks();
     mockedUseAuth.mockReturnValue({ user: { id: 'u1' } });
     mockedUseNotifications.mockReturnValue({ notifications: [], loading: false });
 
@@ -198,6 +199,7 @@ describe('contexts/chat-context', () => {
       await result.current.refreshGroups();
     });
     await waitFor(() => expect(result.current.groups).toHaveLength(1));
+    await waitFor(() => expect(chatService.on).toHaveBeenCalledWith('message', expect.any(Function)));
 
     await act(async () => {
       result.current.setActiveGroup(result.current.groups[0]);
