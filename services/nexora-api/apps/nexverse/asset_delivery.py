@@ -55,7 +55,13 @@ class NexverseCreatorAssetPreviewView(APIView):
         )
         expires_at = timezone.now() + PREVIEW_URL_TTL
         try:
-            access = FirebaseProviderRegistry().storage().create_access_reference(
+            storage = FirebaseProviderRegistry().storage()
+            if not storage.exists(reference):
+                return Response(
+                    {"detail": "Asset is unavailable for preview.", "code": "ASSET_PREVIEW_UNAVAILABLE"},
+                    status=404,
+                )
+            access = storage.create_access_reference(
                 reference,
                 expires_at=expires_at,
             )
@@ -70,10 +76,13 @@ class NexverseCreatorAssetPreviewView(APIView):
                 status=503,
             )
 
-        return Response({
+        response = Response({
             "url": access.url,
             "filename": session.original_filename,
             "contentType": session.content_type,
             "expiresAt": expires_at.isoformat(),
             "expiresInSeconds": int(PREVIEW_URL_TTL.total_seconds()),
         })
+        response["Cache-Control"] = "private, no-store"
+        response["Pragma"] = "no-cache"
+        return response
