@@ -75,3 +75,91 @@ class FinanceReversalServiceTests(TestCase):
                 transaction_id=reversal.pk,
                 idempotency_key="reverse-of-reversal",
             )
+
+
+    def test_internal_transfer_is_reversed_as_two_linked_entries(self):
+        from apps.finance.services.transfer_service import FinanceTransferService
+
+        destination = FinanceAccount.objects.create(
+            ownership_type=FinanceAccount.OwnershipType.PERSONAL,
+            owner_user=self.user,
+            name="Savings account",
+        )
+        transfer = FinanceTransferService.create_transfer(
+            source_account_id=self.account.pk,
+            destination_account_id=destination.pk,
+            actor=self.user,
+            amount_minor=50000,
+            occurred_at=datetime(2026, 11, 29, 10, tzinfo=timezone.utc),
+            idempotency_key="original-transfer-001",
+        )
+        result = FinanceReversalService.reverse_transfer(
+            transaction_id=transfer["outgoing"].pk,
+            actor=self.user,
+            idempotency_key="reverse-transfer-001",
+        )
+        self.assertEqual(result["outgoing"].direction, FinanceTransaction.Direction.EXPENSE)
+        self.assertEqual(result["incoming"].direction, FinanceTransaction.Direction.INCOME)
+        self.assertEqual(result["outgoing"].amount_minor, result["incoming"].amount_minor)
+        self.assertEqual(result["outgoing"].reversal_of_id, transfer["incoming"].pk)
+        self.assertEqual(result["incoming"].reversal_of_id, transfer["outgoing"].pk)
+        self.assertEqual(
+            FinanceTransaction.objects.filter(
+                metadata__transfer_reference=transfer["reference"]
+            ).count(),
+            2,
+        )
+
+    def test_paired_transfer_reversal_replays_same_pair(self):
+        from apps.finance.services.transfer_service import FinanceTransferService
+
+        destination = FinanceAccount.objects.create(
+            ownership_type=FinanceAccount.OwnershipType.PERSONAL,
+            owner_user=self.user,
+            name="Replay savings",
+        )
+        transfer = FinanceTransferService.create_transfer(
+            source_account_id=self.account.pk,
+            destination_account_id=destination.pk,
+            actor=self.user,
+            amount_minor=50000,
+            occurred_at=datetime(2026, 11, 29, 10, tzinfo=timezone.utc),
+            idempotency_key="original-transfer-002",
+        )
+        kwargs = {
+            "transaction_id": transfer["outgoing"].pk,
+            "actor": self.user,
+            "idempotency_key": "reverse-transfer-002",
+        }
+        first = FinanceReversalService.reverse_transfer(**kwargs)
+        replay = FinanceReversalService.reverse_transfer(**kwargs)
+        self.assertEqual(first["outgoing"].pk, replay["outgoing"].pk)
+        self.assertEqual(first["incoming"].pk, replay["incoming"].pk)
+
+    def test_paired_transfer_cannot_be_reversed_twice_with_new_key(self):
+        from apps.finance.services.transfer_service import FinanceTransferService
+
+        destination = FinanceAccount.objects.create(
+            ownership_type=FinanceAccount.OwnershipType.PERSONAL,
+            owner_user=self.user,
+            name="One-time savings",
+        )
+        transfer = FinanceTransferService.create_transfer(
+            source_account_id=self.account.pk,
+            destination_account_id=destination.pk,
+            actor=self.user,
+            amount_minor=50000,
+            occurred_at=datetime(2026, 11, 29, 10, tzinfo=timezone.utc),
+            idempotency_key="original-transfer-003",
+        )
+        FinanceReversalService.reverse_transfer(
+            transaction_id=transfer["outgoing"].pk,
+            actor=self.user,
+            idempotency_key="reverse-transfer-003",
+        )
+        with self.assertRaises(ConflictException):
+            FinanceReversalService.reverse_transfer(
+                transaction_id=transfer["incoming"].pk,
+                actor=self.user,
+                idempotency_key="reverse-transfer-004",
+            )
