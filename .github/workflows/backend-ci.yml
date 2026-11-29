@@ -41,7 +41,7 @@ jobs:
           SECRET_KEY: ci-only-secret-key-for-django-tests-2026
           DEBUG: "False"
           ALLOWED_HOSTS: localhost,127.0.0.1
-        run: python manage.py makemigrations --check --dry-run access learning nexverse places finance gamification career academic research
+        run: python manage.py makemigrations --check --dry-run access learning nexverse places finance health gamification career academic research
       - name: Apply migrations
         env:
           DJANGO_SETTINGS_MODULE: config.settings.testing
