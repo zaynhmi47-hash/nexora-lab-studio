@@ -1198,7 +1198,7 @@ class NexversePublishedSourceApprovalTests(APITestCase):
         self.client.force_authenticate(user=user)
         response = self.client.post(
             f"/api/v1/nexverse/moderation/works/{work.id}/decision/",
-            {"decision": "approve", "note": "Reviewed"},
+            {"decision": "approve", "note": "Reviewed", "publishDocument": True},
             format="json",
         )
         self.assertEqual(response.status_code, 200)
@@ -1206,3 +1206,96 @@ class NexversePublishedSourceApprovalTests(APITestCase):
         unscanned.refresh_from_db()
         self.assertTrue(source.is_published_source)
         self.assertFalse(unscanned.is_published_source)
+
+
+class NexverseModeratorDocumentPreviewTests(APITestCase):
+    @patch("apps.nexverse.moderation_api.FirebaseProviderRegistry")
+    def test_active_reviewer_can_preview_clean_source_before_decision(self, registry):
+        user = NexoraUser.objects.create(
+            email="reviewer-document@example.test",
+            status=NexoraUser.Status.ACTIVE,
+        )
+        NexverseModerator.objects.create(
+            user=user,
+            role=NexverseModerator.Role.REVIEWER,
+            is_active=True,
+        )
+        author = NexverseAuthor.objects.create(
+            user=NexoraUser.objects.create(
+                email="source-author@example.test",
+                status=NexoraUser.Status.ACTIVE,
+            ),
+            slug="source-author",
+            pen_name="Source Author",
+        )
+        work = NexverseWork.objects.create(
+            author=author,
+            slug="source-review-work",
+            title="Source Review Work",
+            review_status=NexverseWork.ReviewStatus.SUBMITTED,
+        )
+        NexverseUploadSession.objects.create(
+            work=work,
+            owner=author.user,
+            asset_type=NexverseUploadSession.AssetType.MANUSCRIPT,
+            original_filename="review.pdf",
+            content_type="application/pdf",
+            expected_size_bytes=1024,
+            uploaded_size_bytes=1024,
+            storage_path="nexverse/source-author/review.pdf",
+            status=NexverseUploadSession.Status.READY,
+            malware_scan_status=NexverseUploadSession.MalwareScanStatus.CLEAN,
+            expires_at=timezone.now() + timedelta(days=10),
+        )
+        storage = registry.return_value.storage.return_value
+        storage.create_access_reference.return_value = StorageAccessReference(
+            reference=ObjectReference(namespace="nexverse", key="source-author/review.pdf"),
+            expires_at=timezone.now() + timedelta(minutes=5),
+            url="https://storage.example.test/moderator-preview",
+        )
+        self.client.force_authenticate(user=user)
+        response = self.client.get(
+            f"/api/v1/nexverse/moderation/works/{work.id}/document-preview/"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["url"], "https://storage.example.test/moderator-preview")
+        self.assertEqual(response["Cache-Control"], "private, no-store")
+
+    def test_approval_cannot_publish_document_without_clean_source(self):
+        user = NexoraUser.objects.create(
+            email="publisher-no-source@example.test",
+            status=NexoraUser.Status.ACTIVE,
+        )
+        NexverseModerator.objects.create(user=user, role=NexverseModerator.Role.PUBLISHER)
+        author = NexverseAuthor.objects.create(
+            user=NexoraUser.objects.create(
+                email="no-source-author@example.test",
+                status=NexoraUser.Status.ACTIVE,
+            ),
+            slug="no-source-author",
+            pen_name="No Source Author",
+        )
+        work = NexverseWork.objects.create(
+            author=author,
+            slug="no-source-work",
+            title="No Source Work",
+            review_status=NexverseWork.ReviewStatus.SUBMITTED,
+        )
+        chapter = NexverseChapter.objects.create(
+            work=work,
+            chapter_number=1,
+            slug="no-source-chapter",
+            title="Chapter",
+            content="Text",
+        )
+        self.client.force_authenticate(user=user)
+        response = self.client.post(
+            f"/api/v1/nexverse/moderation/works/{work.id}/decision/",
+            {"decision": "approve", "note": "Reviewed", "publishDocument": True},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 409)
+        work.refresh_from_db()
+        chapter.refresh_from_db()
+        self.assertEqual(work.review_status, NexverseWork.ReviewStatus.SUBMITTED)
+        self.assertEqual(chapter.status, NexverseChapter.Status.DRAFT)
