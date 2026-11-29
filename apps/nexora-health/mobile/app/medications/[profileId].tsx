@@ -1,0 +1,273 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { colors } from '@/constants/theme';
+import { healthApi, type Medication, type MedicationDoseLog } from '@/lib/health-api';
+
+const frequencies: { value: Medication['frequency']; label: string }[] = [
+  { value: 'daily', label: '1× sehari' },
+  { value: 'twice_daily', label: '2× sehari' },
+  { value: 'three_times_daily', label: '3× sehari' },
+  { value: 'weekly', label: 'Mingguan' },
+  { value: 'as_needed', label: 'Bila perlu' },
+  { value: 'custom', label: 'Khusus' },
+];
+
+const routes: { value: Medication['route']; label: string }[] = [
+  { value: 'oral', label: 'Oral' },
+  { value: 'topical', label: 'Topikal' },
+  { value: 'inhaled', label: 'Inhalasi' },
+  { value: 'injection', label: 'Injeksi' },
+  { value: 'other', label: 'Lainnya' },
+];
+
+function localDate() {
+  const date = new Date();
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function dateLabel(value: string) {
+  return new Date(value).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+export default function MedicationManagementScreen() {
+  const { profileId } = useLocalSearchParams<{ profileId: string }>();
+  const router = useRouter();
+  const [items, setItems] = useState<Medication[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [name, setName] = useState('');
+  const [ingredient, setIngredient] = useState('');
+  const [dosage, setDosage] = useState('');
+  const [frequency, setFrequency] = useState<Medication['frequency']>('daily');
+  const [route, setRoute] = useState<Medication['route']>('oral');
+  const [times, setTimes] = useState('08:00');
+  const [startDate, setStartDate] = useState(localDate());
+  const [instructions, setInstructions] = useState('');
+  const [historyId, setHistoryId] = useState<string | null>(null);
+  const [history, setHistory] = useState<MedicationDoseLog[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+
+  const load = useCallback(async () => {
+    if (!profileId) return;
+    setLoading(true);
+    try {
+      setItems(await healthApi.listMedications(profileId));
+    } catch (cause) {
+      Alert.alert('Tidak dapat memuat obat', cause instanceof Error ? cause.message : 'Terjadi kesalahan.');
+    } finally {
+      setLoading(false);
+    }
+  }, [profileId]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const create = async () => {
+    if (!profileId || !name.trim() || !dosage.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
+      Alert.alert('Data belum lengkap', 'Isi nama, dosis, dan tanggal mulai dengan format YYYY-MM-DD.');
+      return;
+    }
+    const scheduleTimes = times.split(',').map(value => value.trim()).filter(Boolean);
+    if (frequency === 'custom' && scheduleTimes.length === 0) {
+      Alert.alert('Jadwal diperlukan', 'Tambahkan minimal satu waktu untuk jadwal khusus.');
+      return;
+    }
+    setSaving(true);
+    try {
+      await healthApi.createMedication(profileId, {
+        name: name.trim(),
+        active_ingredient: ingredient.trim(),
+        dosage: dosage.trim(),
+        route,
+        frequency,
+        schedule_times: scheduleTimes,
+        start_date: startDate,
+        instructions: instructions.trim(),
+        source_type: 'self_reported',
+      });
+      setName('');
+      setIngredient('');
+      setDosage('');
+      setInstructions('');
+      setTimes('08:00');
+      await load();
+    } catch (cause) {
+      Alert.alert('Tidak dapat menyimpan obat', cause instanceof Error ? cause.message : 'Periksa kembali data obat.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const logDose = async (medication: Medication, status: 'taken' | 'skipped') => {
+    if (!profileId) return;
+    const now = new Date();
+    try {
+      await healthApi.createMedicationDose(profileId, medication.id, {
+        scheduled_for: now.toISOString(),
+        status,
+        ...(status === 'taken' ? { taken_at: now.toISOString() } : {}),
+      });
+      Alert.alert('Catatan dosis tersimpan', status === 'taken' ? 'Konsumsi dicatat.' : 'Dosis dicatat sebagai dilewati.');
+      if (historyId === medication.id) await loadHistory(medication.id);
+    } catch (cause) {
+      Alert.alert('Tidak dapat mencatat dosis', cause instanceof Error ? cause.message : 'Terjadi kesalahan.');
+    }
+  };
+
+  const loadHistory = async (medicationId: string) => {
+    if (!profileId) return;
+    setHistoryId(medicationId);
+    setHistoryLoading(true);
+    try {
+      setHistory(await healthApi.listMedicationDoses(profileId, medicationId));
+    } catch (cause) {
+      Alert.alert('Riwayat dosis gagal dimuat', cause instanceof Error ? cause.message : 'Terjadi kesalahan.');
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
+  const toggleStatus = async (medication: Medication) => {
+    if (!profileId) return;
+    const next = medication.status === 'active' ? 'paused' : 'active';
+    try {
+      await healthApi.updateMedication(profileId, medication.id, { status: next });
+      await load();
+    } catch (cause) {
+      Alert.alert('Status obat tidak berubah', cause instanceof Error ? cause.message : 'Terjadi kesalahan.');
+    }
+  };
+
+  return (
+    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      <View style={styles.header}>
+        <Pressable onPress={() => router.push({ pathname: '/vitals/[profileId]', params: { profileId: profileId ?? '' } })} style={styles.back}>
+          <Ionicons name="arrow-back" size={18} color={colors.primary} />
+        </Pressable>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.title}>Obat & jadwal</Text>
+          <Text style={styles.subtitle}>Kelola daftar obat dan catat dosis yang diminum atau dilewati.</Text>
+        </View>
+      </View>
+
+      <View style={styles.notice}>
+        <Ionicons name="information-circle-outline" size={18} color={colors.primary} />
+        <Text style={styles.noticeText}>Jadwal disimpan sebagai catatan. Notifikasi pengingat belum diaktifkan. Ikuti instruksi tenaga medis atau label obat.</Text>
+      </View>
+
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>Tambah obat</Text>
+        <Text style={styles.label}>Nama obat *</Text>
+        <TextInput value={name} onChangeText={setName} placeholder="Contoh: Vitamin D" style={styles.input} placeholderTextColor={colors.textMuted} />
+        <Text style={styles.label}>Zat aktif (opsional)</Text>
+        <TextInput value={ingredient} onChangeText={setIngredient} placeholder="Nama kandungan" style={styles.input} placeholderTextColor={colors.textMuted} />
+        <Text style={styles.label}>Dosis *</Text>
+        <TextInput value={dosage} onChangeText={setDosage} placeholder="Contoh: 500 mg" style={styles.input} placeholderTextColor={colors.textMuted} />
+        <Text style={styles.label}>Cara penggunaan</Text>
+        <View style={styles.chips}>
+          {routes.map(item => <Pressable key={item.value} onPress={() => setRoute(item.value)} style={[styles.chip, route === item.value && styles.chipActive]}><Text style={[styles.chipText, route === item.value && styles.chipTextActive]}>{item.label}</Text></Pressable>)}
+        </View>
+        <Text style={styles.label}>Frekuensi</Text>
+        <View style={styles.chips}>
+          {frequencies.map(item => <Pressable key={item.value} onPress={() => setFrequency(item.value)} style={[styles.chip, frequency === item.value && styles.chipActive]}><Text style={[styles.chipText, frequency === item.value && styles.chipTextActive]}>{item.label}</Text></Pressable>)}
+        </View>
+        <Text style={styles.label}>Waktu (format HH:MM, pisahkan koma)</Text>
+        <TextInput value={times} onChangeText={setTimes} placeholder="08:00, 20:00" style={styles.input} placeholderTextColor={colors.textMuted} />
+        <Text style={styles.label}>Tanggal mulai (YYYY-MM-DD)</Text>
+        <TextInput value={startDate} onChangeText={setStartDate} style={styles.input} placeholder="2026-11-30" placeholderTextColor={colors.textMuted} />
+        <Text style={styles.label}>Instruksi tambahan</Text>
+        <TextInput value={instructions} onChangeText={setInstructions} style={[styles.input, styles.multiline]} multiline placeholder="Contoh: setelah makan" placeholderTextColor={colors.textMuted} />
+        <Pressable onPress={() => void create()} disabled={saving} style={[styles.primaryButton, saving && styles.disabled]}>
+          {saving ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryButtonText}>Simpan obat</Text>}
+        </Pressable>
+      </View>
+
+      <View style={styles.listHeader}>
+        <View><Text style={styles.cardTitle}>Daftar obat</Text><Text style={styles.smallText}>Informasi yang dicatat pada profil ini</Text></View>
+        <Pressable onPress={() => void load()}><Ionicons name="refresh" size={20} color={colors.primary} /></Pressable>
+      </View>
+      {loading ? <ActivityIndicator color={colors.primary} style={{ marginTop: 20 }} /> :
+        items.length === 0 ? <View style={styles.empty}><Ionicons name="medkit-outline" size={26} color={colors.textMuted} /><Text style={styles.smallText}>Belum ada obat yang dicatat.</Text></View> :
+        items.map(item => (
+          <View key={item.id} style={styles.medicationCard}>
+            <View style={styles.medicationTop}>
+              <View style={styles.medicationIcon}><Ionicons name="medkit" size={19} color={colors.primary} /></View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.medicationName}>{item.name}</Text>
+                <Text style={styles.medicationDosage}>{item.dosage} · {item.route}</Text>
+              </View>
+              <Text style={[styles.status, item.status === 'active' ? styles.statusActive : styles.statusMuted]}>{item.status}</Text>
+            </View>
+            <Text style={styles.medicationSchedule}>{frequencies.find(value => value.value === item.frequency)?.label ?? item.frequency}{item.scheduleTimes.length ? ` · ${item.scheduleTimes.join(', ')}` : ''}</Text>
+            {item.instructions ? <Text style={styles.smallText}>{item.instructions}</Text> : null}
+            {item.status === 'active' && <View style={styles.actions}>
+              <Pressable onPress={() => void logDose(item, 'taken')} style={styles.actionPrimary}><Ionicons name="checkmark" size={15} color="#FFFFFF" /><Text style={styles.actionPrimaryText}>Diminum sekarang</Text></Pressable>
+              <Pressable onPress={() => void logDose(item, 'skipped')} style={styles.actionSecondary}><Text style={styles.actionSecondaryText}>Lewati</Text></Pressable>
+            </View>}
+            <View style={styles.cardFooter}>
+              <Pressable onPress={() => void loadHistory(item.id)}><Text style={styles.linkText}>Riwayat dosis</Text></Pressable>
+              <Pressable onPress={() => void toggleStatus(item)}><Text style={styles.linkText}>{item.status === 'active' ? 'Jeda obat' : 'Aktifkan kembali'}</Text></Pressable>
+            </View>
+            {historyId === item.id && <View style={styles.history}>
+              <Text style={styles.historyTitle}>Riwayat dosis</Text>
+              {historyLoading ? <ActivityIndicator color={colors.primary} /> : history.length === 0 ? <Text style={styles.smallText}>Belum ada catatan dosis.</Text> :
+                history.map(dose => <View key={dose.id} style={styles.historyRow}><Text style={styles.smallText}>{dateLabel(dose.scheduledFor)}</Text><Text style={styles.historyStatus}>{dose.status === 'taken' ? 'Diminum' : 'Dilewati'}</Text></View>)}
+            </View>}
+          </View>
+        ))
+      }
+      <Text style={styles.disclaimer}>Pencatatan obat bukan instruksi terapi. Jangan memulai, menghentikan, atau mengubah dosis tanpa arahan tenaga medis.</Text>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { padding: 17, paddingBottom: 42 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16 },
+  back: { width: 40, height: 40, borderRadius: 13, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  title: { color: colors.text, fontSize: 23, fontWeight: '800' },
+  subtitle: { color: colors.textMuted, fontSize: 12, lineHeight: 17, marginTop: 4 },
+  notice: { flexDirection: 'row', gap: 9, backgroundColor: colors.primarySoft, borderRadius: 14, padding: 12, marginBottom: 18 },
+  noticeText: { color: colors.text, fontSize: 11, lineHeight: 17, flex: 1 },
+  card: { backgroundColor: colors.surface, borderRadius: 19, borderWidth: 1, borderColor: colors.border, padding: 15, marginBottom: 23 },
+  cardTitle: { color: colors.text, fontSize: 17, fontWeight: '800' },
+  label: { color: colors.text, fontSize: 11, fontWeight: '700', marginTop: 14, marginBottom: 7 },
+  input: { borderWidth: 1, borderColor: colors.border, backgroundColor: '#FAFCFB', borderRadius: 11, paddingHorizontal: 12, paddingVertical: 11, color: colors.text, fontSize: 13 },
+  multiline: { minHeight: 65, textAlignVertical: 'top' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  chip: { borderWidth: 1, borderColor: colors.border, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 8 },
+  chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  chipText: { color: colors.textMuted, fontSize: 10, fontWeight: '700' },
+  chipTextActive: { color: '#FFFFFF' },
+  primaryButton: { backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 13, alignItems: 'center', marginTop: 17 },
+  primaryButtonText: { color: '#FFFFFF', fontWeight: '800', fontSize: 12 },
+  disabled: { opacity: 0.6 },
+  listHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  smallText: { color: colors.textMuted, fontSize: 11, lineHeight: 16, marginTop: 4 },
+  empty: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 15, padding: 20, alignItems: 'center', gap: 7 },
+  medicationCard: { backgroundColor: colors.surface, borderRadius: 17, borderWidth: 1, borderColor: colors.border, padding: 14, marginBottom: 10 },
+  medicationTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  medicationIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  medicationName: { color: colors.text, fontSize: 14, fontWeight: '800' },
+  medicationDosage: { color: colors.textMuted, fontSize: 11, marginTop: 3 },
+  status: { fontSize: 9, fontWeight: '800', textTransform: 'uppercase' },
+  statusActive: { color: colors.primary },
+  statusMuted: { color: colors.textMuted },
+  medicationSchedule: { color: colors.text, fontSize: 11, fontWeight: '700', marginTop: 12 },
+  actions: { flexDirection: 'row', gap: 8, marginTop: 13 },
+  actionPrimary: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: colors.primary, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 9 },
+  actionPrimaryText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
+  actionSecondary: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9 },
+  actionSecondaryText: { color: colors.textMuted, fontSize: 10, fontWeight: '700' },
+  cardFooter: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 13, paddingTop: 11, borderTopWidth: 1, borderTopColor: colors.border },
+  linkText: { color: colors.primary, fontSize: 10, fontWeight: '800' },
+  history: { marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border, gap: 7 },
+  historyTitle: { color: colors.text, fontSize: 11, fontWeight: '800' },
+  historyRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  historyStatus: { color: colors.primary, fontSize: 10, fontWeight: '700' },
+  disclaimer: { color: colors.textMuted, fontSize: 10, lineHeight: 16, marginTop: 18 },
+});
