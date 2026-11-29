@@ -5,7 +5,8 @@ from pathlib import PurePath
 from uuid import uuid4
 import re
 
-from django.db import Q, transaction
+from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
