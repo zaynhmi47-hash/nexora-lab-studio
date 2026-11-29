@@ -47,12 +47,19 @@ export default function ReaderScreen() {
     setLoading(true);
     setError(null);
     setPremiumRequired(false);
+    setResumeMessage(null);
+    setResumeRatio(null);
+    setContentHeight(0);
+    setViewportHeight(0);
+    setScrollY(0);
     try {
-      const [content, workDetail] = await Promise.all([
+      const [content, workDetail, savedPreferences] = await Promise.all([
         getChapterContent(slug, chapterId),
         getWorkDetail(slug).catch(() => null),
-        loadReaderPreferences().then(value => { setPreferences(value); setPreferencesReady(true); }),
-      ]).then(([chapterContent, detail]) => [chapterContent, detail] as const);
+        loadReaderPreferences(),
+      ]);
+      setPreferences(savedPreferences);
+      setPreferencesReady(true);
       setChapter(content);
       setChapterNavigation((workDetail?.chapterList ?? []).map(item => ({ id: item.id, number: item.number, title: item.title })));
       if (workId) {
