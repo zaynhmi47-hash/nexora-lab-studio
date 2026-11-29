@@ -35,7 +35,8 @@ class MedicationSerializer(serializers.Serializer):
     source_type = serializers.ChoiceField(choices=Medication.SourceType.choices, required=False)
 
     def validate(self, attrs):
-        if "end_date" in attrs and attrs["end_date"] and attrs["end_date"] < attrs["start_date"]:
+        start_date = attrs.get("start_date") or getattr(self.instance, "start_date", None)
+        if attrs.get("end_date") and start_date and attrs["end_date"] < start_date:
             raise serializers.ValidationError({"end_date": "Tanggal akhir tidak boleh sebelum tanggal mulai."})
         if attrs.get("frequency") == Medication.Frequency.CUSTOM and not attrs.get("schedule_times"):
             raise serializers.ValidationError({"schedule_times": "Jadwal wajib untuk frekuensi khusus."})
