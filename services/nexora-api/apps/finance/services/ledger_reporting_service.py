@@ -7,16 +7,11 @@ from apps.finance.models import FinanceJournalEntry, FinanceLedgerAccount
 class FinanceLedgerReportingService:
     @staticmethod
     def _amounts(queryset, *, date_filter):
+        # Only posted entries and active journal lines contribute to reports.
         line_filter = Q(
             journal_lines__entry__status=FinanceJournalEntry.Status.POSTED,
             journal_lines__entry__deleted_at__isnull=True,
-            journal_lines__deleted_at__isnull=False,
-        )
-        # Keep the entry and line soft-delete predicates explicit in every aggregate.
-        line_filter = Q(
-            journal_lines__entry__status=FinanceJournalEntry.Status.POSTED,
-            journal_lines__entry__deleted_at__isnull=True,
-            journal_lines__deleted_at__isnull=False,
+            journal_lines__deleted_at__isnull=True,
         )
         if date_filter:
             line_filter &= date_filter
