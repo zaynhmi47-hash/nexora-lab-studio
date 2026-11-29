@@ -8,7 +8,7 @@ import { healthApi, type HealthProfile } from '@/lib/health-api';
 const modules = [
   { icon: 'document-text-outline' as const, title: 'Rekam medis', detail: 'Riwayat pemeriksaan dan dokumen', status: 'Dalam pengembangan' },
   { icon: 'heart-outline' as const, title: 'Vital & kesehatan', detail: 'Tekanan darah, nadi, dan pengukuran', status: 'Tersedia' },
-  { icon: 'medkit-outline' as const, title: 'Obat & jadwal', detail: 'Daftar obat dan pengingat', status: 'Dalam pengembangan' },
+  { icon: 'medkit-outline' as const, title: 'Obat & jadwal', detail: 'Daftar obat dan pencatatan dosis', status: 'Tersedia' },
   { icon: 'walk-outline' as const, title: 'Aktivitas & kebugaran', detail: 'Aktivitas, tidur, dan nutrisi', status: 'Dalam pengembangan' },
 ];
 
@@ -82,7 +82,7 @@ export default function HealthHomeScreen() {
       {loading ? <View style={styles.stateCard}><ActivityIndicator color={colors.primary} /><Text style={styles.stateText}>Memuat profil...</Text></View> :
         error ? <View style={styles.stateCard}><Ionicons name="cloud-offline-outline" size={24} color={colors.warning} /><Text style={styles.stateText}>{error}</Text><Pressable onPress={() => { setLoading(true); void loadProfiles(); }} style={styles.retry}><Text style={styles.retryText}>Coba lagi</Text></Pressable></View> :
         profiles.length === 0 ? <View style={styles.stateCard}><Ionicons name="person-add-outline" size={25} color={colors.primary} /><Text style={styles.emptyTitle}>Belum ada profil</Text><Text style={styles.stateText}>Profil kesehatan akan muncul setelah dibuat melalui layanan Nexora Health.</Text></View> :
-        profiles.map(profile => <Pressable key={profile.id} onPress={() => router.push({ pathname: '/vitals/[profileId]', params: { profileId: profile.id } })} style={styles.profileCard}><View style={styles.avatar}><Ionicons name="person" size={20} color={colors.primary} /></View><View style={styles.profileInfo}><Text style={styles.profileName}>{profile.displayName}</Text><Text style={styles.profileMeta}>{profile.dateOfBirth ? `Tanggal lahir: ${profile.dateOfBirth}` : 'Tanggal lahir belum ditambahkan'}</Text><Text style={styles.openVitals}>Buka pemantauan vital</Text></View><Ionicons name="chevron-forward" size={18} color={colors.primary} /></Pressable>)
+        profiles.map(profile => <View key={profile.id} style={styles.profileCard}><View style={styles.avatar}><Ionicons name="person" size={20} color={colors.primary} /></View><View style={styles.profileInfo}><Text style={styles.profileName}>{profile.displayName}</Text><Text style={styles.profileMeta}>{profile.dateOfBirth ? `Tanggal lahir: ${profile.dateOfBirth}` : 'Tanggal lahir belum ditambahkan'}</Text><View style={styles.profileActions}><Pressable onPress={() => router.push({ pathname: '/vitals/[profileId]', params: { profileId: profile.id } })} style={styles.profileAction}><Ionicons name="heart-outline" size={14} color={colors.primary} /><Text style={styles.profileActionText}>Vital</Text></Pressable><Pressable onPress={() => router.push({ pathname: '/medications/[profileId]', params: { profileId: profile.id } })} style={styles.profileAction}><Ionicons name="medkit-outline" size={14} color={colors.primary} /><Text style={styles.profileActionText}>Obat</Text></Pressable></View></View></View>)
       }
 
       <View style={styles.sectionHeading}><View><Text style={styles.sectionTitle}>Layanan kesehatan</Text><Text style={styles.sectionSub}>Modul yang dikembangkan bertahap</Text></View></View>
@@ -124,7 +124,9 @@ const styles = StyleSheet.create({
   profileInfo: { flex: 1 },
   profileName: { color: colors.text, fontWeight: '700', fontSize: 14 },
   profileMeta: { color: colors.textMuted, fontSize: 11, marginTop: 4 },
-  openVitals: { color: colors.primary, fontSize: 10, fontWeight: '700', marginTop: 6 },
+  profileActions: { flexDirection: 'row', gap: 7, marginTop: 8 },
+  profileAction: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.primarySoft, borderRadius: 9, paddingHorizontal: 9, paddingVertical: 6 },
+  profileActionText: { color: colors.primary, fontSize: 10, fontWeight: '800' },
   moduleGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 11 },
   moduleCard: { width: '48%', flexGrow: 1, backgroundColor: colors.surface, borderRadius: 18, padding: 14, borderWidth: 1, borderColor: colors.border, minHeight: 166 },
   moduleIcon: { width: 38, height: 38, borderRadius: 13, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
