@@ -78,7 +78,7 @@ The previous Dignity PR #40 was closed without being merged. Its Dignity-related
 
 ## Latest parallel implementation slices
 
-**Evidence → competency assessment** is implemented in backend and Expo mobile code. **Consent history & revocation governance** is now implemented in code; CI validation for the combined latest head is pending.
+**Evidence → competency assessment** is implemented in backend and Expo mobile code. **Consent history & revocation governance** is implemented in code. The latest completed combined-head validation passed all four required workflows; the current cross-organization isolation regression is awaiting a fresh CI run.
 
 - Backend: nullable evidence FK on assessment history for legacy compatibility; migration 0018 plus merge migration 0019; service requires the exact evidence item to be verified, non-deleted and actively shared with the assessor's organization; learner and outcome are resolved from that evidence; assessor permission and self-assessment restrictions remain enforced.
 - Frontend: the evidence review queue offers a direct transition into the versioned rubric workspace; the workspace submits evidenceId rather than learnerId/outcomeKey; assessment history shows evidence provenance.
@@ -89,14 +89,14 @@ The previous Dignity PR #40 was closed without being merged. Its Dignity-related
 - Backend consent governance: append-only `LearningEvidenceShareEvent` records are created transactionally when a learner shares or revokes evidence; events retain the evidence, organization, actor and timestamp. Model-level update/delete operations are rejected.
 - API: `GET /api/v1/learning/evidence/shares/` returns only the authenticated learner's share history, with active/revoked state and event timeline. Existing POST/DELETE operations continue to grant and revoke organization access.
 - Mobile: the Profile screen links to a Consent & Privacy Center showing organization, evidence, status, grant/revoke timestamps and event history. Revocation requires confirmation and explains that historical assessment records remain auditable.
-- Regression coverage: an API test exercises share → history → revoke → history and verifies another user cannot see the owner's consent records.
+- Regression coverage: API tests exercise share → history → revoke → history, verify another user cannot see the owner's consent records, verify revoked evidence cannot be reviewed or assessed, and verify an active share with one organization grants no review or assessment access to an unrelated organization.
 - CI repair: Prayer and Qibla apps are registered in Django and their API routes are included; the migration checks include their app labels. Nexora Office chat initialization now registers event listeners before opening the realtime connection, preventing early events from arriving before handlers exist; the regression test waits for the listener before emitting.
 
 ## Next implementation stages
 
-1. Re-run the complete current-head CI after the Nexora Office listener-order fix and confirm every monorepo job is green.
-2. Implemented in regression coverage: revocation removes organization review access while the learner can still read the historical assessment snapshot and evidence reference.
-3. Harden Growth and Career cross-domain evidence provenance without exposing private journals or personal reflections.
+1. Run all four workflows against the newest head containing the cross-organization evidence-isolation regression.
+2. Consent revocation regression is implemented: it removes organization review access while the learner can still read the historical assessment snapshot and evidence reference.
+3. Existing Growth timeline/insight contracts keep journal body, gratitude, mood and habit notes out of aggregated activity; extend integration tests before exposing any Growth or Career evidence to another domain.
 4. Complete Academic ↔ Learn outcome mapping and institution-scoped learner views.
 5. Add end-to-end contract tests, accessibility checks and small-device UI QA.
 6. Design AI integration only after consent, context filtering, provider policy and audit boundaries are explicit.
