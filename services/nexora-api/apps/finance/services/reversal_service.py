@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
-from rest_framework.exceptions import ValidationError
 
 from apps.core.exceptions import ConflictException, ValidationException
 from apps.finance.models import FinanceTransaction
