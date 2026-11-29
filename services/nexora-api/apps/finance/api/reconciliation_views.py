@@ -1,3 +1,4 @@
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.views import APIView
@@ -104,11 +105,14 @@ class FinanceReconciliationAPIView(FinanceAccountLedgerAPIView):
         serializer = FinanceStatementImportInputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         values = serializer.validated_data
-        result = FinanceReconciliationService.import_statement(
-            account=account,
-            actor=request.user,
-            **values,
-        )
+        try:
+            result = FinanceReconciliationService.import_statement(
+                account=account,
+                actor=request.user,
+                **values,
+            )
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(getattr(exc, 'message_dict', exc.messages)) from exc
         return success_response({
             "import": FinanceStatementImportSerializer(result["batch"]).data,
             "imported_count": result["imported_count"],
@@ -119,7 +123,10 @@ class FinanceReconciliationAPIView(FinanceAccountLedgerAPIView):
 class FinanceAutoReconcileAPIView(FinanceAccountLedgerAPIView):
     def post(self, request, account_id):
         account = FinanceReconciliationAPIView()._write_account(request, account_id)
-        result = FinanceReconciliationService.auto_match(account=account, actor=request.user)
+        try:
+            result = FinanceReconciliationService.auto_match(account=account, actor=request.user)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(getattr(exc, 'message_dict', exc.messages)) from exc
         return success_response(result)
 
 
@@ -130,13 +137,16 @@ class FinanceManualReconcileAPIView(FinanceAccountLedgerAPIView):
         reason = request.data.get("reason")
         if not transaction_id:
             raise serializers.ValidationError({"transaction_id": "Transaction ID is required."})
-        line = FinanceReconciliationService.manual_match(
-            account=account,
-            statement_line_id=statement_line_id,
-            transaction_id=transaction_id,
-            actor=request.user,
-            reason=reason,
-        )
+        try:
+            line = FinanceReconciliationService.manual_match(
+                account=account,
+                statement_line_id=statement_line_id,
+                transaction_id=transaction_id,
+                actor=request.user,
+                reason=reason,
+            )
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(getattr(exc, 'message_dict', exc.messages)) from exc
         return success_response(FinanceStatementLineSerializer(line).data)
 
 
