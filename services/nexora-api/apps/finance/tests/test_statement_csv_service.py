@@ -17,9 +17,9 @@ class FinanceStatementCSVServiceTests(SimpleTestCase):
 
     def test_preview_normalizes_indonesian_bank_rows(self):
         csv_text = (
-            "Tanggal,Nominal,Jenis,Keterangan,Referensi,ID Transaksi\\n"
-            "29/11/2026,1.250.000,Debit,Pembelian bahan,REF-1,TX-1\\n"
-            "30/11/2026,750000,Kredit,Pembayaran pelanggan,REF-2,TX-2\\n"
+            "Tanggal,Nominal,Jenis,Keterangan,Referensi,ID Transaksi\n"
+            "29/11/2026,1.250.000,Debit,Pembelian bahan,REF-1,TX-1\n"
+            "30/11/2026,750000,Kredit,Pembayaran pelanggan,REF-2,TX-2\n"
         )
         result = FinanceStatementCSVService.preview(csv_text=csv_text, mapping=self.mapping)
         self.assertTrue(result["can_import"])
@@ -35,14 +35,14 @@ class FinanceStatementCSVServiceTests(SimpleTestCase):
             "decimal_separator": ",",
             "thousands_separator": ".",
         }
-        csv_text = 'Tanggal,Nominal,Jenis\\n29/11/2026,"1250,00",Debit\\n'
+        csv_text = 'Tanggal,Nominal,Jenis\n29/11/2026,"1250,00",Debit\n'
         result = FinanceStatementCSVService.preview(csv_text=csv_text, mapping=mapping)
         self.assertEqual(result["valid_count"], 1)
         self.assertEqual(result["rows"][0]["amount_minor"], 1250)
 
     def test_preview_reports_invalid_rows_without_partial_import_permission(self):
         result = FinanceStatementCSVService.preview(
-            csv_text="Tanggal,Nominal,Jenis\\ninvalid,0,Debit\\n",
+            csv_text="Tanggal,Nominal,Jenis\ninvalid,0,Debit\n",
             mapping=self.mapping,
         )
         self.assertFalse(result["can_import"])
@@ -52,13 +52,13 @@ class FinanceStatementCSVServiceTests(SimpleTestCase):
     def test_preview_rejects_missing_required_mapping(self):
         with self.assertRaises(ValidationError):
             FinanceStatementCSVService.preview(
-                csv_text="Tanggal,Nominal\\n29/11/2026,1000\\n",
+                csv_text="Tanggal,Nominal\n29/11/2026,1000\n",
                 mapping={"date": "Tanggal", "amount": "Nominal"},
             )
 
     def test_preview_rejects_unsupported_direction(self):
         result = FinanceStatementCSVService.preview(
-            csv_text="Tanggal,Nominal,Jenis\\n29/11/2026,1000,unknown\\n",
+            csv_text="Tanggal,Nominal,Jenis\n29/11/2026,1000,unknown\n",
             mapping=self.mapping,
         )
         self.assertFalse(result["can_import"])
@@ -66,8 +66,8 @@ class FinanceStatementCSVServiceTests(SimpleTestCase):
 
     def test_preview_detects_semicolon_delimited_csv(self):
         csv_text = (
-            "Tanggal;Nominal;Jenis;Keterangan\\n"
-            "29/11/2026;125000;Debit;Pembelian\\n"
+            "Tanggal;Nominal;Jenis;Keterangan\n"
+            "29/11/2026;125000;Debit;Pembelian\n"
         )
         result = FinanceStatementCSVService.preview(csv_text=csv_text, mapping={
             "date": "Tanggal",
