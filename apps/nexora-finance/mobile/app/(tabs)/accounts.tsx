@@ -83,7 +83,7 @@ export default function AccountsScreen() {
               </Pressable>
             ))}</View>
           }
-          <Text style={styles.footnote}>Account balances and transaction linking will be activated in the next ledger integration stage.</Text>
+          <Text style={styles.footnote}>Open an account to view its transaction history and calculated balance.</Text>
         </ScrollView>
       </ResponsiveContainer>
       <Modal visible={modalOpen} transparent animationType="slide" onRequestClose={() => !saving && setModalOpen(false)}>
