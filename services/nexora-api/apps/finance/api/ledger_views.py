@@ -17,9 +17,9 @@ class FinanceAccountLedgerAPIView(APIView):
 
     def handle_exception(self, exc):
         if isinstance(exc, NotAuthenticated):
-            return error_response(AuthenticationException("Authentication is required.").code, "Authentication is required.")
+            return error_response(AuthenticationException("Authentication is required.").code, "Authentication is required.", status=401)
         if isinstance(exc, PermissionDenied):
-            return error_response(PermissionDeniedException("Finance ledger access is denied.").code, "Finance ledger access is denied.")
+            return error_response(PermissionDeniedException("Finance ledger access is denied.").code, "Finance ledger access is denied.", status=403)
         return super().handle_exception(exc)
 
     def get(self, request, account_id):
