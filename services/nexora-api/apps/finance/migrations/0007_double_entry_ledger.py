@@ -6,7 +6,6 @@ from django.db.models import Q
 
 
 def backfill_posted_account_transactions(apps, schema_editor):
-    FinanceAccount = apps.get_model("finance", "FinanceAccount")
     FinanceTransaction = apps.get_model("finance", "FinanceTransaction")
     LedgerAccount = apps.get_model("finance", "FinanceLedgerAccount")
     JournalEntry = apps.get_model("finance", "FinanceJournalEntry")
