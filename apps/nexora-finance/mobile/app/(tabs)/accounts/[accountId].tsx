@@ -5,6 +5,7 @@ import { AdaptiveHeader, ResponsiveContainer, ResponsiveScaffold } from '@/compo
 import { useFinanceAccountsApi, type FinanceAccount } from '@/lib/features/accounts/accountApi';
 import { useAccountTransactionsApi, type AccountTransaction, type AccountTransactionDirection } from '@/lib/features/accounts/accountTransactionsApi';
 import { useAccountReversalsApi } from '@/lib/features/accounts/accountReversalsApi';
+import { useFinanceAccountLedgerApi, type FinanceAccountLedger } from '@/lib/features/accounts/accountLedgerApi';
 import { useTheme } from '@/lib/theme';
 
 export default function AccountDetailScreen() {
@@ -15,8 +16,10 @@ export default function AccountDetailScreen() {
   const { listAccounts } = useFinanceAccountsApi();
   const { listTransactions, createTransaction } = useAccountTransactionsApi(accountId ?? '');
   const { reverseTransaction } = useAccountReversalsApi(accountId ?? '');
+  const { getLedger } = useFinanceAccountLedgerApi(accountId ?? '');
   const [account, setAccount] = useState<FinanceAccount | null>(null);
   const [transactions, setTransactions] = useState<AccountTransaction[]>([]);
+  const [ledger, setLedger] = useState<FinanceAccountLedger | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [reversingId, setReversingId] = useState<string | null>(null);
@@ -31,13 +34,14 @@ export default function AccountDetailScreen() {
     if (!accountId) return;
     setLoading(true); setError(null);
     try {
-      const [accounts, records] = await Promise.all([listAccounts(), listTransactions()]);
+      const [accounts, records, ledgerData] = await Promise.all([listAccounts(), listTransactions(), getLedger()]);
       setAccount(accounts.find((item) => item.id === accountId) ?? null);
       setTransactions(records);
+      setLedger(ledgerData);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to load account activity.');
     } finally { setLoading(false); }
-  }, [accountId, listAccounts, listTransactions]);
+  }, [accountId, getLedger, listAccounts, listTransactions]);
   useEffect(() => { void refresh(); }, [refresh]);
 
   const balance = useMemo(() => transactions.reduce((total, item) => {
@@ -110,6 +114,43 @@ export default function AccountDetailScreen() {
                   </View>
                 ))}</View>
               }
+              <View style={styles.ledgerCard}>
+                <View style={styles.ledgerHeader}>
+                  <View style={styles.copy}>
+                    <Text style={styles.sectionTitle}>Accounting ledger</Text>
+                    <Text style={styles.muted}>Double-entry journal · debit and credit</Text>
+                  </View>
+                  <Text style={styles.ledgerCount}>{ledger?.entries.length ?? 0} entries</Text>
+                </View>
+                {(ledger?.accounts ?? []).length > 0 ? (
+                  <View style={styles.ledgerAccounts}>
+                    {ledger?.accounts.map((item) => (
+                      <View key={item.id} style={styles.ledgerAccount}>
+                        <Text style={styles.transactionTitle}>{item.name}</Text>
+                        <Text style={styles.muted}>{item.account_type}</Text>
+                      </View>
+                    ))}
+                  </View>
+                ) : <Text style={styles.muted}>Ledger accounts will be created automatically when posted account transactions are recorded.</Text>}
+                {(ledger?.entries ?? []).slice(0, 5).map((entry) => (
+                  <View key={entry.id} style={styles.journalEntry}>
+                    <View style={styles.ledgerHeader}>
+                      <Text style={styles.transactionTitle}>{entry.description || 'Journal entry'}</Text>
+                      <Text style={styles.muted}>{entry.entry_date}</Text>
+                    </View>
+                    {entry.lines.map((line) => (
+                      <View key={line.id} style={styles.journalLine}>
+                        <Text style={styles.muted}>{line.ledger_account.name}</Text>
+                        <Text style={styles.journalAmount}>
+                          {line.debit_minor > 0 ? 'Dr ' : 'Cr '}
+                          {new Intl.NumberFormat('id-ID').format(line.debit_minor || line.credit_minor)}
+                        </Text>
+                      </View>
+                    ))}
+                    <Text style={styles.ledgerBalanced}>Balanced · {new Intl.NumberFormat('id-ID').format(entry.debit_total_minor)} IDR</Text>
+                  </View>
+                ))}
+              </View>
             </>
           ) : <View style={styles.empty}><Text style={styles.sectionTitle}>Account not found</Text><Text style={styles.muted}>The account may be archived or you may not have access.</Text></View>}
         </ScrollView>
@@ -150,6 +191,15 @@ function createStyles(theme: ReturnType<typeof useTheme>['theme']) {
     row: { minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: 1, borderBottomColor: theme.colors.border },
     transactionTitle: { color: theme.colors.text, fontSize: 14, fontWeight: '800' },
     transactionActions: { alignItems: 'flex-end', gap: 6 },
+    ledgerCard: { padding: 16, gap: 14, borderRadius: 16, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface },
+    ledgerHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+    ledgerCount: { color: theme.colors.primary, fontSize: 12, fontWeight: '800' },
+    ledgerAccounts: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    ledgerAccount: { minWidth: '45%', padding: 10, borderRadius: 10, backgroundColor: theme.colors.background },
+    journalEntry: { paddingTop: 12, borderTopWidth: 1, borderTopColor: theme.colors.border, gap: 7 },
+    journalLine: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
+    journalAmount: { color: theme.colors.text, fontSize: 12, fontWeight: '800' },
+    ledgerBalanced: { color: theme.colors.success, fontSize: 11, fontWeight: '800', textAlign: 'right' },
     amount: { fontSize: 14, fontWeight: '900' }, income: { color: theme.colors.success }, expense: { color: theme.colors.text },
     empty: { minHeight: 130, padding: 20, alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 16, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface },
     error: { padding: 14, borderRadius: 12, borderWidth: 1, borderColor: theme.colors.danger, gap: 8 }, errorText: { color: theme.colors.danger }, actionText: { color: theme.colors.primary, fontWeight: '800' },
