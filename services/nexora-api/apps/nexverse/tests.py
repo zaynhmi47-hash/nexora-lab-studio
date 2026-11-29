@@ -387,6 +387,23 @@ class NexverseAssetProcessingApiTests(APITestCase):
         self.assertIn("signature", session.processing_error.lower())
         self.assertEqual(job.status, NexverseAssetProcessingJob.Status.FAILED)
 
+    @patch("apps.nexverse.processing_worker.scan_upload_bytes", side_effect=MalwareDetected("malware"))
+    @patch("apps.nexverse.processing_worker.FirebaseProviderRegistry")
+    def test_malware_verdict_rejects_upload_before_ready(self, registry, scanner):
+        data = b"infected payload"
+        session = self.make_uploaded_session(data=data)
+        self.queue_processing(session)
+        registry.return_value.storage.return_value.download.return_value = data
+
+        self.assertEqual(process_pending_nexverse_asset_jobs(limit=1), 0)
+
+        session.refresh_from_db()
+        job = NexverseAssetProcessingJob.objects.get(session=session)
+        self.assertEqual(session.status, NexverseUploadSession.Status.REJECTED)
+        self.assertEqual(session.malware_scan_status, "infected")
+        self.assertIsNotNone(session.malware_scanned_at)
+        self.assertEqual(job.status, NexverseAssetProcessingJob.Status.FAILED)
+
     @patch("apps.nexverse.processing_worker.scan_upload_bytes", return_value="clamav")
     @patch("apps.nexverse.processing_worker.FirebaseProviderRegistry")
     def test_storage_failure_is_retried_by_worker(self, registry, scanner):
