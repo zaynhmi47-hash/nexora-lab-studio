@@ -941,14 +941,14 @@ class NexverseMalwareScannerTests(SimpleTestCase):
     @patch("apps.nexverse.malware_scanner.socket.create_connection")
     def test_scanner_malware_verdict_raises_detection(self, connect):
         connection = connect.return_value.__enter__.return_value
-        connection.recv.return_value = b"stream: Eicar-Test-Signature FOUND\\0"
+        connection.recv.return_value = b"stream: Eicar-Test-Signature FOUND\0"
         with self.assertRaises(MalwareDetected):
             scan_upload_bytes(b"test payload")
 
     @patch("apps.nexverse.malware_scanner.socket.create_connection")
     def test_scanner_clean_verdict_returns_engine(self, connect):
         connection = connect.return_value.__enter__.return_value
-        connection.recv.return_value = b"stream: OK\\0"
+        connection.recv.return_value = b"stream: OK\0"
         self.assertEqual(scan_upload_bytes(b"safe-looking bytes"), "clamav")
 
     @patch("apps.nexverse.malware_scanner.MAX_SCAN_BYTES", 4)
@@ -957,7 +957,7 @@ class NexverseMalwareScannerTests(SimpleTestCase):
             scan_upload_bytes(b"12345")
 
     @patch("apps.nexverse.management.commands.check_nexverse_malware_scanner.scan_upload_bytes", return_value="clamav")
-    def test_scanner_health_command_reports_clean_verdict(self, scan,):
+    def test_scanner_health_command_reports_clean_verdict(self, scan):
         output = StringIO()
         call_command("check_nexverse_malware_scanner", stdout=output)
         self.assertIn("returned a clean verdict", output.getvalue())
