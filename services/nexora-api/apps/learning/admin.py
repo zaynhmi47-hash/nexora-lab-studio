@@ -1,63 +1,77 @@
+from django import forms
 from django.contrib import admin
+from django.core.exceptions import ValidationError
 
 from .models import (
-    LearningAchievement,
-    LearningContentBlock,
-    LearningCourse,
-    LearningLesson,
-    LearningLessonCompletion,
-    LearningProgress,
-    LearningQuizAttempt,
-    LearningQuizQuestion,
-    LearningUserAchievement,
+    LearningCompetency,
+    LearningOutcome,
+    LearningOutcomeLessonMapping,
+    LearningOutcomeRubric,
+    LearningMasteryAssessmentEvent,
 )
+from .evidence_review import validate_rubric_definition
 
 
-class LearningContentBlockInline(admin.StackedInline):
-    model = LearningContentBlock
-    extra = 0
-    ordering = ("sort_order",)
-    fields = ("sort_order", "kind", "title", "body", "file", "external_url", "is_published")
-    show_change_link = True
+@admin.register(LearningCompetency)
+class LearningCompetencyAdmin(admin.ModelAdmin):
+    list_display = ("key", "title", "domain", "parent", "is_published")
+    list_filter = ("domain", "is_published")
+    search_fields = ("key", "title", "description")
 
 
-@admin.register(LearningCourse)
-class LearningCourseAdmin(admin.ModelAdmin):
-    list_display = ("title", "key", "level", "sort_order", "is_published")
-    list_filter = ("is_published", "level")
-    search_fields = ("title", "key", "description")
-    ordering = ("sort_order", "title")
+@admin.register(LearningOutcome)
+class LearningOutcomeAdmin(admin.ModelAdmin):
+    list_display = ("key", "title", "competency", "proficiency_level", "is_published")
+    list_filter = ("is_published", "competency__domain", "proficiency_level")
+    search_fields = ("key", "title", "description", "competency__title")
 
 
-@admin.register(LearningLesson)
-class LearningLessonAdmin(admin.ModelAdmin):
-    list_display = ("title", "key", "course", "kind", "sort_order", "is_published")
-    list_filter = ("course", "kind", "is_published")
-    search_fields = ("title", "key", "description", "course__title")
-    ordering = ("course", "sort_order")
-    list_select_related = ("course",)
-    inlines = (LearningContentBlockInline,)
+@admin.register(LearningOutcomeLessonMapping)
+class LearningOutcomeLessonMappingAdmin(admin.ModelAdmin):
+    list_display = ("lesson", "outcome", "contribution_type", "is_active")
+    list_filter = ("contribution_type", "is_active", "lesson__course")
+    search_fields = ("lesson__key", "lesson__title", "outcome__key", "outcome__title")
 
 
-@admin.register(LearningContentBlock)
-class LearningContentBlockAdmin(admin.ModelAdmin):
-    list_display = ("title", "lesson", "kind", "sort_order", "is_published", "updated_at")
-    list_filter = ("kind", "is_published", "lesson__course")
-    search_fields = ("title", "body", "lesson__title", "lesson__course__title")
-    ordering = ("lesson__course__sort_order", "lesson__sort_order", "sort_order")
-    list_select_related = ("lesson", "lesson__course")
+
+class LearningOutcomeRubricForm(forms.ModelForm):
+    class Meta:
+        model = LearningOutcomeRubric
+        fields = "__all__"
+
+    def clean_criteria(self):
+        criteria = self.cleaned_data.get("criteria")
+        try:
+            return validate_rubric_definition(criteria)
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from exc
 
 
-@admin.register(LearningQuizQuestion)
-class LearningQuizQuestionAdmin(admin.ModelAdmin):
-    list_display = ("key", "lesson", "sort_order")
-    list_filter = ("lesson__course", "lesson")
-    search_fields = ("key", "prompt", "lesson__title")
-    ordering = ("lesson", "sort_order")
+@admin.register(LearningOutcomeRubric)
+class LearningOutcomeRubricAdmin(admin.ModelAdmin):
+    form = LearningOutcomeRubricForm
+    list_display = ("outcome", "version", "is_active", "updated_at")
+    list_filter = ("is_active",)
+    search_fields = ("outcome__key", "outcome__title", "outcome__competency__title")
+    readonly_fields = ("created_at", "updated_at", "deleted_at")
 
 
-admin.site.register(LearningProgress)
-admin.site.register(LearningLessonCompletion)
-admin.site.register(LearningQuizAttempt)
-admin.site.register(LearningAchievement)
-admin.site.register(LearningUserAchievement)
+@admin.register(LearningMasteryAssessmentEvent)
+class LearningMasteryAssessmentEventAdmin(admin.ModelAdmin):
+    list_display = ("user", "outcome", "level", "status", "assessed_by", "assessed_at", "rubric_version")
+    list_filter = ("status", "rubric_version")
+    search_fields = ("user__email", "outcome__key", "outcome__title", "assessed_by__email")
+    readonly_fields = (
+        "id", "created_at", "updated_at", "deleted_at", "user", "outcome",
+        "level", "status", "assessment_method", "rationale", "rubric_version",
+        "criterion_scores", "assessed_by", "assessed_at",
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

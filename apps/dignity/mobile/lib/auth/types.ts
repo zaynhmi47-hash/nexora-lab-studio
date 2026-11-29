@@ -1,4 +1,4 @@
-export type AuthStatus = 'signed_out' | 'signed_in' | 'loading' | 'error' | 'unavailable';
+export type AuthStatus = 'signed_out' | 'signed_in' | 'loading' | 'unavailable';
 
 export interface NexoraIdentity {
   id: string;
@@ -10,13 +10,13 @@ export interface NexoraIdentity {
 export interface AuthSession {
   status: AuthStatus;
   identity: NexoraIdentity | null;
-  error?: string;
+  error?: string | null;
 }
 
 export interface AuthRegistration {
-  displayName: string;
   email: string;
   password: string;
+  displayName: string;
 }
 
 export interface AuthPort {
@@ -25,5 +25,5 @@ export interface AuthPort {
   register(input: AuthRegistration): Promise<AuthSession>;
   sendPasswordReset(email: string): Promise<void>;
   signOut(): Promise<void>;
-  subscribe?(listener: (session: AuthSession) => void): () => void;
+  subscribe(listener: (session: AuthSession) => void): () => void;
 }

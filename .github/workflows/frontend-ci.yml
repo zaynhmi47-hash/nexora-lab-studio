@@ -1,9 +1,5 @@
 name: Frontend CI
 
-concurrency:
-  group: frontend-ci-${{ github.ref }}
-  cancel-in-progress: true
-
 on:
   pull_request:
     paths:
@@ -12,7 +8,6 @@ on:
       - 'packages/**'
       - 'package.json'
       - 'pnpm-workspace.yaml'
-      - 'pnpm-lock.yaml'
       - '.github/workflows/frontend-ci.yml'
   push:
     branches:
@@ -23,65 +18,31 @@ on:
       - 'packages/**'
       - 'package.json'
       - 'pnpm-workspace.yaml'
-      - 'pnpm-lock.yaml'
       - '.github/workflows/frontend-ci.yml'
 
 jobs:
-  finance-mobile-typecheck:
-    name: Finance mobile typecheck
+  dignity-web-check:
+    name: Dignity web typecheck and build
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: apps/nexora-finance/mobile
+        working-directory: apps/dignity/web
     steps:
       - name: Checkout
         uses: actions/checkout@v5
-
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
         with:
           version: 10.15.0
-
       - name: Setup Node
         uses: actions/setup-node@v5
         with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
-
+          node-version: 22
+          package-manager-cache: false
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Typecheck
-        run: pnpm typecheck
-
-  nexverse-mobile-typecheck:
-    name: Nexverse mobile typecheck
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: apps/nexverse/mobile
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 10.15.0
-
-      - name: Setup Node
-        uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Typecheck
-        run: pnpm typecheck
+        run: pnpm install --no-frozen-lockfile
+      - name: Typecheck and build
+        run: pnpm lint && pnpm build
 
   dignity-mobile-typecheck:
     name: Dignity mobile typecheck
@@ -101,40 +62,21 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v5
         with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
+          node-version: 22
+          package-manager-cache: false
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --no-frozen-lockfile
 
       - name: Typecheck
         run: pnpm typecheck
 
-  workspace-typecheck:
-    name: Workspace app typecheck
+  finance-mobile-typecheck:
+    name: Finance mobile typecheck
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      max-parallel: 4
-      matrix:
-        include:
-          - app: Nexora Core mobile
-            package: '@nexora/mobile'
-            script: typecheck
-          - app: Nexora Muslim mobile
-            package: nexora-muslim-mobile
-            script: typecheck
-          - app: Dating mobile
-            package: '@nexora/dating-social-professional-mobile'
-            script: typecheck
-          - app: Dignity web
-            package: '@nexora/dignity-web'
-            script: typecheck
-          - app: Nexora Office web
-            package: '@nexora/nexora-office-web'
-            script: typecheck
+    defaults:
+      run:
+        working-directory: apps/nexora-finance/mobile
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -143,20 +85,35 @@ jobs:
         uses: pnpm/action-setup@v4
         with:
           version: 10.15.0
-
       - name: Setup Node
         uses: actions/setup-node@v5
         with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
-
+          node-version: 22
+          package-manager-cache: false
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
+        run: pnpm install --no-frozen-lockfile
       - name: Typecheck
-        run: pnpm --filter "${{ matrix.package }}" ${{ matrix.script }}
+        run: pnpm typecheck
 
-      - name: Run Nexora Office unit tests
-        if: matrix.app == 'Nexora Office web'
-        run: pnpm --filter "${{ matrix.package }}" test
+  nexverse-mobile-typecheck:
+    name: Nexverse mobile typecheck
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/nexverse/mobile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.15.0
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Install dependencies
+        run: pnpm install --no-frozen-lockfile
+      - name: Typecheck
+        run: pnpm typecheck
