@@ -75,7 +75,7 @@ export async function uploadCreatorAsset(
   asset: LocalUploadAsset,
   onProgress: (progress: number) => void,
   onCancelReady?: (cancel: () => void) => void,
-): Promise<UploadSession> {
+): Promise<Omit<UploadSession, 'storagePath'>> {
   const session = await nexverseApiRequest<UploadSession>(
     '/nexverse/creator/works/' + encodeURIComponent(workId) + '/uploads/',
     {
@@ -138,7 +138,7 @@ export async function uploadCreatorAsset(
     onCancelReady?.(() => undefined);
   }
 
-  return nexverseApiRequest<UploadSession>(
+  return nexverseApiRequest<Omit<UploadSession, 'storagePath'>>(
     '/nexverse/creator/uploads/' + encodeURIComponent(session.id) + '/complete/',
     { method: 'POST', body: '{}' },
   );
