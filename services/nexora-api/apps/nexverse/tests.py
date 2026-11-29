@@ -1049,3 +1049,83 @@ class NexverseCreatorAssetPreviewTests(APITestCase):
         )
         self.assertEqual(response.status_code, 415)
         registry.return_value.storage.return_value.create_access_reference.assert_not_called()
+
+
+class NexversePublishedDocumentDeliveryTests(APITestCase):
+    def setUp(self):
+        self.user = NexoraUser.objects.create(
+            email="document-reader@example.test",
+            status=NexoraUser.Status.ACTIVE,
+        )
+        author = NexverseAuthor.objects.create(
+            user=self.user,
+            slug="document-writer",
+            pen_name="Document Writer",
+        )
+        self.work = NexverseWork.objects.create(
+            author=author,
+            slug="document-work",
+            title="Document Work",
+            status=NexverseWork.Status.PUBLISHED,
+            review_status=NexverseWork.ReviewStatus.APPROVED,
+            visibility=NexverseWork.Visibility.PUBLIC,
+        )
+        self.chapter = NexverseChapter.objects.create(
+            work=self.work,
+            chapter_number=1,
+            slug="chapter-one",
+            title="Chapter One",
+            content="Public document text.",
+            is_free_preview=True,
+            status=NexverseChapter.Status.PUBLISHED,
+        )
+        self.document = NexverseUploadSession.objects.create(
+            work=self.work,
+            owner=self.user,
+            asset_type=NexverseUploadSession.AssetType.MANUSCRIPT,
+            original_filename="document.pdf",
+            content_type="application/pdf",
+            expected_size_bytes=4096,
+            uploaded_size_bytes=4096,
+            storage_path="nexverse/document-writer/document.pdf",
+            status=NexverseUploadSession.Status.READY,
+            malware_scan_status=NexverseUploadSession.MalwareScanStatus.CLEAN,
+            expires_at=timezone.now() + timedelta(days=30),
+        )
+
+    @patch("apps.nexverse.api.FirebaseProviderRegistry")
+    def test_public_reader_gets_short_lived_url_when_all_chapters_are_free(self, registry):
+        storage = registry.return_value.storage.return_value
+        storage.create_access_reference.return_value = StorageAccessReference(
+            reference=ObjectReference(namespace="nexverse", key="document-writer/document.pdf"),
+            expires_at=timezone.now() + timedelta(minutes=5),
+            url="https://storage.example.test/published-document",
+        )
+        response = self.client.get("/api/v1/nexverse/works/document-work/document/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["contentType"], "application/pdf")
+        self.assertEqual(response.data["expiresInSeconds"], 300)
+        self.assertEqual(response["Cache-Control"], "private, no-store")
+        storage.create_access_reference.assert_called_once()
+
+    @patch("apps.nexverse.api.FirebaseProviderRegistry")
+    def test_document_denied_if_any_published_chapter_is_premium(self, registry):
+        self.chapter.is_free_preview = False
+        self.chapter.save(update_fields=("is_free_preview", "updated_at"))
+        response = self.client.get("/api/v1/nexverse/works/document-work/document/")
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.data["code"], "DOCUMENT_ENTITLEMENT_REQUIRED")
+        registry.return_value.storage.return_value.create_access_reference.assert_not_called()
+
+    @patch("apps.nexverse.api.FirebaseProviderRegistry")
+    def test_document_not_delivered_for_legacy_unscanned_asset(self, registry):
+        self.document.malware_scan_status = NexverseUploadSession.MalwareScanStatus.LEGACY_UNSCANNED
+        self.document.save(update_fields=("malware_scan_status", "updated_at"))
+        response = self.client.get("/api/v1/nexverse/works/document-work/document/")
+        self.assertEqual(response.status_code, 404)
+        registry.return_value.storage.return_value.create_access_reference.assert_not_called()
+
+    def test_work_detail_reports_clean_document_availability(self):
+        response = self.client.get("/api/v1/nexverse/works/document-work/")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data["documentAvailable"])
