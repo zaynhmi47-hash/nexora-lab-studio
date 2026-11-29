@@ -41,6 +41,7 @@ These are roadmap estimates, not measured code coverage. Feature completion and 
 - Nexora Identity session integration and active organization context.
 - Learn course/lesson/quiz/progress flows and modular lesson content.
 - Competency taxonomy, evidence portfolio, evidence sharing/review, explicit mastery assessment, assessment history and development plans/tasks.
+- Evidence-to-assessment provenance: each new mastery assessment must reference one exact verified evidence item with an active organization share; learner/outcome are derived server-side; assessment history retains the evidence reference.
 - Grow goals, private journal, habits, insights, timeline, milestones and development reviews.
 - Academic foundations for curriculum, course offerings, enrollment, study plans/KRS, prerequisite validation, schedules, gradebook and progress.
 - Career experience/project APIs and mobile flows.
@@ -71,17 +72,25 @@ Backend is not treated as a prerequisite phase that must finish before frontend 
 
 ## Recovery note
 
-The previous Dignity PR #40 was closed without being merged. Its Dignity-related changes were therefore not assumed to exist on `main`. The 204 changed paths from that implementation were ported onto a new branch based on the current `main` commit, preserving newer unrelated `main` work. This recovery branch is `feat/dignity-parallel-evidence-foundation`. CI validation of the recovered tree is pending; do not merge until all checks pass and the diff is reviewed.
+The previous Dignity PR #40 was closed without being merged. Its Dignity-related changes were therefore not assumed to exist on `main`. The 204 changed paths from that implementation were ported onto a new branch based on the current `main` commit, preserving newer unrelated `main` work. This recovery branch is `feat/dignity-parallel-evidence-foundation` and is tracked by draft PR #42. The recovered tree is being validated by Backend CI, API Guardrails, Dependency Boundaries and Frontend CI; do not merge until all checks pass and the diff is reviewed.
+
+## Latest parallel implementation slice
+
+**Evidence → competency assessment** is implemented in backend and Expo mobile code; CI is pending.
+
+- Backend: nullable evidence FK on assessment history for legacy compatibility; migration 0018 plus merge migration 0019; service requires the exact evidence item to be verified, non-deleted and actively shared with the assessor's organization; learner and outcome are resolved from that evidence; assessor permission and self-assessment restrictions remain enforced.
+- Frontend: the evidence review queue offers a direct transition into the versioned rubric workspace; the workspace submits evidenceId rather than learnerId/outcomeKey; assessment history shows evidence provenance.
+- Tests: premature assessment of pending evidence is rejected; assessment after consent withdrawal is rejected; event history stores the exact evidence reference.
+- Validation: waiting for the latest PR #42 CI run. Do not treat this slice as release-ready until backend tests, migration checks and mobile typecheck pass.
 
 ## Next implementation stages
 
-1. Verify the recovered backend/frontend baseline and correct any integration or migration drift.
-2. Finish the competency assessment workflow end-to-end: verified evidence → authorized assessor → versioned rubric → criterion scores → immutable assessment history → profile/portfolio projection.
-3. Complete evidence sharing and reviewer workspace contract validation, including consent revocation behavior.
-4. Harden Growth and Career cross-domain evidence provenance without exposing private journals or personal reflections.
-5. Complete Academic ↔ Learn outcome mapping and institution-scoped learner views.
-6. Add end-to-end contract tests, accessibility checks and small-device UI QA.
-7. Design AI integration only after consent, context filtering, provider policy and audit boundaries are explicit.
+1. Complete CI verification for PR #42 and resolve any remaining baseline drift.
+2. Validate evidence-share revocation after an assessment, audit retention, and the learner-facing consent history.
+3. Harden Growth and Career cross-domain evidence provenance without exposing private journals or personal reflections.
+4. Complete Academic ↔ Learn outcome mapping and institution-scoped learner views.
+5. Add end-to-end contract tests, accessibility checks and small-device UI QA.
+6. Design AI integration only after consent, context filtering, provider policy and audit boundaries are explicit.
 
 ## Privacy and authority rules
 
