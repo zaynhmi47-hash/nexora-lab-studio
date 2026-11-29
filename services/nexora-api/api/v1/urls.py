@@ -40,6 +40,8 @@ urlpatterns = [
     path("identity/me/", CurrentIdentityView.as_view(), name="identity-me"),
     path("app-state/", CurrentAppStateView.as_view(), name="app-state"),
     path("learning/", include("apps.learning.urls")),
+    path("prayer/", include("apps.prayer.urls")),
+    path("qibla/", include("apps.qibla.urls")),
     path("career/", include("apps.career.urls")),
     path("research/", include("apps.research.urls")),
     path("growth/", include("apps.growth.urls")),
