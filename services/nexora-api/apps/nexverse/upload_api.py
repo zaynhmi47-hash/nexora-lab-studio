@@ -302,11 +302,12 @@ class NexverseAssetProcessView(APIView):
                     job.attempts = 0
                     job.available_at = timezone.now()
                     job.locked_at = None
+                    job.claim_token = None
                     job.completed_at = None
                     job.last_error = ""
                     job.save(update_fields=(
                         "status", "attempts", "available_at", "locked_at",
-                        "completed_at", "last_error", "updated_at",
+                        "claim_token", "completed_at", "last_error", "updated_at",
                     ))
 
         session.refresh_from_db()
