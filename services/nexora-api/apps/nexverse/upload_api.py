@@ -5,7 +5,7 @@ from pathlib import PurePath
 from uuid import uuid4
 import re
 
-from django.db import transaction
+from django.db import Q, transaction
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
@@ -243,14 +243,20 @@ class NexverseAssetProcessView(APIView):
         ).select_related("work").first()
         if session is None:
             return Response({"detail": "Asset not found."}, status=404)
-        if session.status == NexverseUploadSession.Status.READY:
+        if (
+            session.status == NexverseUploadSession.Status.READY
+            and session.malware_scan_status != NexverseUploadSession.MalwareScanStatus.LEGACY_UNSCANNED
+        ):
             return Response(_session_payload(session))
         if session.status == NexverseUploadSession.Status.PROCESSING:
             return Response(_session_payload(session), status=status.HTTP_202_ACCEPTED)
         if session.status not in {
             NexverseUploadSession.Status.UPLOADED,
             NexverseUploadSession.Status.FAILED,
-        }:
+        } and not (
+            session.status == NexverseUploadSession.Status.READY
+            and session.malware_scan_status == NexverseUploadSession.MalwareScanStatus.LEGACY_UNSCANNED
+        ):
             return Response(
                 {"detail": "Only uploaded assets can be processed.", "code": "ASSET_NOT_UPLOADED"},
                 status=409,
@@ -261,13 +267,20 @@ class NexverseAssetProcessView(APIView):
             claimed = NexverseUploadSession.objects.filter(
                 pk=session.pk,
                 owner=request.user,
-                status__in=(
+                deleted_at__isnull=True,
+            ).filter(
+                Q(status__in=(
                     NexverseUploadSession.Status.UPLOADED,
                     NexverseUploadSession.Status.FAILED,
-                ),
-                deleted_at__isnull=True,
+                )) | Q(
+                    status=NexverseUploadSession.Status.READY,
+                    malware_scan_status=NexverseUploadSession.MalwareScanStatus.LEGACY_UNSCANNED,
+                )
             ).update(
                 status=NexverseUploadSession.Status.PROCESSING,
+                malware_scan_status=NexverseUploadSession.MalwareScanStatus.PENDING,
+                malware_scanned_at=None,
+                malware_scan_engine="",
                 processing_error="",
                 updated_at=timezone.now(),
             )
