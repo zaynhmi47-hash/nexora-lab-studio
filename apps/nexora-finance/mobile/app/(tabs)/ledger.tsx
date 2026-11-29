@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
 import { AdaptiveHeader, ResponsiveContainer, ResponsiveScaffold } from '@/components/layout';
-import { useFinanceLedgerApi, type FinanceJournalEntry, type FinanceLedgerAccount } from '@/lib/features/accounts/financeLedgerApi';
+import { useFinanceLedgerApi, type FinanceJournalEntry, type FinanceLedgerAccount, type FinanceTrialBalance } from '@/lib/features/accounts/financeLedgerApi';
 import { useTheme } from '@/lib/theme';
 
 const money = (amount: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(amount);
@@ -14,9 +14,10 @@ export default function AccountLedgerScreen() {
   const router = useRouter();
   const { theme } = useTheme();
   const styles = createStyles(theme);
-  const { listLedgerAccounts, listJournals } = useFinanceLedgerApi(accountId ?? '');
+  const { listLedgerAccounts, listJournals, getTrialBalance } = useFinanceLedgerApi(accountId ?? '');
   const [accounts, setAccounts] = useState<FinanceLedgerAccount[]>([]);
   const [journals, setJournals] = useState<FinanceJournalEntry[]>([]);
+  const [trialBalance, setTrialBalance] = useState<FinanceTrialBalance | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -25,15 +26,16 @@ export default function AccountLedgerScreen() {
     setLoading(true);
     setError(null);
     try {
-      const [ledgerAccounts, entries] = await Promise.all([listLedgerAccounts(), listJournals()]);
+      const [ledgerAccounts, entries, balance] = await Promise.all([listLedgerAccounts(), listJournals(), getTrialBalance()]);
       setAccounts(ledgerAccounts);
       setJournals(entries);
+      setTrialBalance(balance);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to load ledger.');
     } finally {
       setLoading(false);
     }
-  }, [accountId, listJournals, listLedgerAccounts]);
+  }, [accountId, listJournals, listLedgerAccounts, getTrialBalance]);
 
   useEffect(() => { void refresh(); }, [refresh]);
 
@@ -46,6 +48,11 @@ export default function AccountLedgerScreen() {
           {error ? <View style={styles.error}><Text style={styles.errorText}>{error}</Text><Pressable onPress={() => void refresh()}><Text style={styles.action}>Retry</Text></Pressable></View> : null}
           {loading ? <View style={styles.empty}><ActivityIndicator color={theme.colors.primary} /><Text style={styles.muted}>Loading ledger…</Text></View> : (
             <>
+              <View style={styles.section}>
+                <View style={styles.journalHeader}><Text style={styles.heading}>Trial balance</Text><Text style={trialBalance?.is_balanced ? styles.posted : styles.errorText}>{trialBalance?.is_balanced ? 'Balanced' : 'Needs review'}</Text></View>
+                <View style={styles.total}><Text style={styles.muted}>Total debit</Text><Text style={styles.totalValue}>{money(trialBalance?.debit_total_minor ?? 0)}</Text></View>
+                <View style={styles.total}><Text style={styles.muted}>Total credit</Text><Text style={styles.totalValue}>{money(trialBalance?.credit_total_minor ?? 0)}</Text></View>
+              </View>
               <View style={styles.section}>
                 <Text style={styles.heading}>Chart of accounts</Text>
                 {accounts.length === 0 ? <Text style={styles.muted}>No ledger accounts have been generated yet. Add a posted transaction to initialize the account ledger.</Text> : accounts.map((item) => (
