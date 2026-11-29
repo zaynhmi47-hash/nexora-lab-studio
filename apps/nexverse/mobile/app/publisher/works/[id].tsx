@@ -1,15 +1,17 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { palette } from '@/constants/theme';
-import { getModerationErrorMessage, getModerationWork, ModerationApiError, ModerationWork, submitModerationDecision } from '@/services/moderation';
+import { getModerationDocumentPreview, getModerationErrorMessage, getModerationWork, ModerationApiError, ModerationWork, submitModerationDecision } from '@/services/moderation';
 
 export default function PublisherWorkReviewScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [work, setWork] = useState<ModerationWork | null>(null);
   const [note, setNote] = useState('');
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [publishDocument, setPublishDocument] = useState(false);
+  const [previewingDocument, setPreviewingDocument] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -22,6 +24,7 @@ export default function PublisherWorkReviewScreen() {
       const result = await getModerationWork(id);
       setWork(result);
       setNote(result.reviewNote || '');
+      setPublishDocument(false);
       setExpanded(result.chapters[0]?.id ?? null);
     } catch (err) {
       setError(getModerationErrorMessage(err));
@@ -31,6 +34,21 @@ export default function PublisherWorkReviewScreen() {
   }, [id]);
 
   useEffect(() => { void loadWork(); }, [loadWork]);
+
+
+  const previewSourceDocument = async () => {
+    if (!work || previewingDocument) return;
+    setPreviewingDocument(true);
+    setError(null);
+    try {
+      const access = await getModerationDocumentPreview(work.id);
+      await Linking.openURL(access.url);
+    } catch (err) {
+      setError(getModerationErrorMessage(err));
+    } finally {
+      setPreviewingDocument(false);
+    }
+  };
 
   const decide = (decision: 'approve' | 'reject') => {
     if (!work || saving) return;
@@ -44,7 +62,9 @@ export default function PublisherWorkReviewScreen() {
     }
     const title = decision === 'approve' ? 'Setujui dan terbitkan naskah?' : 'Tolak pengajuan naskah?';
     const message = decision === 'approve'
-      ? 'Naskah dan babnya akan dipublikasikan setelah server mengonfirmasi keputusan.'
+      ? publishDocument
+        ? 'Naskah dan bab akan diterbitkan. File PDF/EPUB sumber juga akan dibuka untuk pembaca karena Anda memilih menerbitkannya.'
+        : 'Naskah dan bab akan diterbitkan. File PDF/EPUB sumber tetap privat.'
       : 'Penulis akan menerima catatan revisi yang Anda tulis.';
     Alert.alert(title, message, [
       { text: 'Batal', style: 'cancel' },
@@ -57,7 +77,7 @@ export default function PublisherWorkReviewScreen() {
     setSaving(true);
     setError(null);
     try {
-      const result = await submitModerationDecision(work.id, decision, note);
+      const result = await submitModerationDecision(work.id, decision, note, decision === 'approve' && publishDocument);
       setWork(previous => previous ? {
         ...previous,
         reviewStatus: result.reviewStatus,
@@ -96,6 +116,18 @@ export default function PublisherWorkReviewScreen() {
         <Text style={styles.panelTitle}>Sinopsis</Text>
         <Text style={styles.body}>{work.synopsis || 'Penulis belum menambahkan sinopsis.'}</Text>
       </View>
+      {work.documentSource?.available ? <View style={styles.panel}>
+        <Text style={styles.panelTitle}>File sumber publikasi</Text>
+        <Text style={styles.body}>{work.documentSource.filename} · {work.documentSource.contentType === 'application/pdf' ? 'PDF' : 'EPUB'} · lolos ClamAV</Text>
+        <Pressable disabled={previewingDocument} onPress={() => void previewSourceDocument()} style={styles.sourcePreviewButton}>
+          {previewingDocument ? <ActivityIndicator color={palette.green} /> : <Ionicons name="eye-outline" size={17} color={palette.green} />}
+          <Text style={styles.sourcePreviewText}>{previewingDocument ? 'Menyiapkan pratinjau…' : 'Periksa file sumber (tautan 5 menit)'}</Text>
+        </Pressable>
+        {canDecide ? <View style={styles.publishSourceRow}>
+          <View style={styles.publishSourceCopy}><Text style={styles.publishSourceTitle}>Terbitkan file PDF/EPUB untuk pembaca</Text><Text style={styles.publishSourceHint}>Jika nonaktif, hanya bab teks yang diterbitkan. File tetap privat.</Text></View>
+          <Switch value={publishDocument} onValueChange={setPublishDocument} trackColor={{ false: palette.line, true: palette.mint }} thumbColor={publishDocument ? palette.green : palette.muted} />
+        </View> : null}
+      </View> : <View style={styles.panel}><Text style={styles.panelTitle}>File sumber publikasi</Text><Text style={styles.body}>Tidak ada PDF/EPUB yang siap dan lolos pemindaian. Publikasi bab teks tetap dapat dilanjutkan.</Text></View>}
       <View style={styles.sectionHead}><Text style={styles.sectionTitle}>Manuskrip lengkap</Text><Text style={styles.sectionMeta}>{work.chapters.length} bab</Text></View>
       {work.chapters.map(chapter => <View key={chapter.id} style={styles.chapter}>
         <Pressable style={styles.chapterHead} onPress={() => setExpanded(expanded === chapter.id ? null : chapter.id)}>
@@ -162,6 +194,7 @@ const styles = StyleSheet.create({
   chapterInfo: { flex: 1 },
   chapterTitle: { color: palette.ink, fontSize: 12, fontWeight: '800' },
   chapterMeta: { color: palette.muted, fontSize: 10, marginTop: 4 },
+  sourcePreviewButton: { marginTop: 12, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: palette.line, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 7 }, sourcePreviewText: { color: palette.green, fontSize: 11, fontWeight: '800' }, publishSourceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: palette.line }, publishSourceCopy: { flex: 1 }, publishSourceTitle: { color: palette.ink, fontSize: 11, fontWeight: '800' }, publishSourceHint: { color: palette.muted, fontSize: 9, lineHeight: 14, marginTop: 4 },
   chapterBody: { color: '#56645C', fontSize: 12, lineHeight: 20, paddingTop: 13, marginTop: 12, borderTopWidth: 1, borderTopColor: palette.line },
   historyItem: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginTop: 4 },
   timelineDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: palette.green, marginTop: 4 },
