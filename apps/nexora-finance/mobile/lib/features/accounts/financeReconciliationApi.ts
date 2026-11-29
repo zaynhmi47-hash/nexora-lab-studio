@@ -1,0 +1,87 @@
+import { useCallback } from 'react';
+
+import { useNexoraApi } from '@/lib/api/NexoraApiProvider';
+
+export interface FinanceStatementLine {
+  id: string;
+  statement_import_id: string;
+  external_id: string;
+  transaction_date: string;
+  direction: 'income' | 'expense';
+  amount_minor: number;
+  currency: 'IDR';
+  description: string;
+  reference: string;
+  status: 'pending' | 'matched' | 'duplicate' | 'ignored';
+  matched_transaction_id: string | null;
+  duplicate_of_id: string | null;
+  match_method: 'automatic' | 'manual' | '';
+  matched_at: string | null;
+}
+
+export interface FinanceReconciliationCandidate {
+  id: string;
+  occurred_at: string;
+  direction: 'income' | 'expense';
+  amount_minor: number;
+  currency: 'IDR';
+  description: string;
+  reference: string;
+}
+
+interface ReconciliationResponse {
+  imports: Array<{ id: string; source_name: string; imported_count: number; status: string; created_at: string }>;
+  lines: FinanceStatementLine[];
+  candidate_transactions: FinanceReconciliationCandidate[];
+}
+
+export function useFinanceReconciliationApi(accountId: string) {
+  const api = useNexoraApi();
+  const base = '/api/v1/finance/accounts/' + encodeURIComponent(accountId) + '/';
+
+  const getReconciliation = useCallback(async () => {
+    const response = await api.request<ReconciliationResponse>(base + 'statement-imports/');
+    return response.data;
+  }, [api, base]);
+
+  const importStatement = useCallback(async (payload: {
+    source_name: string;
+    external_account_ref?: string;
+    statement_start?: string;
+    statement_end?: string;
+    lines: Array<{
+      external_id?: string;
+      transaction_date: string;
+      direction: 'income' | 'expense';
+      amount_minor: number;
+      currency: 'IDR';
+      description?: string;
+      reference?: string;
+    }>;
+  }) => {
+    const response = await api.request<{
+      import: { id: string; source_name: string; imported_count: number; status: string; created_at: string };
+      imported_count: number;
+      duplicate_count: number;
+    }>(base + 'statement-imports/', { method: 'POST', body: payload });
+    return response.data;
+  }, [api, base]);
+
+  const autoMatch = useCallback(async () => {
+    const response = await api.request<{ matched: number; unmatched: number; ambiguous: number; duplicates: number }>(
+      base + 'reconcile/auto/',
+      { method: 'POST' },
+    );
+    return response.data;
+  }, [api, base]);
+
+  const manualMatch = useCallback(async (statementLineId: string, transactionId: string, reason: string) => {
+    const response = await api.request<FinanceStatementLine>(
+      base + 'statement-lines/' + encodeURIComponent(statementLineId) + '/match/',
+      { method: 'POST', body: { transaction_id: transactionId, reason } },
+    );
+    return response.data;
+  }, [api, base]);
+
+  return { getReconciliation, importStatement, autoMatch, manualMatch };
+}
