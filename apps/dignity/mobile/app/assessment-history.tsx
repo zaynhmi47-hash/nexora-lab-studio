@@ -8,7 +8,7 @@ import { useNexoraApi } from '@/lib/api/NexoraApiProvider';
 import { colors, radius, spacing } from '@/theme/tokens';
 
 type AssessmentEvent = {
-  id: string; outcomeKey: string; outcomeTitle: string; competencyTitle: string;
+  id: string; evidenceId: string | null; outcomeKey: string; outcomeTitle: string; competencyTitle: string;
   level: number; status: string; assessmentMethod: string; rationale: string;
   assessedBy: string; assessedAt: string; rubricVersion: number | null;
   criterionScores: Record<string, number>;
