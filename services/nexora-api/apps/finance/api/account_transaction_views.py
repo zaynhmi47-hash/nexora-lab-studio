@@ -44,7 +44,7 @@ class FinanceAccountTransactionAPIView(APIView):
         account = self._get_account(request, account_id)
         query = FinanceTransactionListQuerySerializer(data=request.query_params)
         query.is_valid(raise_exception=True)
-        records = FinanceTransaction.objects.active().filter(account=account)
+        records = FinanceTransaction.objects.active().filter(account=account).prefetch_related("reversal")
         filters = query.validated_data
         if filters.get("direction"):
             records = records.filter(direction=filters["direction"])
