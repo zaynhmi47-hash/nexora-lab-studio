@@ -101,3 +101,10 @@ CI validates TypeScript, web and Android Metro exports, Django checks, migration
 - Public preview chapters can be read without Firebase configuration. Token/session failures are not silently downgraded to anonymous requests.
 - Paid chapter access and reading-progress writes are authorized by the Django API using a paid purchase and active, time-valid entitlement. Client-side lock states are not an authorization boundary.
 - Premium purchases are not enabled in the app. A payment-provider adapter and verified payment webhook are required before checkout can be enabled.
+
+## Reader navigation
+
+- The chapter reader loads the published chapter sequence from the work-detail API and provides previous/next navigation without constructing chapter IDs locally.
+- Navigation uses the server-published chapter list; the chapter-content endpoint remains authoritative for free-preview and paid entitlement checks.
+- Chapter progress continues to synchronize through the existing reader-progress API. Reader preferences remain local to the device.
+- The published PDF/EPUB source action still opens a short-lived signed URL through a compatible external viewer. An embedded native PDF/EPUB rendering engine is not yet included; adding one requires a compatible native dependency and a development/EAS build rather than Expo Go alone.
