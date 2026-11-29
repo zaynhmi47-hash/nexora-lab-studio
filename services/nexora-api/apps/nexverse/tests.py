@@ -14,7 +14,7 @@ from .assets import NexverseUploadSession
 from .asset_processing import AssetValidationError, inspect_asset
 from .manuscript_pipeline import extract_chapter_proposals
 from .malware_scanner import MalwareDetected, MalwareScannerUnavailable, scan_upload_bytes
-from .models import NexverseAssetProcessingJob, NexverseAuthor, NexverseChapter, NexverseWork
+from .models import NexverseAssetProcessingJob, NexverseAuthor, NexverseChapter, NexverseModerator, NexverseWork
 from .processing_worker import process_pending_nexverse_asset_jobs, refresh_nexverse_job_lease
 from .manuscript_extraction_worker import process_pending_nexverse_manuscript_extractions, refresh_nexverse_extraction_lease
 from .processing_jobs import NexverseManuscriptExtractionJob
@@ -1130,3 +1130,71 @@ class NexversePublishedDocumentDeliveryTests(APITestCase):
         response = self.client.get("/api/v1/nexverse/works/document-work/")
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.data["documentAvailable"])
+
+
+class NexversePublishedSourceApprovalTests(APITestCase):
+    def test_approval_marks_only_a_clean_ready_manuscript_as_published_source(self):
+        user = NexoraUser.objects.create(
+            email="publisher@example.test",
+            status=NexoraUser.Status.ACTIVE,
+        )
+        NexverseModerator.objects.create(
+            user=user,
+            role=NexverseModerator.Role.PUBLISHER,
+            is_active=True,
+        )
+        author = NexverseAuthor.objects.create(
+            user=user,
+            slug="publisher-author",
+            pen_name="Publisher Author",
+        )
+        work = NexverseWork.objects.create(
+            author=author,
+            slug="approval-document-work",
+            title="Approval Document Work",
+            review_status=NexverseWork.ReviewStatus.SUBMITTED,
+        )
+        NexverseChapter.objects.create(
+            work=work,
+            chapter_number=1,
+            slug="approval-chapter",
+            title="Approval Chapter",
+            content="Approved text.",
+        )
+        source = NexverseUploadSession.objects.create(
+            work=work,
+            owner=user,
+            asset_type=NexverseUploadSession.AssetType.MANUSCRIPT,
+            original_filename="approved.pdf",
+            content_type="application/pdf",
+            expected_size_bytes=2048,
+            uploaded_size_bytes=2048,
+            storage_path="nexverse/publisher-author/approved.pdf",
+            status=NexverseUploadSession.Status.READY,
+            malware_scan_status=NexverseUploadSession.MalwareScanStatus.CLEAN,
+            expires_at=timezone.now() + timedelta(days=30),
+        )
+        unscanned = NexverseUploadSession.objects.create(
+            work=work,
+            owner=user,
+            asset_type=NexverseUploadSession.AssetType.MANUSCRIPT,
+            original_filename="unscanned.pdf",
+            content_type="application/pdf",
+            expected_size_bytes=2048,
+            uploaded_size_bytes=2048,
+            storage_path="nexverse/publisher-author/unscanned.pdf",
+            status=NexverseUploadSession.Status.READY,
+            malware_scan_status=NexverseUploadSession.MalwareScanStatus.LEGACY_UNSCANNED,
+            expires_at=timezone.now() + timedelta(days=30),
+        )
+        self.client.force_authenticate(user=user)
+        response = self.client.post(
+            f"/api/v1/nexverse/moderation/works/{work.id}/decision/",
+            {"decision": "approve", "note": "Reviewed"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        source.refresh_from_db()
+        unscanned.refresh_from_db()
+        self.assertTrue(source.is_published_source)
+        self.assertFalse(unscanned.is_published_source)
