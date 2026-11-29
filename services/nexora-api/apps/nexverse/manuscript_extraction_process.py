@@ -27,7 +27,11 @@ def main() -> int:
         sys.stderr.write(str(exc)[:500])
         return 2
 
-    sys.stdout.write(json.dumps(proposals, ensure_ascii=False, separators=(",", ":")))
+    encoded = json.dumps(proposals, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    if len(encoded) > 8 * 1024 * 1024:
+        sys.stderr.write("Extraction output exceeds the 8 MiB result limit.")
+        return 2
+    sys.stdout.buffer.write(encoded)
     return 0
 
 
