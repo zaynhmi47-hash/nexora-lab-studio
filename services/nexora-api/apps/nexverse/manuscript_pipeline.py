@@ -195,7 +195,8 @@ def _pdf_text(data: bytes) -> tuple[str, int]:
                 parts.append(cleaned)
                 total += len(cleaned)
         return "\n\n".join(parts), page_count
-    except ValueError:
+    except (ValueError, RuntimeError):
+        # OCR engine failures/timeouts must remain retryable by the durable worker.
         raise
     except Exception as exc:
         raise ValueError("Struktur PDF rusak atau tidak dapat dibaca.") from exc
