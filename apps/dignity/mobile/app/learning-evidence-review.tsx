@@ -27,6 +27,7 @@ export default function LearningEvidenceReviewScreen() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [verifiedItem, setVerifiedItem] = useState<ReviewItem | null>(null);
 
   const load = useCallback(async () => {
     if (!organization) { setItems([]); setLoading(false); return; }
@@ -41,6 +42,7 @@ export default function LearningEvidenceReviewScreen() {
   }, [api, organization?.id]);
 
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => { setVerifiedItem(null); }, [organization?.id]);
 
   const decide = useCallback(async (item: ReviewItem, decision: 'verified' | 'rejected') => {
     const reviewNote = (notes[item.evidenceId] ?? '').trim();
@@ -57,6 +59,7 @@ export default function LearningEvidenceReviewScreen() {
       setNotice(decision === 'verified'
         ? 'Evidence verified. This is not a competency mastery assessment.'
         : 'Evidence returned with reviewer feedback.');
+      if (decision === 'verified') setVerifiedItem(item);
       await load();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to submit the review decision.');
@@ -79,6 +82,19 @@ export default function LearningEvidenceReviewScreen() {
           <Text style={styles.detail}>Requires learning.evidence.review permission. Organization membership alone does not grant reviewer access.</Text>
         </View>
       </SurfaceCard>
+      {verifiedItem ? (
+        <SurfaceCard style={styles.verifiedCard}>
+          <Text style={styles.cardTitle}>Evidence verified</Text>
+          <Text style={styles.detail}>{verifiedItem.learnerDisplayName} · {verifiedItem.outcomeTitle}</Text>
+          <Text style={styles.detail}>Next step is optional: an authorized assessor can now record a separate, rubric-based competency assessment.</Text>
+          <Pressable
+            onPress={() => router.push('/assessment-workspace?evidenceId=' + encodeURIComponent(verifiedItem.evidenceId) + '&outcomeKey=' + encodeURIComponent(verifiedItem.outcomeKey))}
+            style={styles.primaryButton}
+          >
+            <Text style={styles.primaryText}>Continue to competency assessment</Text>
+          </Pressable>
+        </SurfaceCard>
+      ) : null}
       {loading ? <SurfaceCard><Text style={styles.detail}>Loading review queue…</Text></SurfaceCard> : null}
       {!loading && !error && items.length === 0 ? (
         <SurfaceCard style={styles.empty}>
@@ -130,6 +146,7 @@ const styles = StyleSheet.create({
   title: { color: colors.ink, fontSize: 28, lineHeight: 34, fontWeight: '900' },
   subtitle: { color: colors.muted, fontSize: 12, lineHeight: 19 },
   context: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, backgroundColor: colors.primarySoft },
+  verifiedCard: { gap: spacing.sm, borderColor: colors.success, borderWidth: 1 },
   flex: { flex: 1 },
   cardTitle: { color: colors.ink, fontSize: 14, lineHeight: 19, fontWeight: '900' },
   detail: { color: colors.muted, fontSize: 10, lineHeight: 16, marginTop: 4 },
