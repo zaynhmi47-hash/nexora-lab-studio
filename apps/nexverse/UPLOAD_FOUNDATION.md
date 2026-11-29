@@ -67,9 +67,7 @@ After a manuscript reaches `ready`, the creator can request a private extraction
   inside one database transaction, assigns numbers after existing chapters, and records imported
   chapter IDs on the upload session to prevent duplicate imports on retry.
 - Imported chapters remain draft and are not automatically published or exposed to readers.
-- PDF extraction is intentionally unavailable until a dedicated bounded PDF text extraction
-  dependency and validation strategy are selected. A PDF passing the structural check is not
-  considered text-extractable.
+- PDF text extraction uses pypdf in the isolated parser process, with a 50 MiB source limit, 500-page limit, 500,000 characters per page, 20-million total extracted characters, and a 90-second process timeout. A scanned/image-only PDF may contain no extractable text and requires OCR, which is not implemented yet.
 
 Deploy Storage rules only after confirming the Firebase project and bucket:
 
@@ -87,7 +85,7 @@ firebase deploy --only storage --project nexora-73cfa
   safe paths, the EPUB mimetype/container/package, and title metadata; PDF checks basic header/end
   markers; images are decoded and checked for dimensions.
 - Upload Center shows per-asset processing state, metadata, validation errors, retry, and the
-  manuscript review action for ready EPUB/TXT files. PDF text extraction, OCR, malware scanning,
+  manuscript review action for ready PDF/EPUB/TXT files. OCR for scanned PDFs, malware scanning,
   secure preview delivery and media transcoding remain subsequent work.
 
 
