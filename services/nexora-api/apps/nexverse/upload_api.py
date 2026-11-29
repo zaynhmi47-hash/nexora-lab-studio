@@ -54,8 +54,8 @@ def _safe_filename(value: str) -> str:
     return name or "upload"
 
 
-def _session_payload(session):
-    return {
+def _session_payload(session, *, include_storage_path=False):
+    payload = {
         "id": str(session.id),
         "assetType": session.asset_type,
         "filename": session.original_filename,
@@ -63,7 +63,6 @@ def _session_payload(session):
         "expectedSizeBytes": session.expected_size_bytes,
         "uploadedSizeBytes": session.uploaded_size_bytes,
         "checksum": session.checksum_md5 or None,
-        "storagePath": session.storage_path,
         "status": session.status,
         "expiresAt": session.expires_at.isoformat(),
         "createdAt": session.created_at.isoformat(),
@@ -78,6 +77,9 @@ def _session_payload(session):
         "processingJob": _processing_job_payload(session),
         "processedAt": session.processed_at.isoformat() if session.processed_at else None,
     }
+    if include_storage_path:
+        payload["storagePath"] = session.storage_path
+    return payload
 
 
 def _processing_job_payload(session):
@@ -192,7 +194,7 @@ class NexverseUploadSessionListCreateView(APIView):
             storage_path=storage_path,
             expires_at=expires_at,
         )
-        return Response(_session_payload(session), status=status.HTTP_201_CREATED)
+        return Response(_session_payload(session, include_storage_path=True), status=status.HTTP_201_CREATED)
 
 
 class NexverseUploadCompleteView(APIView):
