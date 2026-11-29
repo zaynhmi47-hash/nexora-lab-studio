@@ -1,6 +1,6 @@
 from django.urls import path
 
-from .api import NexverseCatalogView, NexverseChapterContentView, NexverseWorkDetailView
+from .api import NexverseCatalogView, NexverseChapterContentView, NexversePublishedDocumentView, NexverseWorkDetailView
 from .asset_delivery import NexverseCreatorAssetPreviewView
 from .moderation_api import (
     NexverseModerationDecisionView,
@@ -33,6 +33,7 @@ urlpatterns = [
     path("reader/progress/", NexverseReadingProgressListView.as_view(), name="nexverse-reader-progress-list"),
     path("reader/progress/<uuid:work_id>/", NexverseReadingProgressDetailView.as_view(), name="nexverse-reader-progress-detail"),
     path("works/<slug:work_slug>/", NexverseWorkDetailView.as_view(), name="nexverse-work-detail"),
+    path("works/<slug:work_slug>/document/", NexversePublishedDocumentView.as_view(), name="nexverse-published-document"),
     path(
         "works/<slug:work_slug>/chapters/<uuid:chapter_id>/",
         NexverseChapterContentView.as_view(),
