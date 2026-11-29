@@ -22,7 +22,7 @@ class FinanceJournalLineSerializer(serializers.ModelSerializer):
 
 class FinanceJournalEntrySerializer(serializers.ModelSerializer):
     lines = FinanceJournalLineSerializer(many=True, read_only=True)
-    transaction_id = serializers.UUIDField(source="transaction_id", read_only=True)
+    transaction_id = serializers.UUIDField(read_only=True)
     debit_total_minor = serializers.SerializerMethodField()
     credit_total_minor = serializers.SerializerMethodField()
 
