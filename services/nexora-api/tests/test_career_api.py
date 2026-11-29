@@ -284,3 +284,41 @@ def test_career_project_share_requires_owner_membership_and_foreign_user_cannot_
         f"/api/v1/career/projects/{member_project.id}/shares/{shared.json()['id']}/"
     )
     assert forbidden.status_code == 404
+
+
+@pytest.mark.django_db
+def test_career_project_share_audit_events_reject_update_soft_delete_and_hard_delete():
+    from django.core.exceptions import ValidationError
+
+    from apps.career.models import CareerProjectShareEvent
+    from apps.organizations.services import OrganizationService
+
+    owner = NexoraUser.objects.create(
+        status=NexoraUser.Status.ACTIVE, email="career-audit-owner@example.com"
+    )
+    organization = OrganizationService.create_organization(
+        name="Career Audit Organization", created_by=owner
+    )
+    project = CareerProject.objects.create(user=owner, title="Audited project")
+    client = APIClient()
+    client.force_authenticate(user=owner)
+
+    response = client.post(
+        f"/api/v1/career/projects/{project.id}/shares/",
+        {"organization_id": str(organization.id)},
+        format="json",
+    )
+    assert response.status_code == 201
+    event = CareerProjectShareEvent.objects.get(grant_id=response.json()["id"])
+
+    event.action = CareerProjectShareEvent.Action.REVOKED
+    with pytest.raises(ValidationError, match="append-only"):
+        event.save()
+
+    event.refresh_from_db()
+    with pytest.raises(ValidationError, match="append-only"):
+        event.soft_delete()
+    with pytest.raises(ValidationError, match="cannot be deleted"):
+        event.delete()
+
+    assert CareerProjectShareEvent.objects.filter(id=event.id).exists()
