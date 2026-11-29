@@ -80,7 +80,6 @@ class HealthVitalMeasurementAPIView(APIView):
         serializer.is_valid(raise_exception=True)
         try:
             item = create_vital_measurement(actor=request.user, profile=profile, **serializer.validated_data)
-            item.full_clean(exclude=["profile", "recorded_by"])
         except DjangoValidationError as exc:
             detail = exc.message_dict if hasattr(exc, "message_dict") else exc.messages
             raise ValidationError(detail) from exc
