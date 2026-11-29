@@ -92,8 +92,8 @@ class FinanceReconciliationAPIView(FinanceAccountLedgerAPIView):
 
     def get(self, request, account_id):
         account = self._account(request, account_id)
-        batches = FinanceStatementImport.objects.active().filter(account=account)
-        lines = FinanceStatementLine.objects.active().filter(account=account).select_related("matched_transaction")
+        batches = FinanceStatementImport.objects.active().filter(account=account).order_by("-created_at")[:50]
+        lines = FinanceStatementLine.objects.active().filter(account=account).select_related("matched_transaction").order_by("-transaction_date", "-created_at")[:500]
         candidates = FinanceTransaction.objects.active().filter(
             account=account,
             status=FinanceTransaction.Status.POSTED,
