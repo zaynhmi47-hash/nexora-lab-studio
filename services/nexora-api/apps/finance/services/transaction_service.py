@@ -74,6 +74,10 @@ class FinanceTransactionService:
     def update_transaction(*, transaction_record: FinanceTransaction, **changes) -> FinanceTransaction:
         if transaction_record.status == FinanceTransaction.Status.VOID:
             raise ValidationException("Void transactions cannot be edited.")
+        if transaction_record.status == FinanceTransaction.Status.POSTED:
+            raise ValidationException(
+                "Posted transactions are immutable. Create a reversal or adjustment instead."
+            )
         allowed = {"direction", "amount_minor", "currency", "category", "description", "occurred_at", "reference", "metadata"}
         for field, value in changes.items():
             if field in allowed:
