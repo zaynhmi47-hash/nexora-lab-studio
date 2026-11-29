@@ -439,6 +439,13 @@ class LearningMasteryAssessmentEvent(AuditableBaseModel):
     rationale = models.TextField()
     rubric_version = models.PositiveIntegerField(null=True, blank=True)
     criterion_scores = models.JSONField(default=dict)
+    evidence = models.ForeignKey(
+        LearningEvidence,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="mastery_assessment_events",
+    )
     assessed_by = models.ForeignKey(NexoraUser, on_delete=models.PROTECT, related_name="authored_mastery_assessments")
     assessed_at = models.DateTimeField()
 
