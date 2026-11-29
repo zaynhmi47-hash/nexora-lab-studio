@@ -12,7 +12,7 @@ class ImmutableAuditQuerySet(models.QuerySet):
 
 
 class HealthAccessAuditEvent(UUIDModel, TimestampedModel):
-    """Append-only record of health-profile access and medical-record activity."""
+    """Append-only record of health-profile access and health-data activity."""
 
     class Action(models.TextChoices):
         ACCESS_GRANTED = "access.granted", "Access granted"
@@ -22,6 +22,8 @@ class HealthAccessAuditEvent(UUIDModel, TimestampedModel):
         RECORD_READ = "record.read", "Medical record read"
         RECORD_CREATED = "record.created", "Medical record created"
         RECORD_UPDATED = "record.updated", "Medical record updated"
+        VITAL_READ = "vital.read", "Vital measurement read"
+        VITAL_CREATED = "vital.created", "Vital measurement created"
 
     objects = ImmutableAuditQuerySet.as_manager()
 
