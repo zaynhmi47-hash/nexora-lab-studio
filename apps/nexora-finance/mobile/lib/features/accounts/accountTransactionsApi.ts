@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import { useNexoraApi } from '@/lib/api/NexoraApiProvider';
 export type AccountTransactionDirection = 'income' | 'expense';
 export interface AccountTransaction {
@@ -13,23 +13,35 @@ export interface CreateAccountTransactionInput {
 }
 export function useAccountTransactionsApi(accountId: string) {
   const api = useNexoraApi();
+  const pendingKeys = useRef(new Map<string, string>());
   const basePath = '/api/v1/finance/accounts/' + encodeURIComponent(accountId) + '/transactions/';
   const listTransactions = useCallback(async () => {
     const response = await api.request<AccountTransaction[]>(basePath);
     return response.data;
   }, [api, basePath]);
   const createTransaction = useCallback(async (input: CreateAccountTransactionInput) => {
-    const response = await api.request<AccountTransaction>(basePath, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        direction: input.direction, amount_minor: input.amountMinor, currency: 'IDR',
-        category: input.category, description: input.description ?? '',
-        occurred_at: input.occurredAt,
-        idempotency_key: input.idempotencyKey ?? 'account-mobile:' + Date.now().toString(36) + ':' + Math.random().toString(36).slice(2, 10),
-        metadata: {},
-      }),
-    });
-    return response.data;
+    const payload = {
+      direction: input.direction, amount_minor: input.amountMinor, currency: 'IDR' as const,
+      category: input.category, description: input.description ?? '',
+      occurred_at: input.occurredAt, metadata: {},
+    };
+    const fingerprint = JSON.stringify(payload);
+    const generatedKey = input.idempotencyKey ? undefined : pendingKeys.current.get(fingerprint) ?? (
+      'account-mobile:' + Date.now().toString(36) + ':' + Math.random().toString(36).slice(2, 10)
+    );
+    const idempotencyKey = input.idempotencyKey ?? generatedKey!;
+    if (!input.idempotencyKey && generatedKey) pendingKeys.current.set(fingerprint, generatedKey);
+    try {
+      const response = await api.request<AccountTransaction>(basePath, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...payload, idempotency_key: idempotencyKey }),
+      });
+      if (!input.idempotencyKey) pendingKeys.current.delete(fingerprint);
+      return response.data;
+    } catch (error) {
+      // Keep the same key when a network failure makes the server result uncertain.
+      throw error;
+    }
   }, [api, basePath]);
   return { listTransactions, createTransaction };
 }
