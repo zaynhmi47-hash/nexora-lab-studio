@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { AdaptiveHeader, ResponsiveContainer, ResponsiveScaffold } from '@/components/layout';
 import { useFinanceAccountsApi, type FinanceAccount } from '@/lib/features/accounts/accountApi';
 import { useAccountTransactionsApi, type AccountTransaction, type AccountTransactionDirection } from '@/lib/features/accounts/accountTransactionsApi';
+import { useAccountReversalsApi } from '@/lib/features/accounts/accountReversalsApi';
 import { useTheme } from '@/lib/theme';
 
 export default function AccountDetailScreen() {
@@ -13,10 +14,12 @@ export default function AccountDetailScreen() {
   const styles = createStyles(theme);
   const { listAccounts } = useFinanceAccountsApi();
   const { listTransactions, createTransaction } = useAccountTransactionsApi(accountId ?? '');
+  const { reverseTransaction } = useAccountReversalsApi(accountId ?? '');
   const [account, setAccount] = useState<FinanceAccount | null>(null);
   const [transactions, setTransactions] = useState<AccountTransaction[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [reversingId, setReversingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [direction, setDirection] = useState<AccountTransactionDirection>('expense');
@@ -41,6 +44,23 @@ export default function AccountDetailScreen() {
     if (item.status !== 'posted') return total;
     return total + (item.direction === 'income' ? item.amount_minor : -item.amount_minor);
   }, 0), [transactions]);
+
+  const confirmReversal = (item: AccountTransaction) => {
+    Alert.alert('Reverse transaction?', 'A new opposite entry will be created. The original record will remain unchanged.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Reverse', style: 'destructive', onPress: () => { void reverse(item); } },
+    ]);
+  };
+
+  const reverse = async (item: AccountTransaction) => {
+    setReversingId(item.id); setError(null);
+    try {
+      await reverseTransaction(item.id);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to reverse transaction.');
+    } finally { setReversingId(null); }
+  };
 
   const save = async () => {
     const amountValue = Number(amount);
@@ -79,7 +99,14 @@ export default function AccountDetailScreen() {
                 <View style={styles.list}>{transactions.map((item) => (
                   <View key={item.id} style={styles.row}>
                     <View style={styles.copy}><Text style={styles.transactionTitle}>{item.category}</Text><Text style={styles.muted}>{new Date(item.occurred_at).toLocaleString()} {item.description ? '· ' + item.description : ''}</Text></View>
-                    <Text style={[styles.amount, item.direction === 'income' ? styles.income : styles.expense]}>{item.direction === 'income' ? '+' : '−'}{new Intl.NumberFormat('id-ID').format(item.amount_minor)}</Text>
+                    <View style={styles.transactionActions}>
+                      <Text style={[styles.amount, item.direction === 'income' ? styles.income : styles.expense]}>{item.direction === 'income' ? '+' : '−'}{new Intl.NumberFormat('id-ID').format(item.amount_minor)}</Text>
+                      {item.status === 'posted' && !item.reversal_of_id && !item.is_reversed && item.metadata.transfer_type !== 'internal' ? (
+                        <Pressable disabled={reversingId === item.id} onPress={() => confirmReversal(item)}>
+                          <Text style={styles.actionText}>{reversingId === item.id ? 'Reversing…' : 'Reverse'}</Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
                   </View>
                 ))}</View>
               }
@@ -122,6 +149,7 @@ function createStyles(theme: ReturnType<typeof useTheme>['theme']) {
     list: { paddingHorizontal: 16, borderRadius: 16, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface },
     row: { minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: 1, borderBottomColor: theme.colors.border },
     transactionTitle: { color: theme.colors.text, fontSize: 14, fontWeight: '800' },
+    transactionActions: { alignItems: 'flex-end', gap: 6 },
     amount: { fontSize: 14, fontWeight: '900' }, income: { color: theme.colors.success }, expense: { color: theme.colors.text },
     empty: { minHeight: 130, padding: 20, alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 16, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface },
     error: { padding: 14, borderRadius: 12, borderWidth: 1, borderColor: theme.colors.danger, gap: 8 }, errorText: { color: theme.colors.danger }, actionText: { color: theme.colors.primary, fontWeight: '800' },
