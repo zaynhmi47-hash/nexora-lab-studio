@@ -15,6 +15,13 @@ from apps.finance.models import (
 class FinanceReconciliationService:
     @staticmethod
     def _same_statement_fingerprint(*, account, row, exclude_id=None):
+        external_id = (row.get("external_id") or "").strip()
+        if external_id:
+            existing_external = FinanceStatementLine.objects.filter(
+                account=account, external_id=external_id,
+            ).exclude(status=FinanceStatementLine.Status.DUPLICATE).order_by("created_at").first()
+            if existing_external:
+                return existing_external
         candidates = FinanceStatementLine.objects.filter(
             account=account,
             amount_minor=row["amount_minor"],
@@ -25,10 +32,7 @@ class FinanceReconciliationService:
         if exclude_id:
             candidates = candidates.exclude(pk=exclude_id)
         reference = (row.get("reference") or "").strip().casefold()
-        external_id = (row.get("external_id") or "").strip()
         for candidate in candidates.order_by("created_at"):
-            if external_id and candidate.external_id == external_id:
-                return candidate
             candidate_reference = (candidate.reference or "").strip().casefold()
             if reference and candidate_reference == reference:
                 return candidate
@@ -87,7 +91,12 @@ class FinanceReconciliationService:
             imported += 1
             duplicates += int(duplicate is not None)
         batch.imported_count = imported
-        batch.save(update_fields=["imported_count", "updated_at"])
+        batch.status = (
+            FinanceStatementImport.Status.RECONCILING
+            if batch.lines.filter(status=FinanceStatementLine.Status.PENDING).exists()
+            else FinanceStatementImport.Status.COMPLETED
+        )
+        batch.save(update_fields=["imported_count", "status", "updated_at"])
         return {"batch": batch, "imported_count": imported, "duplicate_count": duplicates}
 
     @staticmethod
@@ -115,7 +124,10 @@ class FinanceReconciliationService:
         lines = FinanceStatementLine.objects.select_for_update().filter(
             account=account, status=FinanceStatementLine.Status.PENDING,
         ).select_related("account", "statement_import").order_by("transaction_date", "created_at")
-        batch_ids = list(lines.values_list("statement_import_id", flat=True).distinct())
+        batch_ids = list(FinanceStatementImport.objects.filter(
+            account=account,
+            status__in=(FinanceStatementImport.Status.IMPORTED, FinanceStatementImport.Status.RECONCILING),
+        ).values_list("pk", flat=True))
         counts = {"matched": 0, "unmatched": 0, "ambiguous": 0, "duplicates": 0}
         for line in lines:
             candidates = list(cls._candidate_transactions(line=line)[:2])
