@@ -205,3 +205,12 @@ The command deliberately excludes `last_error`, claim tokens, storage paths, fil
 - Deploy ClamAV as a private service on the same internal network as the backend workers. Do not publish port 3310 to the public internet. Keep `freshclam` signature updates enabled and monitor daemon health. Verify worker connectivity with `python manage.py check_nexverse_malware_scanner` from `services/nexora-api`; this performs a harmless INSTREAM health scan and fails the command if ClamAV cannot return a clean verdict.
 - ClamAV's default stream/file limits may be below Nexverse's 50 MiB upload cap. Configure `StreamMaxLength 55M`, `MaxFileSize 55M` and `MaxScanSize 100M` (or stricter values compatible with your deployment) and test with the actual ClamAV image/configuration. Keep resource limits on the ClamAV container.
 - ClamAV scanning is one security layer, not a guarantee that a file is harmless. Structural parsing limits, private Storage rules, creator review, publication moderation and server-side authorization remain mandatory.
+
+
+## Secure asset delivery and preview
+
+- The upload-session creation response returns `storagePath` only because the mobile client needs it for the direct Firebase upload. The creator upload library, completion response, processing response and preview response do not expose the internal object path.
+- `GET /api/v1/nexverse/creator/uploads/{session_id}/preview/` is authenticated and owner-scoped. It issues a five-minute Firebase signed GET URL only when the asset belongs to the requesting creator, is `ready`, and has a `clean` ClamAV verdict.
+- The mobile Upload Center exposes inline preview for PDF and image assets through the short-lived URL. EPUB and TXT remain on the manuscript extraction/review flow; they are not advertised as inline previews.
+- Missing ownership, deleted assets, legacy-unscanned files, infected files, and assets not yet ready do not receive a URL. Provider failures return a generic unavailable response without leaking Storage paths or provider errors.
+- Signed URLs are bearer capabilities until expiry. Do not log or persist them. For highly sensitive content, a future authenticated streaming proxy or CDN tokenized delivery layer may be preferable; this endpoint is currently creator-preview only and does not replace reader publication/entitlement delivery.
