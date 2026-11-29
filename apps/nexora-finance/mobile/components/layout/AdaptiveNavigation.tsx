@@ -49,6 +49,7 @@ export function AdaptiveNavigation() {
         }}
       >
         <Tabs.Screen name="ledger" options={{ href: null }} />
+        <Tabs.Screen name="reports" options={{ href: null }} />
         {items.map((item) => (
           <Tabs.Screen
             key={item.name}
