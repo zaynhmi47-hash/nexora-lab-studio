@@ -7,7 +7,7 @@ from apps.access.services import authorize
 from apps.core.exceptions import PermissionDeniedException
 from apps.organizations.services import MembershipService
 
-from .models import LearningEvidence, LearningEvidenceShare, LearningMastery, LearningMasteryAssessmentEvent, LearningOutcome, LearningOutcomeRubric
+from .models import LearningEvidence, LearningEvidenceShare, LearningMastery, LearningMasteryAssessmentEvent, LearningOutcomeRubric
 
 
 def validate_rubric_definition(criteria: object) -> list[dict]:
