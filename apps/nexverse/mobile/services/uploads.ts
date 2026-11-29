@@ -17,7 +17,9 @@ export type UploadProcessingJob = {
   completedAt: string | null;
 };
 
-export type UploadMalwareScan = {\n  status: 'pending' | 'scanning' | 'clean' | 'infected' | 'legacy_unscanned';\n  scannedAt: string | null;\n  engine: string | null;\n};\n\nexport type UploadLibraryItem = {
+export type UploadMalwareScan = {\n  status: 'pending' | 'scanning' | 'clean' | 'infected' | 'legacy_unscanned';\n  scannedAt: string | null;\n  engine: string | null;\n};
+
+export type UploadLibraryItem = {
   id: string;
   assetType: UploadAssetType;
   filename: string;
