@@ -113,6 +113,10 @@ class CareerProjectDetailView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+class CareerProjectShareCreateSerializer(serializers.Serializer):
+    organization_id = serializers.UUIDField()
+
+
 class CareerProjectShareEventSerializer(serializers.ModelSerializer):
     class Meta:
         model = CareerProjectShareEvent
@@ -141,9 +145,9 @@ class CareerProjectShareView(APIView):
         return Response(CareerProjectShareGrantSerializer(grants, many=True).data)
 
     def post(self, request, project_id):
-        organization_id = request.data.get("organization_id")
-        if not organization_id:
-            return Response({"organization_id": ["This field is required."]}, status=400)
+        serializer = CareerProjectShareCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        organization_id = serializer.validated_data["organization_id"]
         try:
             grant, created = CareerService.share_project(
                 user=request.user, project_id=project_id, organization_id=organization_id
