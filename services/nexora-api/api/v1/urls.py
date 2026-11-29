@@ -3,7 +3,11 @@ from django.urls import include, path
 from api.v1.app_state import CurrentAppStateView
 from api.v1.health import HealthView, LivenessView, ReadinessView
 from api.v1.identity import CurrentIdentityView
-from api.v1.health_profiles import HealthProfileAccessGrantView, HealthProfileDetailView, HealthProfileListCreateView
+from api.v1.health_profiles import (
+    HealthProfileAccessGrantView,
+    HealthProfileDetailView,
+    HealthProfileListCreateView,
+)
 from api.v1.health_medical_records import MedicalRecordDetailView, MedicalRecordListCreateView
 from apps.finance.api.reporting_views import FinanceCategoryBreakdownView
 from apps.finance.api.summary_views import FinanceSummaryView
@@ -36,6 +40,11 @@ urlpatterns = [
     path("identity/me/", CurrentIdentityView.as_view(), name="identity-me"),
     path("app-state/", CurrentAppStateView.as_view(), name="app-state"),
     path("learning/", include("apps.learning.urls")),
+    path("prayer/", include("apps.prayer.urls")),
+    path("qibla/", include("apps.qibla.urls")),
+    path("career/", include("apps.career.urls")),
+    path("research/", include("apps.research.urls")),
+    path("growth/", include("apps.growth.urls")),
     path("nexverse/", include("apps.nexverse.urls")),
     path("gamification/", include("apps.gamification.urls")),
     path("quran/", include("apps.quran.urls")),
@@ -49,8 +58,6 @@ urlpatterns = [
     path("dua/", include("apps.dua.urls")),
     path("calendar/", include("apps.calendar.urls")),
     path("zakat/", include("apps.zakat.urls")),
-    path("prayer/", include("apps.prayer.urls")),
-    path("qibla/", include("apps.qibla.urls")),
     path("reminders/", include("apps.reminders.urls")),
     path("places/", include("apps.places.urls")),
     path("ramadan/", include("apps.ramadan.urls")),
@@ -61,6 +68,7 @@ urlpatterns = [
     path("products/", include("apps.capabilities.api.urls_products")),
     path("capabilities/", include("apps.capabilities.api.urls")),
     path("organizations/<uuid:organization_id>/finance/transactions/", include("apps.finance.api.urls")),
+    path("organizations/<uuid:organization_id>/academic/", include("apps.academic.urls")),
     path("organizations/<uuid:organization_id>/finance/budgets/summary/", FinanceBudgetSummaryView.as_view(), name="finance-budget-summary"),
     path("organizations/<uuid:organization_id>/finance/budgets/", FinanceBudgetListView.as_view(), name="finance-budget-list"),
     path("organizations/<uuid:organization_id>/finance/budgets/<uuid:budget_id>/", FinanceBudgetDetailView.as_view(), name="finance-budget-detail"),

@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "services/nexora-api/**"
+      - "apps/dignity/README.md"
       - ".github/workflows/nexora-api-guardrails.yml"
   push:
     branches:
@@ -11,6 +12,7 @@ on:
       - "feat/**"
     paths:
       - "services/nexora-api/**"
+      - "apps/dignity/README.md"
       - ".github/workflows/nexora-api-guardrails.yml"
 
 jobs:
@@ -19,7 +21,6 @@ jobs:
     defaults:
       run:
         working-directory: services/nexora-api
-
     env:
       DJANGO_SETTINGS_MODULE: config.settings.testing
       SECRET_KEY: ci-only-secret-key-for-django-deployment-checks-2026
@@ -38,37 +39,26 @@ jobs:
       SECURE_HSTS_SECONDS: "31536000"
       SECURE_HSTS_INCLUDE_SUBDOMAINS: "True"
       SECURE_HSTS_PRELOAD: "True"
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
       - name: Install backend dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
-
       - name: Django deployment checks
         run: python manage.py check --deploy --fail-level WARNING
-
       - name: Django migration consistency check
-        run: python manage.py makemigrations --check --dry-run learning nexverse places finance health prayer gamification qibla
-
+        run: python manage.py makemigrations --check --dry-run access learning nexverse places finance health prayer qibla gamification career academic research
       - name: Control Plane tests
         env:
           DJANGO_SETTINGS_MODULE: config.settings.testing
           SECURE_SSL_REDIRECT: "False"
-        run: |
-          pytest apps/control_plane -q
-
+        run: pytest apps/control_plane -q
       - name: Feature-domain regression tests
         env:
           DJANGO_SETTINGS_MODULE: config.settings.testing
           SECURE_SSL_REDIRECT: "False"
-        run: |
-          pytest apps/learning apps/nexverse apps/places apps/health apps/prayer apps/gamification apps/qibla tests/test_learning_api.py tests/test_learning_service.py tests/test_authorization.py tests/test_health_access.py tests/test_health_access_grants.py tests/test_health_profile_api.py tests/test_health_medical_records_api.py -q
+        run: pytest apps/learning apps/nexverse apps/places apps/health apps/prayer apps/gamification apps/qibla apps/career apps/research tests/test_learning_api.py tests/test_learning_service.py tests/test_learning_evidence_api.py tests/test_learning_journey_api.py tests/test_authorization.py tests/test_health_access.py tests/test_health_access_grants.py tests/test_health_profile_api.py tests/test_health_medical_records_api.py tests/test_career_api.py tests/test_research_api.py -q

@@ -1,15 +1,10 @@
-import { createContext, useContext, useEffect, useMemo, useState, type PropsWithChildren } from 'react';
-import type { AuthPort, AuthRegistration, AuthSession, NexoraIdentity } from './types';
+import { createContext, PropsWithChildren, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import type { AuthPort, AuthRegistration, AuthSession } from './types';
 
 const initialSession: AuthSession = {
   status: 'loading',
   identity: null,
-};
-
-const unavailableSession: AuthSession = {
-  status: 'unavailable',
-  identity: null,
-  error: 'Authentication is not configured. Add the Firebase public environment variables.',
+  error: null,
 };
 
 interface AuthContextValue extends AuthSession {
@@ -19,85 +14,99 @@ interface AuthContextValue extends AuthSession {
   signOut(): Promise<void>;
 }
 
-const unavailableError = () => new Error(unavailableSession.error);
-
 const AuthContext = createContext<AuthContextValue>({
-  ...unavailableSession,
-  async signIn() { throw unavailableError(); },
-  async register() { throw unavailableError(); },
-  async sendPasswordReset() { throw unavailableError(); },
-  async signOut() { throw unavailableError(); },
+  ...initialSession,
+  async signIn() { throw new Error('Authentication provider is not configured.'); },
+  async register() { throw new Error('Authentication provider is not configured.'); },
+  async sendPasswordReset() { throw new Error('Authentication provider is not configured.'); },
+  async signOut() {},
 });
 
-function getErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : 'Authentication request failed.';
+function createUnavailableAuthPort(): AuthPort {
+  const unavailable = async (): Promise<never> => {
+    throw new Error('Firebase authentication is not configured. Check the EXPO_PUBLIC_FIREBASE_* environment variables.');
+  };
+  return {
+    async getSession() {
+      return { status: 'unavailable', identity: null, error: 'Firebase authentication is not configured.' };
+    },
+    signIn: unavailable,
+    register: unavailable,
+    sendPasswordReset: unavailable,
+    async signOut() {},
+    subscribe() { return () => undefined; },
+  };
 }
 
 export function AuthProvider({ children, port }: PropsWithChildren<{ port?: AuthPort }>) {
-  const [session, setSession] = useState<AuthSession>(() => port ? initialSession : unavailableSession);
+  const authPort = useMemo(() => port ?? createUnavailableAuthPort(), [port]);
+  const [session, setSession] = useState<AuthSession>(initialSession);
 
   useEffect(() => {
-    if (!port) {
-      setSession(unavailableSession);
-      return;
-    }
-
     let active = true;
-    const publish = (nextSession: AuthSession) => {
+    const unsubscribe = authPort.subscribe((nextSession) => {
       if (active) setSession(nextSession);
-    };
+    });
 
-    if (port.subscribe) {
-      const unsubscribe = port.subscribe(publish);
-      return () => {
-        active = false;
-        unsubscribe();
-      };
-    }
-
-    void port.getSession()
-      .then(publish)
+    void authPort.getSession()
+      .then((nextSession) => {
+        if (active) setSession(nextSession);
+      })
       .catch((error: unknown) => {
-        publish({ status: 'error', identity: null, error: getErrorMessage(error) });
+        if (active) {
+          setSession({
+            status: 'unavailable',
+            identity: null,
+            error: error instanceof Error ? error.message : 'Unable to initialize authentication.',
+          });
+        }
       });
 
     return () => {
       active = false;
+      unsubscribe();
     };
-  }, [port]);
+  }, [authPort]);
 
-  const value = useMemo<AuthContextValue>(() => ({
-    ...session,
-    async signIn(email, password) {
-      if (!port) throw unavailableError();
-      setSession({ status: 'loading', identity: session.identity });
-      try {
-        setSession(await port.signIn(email, password));
-      } catch (error) {
-        setSession({ status: 'error', identity: null, error: getErrorMessage(error) });
-        throw error;
-      }
-    },
-    async register(input) {
-      if (!port) throw unavailableError();
-      setSession({ status: 'loading', identity: session.identity });
-      try {
-        setSession(await port.register(input));
-      } catch (error) {
-        setSession({ status: 'error', identity: null, error: getErrorMessage(error) });
-        throw error;
-      }
-    },
-    async sendPasswordReset(email) {
-      if (!port) throw unavailableError();
-      await port.sendPasswordReset(email);
-    },
-    async signOut() {
-      if (!port) throw unavailableError();
-      await port.signOut();
-      setSession({ status: 'signed_out', identity: null });
-    },
-  }), [port, session]);
+  const signIn = useCallback(async (email: string, password: string) => {
+    setSession({ status: 'loading', identity: null });
+    try {
+      setSession(await authPort.signIn(email, password));
+    } catch (error) {
+      setSession({
+        status: 'signed_out',
+        identity: null,
+        error: error instanceof Error ? error.message : 'Sign-in failed.',
+      });
+      throw error;
+    }
+  }, [authPort]);
+
+  const register = useCallback(async (input: AuthRegistration) => {
+    setSession({ status: 'loading', identity: null });
+    try {
+      setSession(await authPort.register(input));
+    } catch (error) {
+      setSession({
+        status: 'signed_out',
+        identity: null,
+        error: error instanceof Error ? error.message : 'Registration failed.',
+      });
+      throw error;
+    }
+  }, [authPort]);
+
+  const sendPasswordReset = useCallback((email: string) => authPort.sendPasswordReset(email), [authPort]);
+
+  const signOut = useCallback(async () => {
+    await authPort.signOut();
+    setSession({ status: 'signed_out', identity: null });
+  }, [authPort]);
+
+  const value = useMemo<AuthContextValue>(
+    () => ({ ...session, signIn, register, sendPasswordReset, signOut }),
+    [session, signIn, register, sendPasswordReset, signOut],
+  );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
@@ -106,8 +115,8 @@ export function useAuth(): AuthContextValue {
   return useContext(AuthContext);
 }
 
-export function identityToSession(identity: NexoraIdentity | null): AuthSession {
+export function identityToSession(identity: AuthSession['identity']): AuthSession {
   return identity
-    ? { status: 'signed_in', identity }
-    : { status: 'signed_out', identity: null };
+    ? { status: 'signed_in', identity, error: null }
+    : { status: 'signed_out', identity: null, error: null };
 }

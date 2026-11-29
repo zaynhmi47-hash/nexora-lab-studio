@@ -1,23 +1,20 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
-import { getAuth, initializeAuth, type Auth } from 'firebase/auth';
+import * as FirebaseAuth from 'firebase/auth';
+import { getAuth, initializeAuth, type Auth, type Persistence } from 'firebase/auth';
 import { Platform } from 'react-native';
-
-// Firebase 12.19 exposes this from its React Native runtime entry, but the
-// shared TypeScript declarations omit the symbol.
-// @ts-expect-error React Native runtime export missing from Firebase 12 shared typings.
-import { getReactNativePersistence } from 'firebase/auth';
 
 import { getFirebaseConfig } from './config';
 
 let firebaseApp: FirebaseApp | null = null;
 let firebaseAuth: Auth | null = null;
 
-export function getFirebaseApp(): FirebaseApp {
-  if (firebaseApp) return firebaseApp;
+type ReactNativePersistenceFactory = (storage: typeof AsyncStorage) => Persistence;
 
-  const existingDefaultApp = getApps().find((candidate) => candidate.name === '[DEFAULT]');
-  firebaseApp = existingDefaultApp ?? initializeApp(getFirebaseConfig());
+export function getFirebaseApp(): FirebaseApp {
+  if (!firebaseApp) {
+    firebaseApp = getApps().length > 0 ? getApp() : initializeApp(getFirebaseConfig());
+  }
   return firebaseApp;
 }
 
@@ -30,22 +27,26 @@ export function getFirebaseAuth(): Auth {
     return firebaseAuth;
   }
 
+  // Firebase 12's public TypeScript declarations omit this RN-only export,
+  // while the React Native runtime entry point still provides it.
+  const getReactNativePersistence = (
+    FirebaseAuth as unknown as { getReactNativePersistence?: ReactNativePersistenceFactory }
+  ).getReactNativePersistence;
+
+  if (!getReactNativePersistence) {
+    throw new Error('The Firebase React Native auth runtime is unavailable. Verify Metro resolves the React Native Firebase Auth entry point.');
+  }
+
   try {
     firebaseAuth = initializeAuth(app, {
       persistence: getReactNativePersistence(AsyncStorage),
     });
   } catch (error) {
-    if (
-      typeof error === 'object' &&
-      error !== null &&
-      'code' in error &&
-      (error as { code?: string }).code === 'auth/already-initialized'
-    ) {
+    if (error instanceof Error && error.message.includes('already initialized')) {
       firebaseAuth = getAuth(app);
     } else {
       throw error;
     }
   }
-
   return firebaseAuth;
 }

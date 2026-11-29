@@ -18,6 +18,8 @@ Unified monorepo for the Nexora ecosystem: products, shared packages, Nexora Cor
 
 Nexora Office, Nexora Business, Nexverse, Dignity, Nexora Finance, Nexora Launch, Nexora News, Nexora Education, Nexora Social, and Nexora Studio.
 
+Dignity product scope and live implementation tracker: [apps/dignity/README.md](apps/dignity/README.md).
+
 ## Principles
 
 1. Shared foundation, independent products.
@@ -29,4 +31,4 @@ Nexora Office, Nexora Business, Nexverse, Dignity, Nexora Finance, Nexora Launch
 
 ## Development
 
-See `docs/architecture/` and `CONTRIBUTING.md` for the initial conventions. Product implementations are added incrementally; this commit establishes the repository foundation only.
+See `docs/architecture/` and `CONTRIBUTING.md` for repository conventions. Each product README is the canonical implementation tracker for its scope, progress, validation status and next milestones.

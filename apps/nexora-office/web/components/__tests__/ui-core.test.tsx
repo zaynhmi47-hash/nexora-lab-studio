@@ -63,7 +63,7 @@ describe('UI core components', () => {
     });
 
     const trigger = screen.getByRole('button', { name: /schimb/i });
-    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.keyDown(trigger, { key: 'Enter' });
 
     const englishItem = await screen.findByText('English');
     fireEvent.click(englishItem);
