@@ -18,7 +18,9 @@ export type UploadProcessingJob = {
 };
 
 export type UploadMalwareScan = {
-  status: 'pending' | 'scanning' | 'clean' | 'infected' | 'legacy_unscanned';\n  scannedAt: string | null;\n  engine: string | null;\n};
+  status: 'pending' | 'scanning' | 'clean' | 'infected' | 'legacy_unscanned';
+  scannedAt: string | null;\n  engine: string | null;
+};
 
 export type UploadLibraryItem = {
   id: string;
@@ -33,6 +35,7 @@ export type UploadLibraryItem = {
   expiresAt: string;
   createdAt: string;
   uploadedAt: string | null;
+  malwareScan: UploadMalwareScan;
   processingMetadata: Record<string, string | number | boolean>;
   processingError: string | null;
   processingJob: UploadProcessingJob | null;
