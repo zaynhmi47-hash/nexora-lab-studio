@@ -49,7 +49,7 @@ class OrganizationMasteryAssessmentView(APIView):
         except PermissionDeniedException as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_403_FORBIDDEN)
         except (LearningEvidence.DoesNotExist, LearningEvidenceShare.DoesNotExist):
-            return Response({"detail": "Organization or published learning outcome not found."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({"detail": "Organization, verified evidence, or active evidence share not found."}, status=status.HTTP_404_NOT_FOUND)
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(
