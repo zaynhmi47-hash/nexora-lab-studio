@@ -67,7 +67,7 @@ After a manuscript reaches `ready`, the creator can request a private extraction
   inside one database transaction, assigns numbers after existing chapters, and records imported
   chapter IDs on the upload session to prevent duplicate imports on retry.
 - Imported chapters remain draft and are not automatically published or exposed to readers.
-- PDF text extraction uses pypdf in the isolated parser process, with a 50 MiB source limit, 500-page limit, 500,000 characters per page, 20-million total extracted characters, and a 90-second process timeout. A scanned/image-only PDF may contain no extractable text and requires OCR, which is not implemented yet.
+- PDF extraction uses pypdf for embedded text and bounded Tesseract OCR for sparse-text/scanned pages. The isolated parser enforces a 50 MiB source limit, 500-page limit, 500,000 characters per page, 20-million total extracted characters and a 90-second process timeout. OCR-specific limits and host dependencies are documented in Scanned PDF OCR operations.
 
 Deploy Storage rules only after confirming the Firebase project and bucket:
 
@@ -126,7 +126,7 @@ firebase deploy --only storage --project nexora-73cfa
 - Upload Center polls the creator-owned upload library while an asset is `processing`, without repeatedly replacing the visible library with a loading screen. It distinguishes queued jobs from active worker execution and displays the attempt count and final validation result when the worker updates the session.
 - The queue uses database row locking (`select_for_update(skip_locked=True)`) and a per-claim UUID fencing token. Every completion, rejection and retry update is conditional on the worker still owning that token, so a worker whose lease expired cannot overwrite the result from a newer claim.
 - Lease expiry can still cause duplicate computation if an old worker is stuck in a long storage/inspection call; fencing prevents stale writes, not duplicate CPU/storage work. Keep processing bounded and tune the lease above expected processing duration. Use a production database with row-lock support such as PostgreSQL before running multiple worker processes; use a single worker process in SQLite development environments. No Celery/Redis dependency was introduced.
-- The queue is for structural validation and metadata extraction only. It does not provide malware scanning, PDF OCR, transcoding, publication approval, or reader delivery.
+- The asset-validation queue is for structural validation and metadata extraction only. It does not provide malware scanning, OCR, transcoding, publication approval, or reader delivery. Manuscript OCR runs in the separate extraction worker.
 
 ## Worker lease heartbeat
 
