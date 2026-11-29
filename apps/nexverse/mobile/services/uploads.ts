@@ -152,6 +152,20 @@ export function processCreatorAsset(sessionId: string) {
   );
 }
 
+export type CreatorAssetPreview = {
+  url: string;
+  filename: string;
+  contentType: string;
+  expiresAt: string;
+  expiresInSeconds: number;
+};
+
+export function getCreatorAssetPreview(sessionId: string) {
+  return nexverseApiRequest<CreatorAssetPreview>(
+    '/nexverse/creator/uploads/' + encodeURIComponent(sessionId) + '/preview/',
+  );
+}
+
 
 export type ManuscriptChapterProposal = {
   number: number;
