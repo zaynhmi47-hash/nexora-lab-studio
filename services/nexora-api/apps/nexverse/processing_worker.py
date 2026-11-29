@@ -97,11 +97,24 @@ def process_pending_nexverse_asset_jobs(*, limit=20, max_attempts=5, lease_minut
                 job.save(update_fields=("status", "locked_at", "claim_token", "last_error", "updated_at"))
                 continue
 
-        NexverseUploadSession.objects.filter(pk=session.pk).update(
-            malware_scan_status="scanning",
-            malware_scanned_at=None,
-            malware_scan_engine="",
-        )
+        # Fence the visible scanning state too: an expired worker must not
+        # overwrite a newer claim's clean/infected verdict.
+        with transaction.atomic():
+            current_claim = NexverseAssetProcessingJob.objects.select_for_update().filter(
+                pk=job.pk,
+                status=NexverseAssetProcessingJob.Status.PROCESSING,
+                claim_token=claim_token,
+            ).exists()
+            if not current_claim:
+                continue
+            NexverseUploadSession.objects.filter(
+                pk=session.pk,
+                status=NexverseUploadSession.Status.PROCESSING,
+            ).update(
+                malware_scan_status=NexverseUploadSession.MalwareScanStatus.SCANNING,
+                malware_scanned_at=None,
+                malware_scan_engine="",
+            )
         stop_heartbeat, heartbeat_thread = _start_lease_heartbeat(
             job.pk, claim_token, lease_minutes
         )
