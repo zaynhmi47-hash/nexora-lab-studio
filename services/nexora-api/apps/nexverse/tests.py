@@ -681,6 +681,23 @@ class NexversePdfProcessingTests(APITestCase):
         self.assertEqual(proposals[0]["title"], "BAB 1")
         self.assertIn("Hasil OCR", proposals[0]["content"])
 
+    @patch("apps.nexverse.manuscript_pipeline.extract_scanned_pdf_pages")
+    @patch("apps.nexverse.manuscript_pipeline.PdfReader")
+    def test_transient_ocr_engine_error_remains_retryable(self, reader_class, ocr_pages):
+        page = reader_class.return_value.pages.__getitem__.return_value
+        page.extract_text.return_value = ""
+        reader_class.return_value.is_encrypted = False
+        reader_class.return_value.pages.__len__.return_value = 1
+        reader_class.return_value.pages.__iter__.return_value = [page]
+        ocr_pages.side_effect = RuntimeError("OCR engine timed out")
+
+        with self.assertRaisesRegex(RuntimeError, "timed out"):
+            extract_chapter_proposals(
+                b"%PDF-1.7\\n%%EOF",
+                "application/pdf",
+                "scanned.pdf",
+            )
+
     @patch("apps.nexverse.manuscript_pipeline.PdfReader")
     def test_pdf_extraction_rejects_more_than_500_pages(self, reader_class):
         reader_class.return_value.is_encrypted = False
