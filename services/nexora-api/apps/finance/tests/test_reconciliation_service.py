@@ -7,7 +7,6 @@ from apps.finance.models import (
     FinanceAccount,
     FinanceReconciliationEvent,
     FinanceStatementLine,
-    FinanceTransaction,
 )
 from apps.finance.services.reconciliation_service import FinanceReconciliationService
 from apps.finance.services.transaction_service import FinanceTransactionService
