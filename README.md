@@ -16,7 +16,7 @@ Unified monorepo for the Nexora ecosystem: products, shared packages, Nexora Cor
 
 ## Products
 
-Nexora Office, Nexora Business, Nexverse, Dignity, Nexora Finance, Nexora Launch, Nexora News, Nexora Education, Nexora Social, and Nexora Studio.
+Nexora Office, Nexora Business, Nexverse, Dignity, Nexora Finance, Nexora Launch, Nexora News, Nexora Education, Nexora Social, and Nexora Studio.\n\nDignity product scope and live implementation tracker: [apps/dignity/README.md](apps/dignity/README.md).
 
 ## Principles
 
