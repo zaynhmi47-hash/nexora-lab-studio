@@ -12,25 +12,33 @@ Nexora Health is the Nexora parent application for personal and family health ma
 
 ## Architecture
 - Target: Modular Monolith → Service-Ready.
-- Backend: existing `services/nexora-api` Django/DRF service; add a product-owned `apps.health` domain.
+- Backend: existing `services/nexora-api` Django/DRF service; product-owned domain is `services/nexora-api/apps/health`.
 - Database: PostgreSQL in deployed environments; preserve the repository's configured database abstraction for local/testing.
-- Clients: Expo Router mobile and web client workspaces under this product directory, added in their own implementation stages.
+- Clients: Expo Router mobile under `mobile/`; web client under `web/` is a separate future workspace.
 - External providers and devices must be accessed through explicit adapters/contracts, not imported into domain models.
 
-## Initial implementation scope
-The foundation stage registers the Django app. The Identity & Consent stage adds only the health-profile ownership, explicit membership, purpose-specific consent schema and a fail-closed profile-access service. It does not expose API endpoints or store clinical records. Do not add clinical models or public APIs until grant/revoke application services, immutable access auditing, object-level authorization tests, attachment privacy and retention/export contracts are complete.
+## Existing implementation — do not duplicate
+The repository already contains:
+1. Health profile ownership, explicit profile membership, versioned purpose-specific consent and transactional grant/revoke services.
+2. Fail-closed profile authorization and append-only access audit events.
+3. Authenticated profile list/create/detail and access grant/revoke APIs.
+4. Structured medical-record list/create/detail/update APIs with independent read/write scopes, source provenance, owner-only verification state and audit events.
+5. Initial Expo Router mobile shell, privacy-first dashboard, records/profile empty states and typed API client.
 
-Planned domains, introduced incrementally:
-1. Health profiles and access grants.
-2. Consent and data-access history.
-3. Medical records and attachments.
-4. Vital measurements and measurement provenance.
-5. Medication schedules and adherence logs.
-6. Fitness, nutrition and sleep records.
-7. Family health delegation.
-8. Device registry and validated ingestion.
-9. AI health orchestration and safety controls.
-10. Provider integrations, analytics and alerts.
+These are source-inspected implementation claims, not a substitute for running tests or device builds. Re-check code and CI before extending them.
+
+## Planned domains, introduced incrementally
+1. Complete security review, authorization edge-case tests, bounded pagination and query-efficient audit strategy for existing profile/record APIs.
+2. Medical-record private attachments: private object storage, malware scanning, signed download flow, retention/export/correction/deletion.
+3. Vital measurements with provenance, units, measurement time, received time, source and validation state.
+4. Medication schedules and adherence logs.
+5. Fitness, nutrition and sleep records.
+6. Family health delegation UX and consent lifecycle UX.
+7. Device registry and validated measurement ingestion.
+8. AI health orchestration and safety controls.
+9. Provider integrations, analytics and alerts.
+
+Do not add additional sensitive clinical resource types until the existing access/audit contract is tested and attachment/privacy lifecycle requirements are designed.
 
 ## Sensitive-data requirements
 - Health information is sensitive personal data. Apply least privilege and deny-by-default access.
@@ -54,11 +62,12 @@ Planned domains, introduced incrementally:
 - Every endpoint must define authentication, profile-level authorization, consent requirements, audit behavior, validation and error semantics.
 - Never trust profile IDs, family relationships, roles or ownership claims supplied by the client without server-side verification.
 - Use idempotency for ingestion and externally retried operations where duplicates would be harmful.
+- Never expose private attachment object keys or permanent public URLs.
 
 ## Agent workflow
 Before implementation, read root `AGENTS.md`, backend `services/nexora-api/AGENT.md`, and this file. Inspect existing Core patterns before introducing abstractions. Search for reusable identity, permission, audit and file capabilities.
 
-After implementation, run targeted pytest, Django checks, migration checks and Ruff for changed paths. Include negative tests for cross-profile access and consent revocation. Do not claim production readiness without security, privacy, clinical-safety and operational review.
+After implementation, run targeted pytest, Django checks, migration checks and Ruff for changed paths. Include negative tests for cross-profile access, expired/revoked consent, scope escalation and audit immutability. Do not claim production readiness without security, privacy, clinical-safety and operational review.
 
 ## Definition of done
 A feature is complete only when ownership and lifecycle are explicit, authorization is server-enforced, sensitive actions are audited, migrations are safe, API contracts are documented, failure behavior is defined, and relevant tests pass.
