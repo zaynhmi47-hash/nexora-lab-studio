@@ -174,6 +174,7 @@ The command deliberately excludes `last_error`, claim tokens, storage paths, fil
 - The database stores only result object key and byte count, not manuscript text or chapter contents. Result JSON is capped at 8 MiB. Before parsing, the worker rechecks the source SHA-256 recorded by asset validation. The creator GET endpoint verifies the stored byte count and returns proposals only to the owning author.
 - Mobile starts the job and polls the owner-scoped endpoint with bounded backoff. It opens the same editable review screen after the worker completes. If polling times out, the job continues and can be reopened later from the Upload Center.
 - Queue inspection now includes manuscript extraction queued/processing/stale/failed/completed counts. The worker must be supervised separately in production. The existing asset worker does not process extraction jobs.
+- Queue inspection also reports completed extraction results already expired and results expiring within the next 24 hours, so operations can monitor cleanup lag and retention workload.
 - Result objects use a claim-specific key to prevent stale workers overwriting newer output. A result object from a worker that loses its fencing claim is deleted best-effort; orphan cleanup still needs operational monitoring.
 
 
