@@ -54,8 +54,13 @@ class FinanceTransactionReversalAPIView(APIView):
 
         if original.metadata.get("transfer_type") == "internal":
             transfer_reference = original.metadata.get("transfer_reference")
+            pair_owner = (
+                {"owner_user": original.owner_user}
+                if original.owner_user_id
+                else {"organization": original.organization}
+            )
             pair = FinanceTransaction.objects.active().filter(
-                metadata__transfer_reference=transfer_reference,
+                **pair_owner, metadata__transfer_reference=transfer_reference,
             ).select_related("account", "organization")
             for leg in pair:
                 if leg.account_id is None:
