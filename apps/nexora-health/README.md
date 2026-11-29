@@ -48,8 +48,8 @@ Backend lives in `services/nexora-api` and reuses Nexora Core identity and authe
 ## Implemented mobile foundation
 Workspace: `apps/nexora-health/mobile` (Expo SDK 54 / Expo Router 6).
 
-- Initial Health dashboard with profile loading, empty/error/loading states and pull-to-refresh.
-- Typed API client for profiles, medical records and vital measurement list/create endpoints.\n- Vital monitoring screen supports manual capture of blood pressure, heart rate, temperature, weight, height, blood glucose and oxygen saturation, plus history.
+- Health dashboard with profile creation, profile loading, empty/error/loading states and pull-to-refresh.
+- Typed API client for profile creation/listing, medical records and vital measurement list/create endpoints.\n- Vital monitoring screen supports manual capture of blood pressure, heart rate, temperature, weight, height, blood glucose and oxygen saturation, plus history.
 - API base URL is configured with `EXPO_PUBLIC_NEXORA_API_URL`.
 - Authentication is intentionally injected using `configureHealthSession()`; this workspace does not create a duplicate login or Firebase identity layer.
 - Health service modules are labelled as in development until their APIs and workflows are implemented.
@@ -65,7 +65,7 @@ pnpm --filter nexora-health-mobile start
 Set `EXPO_PUBLIC_NEXORA_API_URL` to the API origin (for example, the local development server origin). The app must receive an access-token provider from the approved shared Nexora authentication integration before authenticated requests can succeed. Do not place tokens or service credentials in Expo public environment variables.
 
 ## Not production-ready
-The current implementation is a development foundation, not a clinically validated or production-ready medical platform. Remaining work includes shared mobile auth integration, vitals and provenance, private attachment storage, retention/export/correction workflows, security/privacy review, observability, clinical safety review and operational readiness.
+The current implementation is a development foundation, not a clinically validated or production-ready medical platform. Remaining work includes shared mobile auth integration, device ingestion and trend charts, private attachment storage, retention/export/correction workflows, security/privacy review, observability, clinical safety review and operational readiness.
 
 ## Repository layout
 - `AGENT.md`: product ownership, security and implementation rules.
