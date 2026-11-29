@@ -91,7 +91,7 @@ const styles = StyleSheet.create({
   statusDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.amber },
   statusText: { color: colors.muted, fontSize: 10, fontWeight: '700' },
   moduleGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 11 },
-  moduleCard: { width: '48%', minHeight: 124, backgroundColor: colors.white, borderRadius: 16, borderWidth: 1, borderColor: colors.line, padding: 13 },
+  moduleCard: { width: '47%', minHeight: 124, backgroundColor: colors.white, borderRadius: 16, borderWidth: 1, borderColor: colors.line, padding: 13 },
   moduleIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: colors.pale, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
   moduleTitle: { color: colors.ink, fontWeight: '700', fontSize: 12 },
   moduleDescription: { color: colors.muted, fontSize: 10, lineHeight: 15, marginTop: 4 },

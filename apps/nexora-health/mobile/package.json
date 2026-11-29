@@ -18,7 +18,9 @@
     "react": "19.2.3",
     "react-native": "0.86.3",
     "react-native-safe-area-context": "~5.7.0",
-    "react-native-screens": "~4.26.0"
+    "react-native-screens": "~4.26.0",
+    "expo-constants": "~57.0.23",
+    "expo-linking": "~57.0.13"
   },
   "devDependencies": {
     "@types/react": "~19.2.2",
