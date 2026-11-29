@@ -104,8 +104,8 @@ def process_pending_nexverse_asset_jobs(*, limit=20, max_attempts=5, lease_minut
                 pk=job.pk,
                 status=NexverseAssetProcessingJob.Status.PROCESSING,
                 claim_token=claim_token,
-            ).exists()
-            if not current_claim:
+            ).first()
+            if current_claim is None:
                 continue
             NexverseUploadSession.objects.filter(
                 pk=session.pk,
