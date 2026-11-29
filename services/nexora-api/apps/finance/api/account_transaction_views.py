@@ -1,11 +1,11 @@
 from rest_framework.authentication import BaseAuthentication
-from rest_framework.exceptions import NotAuthenticated, PermissionDenied, NotFound
+from rest_framework.exceptions import NotAuthenticated, NotFound, PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from apps.access.services import authorize
 from apps.core.api.response import error_response, success_response
-from apps.core.exceptions import AuthenticationException, NexoraException, PermissionDeniedException
+from apps.core.exceptions import AuthenticationException, PermissionDeniedException
 from apps.finance.api.serializers import FinanceTransactionListQuerySerializer, FinanceTransactionSerializer
 from apps.finance.models import FinanceAccount, FinanceTransaction
 from apps.finance.services import FinanceTransactionService
