@@ -130,3 +130,12 @@ class FinanceReconciliationEvent(AuditableBaseModel):
     class Meta:
         db_table = "finance_reconciliation_events"
         ordering = ("created_at",)
+
+    def save(self, *args, **kwargs):
+        if self.pk and type(self).objects.filter(pk=self.pk).exists():
+            raise ValidationError("Reconciliation audit events are immutable.")
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Reconciliation audit events cannot be deleted.")
