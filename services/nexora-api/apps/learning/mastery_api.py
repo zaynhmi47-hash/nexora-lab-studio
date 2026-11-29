@@ -7,7 +7,7 @@ from apps.core.exceptions import PermissionDeniedException
 from apps.identity.authentication import FirebaseIdentityAuthentication
 
 from .evidence_review import LearningEvidenceReviewService, validate_rubric_definition
-from .models import LearningEvidenceShare, LearningOutcome, LearningOutcomeRubric
+from .models import LearningEvidence, LearningEvidenceShare, LearningOutcomeRubric
 
 
 class OrganizationMasteryAssessmentView(APIView):
@@ -17,16 +17,14 @@ class OrganizationMasteryAssessmentView(APIView):
     def post(self, request, organization_id):
         if not isinstance(request.data, dict):
             return Response({"detail": "Request body must be a JSON object."}, status=status.HTTP_400_BAD_REQUEST)
-        learner_id = request.data.get("learnerId")
-        outcome_key = request.data.get("outcomeKey")
+        evidence_id = request.data.get("evidenceId")
         level = request.data.get("level")
         mastery_status = request.data.get("status")
         assessment_method = request.data.get("assessmentMethod")
         rationale = request.data.get("rationale")
         criterion_scores = request.data.get("criterionScores", {})
         if (
-            not isinstance(learner_id, str)
-            or not isinstance(outcome_key, str)
+            not isinstance(evidence_id, str)
             or type(level) is not int
             or not isinstance(mastery_status, str)
             or not isinstance(assessment_method, str)
@@ -34,15 +32,14 @@ class OrganizationMasteryAssessmentView(APIView):
             or not isinstance(criterion_scores, dict)
         ):
             return Response(
-                {"detail": "learnerId, outcomeKey, level, status, assessmentMethod and rationale are required."},
+                {"detail": "evidenceId, level, status, assessmentMethod and rationale are required."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         try:
             mastery = LearningEvidenceReviewService.assess_mastery(
                 assessor=request.user,
                 organization_id=organization_id,
-                learner_id=learner_id,
-                outcome_key=outcome_key,
+                evidence_id=evidence_id,
                 level=level,
                 status=mastery_status,
                 assessment_method=assessment_method,
@@ -51,12 +48,13 @@ class OrganizationMasteryAssessmentView(APIView):
             )
         except PermissionDeniedException as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_403_FORBIDDEN)
-        except (LearningEvidenceShare.DoesNotExist, LearningOutcome.DoesNotExist):
+        except (LearningEvidence.DoesNotExist, LearningEvidenceShare.DoesNotExist):
             return Response({"detail": "Organization or published learning outcome not found."}, status=status.HTTP_404_NOT_FOUND)
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(
             {
+                "evidenceId": evidence_id,
                 "learnerId": str(mastery.user_id),
                 "outcomeKey": mastery.outcome.key,
                 "level": mastery.level,
