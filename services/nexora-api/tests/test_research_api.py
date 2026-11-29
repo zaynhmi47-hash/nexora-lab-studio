@@ -371,7 +371,7 @@ def test_verified_research_output_can_be_mapped_to_competency_and_appears_in_pri
     project = ResearchProject.objects.create(owner=owner, title="Verified research mapping")
     output = ResearchOutput.objects.create(project=project, title="Verified report", output_type="report")
     organization = Organization.objects.create(name="Mapping Review Institute", slug="mapping-review-institute")
-    ResearchEvidenceVerification.objects.create(
+    verification = ResearchEvidenceVerification.objects.create(
         output=output,
         organization=organization,
         submitted_by=owner,
@@ -409,6 +409,16 @@ def test_verified_research_output_can_be_mapped_to_competency_and_appears_in_pri
     assert linked[0]["status"] == "verified_evidence"
     assert linked[0]["mastery"] is None
     assert linked[0]["source"]["reviewerAttributed"] is True
+
+    withdrawn = client.post(
+        f"/api/v1/research/projects/{project.id}/outputs/{output.id}/verification/{verification.id}/transition/",
+        {"status": "revoked", "reason": "Owner withdrew permission for this evidence."},
+        format="json",
+    )
+    assert withdrawn.status_code == 200
+    mappings_after_withdrawal = client.get(mapping_url)
+    assert mappings_after_withdrawal.status_code == 200
+    assert mappings_after_withdrawal.json() == []
 
 
 @pytest.mark.django_db
