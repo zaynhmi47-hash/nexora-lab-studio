@@ -13,9 +13,9 @@ MAX_CSV_ROWS = 5000
 
 class FinanceStatementCSVService:
     DIRECTION_MAP = {
-        "debit": "expense", "db": "expense", "d": "expense", "expense": "expense",
+        "debit": "expense", "debet": "expense", "db": "expense", "d": "expense", "expense": "expense",
         "out": "expense", "outgoing": "expense", "keluar": "expense", "pengeluaran": "expense",
-        "credit": "income", "cr": "income", "c": "income", "income": "income",
+        "credit": "income", "kredit": "income", "cr": "income", "c": "income", "k": "income", "income": "income",
         "in": "income", "incoming": "income", "masuk": "income", "pemasukan": "income",
     }
 
