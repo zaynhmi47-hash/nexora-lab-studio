@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import uuid
 
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
@@ -432,6 +433,54 @@ class LearningEvidenceShare(AuditableBaseModel):
         indexes = [
             models.Index(fields=("organization", "revoked_at"), name="learn_ev_share_org_idx"),
         ]
+
+
+class LearningEvidenceShareEvent(models.Model):
+    """Append-only audit event for learner-controlled evidence sharing."""
+
+    class Action(models.TextChoices):
+        SHARED = "shared", "Shared"
+        REVOKED = "revoked", "Revoked"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    share = models.ForeignKey(
+        LearningEvidenceShare,
+        on_delete=models.PROTECT,
+        related_name="events",
+    )
+    evidence = models.ForeignKey(
+        LearningEvidence,
+        on_delete=models.PROTECT,
+        related_name="share_events",
+    )
+    organization = models.ForeignKey(
+        "organizations.Organization",
+        on_delete=models.PROTECT,
+        related_name="learning_evidence_share_events",
+    )
+    actor = models.ForeignKey(
+        "identity.NexoraUser",
+        on_delete=models.PROTECT,
+        related_name="learning_evidence_share_events",
+    )
+    action = models.CharField(max_length=12, choices=Action.choices)
+    occurred_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "learning_evidence_share_events"
+        ordering = ("-occurred_at", "-id")
+        indexes = [
+            models.Index(fields=("evidence", "-occurred_at"), name="learn_share_ev_time_idx"),
+            models.Index(fields=("organization", "-occurred_at"), name="learn_share_org_time_idx"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("Evidence sharing audit events are immutable.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Evidence sharing audit events cannot be deleted.")
 
 
 class LearningOutcomeLessonMapping(AuditableBaseModel):
