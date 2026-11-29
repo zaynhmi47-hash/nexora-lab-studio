@@ -1,17 +1,17 @@
 # Nexora Health
 
-**Product status:** Officially approved in the Nexora ecosystem.  
-**Implementation status:** Health profile, consent/access grants, audited medical-record APIs, vital-measurement APIs, and the initial Expo mobile vital-monitoring workflow are implemented. Shared mobile authentication wiring, medication, attachments and production privacy controls remain in progress.
+**Product status:** Approved in the Nexora ecosystem.  
+**Implementation status:** Health profiles, consent/access grants, audited medical-record APIs, vital measurements, medication management and the initial Expo mobile workflows are implemented. Shared mobile authentication wiring, private attachments and production privacy controls remain in progress.
 
 Nexora Health is the integrated personal and family health platform within Nexora. It brings health profiles, medical records, vital monitoring, medication support, fitness, nutrition, connected devices and carefully bounded AI assistance into one parent application.
 
 ## Product principles
-- One parent application with domain modules, not a collection of disconnected health apps.
+- One parent application with domain modules, not disconnected health apps.
 - Reuse Nexora Core identity and shared infrastructure; keep health-domain ownership in the Health domain.
 - Treat health data as sensitive personal data with explicit consent, least-privilege access, object-level authorization and auditability.
 - Separate user-entered observations, consumer-device readings and clinician/laboratory records.
 - AI supports understanding and preparation; it does not diagnose or replace healthcare professionals.
-- Health data is not made available for AI training by default.
+- Health data is not available for AI training by default.
 
 ## Planned modules
 | Module | Scope |
@@ -32,7 +32,7 @@ Nexora Health is the integrated personal and family health platform within Nexor
 ## Implemented backend
 Backend lives in `services/nexora-api` and reuses Nexora Core identity and authentication.
 
-- `HealthProfile`, `HealthProfileMember`, `HealthConsent`, `HealthAccessAuditEvent`, `MedicalRecord` and `VitalMeasurement` models.
+- Models: `HealthProfile`, `HealthProfileMember`, `HealthConsent`, `HealthAccessAuditEvent`, `MedicalRecord`, `VitalMeasurement`, `Medication` and `MedicationDoseLog`.
 - Fail-closed profile authorization with explicit delegated scopes and active consent.
 - Transactional grant/revoke application services and append-only access audit events.
 - Versioned API routes under `/api/v1/health/`:
@@ -40,19 +40,26 @@ Backend lives in `services/nexora-api` and reuses Nexora Core identity and authe
   - `GET /profiles/{profile_id}/`
   - `POST/DELETE /profiles/{profile_id}/access-grants/`
   - `GET/POST /profiles/{profile_id}/records/`
-  - `GET/PATCH /profiles/{profile_id}/records/{record_id}/`\n  - `GET/POST /profiles/{profile_id}/vitals/`
+  - `GET/PATCH /profiles/{profile_id}/records/{record_id}/`
+  - `GET/POST /profiles/{profile_id}/vitals/`
+  - `GET/POST /profiles/{profile_id}/medications/`
+  - `PATCH /profiles/{profile_id}/medications/{medication_id}/`
+  - `GET/POST /profiles/{profile_id}/medications/{medication_id}/doses/`
 - Authentication actor is derived from the Nexora/Firebase-backed request; clients cannot supply an owner or actor ID.
-- Private profile/record lookups avoid resource enumeration and sensitive reads/writes are audited.
-- Vital measurement values preserve metric, unit, measured timestamp, source type/label and optional notes; blood pressure supports systolic and diastolic values.\n- Vital reads and writes are appended to the health access audit log.\n- API tests cover owner access, unrelated-user isolation, delegated scopes, grant/revoke, medical-record verification restrictions and vital measurement validation.
+- Private profile/record lookups avoid resource enumeration. Health reads and writes are audited.
+- Vital values preserve metric, unit, measured timestamp and source provenance; blood pressure supports systolic and diastolic values.
+- Medication records preserve dosage, route, frequency, schedule times, start/end dates, instructions and source type. Dose logs distinguish taken from skipped and prevent duplicate logs for the same scheduled timestamp.
+- Delegated users require the relevant `vitals.read/write` or `medications.read/write` scope and active consent.
 
 ## Implemented mobile foundation
-Workspace: `apps/nexora-health/mobile` (Expo SDK 54 / Expo Router 6).
+Workspace: `apps/nexora-health/mobile` (Expo SDK 57 / Expo Router 57).
 
-- Health dashboard with profile creation, profile loading, empty/error/loading states and pull-to-refresh.
-- Typed API client for profile creation/listing, medical records and vital measurement list/create endpoints.\n- Vital monitoring screen supports manual capture of blood pressure, heart rate, temperature, weight, height, blood glucose and oxygen saturation, plus history.
+- Health dashboard with profile creation, loading, empty/error states and pull-to-refresh.
+- Vital monitoring screen supports manual capture and history for blood pressure, heart rate, temperature, weight, height, blood glucose and oxygen saturation.
+- Medication screen supports medication entry, schedule metadata, pause/resume, taken/skipped dose logging and dose history.
 - API base URL is configured with `EXPO_PUBLIC_NEXORA_API_URL`.
-- Authentication is intentionally injected using `configureHealthSession()`; this workspace does not create a duplicate login or Firebase identity layer.
-- Health service modules are labelled as in development until their APIs and workflows are implemented.
+- Authentication is injected using `configureHealthSession()`; this workspace does not create a duplicate login or Firebase identity layer.
+- Medication schedule data is stored, but local/push notifications are not yet active.
 
 ## Local development
 From repository root:
@@ -62,7 +69,7 @@ pnpm --filter nexora-health-mobile typecheck
 pnpm --filter nexora-health-mobile start
 ```
 
-Set `EXPO_PUBLIC_NEXORA_API_URL` to the API origin (for example, the local development server origin). The app must receive an access-token provider from the approved shared Nexora authentication integration before authenticated requests can succeed. Do not place tokens or service credentials in Expo public environment variables.
+Set `EXPO_PUBLIC_NEXORA_API_URL` to the API origin without the `/api/v1` suffix. The app must receive an access-token provider from the approved shared Nexora authentication integration before authenticated requests can succeed. Do not place tokens or service credentials in Expo public environment variables.
 
 ## Not production-ready
 The current implementation is a development foundation, not a clinically validated or production-ready medical platform. Remaining work includes shared mobile auth integration, device ingestion and trend charts, private attachment storage, retention/export/correction workflows, security/privacy review, observability, clinical safety review and operational readiness.
@@ -75,8 +82,8 @@ The current implementation is a development foundation, not a clinically validat
 
 ## Next milestones
 1. Wire mobile to the canonical Nexora session provider without duplicating identity.
-2. Extend vitals with device ingestion, received timestamps, quality flags, trend visualizations and clinically reviewed reference guidance.
-3. Add private medical attachments with authorization, retention and export contracts.
-4. Add medication schedules and adherence records.
+2. Add reminder scheduling and notification preferences with timezone-aware delivery and consent.
+3. Extend vitals with device ingestion, received timestamps, quality flags, trend visualizations and clinically reviewed reference guidance.
+4. Add private medical attachments with authorization, retention and export contracts.
 5. Add family/delegate UX for consent grant, expiry and revocation.
 6. Add AI Health only after safety policy, consent boundaries and source citations are established.
