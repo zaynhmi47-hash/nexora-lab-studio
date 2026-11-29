@@ -234,11 +234,12 @@ def test_career_project_share_revocation_removes_future_org_access_and_retains_a
 
 @pytest.mark.django_db
 def test_career_project_unlisted_visibility_does_not_grant_other_org_access():
-    from apps.organizations.services import OrganizationService
+    from apps.organizations.services import MembershipService, OrganizationService
 
     owner = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, email="career-unlisted-owner@example.com")
     outsider = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, email="career-unlisted-outsider@example.com")
     organization = OrganizationService.create_organization(name="Unlisted Isolation Org", created_by=owner)
+    MembershipService.add_user(user=outsider, organization_id=organization.id)
     CareerProject.objects.create(
         user=owner, title="Unlisted but not shared", visibility=CareerProject.Visibility.UNLISTED
     )
@@ -246,7 +247,8 @@ def test_career_project_unlisted_visibility_does_not_grant_other_org_access():
     client.force_authenticate(user=outsider)
 
     response = client.get(f"/api/v1/career/organizations/{organization.id}/shared-projects/")
-    assert response.status_code == 404
+    assert response.status_code == 200
+    assert response.json() == []
 
 
 @pytest.mark.django_db
