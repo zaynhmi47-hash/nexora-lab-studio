@@ -31,7 +31,6 @@ export type UploadLibraryItem = {
   expectedSizeBytes: number;
   uploadedSizeBytes: number | null;
   checksum: string | null;
-  storagePath: string;
   status: 'created' | 'uploaded' | 'expired' | 'rejected' | 'processing' | 'ready' | 'failed';
   expiresAt: string;
   createdAt: string;
