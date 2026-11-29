@@ -99,6 +99,16 @@ class FinanceStatementLine(AuditableBaseModel):
             raise ValidationError("Matched statement lines require a transaction and match timestamp.")
         if self.status != self.Status.MATCHED and self.matched_transaction_id:
             raise ValidationError("Only matched statement lines may reference an internal transaction.")
+        if self.matched_transaction_id:
+            record = self.matched_transaction
+            if record.account_id != self.account_id:
+                raise ValidationError("Matched transaction must belong to the same finance account.")
+            if (record.direction, record.amount_minor, record.currency) != (self.direction, self.amount_minor, self.currency):
+                raise ValidationError("Matched transaction amount, direction, and currency must match the statement.")
+        if self.status == self.Status.DUPLICATE and not self.duplicate_of_id:
+            raise ValidationError("Duplicate statement lines must reference their original row.")
+        if self.duplicate_of_id and self.duplicate_of.account_id != self.account_id:
+            raise ValidationError("Duplicate statement rows must belong to the same finance account.")
 
     def save(self, *args, **kwargs):
         if self.pk:
