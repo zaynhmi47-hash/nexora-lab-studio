@@ -10,6 +10,9 @@ export interface FinanceLedgerAccount {
   name: string;
   is_system: boolean;
   created_at: string;
+  debit_total_minor: number;
+  credit_total_minor: number;
+  balance_minor: number;
 }
 
 export interface FinanceJournalLine {
