@@ -35,6 +35,7 @@ urlpatterns = [
     path("identity/", include("apps.identity.api.urls")),
     path("finance/", include("apps.finance.api.account_urls")),
     path("finance/accounts/", include("apps.finance.api.account_transaction_urls")),
+    path("finance/transfers/", include("apps.finance.api.transfer_urls")),
     path("identity/me/", CurrentIdentityView.as_view(), name="identity-me"),
     path("app-state/", CurrentAppStateView.as_view(), name="app-state"),
     path("learning/", include("apps.learning.urls")),
