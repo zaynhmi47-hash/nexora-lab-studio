@@ -5,6 +5,9 @@ from hashlib import sha256
 from io import BytesIO
 import json
 import logging
+from pathlib import Path
+import subprocess
+import sys
 import threading
 import uuid
 
@@ -17,14 +20,53 @@ from infrastructure.firebase.registry import FirebaseProviderRegistry
 from infrastructure.storage.ports.object_storage import UploadRequest
 
 from .assets import NexverseUploadSession
-from .manuscript_pipeline import extract_chapter_proposals
 from .processing_jobs import NexverseManuscriptExtractionJob
 
 
 logger = logging.getLogger(__name__)
 RESULT_NAMESPACE = "nexverse/manuscript-extractions"
 MAX_RESULT_BYTES = 8 * 1024 * 1024
+EXTRACTION_PROCESS_TIMEOUT_SECONDS = 90
 RESULT_RETENTION_DAYS = 30
+
+
+def _extract_in_isolated_process(data, content_type, filename):
+    project_root = Path(__file__).resolve().parents[2]
+    try:
+        completed = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "apps.nexverse.manuscript_extraction_process",
+                content_type,
+                filename,
+            ],
+            input=data,
+            capture_output=True,
+            timeout=EXTRACTION_PROCESS_TIMEOUT_SECONDS,
+            check=False,
+            cwd=project_root,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(
+            f"Manuscript parsing exceeded {EXTRACTION_PROCESS_TIMEOUT_SECONDS} seconds."
+        ) from exc
+    if completed.returncode == 2:
+        raise ValueError(
+            completed.stderr.decode("utf-8", errors="replace")[:500]
+            or "Manuscript content could not be extracted."
+        )
+    if completed.returncode != 0:
+        raise RuntimeError("Isolated manuscript parser exited unexpectedly.")
+    if len(completed.stdout) > MAX_RESULT_BYTES:
+        raise ValueError("Extraction output exceeds the 8 MiB result limit.")
+    try:
+        proposals = json.loads(completed.stdout.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise RuntimeError("Isolated manuscript parser returned an invalid response.") from exc
+    if not isinstance(proposals, list) or not proposals:
+        raise ValueError("No manuscript chapters could be extracted.")
+    return proposals
 
 
 def refresh_nexverse_extraction_lease(job_id, claim_token):
@@ -115,7 +157,7 @@ def process_pending_nexverse_manuscript_extractions(*, limit=5, max_attempts=3, 
             expected_digest = (session.processing_metadata or {}).get("sha256")
             if expected_digest and sha256(data).hexdigest() != expected_digest:
                 raise ValueError("Checksum manuskrip berubah setelah validasi upload.")
-            proposals = extract_chapter_proposals(data, session.content_type, session.original_filename)
+            proposals = _extract_in_isolated_process(data, session.content_type, session.original_filename)
             result = {
                 "assetId": str(session.id),
                 "filename": session.original_filename,
