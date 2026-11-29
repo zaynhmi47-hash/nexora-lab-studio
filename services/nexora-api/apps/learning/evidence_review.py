@@ -7,7 +7,7 @@ from apps.access.services import authorize
 from apps.core.exceptions import PermissionDeniedException
 from apps.organizations.services import MembershipService
 
-from .models import LearningEvidence, LearningEvidenceShare, LearningMastery, LearningMasteryAssessmentEvent, LearningOutcomeRubric
+from .models import LearningEvidence, LearningEvidenceShare, LearningEvidenceShareEvent, LearningMastery, LearningMasteryAssessmentEvent, LearningOutcomeRubric
 
 
 def validate_rubric_definition(criteria: object) -> list[dict]:
@@ -72,11 +72,19 @@ class LearningEvidenceReviewService:
         ).first()
         if share is not None:
             return share
-        return LearningEvidenceShare.objects.create(
+        share = LearningEvidenceShare.objects.create(
             evidence=evidence,
             organization_id=organization_id,
             shared_by=user,
         )
+        LearningEvidenceShareEvent.objects.create(
+            share=share,
+            evidence=evidence,
+            organization_id=organization_id,
+            actor=user,
+            action=LearningEvidenceShareEvent.Action.SHARED,
+        )
+        return share
 
     @staticmethod
     @transaction.atomic
@@ -93,6 +101,43 @@ class LearningEvidenceReviewService:
             raise LearningEvidenceShare.DoesNotExist
         share.revoked_at = timezone.now()
         share.save(update_fields=("revoked_at", "updated_at"))
+        LearningEvidenceShareEvent.objects.create(
+            share=share,
+            evidence=share.evidence,
+            organization=share.organization,
+            actor=user,
+            action=LearningEvidenceShareEvent.Action.REVOKED,
+        )
+
+    @staticmethod
+    def consent_history(*, user) -> list[dict]:
+        shares = LearningEvidenceShare.objects.filter(
+            evidence__user=user,
+            evidence__deleted_at__isnull=True,
+            deleted_at__isnull=True,
+        ).select_related("evidence", "evidence__outcome", "organization").prefetch_related("events__actor").order_by("-created_at")
+        return [
+            {
+                "shareId": str(share.id),
+                "evidenceId": str(share.evidence_id),
+                "evidenceTitle": share.evidence.title,
+                "outcomeTitle": share.evidence.outcome.title,
+                "organizationId": str(share.organization_id),
+                "organizationName": share.organization.name,
+                "status": "revoked" if share.revoked_at else "active",
+                "sharedAt": share.created_at.isoformat(),
+                "revokedAt": share.revoked_at.isoformat() if share.revoked_at else None,
+                "events": [
+                    {
+                        "action": event.action,
+                        "actorId": str(event.actor_id),
+                        "occurredAt": event.occurred_at.isoformat(),
+                    }
+                    for event in share.events.all().order_by("occurred_at", "id")
+                ],
+            }
+            for share in shares
+        ]
 
     @staticmethod
     def review_queue(*, reviewer, organization_id) -> list[dict]:
