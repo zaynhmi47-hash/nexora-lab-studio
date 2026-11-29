@@ -31,7 +31,9 @@ class FinanceStatementCSVServiceTests(SimpleTestCase):
 
     def test_preview_accepts_decimal_separator_mapping(self):
         mapping = {
-            **self.mapping,
+            "date": "Tanggal",
+            "amount": "Nominal",
+            "direction": "Jenis",
             "decimal_separator": ",",
             "thousands_separator": ".",
         }
