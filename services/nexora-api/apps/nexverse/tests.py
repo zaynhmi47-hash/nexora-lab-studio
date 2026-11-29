@@ -1090,6 +1090,7 @@ class NexversePublishedDocumentDeliveryTests(APITestCase):
             storage_path="nexverse/document-writer/document.pdf",
             status=NexverseUploadSession.Status.READY,
             malware_scan_status=NexverseUploadSession.MalwareScanStatus.CLEAN,
+            is_published_source=True,
             expires_at=timezone.now() + timedelta(days=30),
         )
 
