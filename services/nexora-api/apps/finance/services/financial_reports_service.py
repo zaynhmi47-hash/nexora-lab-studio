@@ -1,6 +1,4 @@
 from django.db.models import Sum
-from django.utils import timezone
-
 from apps.finance.models import FinanceJournalEntry, FinanceJournalLine, FinanceLedgerAccount
 
 
@@ -75,10 +73,14 @@ class FinanceFinancialReportsService:
                 })
         def total(kind):
             return sum(item["balance_minor"] for item in balances.get(kind, []))
-        income_lines = lines.filter(ledger_account__account_type=FinanceLedgerAccount.AccountType.INCOME)
-        expense_lines = lines.filter(ledger_account__account_type=FinanceLedgerAccount.AccountType.EXPENSE)
-        income = sum((r["credit"] or 0) - (r["debit"] or 0) for r in income_lines.values("debit", "credit").annotate())
-        expense = sum((r["debit"] or 0) - (r["credit"] or 0) for r in expense_lines.values("debit", "credit").annotate())
+        income_totals = lines.filter(
+            ledger_account__account_type=FinanceLedgerAccount.AccountType.INCOME,
+        ).aggregate(debit=Sum("debit_minor"), credit=Sum("credit_minor"))
+        expense_totals = lines.filter(
+            ledger_account__account_type=FinanceLedgerAccount.AccountType.EXPENSE,
+        ).aggregate(debit=Sum("debit_minor"), credit=Sum("credit_minor"))
+        income = (income_totals["credit"] or 0) - (income_totals["debit"] or 0)
+        expense = (expense_totals["debit"] or 0) - (expense_totals["credit"] or 0)
         assets = total(FinanceLedgerAccount.AccountType.ASSET)
         liabilities = total(FinanceLedgerAccount.AccountType.LIABILITY)
         equity = total(FinanceLedgerAccount.AccountType.EQUITY)
