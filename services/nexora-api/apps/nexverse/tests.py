@@ -669,15 +669,15 @@ class NexversePdfProcessingTests(APITestCase):
         reader_class.return_value.is_encrypted = False
         reader_class.return_value.pages.__len__.return_value = 1
         reader_class.return_value.pages.__iter__.return_value = [page]
-        ocr_pages.return_value = {0: "BAB 1\\nHasil OCR halaman."}
+        ocr_pages.return_value = {0: "BAB 1\nHasil OCR halaman."}
 
         proposals = extract_chapter_proposals(
-            b"%PDF-1.7\\n%%EOF",
+            b"%PDF-1.7\n%%EOF",
             "application/pdf",
             "scanned.pdf",
         )
 
-        ocr_pages.assert_called_once_with(b"%PDF-1.7\\n%%EOF", [""])
+        ocr_pages.assert_called_once_with(b"%PDF-1.7\n%%EOF", [""])
         self.assertEqual(proposals[0]["title"], "BAB 1")
         self.assertIn("Hasil OCR", proposals[0]["content"])
 
@@ -693,7 +693,7 @@ class NexversePdfProcessingTests(APITestCase):
 
         with self.assertRaisesRegex(RuntimeError, "timed out"):
             extract_chapter_proposals(
-                b"%PDF-1.7\\n%%EOF",
+                b"%PDF-1.7\n%%EOF",
                 "application/pdf",
                 "scanned.pdf",
             )
