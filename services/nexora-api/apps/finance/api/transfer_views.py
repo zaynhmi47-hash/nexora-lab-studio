@@ -1,10 +1,8 @@
+from rest_framework import serializers, status
 from rest_framework.authentication import BaseAuthentication
 from rest_framework.exceptions import NotAuthenticated, NotFound, PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
-from rest_framework.response import Response
 from rest_framework.views import APIView
-from rest_framework import status
-
 from apps.access.services import authorize
 from apps.core.api.response import error_response, success_response
 from apps.core.exceptions import AuthenticationException, PermissionDeniedException
@@ -33,6 +31,7 @@ class FinanceTransferAPIView(APIView):
         occurred_at = data.get("occurred_at")
         key = request.headers.get("Idempotency-Key") or data.get("idempotency_key")
         description = data.get("description", "")
+        occurred_at = serializers.DateTimeField().run_validation(occurred_at) if occurred_at else None
         if not source_id or not destination_id or not occurred_at or not key:
             raise ValidationError("source_account_id, destination_account_id, occurred_at and idempotency_key are required.")
         try:
