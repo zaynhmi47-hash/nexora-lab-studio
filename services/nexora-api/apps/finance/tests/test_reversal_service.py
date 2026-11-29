@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from django.test import TestCase
 from rest_framework.exceptions import ValidationError
 
-from apps.core.exceptions import ConflictException
+from apps.core.exceptions import ConflictException, ValidationException
 from apps.finance.models import FinanceAccount, FinanceTransaction
 from apps.finance.services.reversal_service import FinanceReversalService
 from apps.identity.models import NexoraUser
@@ -60,7 +60,7 @@ class FinanceReversalServiceTests(TestCase):
     def test_void_transaction_cannot_be_reversed(self):
         self.original.status = FinanceTransaction.Status.VOID
         self.original.save()
-        with self.assertRaises(ValidationError):
+        with self.assertRaises(ValidationException):
             self.reverse()
 
     def test_internal_transfer_leg_cannot_be_reversed_individually(self):
