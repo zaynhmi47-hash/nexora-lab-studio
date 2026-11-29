@@ -72,21 +72,28 @@ Backend is not treated as a prerequisite phase that must finish before frontend 
 
 ## Recovery note
 
-The previous Dignity PR #40 was closed without being merged. Its Dignity-related changes were therefore not assumed to exist on `main`. The 204 changed paths from that implementation were ported onto a new branch based on the current `main` commit, preserving newer unrelated `main` work. This recovery branch is `feat/dignity-parallel-evidence-foundation` and is tracked by draft PR #42. The recovered tree is tracked by draft PR #42. All four CI workflows currently pass on its head. PR #42 remains draft and is not merged; review and explicit approval are still required before integration into `main`.
+The previous Dignity PR #40 was closed without being merged. Its Dignity-related changes were therefore not assumed to exist on `main`. The 204 changed paths from that implementation were ported onto a new branch based on the current `main` commit, preserving newer unrelated `main` work. This recovery branch is `feat/dignity-parallel-evidence-foundation` and is tracked by draft PR #42. The recovered tree is tracked by draft PR #42. CI must be evaluated against the latest PR head, not an earlier commit; the latest validation run is currently in progress. PR #42 remains draft and is not merged; review and explicit approval are still required before integration into `main`.
 
-## Latest parallel implementation slice
+## Latest parallel implementation slices
 
-**Evidence → competency assessment** is implemented in backend and Expo mobile code; all four CI workflows pass on the current PR head.
+**Evidence → competency assessment** is implemented in backend and Expo mobile code. **Consent history & revocation governance** is now implemented in code; CI validation for the combined latest head is pending.
 
 - Backend: nullable evidence FK on assessment history for legacy compatibility; migration 0018 plus merge migration 0019; service requires the exact evidence item to be verified, non-deleted and actively shared with the assessor's organization; learner and outcome are resolved from that evidence; assessor permission and self-assessment restrictions remain enforced.
 - Frontend: the evidence review queue offers a direct transition into the versioned rubric workspace; the workspace submits evidenceId rather than learnerId/outcomeKey; assessment history shows evidence provenance.
 - Tests: premature assessment of pending evidence is rejected; assessment after consent withdrawal is rejected; event history stores the exact evidence reference.
 - Validation: Backend CI, Nexora API Guardrails, Dependency Boundaries and Frontend CI all passed on commit `5b55756fd53a06e581cae02815b3ec2ae2b45402`. This validates code and tests in CI; production deployment and device QA are still outstanding.
 
+
+- Backend consent governance: append-only `LearningEvidenceShareEvent` records are created transactionally when a learner shares or revokes evidence; events retain the evidence, organization, actor and timestamp. Model-level update/delete operations are rejected.
+- API: `GET /api/v1/learning/evidence/shares/` returns only the authenticated learner's share history, with active/revoked state and event timeline. Existing POST/DELETE operations continue to grant and revoke organization access.
+- Mobile: the Profile screen links to a Consent & Privacy Center showing organization, evidence, status, grant/revoke timestamps and event history. Revocation requires confirmation and explains that historical assessment records remain auditable.
+- Regression coverage: an API test exercises share → history → revoke → history and verifies another user cannot see the owner's consent records.
+- CI repair: Prayer and Qibla apps are registered in Django and their API routes are included; the migration checks include their app labels. Nexora Office chat event test now waits for the listener to be registered before emitting a message.
+
 ## Next implementation stages
 
-1. Complete CI verification for PR #42 and resolve any remaining baseline drift.
-2. Validate evidence-share revocation after an assessment, audit retention, and the learner-facing consent history.
+1. Complete CI verification for the combined consent-governance slice and resolve any remaining baseline drift.
+2. Add an explicit regression proving an assessor loses evidence access after revocation while historical assessment snapshots remain readable.
 3. Harden Growth and Career cross-domain evidence provenance without exposing private journals or personal reflections.
 4. Complete Academic ↔ Learn outcome mapping and institution-scoped learner views.
 5. Add end-to-end contract tests, accessibility checks and small-device UI QA.
