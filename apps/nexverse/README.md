@@ -35,10 +35,11 @@ The mobile catalog client maps the API DTOs into display models and does not fal
 ## Publisher Studio API
 
 - `GET /api/v1/nexverse/moderation/queue/`
-- `GET /api/v1/nexverse/moderation/works/{work_id}/`
-- `POST /api/v1/nexverse/moderation/works/{work_id}/decision/` with `{"decision":"approve","note":"..."}` or `{"decision":"reject","note":"..."}`
+- `GET /api/v1/nexverse/moderation/works/{work_id}/` (includes safe PDF/EPUB source metadata)
+- `GET /api/v1/nexverse/moderation/works/{work_id}/document-preview/` (active moderator only; five-minute signed preview of a clean submitted source)
+- `POST /api/v1/nexverse/moderation/works/{work_id}/decision/` with `{"decision":"approve","note":"...","publishDocument":true|false}` or `{"decision":"reject","note":"..."}`
 
-The backend verifies Firebase ID tokens through `FirebaseIdentityAuthentication` and enforces the active Nexverse moderator role on every request. Roles are provisioned operationally for existing Nexora identities: `reviewer` can reject, `publisher` can approve/publish, and `admin` can do both. Decisions are persisted with a review audit event. The mobile client does not grant moderator permissions.
+The backend verifies Firebase ID tokens through `FirebaseIdentityAuthentication` and enforces the active Nexverse moderator role on every request. Roles are provisioned operationally for existing Nexora identities: `reviewer` can inspect/reject, `publisher` can approve/publish, and `admin` can do both. The publisher must explicitly inspect the clean source document and set `publishDocument=true` to bind it to the approved publication; otherwise only chapter text is published and the source file remains private. Decisions are persisted with a review audit event. The mobile client does not grant moderator permissions.
 
 ## Firebase Auth bridge
 
@@ -514,7 +515,7 @@ python manage.py inspect_nexverse_asset_queue --json
 ## Reader document delivery
 
 - Work detail reports `documentAvailable` only for a manuscript source explicitly bound to an approved publication by the moderation decision. A ready upload by itself is never considered published.
-- On approval, the moderation transaction clears previous source markers and binds the newest ready, malware-clean PDF/EPUB manuscript. Unscanned, infected, incomplete and subsequently uploaded draft assets remain private. Existing assets default to unpublished after migration and must go through the review workflow to become eligible.
+- On approval, the moderation transaction clears previous source markers. It binds the newest ready, malware-clean PDF/EPUB manuscript only when the publisher explicitly enables “Terbitkan file PDF/EPUB untuk pembaca” after inspecting its five-minute moderator preview. Otherwise only chapter text is published. Unscanned, infected, incomplete and subsequently uploaded draft assets remain private. Existing assets default to unpublished after migration and must go through the review workflow to become eligible.
 - `GET /api/v1/nexverse/works/{work_slug}/document/` checks public publication state and issues a five-minute Firebase signed URL only when every published chapter is readable by the requesting account. Anonymous readers need every published chapter marked as free preview; signed-in readers need active paid entitlements for all remaining chapters.
 - The mobile work detail offers a PDF/EPUB handoff only when the approved source exists. The short-lived URL opens in a compatible external viewer. EPUB-derived chapter content remains available through the in-app text reader after creator review and publication.
 - This milestone does not yet embed a native PDF/EPUB rendering engine inside the app. External viewer behavior depends on installed device applications; signed URLs are bearer links until expiry and must not be logged or persisted.
