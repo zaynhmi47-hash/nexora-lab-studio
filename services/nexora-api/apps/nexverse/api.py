@@ -209,6 +209,7 @@ class NexversePublishedDocumentView(APIView):
             owner=work.author.user,
             asset_type=NexverseUploadSession.AssetType.MANUSCRIPT,
             content_type__in=("application/pdf", "application/epub+zip"),
+            is_published_source=True,
             status=NexverseUploadSession.Status.READY,
             malware_scan_status=NexverseUploadSession.MalwareScanStatus.CLEAN,
             deleted_at__isnull=True,
