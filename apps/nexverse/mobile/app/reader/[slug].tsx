@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { palette } from '@/constants/theme';
-import { getChapterContent, getNexverseApiErrorMessage, NexverseApiError, type ChapterContent } from '@/services/catalog';
+import { getChapterContent, getNexverseApiErrorMessage, getWorkDetail, NexverseApiError, type ChapterContent } from '@/services/catalog';
 import {
   DEFAULT_READER_PREFERENCES,
   getReadingProgress,
@@ -24,6 +24,7 @@ export default function ReaderScreen() {
   const scrollRef = useRef<ScrollView>(null);
   const progressSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [chapter, setChapter] = useState<ChapterContent | null>(null);
+  const [chapterNavigation, setChapterNavigation] = useState<Array<{ id: string; number: number; title: string }>>([]);
   const [preferences, setPreferences] = useState<ReaderPreferences>(DEFAULT_READER_PREFERENCES);
   const [preferencesReady, setPreferencesReady] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -47,11 +48,13 @@ export default function ReaderScreen() {
     setError(null);
     setPremiumRequired(false);
     try {
-      const [content] = await Promise.all([
+      const [content, workDetail] = await Promise.all([
         getChapterContent(slug, chapterId),
+        getWorkDetail(slug).catch(() => null),
         loadReaderPreferences().then(value => { setPreferences(value); setPreferencesReady(true); }),
-      ]);
+      ]).then(([chapterContent, detail]) => [chapterContent, detail] as const);
       setChapter(content);
+      setChapterNavigation((workDetail?.chapterList ?? []).map(item => ({ id: item.id, number: item.number, title: item.title })));
       if (workId) {
         try {
           const saved = await getReadingProgress(workId);
@@ -113,6 +116,14 @@ export default function ReaderScreen() {
   }, [chapter, workId]);
 
   const paragraphs = chapter?.content.split(/\n{2,}/).map(value => value.trim()).filter(Boolean) ?? [];
+  const currentChapterIndex = chapterNavigation.findIndex(item => item.id === chapter?.id);
+  const previousChapter = currentChapterIndex > 0 ? chapterNavigation[currentChapterIndex - 1] : null;
+  const nextChapter = currentChapterIndex >= 0 ? chapterNavigation[currentChapterIndex + 1] ?? null : null;
+
+  const navigateToChapter = (target: { id: string } | null) => {
+    if (!target || !slug || !workId) return;
+    router.replace({ pathname: '/reader/[slug]', params: { slug, chapterId: target.id, workId } });
+  };
 
   return (
     <View style={[styles.page, { backgroundColor: theme.background }]}>
@@ -181,7 +192,18 @@ export default function ReaderScreen() {
             <View style={[styles.progressTrack, { backgroundColor: theme.muted + '44' }]}><View style={[styles.progressFill, { width: `${contentHeight > viewportHeight ? Math.min(100, Math.round(scrollY / (contentHeight - viewportHeight) * 100)) : 100}%` as `${number}%` }]} /></View>
             <View style={styles.controls}>
               <Text style={[styles.pageNumber, { color: theme.muted }]}>{preferences.fontSize}px · {preferences.theme}</Text>
-              <Pressable onPress={() => router.back()} style={styles.nextButton}><Text style={styles.nextText}>Daftar bab</Text><Ionicons name="list-outline" size={17} color="#FFFFFF" /></Pressable>
+              <Pressable onPress={() => router.replace({ pathname: '/work/[slug]', params: { slug } })} style={styles.nextButton}><Text style={styles.nextText}>Daftar bab</Text><Ionicons name="list-outline" size={17} color="#FFFFFF" /></Pressable>
+            </View>
+            <View style={styles.chapterNavigation}>
+              <Pressable disabled={!previousChapter} onPress={() => navigateToChapter(previousChapter)} style={[styles.chapterNavButton, !previousChapter && styles.chapterNavDisabled]}>
+                <Ionicons name="chevron-back" size={16} color={previousChapter ? palette.green : palette.muted} />
+                <Text style={[styles.chapterNavText, !previousChapter && styles.chapterNavTextDisabled]}>Sebelumnya</Text>
+              </Pressable>
+              <Text style={styles.chapterNavCount}>{currentChapterIndex >= 0 ? `${currentChapterIndex + 1}/${chapterNavigation.length}` : '—'}</Text>
+              <Pressable disabled={!nextChapter} onPress={() => navigateToChapter(nextChapter)} style={[styles.chapterNavButton, !nextChapter && styles.chapterNavDisabled]}>
+                <Text style={[styles.chapterNavText, !nextChapter && styles.chapterNavTextDisabled]}>Berikutnya</Text>
+                <Ionicons name="chevron-forward" size={16} color={nextChapter ? palette.green : palette.muted} />
+              </Pressable>
             </View>
           </View>
         </>
@@ -205,6 +227,12 @@ const styles = StyleSheet.create({
   progressTrack: { height: 3, borderRadius: 2 },
   progressFill: { height: 3, backgroundColor: palette.green, borderRadius: 2 },
   controls: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 },
+  chapterNavigation: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#88958B33' },
+  chapterNavButton: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 6, minWidth: 96 },
+  chapterNavDisabled: { opacity: 0.45 },
+  chapterNavText: { color: palette.green, fontSize: 10, fontWeight: '800' },
+  chapterNavTextDisabled: { color: palette.muted },
+  chapterNavCount: { color: palette.muted, fontSize: 10, fontWeight: '700' },
   pageNumber: { fontSize: 11 },
   nextButton: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: palette.green, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
   nextText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
