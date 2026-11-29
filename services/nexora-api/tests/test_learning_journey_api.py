@@ -438,3 +438,22 @@ def test_research_competency_journey_attributes_each_active_verification_and_exc
     assert str(revoked_case.id) not in {
         item["source"]["verificationId"] for item in verified_items
     }
+
+    # Consent changes must be reflected by a fresh journey read, not just by
+    # the research owner's separate competency-mapping endpoint.
+    for case in verified_cases:
+        withdrawn = client.post(
+            f"/api/v1/research/projects/{project.id}/outputs/{output.id}/verification/{case.id}/transition/",
+            {"status": "revoked", "reason": "Owner withdrew consent for this organization."},
+            format="json",
+        )
+        assert withdrawn.status_code == 200
+
+        refreshed = client.get("/api/v1/learning/journey/?window=30")
+        assert refreshed.status_code == 200
+        remaining = [
+            item for item in refreshed.json()["items"]
+            if item["kind"] == "verified_research_competency_evidence"
+        ]
+        expected_remaining = len(verified_cases) - verified_cases.index(case) - 1
+        assert len(remaining) == expected_remaining
