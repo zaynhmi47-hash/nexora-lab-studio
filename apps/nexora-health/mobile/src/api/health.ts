@@ -44,7 +44,7 @@ export class HealthApiClient {
     const token = await this.getAccessToken();
     if (!token) throw new HealthApiError('Silakan masuk ke akun Nexora terlebih dahulu.', 401);
 
-    const response = await fetch(`${this.baseUrl.replace(/\\/$/, '')}${path}`, {
+    const response = await fetch(`${this.baseUrl.replace(/\/$/, '')}${path}`, {
       ...init,
       headers: {
         Accept: 'application/json',
