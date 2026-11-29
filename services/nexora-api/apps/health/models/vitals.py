@@ -38,7 +38,7 @@ class VitalMeasurement(AuditableBaseModel):
         db_table = "health_vital_measurements"
         ordering = ("-measured_at", "-created_at")
         indexes = [
-            models.Index(fields=("profile", "metric", "measured_at"), name="health_vital_profile_metric_idx"),
+            models.Index(fields=("profile", "metric", "measured_at"), name="health_vital_prof_metric_idx"),
         ]
         constraints = [
             models.CheckConstraint(condition=Q(value__gte=0), name="health_vital_value_nonnegative"),
