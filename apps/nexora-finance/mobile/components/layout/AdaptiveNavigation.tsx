@@ -48,6 +48,7 @@ export function AdaptiveNavigation() {
           tabBarIconStyle: { marginTop: 2 },
         }}
       >
+        <Tabs.Screen name="ledger" options={{ href: null }} />
         {items.map((item) => (
           <Tabs.Screen
             key={item.name}
