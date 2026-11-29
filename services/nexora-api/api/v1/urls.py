@@ -5,6 +5,7 @@ from api.v1.health import HealthView, LivenessView, ReadinessView
 from api.v1.identity import CurrentIdentityView
 from api.v1.health_profiles import HealthProfileAccessGrantView, HealthProfileDetailView, HealthProfileListCreateView
 from api.v1.health_medical_records import MedicalRecordDetailView, MedicalRecordListCreateView
+from api.v1.health_vital_measurements import HealthVitalMeasurementAPIView
 from apps.finance.api.reporting_views import FinanceCategoryBreakdownView
 from apps.finance.api.summary_views import FinanceSummaryView
 from apps.finance.api.comparison_views import FinancePeriodComparisonView
@@ -32,6 +33,7 @@ urlpatterns = [
     path("health/profiles/<uuid:profile_id>/access-grants/", HealthProfileAccessGrantView.as_view(), name="health-profile-access-grants"),
     path("health/profiles/<uuid:profile_id>/records/", MedicalRecordListCreateView.as_view(), name="health-medical-record-list-create"),
     path("health/profiles/<uuid:profile_id>/records/<uuid:record_id>/", MedicalRecordDetailView.as_view(), name="health-medical-record-detail"),
+    path("health/profiles/<uuid:profile_id>/vitals/", HealthVitalMeasurementAPIView.as_view(), name="health-vital-measurement-list-create"),
     path("identity/", include("apps.identity.api.urls")),
     path("identity/me/", CurrentIdentityView.as_view(), name="identity-me"),
     path("app-state/", CurrentAppStateView.as_view(), name="app-state"),
