@@ -63,7 +63,7 @@ export function useFinanceReconciliationApi(accountId: string) {
       import: { id: string; source_name: string; imported_count: number; status: string; created_at: string };
       imported_count: number;
       duplicate_count: number;
-    }>(base + 'statement-imports/', { method: 'POST', body: payload });
+    }>(base + 'statement-imports/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
     return response.data;
   }, [api, base]);
 
@@ -78,7 +78,7 @@ export function useFinanceReconciliationApi(accountId: string) {
   const manualMatch = useCallback(async (statementLineId: string, transactionId: string, reason: string) => {
     const response = await api.request<FinanceStatementLine>(
       base + 'statement-lines/' + encodeURIComponent(statementLineId) + '/match/',
-      { method: 'POST', body: { transaction_id: transactionId, reason } },
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transaction_id: transactionId, reason }) },
     );
     return response.data;
   }, [api, base]);
