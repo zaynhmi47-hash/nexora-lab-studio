@@ -93,6 +93,10 @@ class FinanceTransactionService:
     def void_transaction(*, transaction_record: FinanceTransaction) -> FinanceTransaction:
         if transaction_record.status == FinanceTransaction.Status.VOID:
             return transaction_record
+        if transaction_record.status == FinanceTransaction.Status.POSTED:
+            raise ValidationException(
+                "Posted transactions cannot be voided. Create a reversal or adjustment instead."
+            )
         transaction_record.status = FinanceTransaction.Status.VOID
         try:
             transaction_record.save()
