@@ -5,9 +5,15 @@ from django.db import IntegrityError, transaction
 
 from apps.core.exceptions import ConflictException, ValidationException
 from apps.finance.models import FinanceAccount, FinanceTransaction
+from apps.finance.services.ledger_posting_service import FinanceLedgerPostingService
 
 
 class FinanceTransactionService:
+    @staticmethod
+    def _ensure_ledger_journal(record: FinanceTransaction) -> None:
+        if record.status == FinanceTransaction.Status.POSTED and record.account_id:
+            FinanceLedgerPostingService.post_transaction(transaction_id=record.pk)
+
     @staticmethod
     def _owner_filter(*, organization=None, owner_user=None):
         if (organization is None) == (owner_user is None):
@@ -52,7 +58,7 @@ class FinanceTransactionService:
         if idempotency_key:
             existing = FinanceTransaction.objects.active().filter(**lookup).first()
             if existing is not None:
-                return FinanceTransactionService._get_idempotent_replay(
+                replay = FinanceTransactionService._get_idempotent_replay(
                     existing=existing, direction=direction, amount_minor=amount_minor,
                     category=category, occurred_at=occurred_at, currency=currency,
                     description=description, reference=reference, metadata=metadata, account=account,
@@ -70,14 +76,17 @@ class FinanceTransactionService:
             if idempotency_key:
                 existing = FinanceTransaction.objects.active().filter(**lookup).first()
                 if existing is not None:
-                    return FinanceTransactionService._get_idempotent_replay(
+                    replay = FinanceTransactionService._get_idempotent_replay(
                         existing=existing, direction=direction, amount_minor=amount_minor,
                         category=category, occurred_at=occurred_at, currency=currency,
                         description=description, reference=reference, metadata=metadata, account=account,
                     )
+                    FinanceTransactionService._ensure_ledger_journal(replay)
+                    return replay
             raise ConflictException("A transaction with this idempotency key already exists.") from exc
         except ValidationError as exc:
             raise ValidationException("Transaction data is invalid.", details=exc.message_dict) from exc
+        FinanceTransactionService._ensure_ledger_journal(record)
         return record
 
     @staticmethod
