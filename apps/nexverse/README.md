@@ -495,7 +495,7 @@ python manage.py inspect_nexverse_asset_queue --json
 ## Upload malware scanning
 
 - The asset worker now requires a clean ClamAV verdict before it marks any new upload `ready`. The TCP scanner uses bounded `INSTREAM` chunks and fails closed if ClamAV is unavailable or returns an invalid response.
-- Configure `NEXVERSE_CLAMAV_HOST`, `NEXVERSE_CLAMAV_PORT` (default 3310) and `NEXVERSE_CLAMAV_TIMEOUT_SECONDS` (default 60) on the worker. ClamAV must run on a private internal network; do not expose its daemon port publicly. Keep virus signatures updated.
+- Configure `NEXVERSE_CLAMAV_HOST`, `NEXVERSE_CLAMAV_PORT` (default 3310) and `NEXVERSE_CLAMAV_TIMEOUT_SECONDS` (default 60) on the worker. ClamAV must run on a private internal network; do not expose its daemon port publicly. Keep virus signatures updated. Verify connectivity with `python manage.py check_nexverse_malware_scanner` from `services/nexora-api`.
 - Configure ClamAV stream/file limits above the 50 MiB Nexverse upload cap (for example StreamMaxLength 55M, MaxFileSize 55M, MaxScanSize 100M) and enforce container CPU/memory limits.
 - Creator Upload Center shows pending, scanning, clean and infected verdicts. Infected assets are rejected. Scanner outages are retried, never treated as clean. Signature names and raw scanner output are not returned to clients.
 - Existing ready uploads are marked legacy-unscanned by migration and must be rescanned from Upload Center before manuscript extraction/import. Both extraction and import APIs require a clean verdict.
