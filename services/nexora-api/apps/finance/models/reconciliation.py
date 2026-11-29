@@ -79,15 +79,6 @@ class FinanceStatementLine(AuditableBaseModel):
     class Meta:
         db_table = "finance_statement_lines"
         ordering = ("transaction_date", "created_at")
-        constraints = [
-            models.UniqueConstraint(
-                fields=("account", "external_id"),
-                condition=Q(deleted_at__isnull=True) & ~Q(external_id=""),
-                name="finance_statement_external_id_unique",
-            ),
-            models.CheckConstraint(condition=Q(amount_minor__gt=0), name="finance_statement_amount_positive"),
-            models.CheckConstraint(condition=Q(currency="IDR"), name="finance_statement_currency_idr"),
-        ]
         indexes = [
             models.Index(fields=("account", "status", "transaction_date"), name="finance_stmt_status_date_idx"),
         ]
