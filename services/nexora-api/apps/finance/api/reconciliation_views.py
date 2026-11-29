@@ -6,7 +6,7 @@ from rest_framework.views import APIView
 from apps.access.services import authorize
 from apps.core.api.response import success_response
 from apps.finance.api.ledger_views import FinanceAccountLedgerAPIView
-from apps.finance.models import FinanceReconciliationEvent, FinanceStatementImport, FinanceStatementLine
+from apps.finance.models import FinanceReconciliationEvent, FinanceStatementImport, FinanceStatementLine, FinanceTransaction
 from apps.finance.services.reconciliation_service import FinanceReconciliationService
 
 
@@ -90,6 +90,12 @@ class FinanceReconciliationAPIView(FinanceAccountLedgerAPIView):
         account = self._account(request, account_id)
         batches = FinanceStatementImport.objects.active().filter(account=account)
         lines = FinanceStatementLine.objects.active().filter(account=account).select_related("matched_transaction")
+        candidates = FinanceTransaction.objects.active().filter(
+            account=account,
+            status=FinanceTransaction.Status.POSTED,
+            reversal_of__isnull=True,
+            reversal__isnull=True,
+        ).exclude(reconciled_statement_line__isnull=False).order_by("-occurred_at")[:100]
         status = request.query_params.get("status")
         if status:
             if status not in FinanceStatementLine.Status.values:
@@ -98,6 +104,15 @@ class FinanceReconciliationAPIView(FinanceAccountLedgerAPIView):
         return success_response({
             "imports": FinanceStatementImportSerializer(batches, many=True).data,
             "lines": FinanceStatementLineSerializer(lines, many=True).data,
+            "candidate_transactions": [{
+                "id": str(item.pk),
+                "occurred_at": item.occurred_at.isoformat(),
+                "direction": item.direction,
+                "amount_minor": item.amount_minor,
+                "currency": item.currency,
+                "description": item.description,
+                "reference": item.reference,
+            } for item in candidates],
         })
 
     def post(self, request, account_id):
