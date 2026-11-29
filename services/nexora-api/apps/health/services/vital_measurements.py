@@ -2,7 +2,7 @@ from django.db import transaction
 from rest_framework.exceptions import NotFound, PermissionDenied
 
 from apps.core.context import get_request_context
-from apps.health.models import HealthAccessAuditEvent, HealthProfile, VitalMeasurement
+from apps.health.models import HealthAccessAuditEvent, VitalMeasurement
 from apps.health.services.access import can_access_profile
 
 
