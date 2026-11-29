@@ -23,6 +23,7 @@ export default function ReportsScreen() {
   const { theme } = useTheme();
   const styles = createStyles(theme);
   const { listAccounts } = useFinanceAccountsApi();
+  const { getReports } = useFinanceLedgerReportsApi();
   const [accounts, setAccounts] = useState<FinanceAccount[]>([]);
   const [accountId, setAccountId] = useState('');
   const [report, setReport] = useState<FinanceLedgerReports | null>(null);
@@ -31,7 +32,6 @@ export default function ReportsScreen() {
   const now = useMemo(() => new Date(), []);
   const startDate = useMemo(() => dateString(new Date(now.getFullYear(), now.getMonth(), 1)), [now]);
   const endDate = useMemo(() => dateString(now), [now]);
-  const { getReports } = useFinanceLedgerReportsApi(accountId);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -44,7 +44,7 @@ export default function ReportsScreen() {
         : available[0]?.id ?? '';
       setAccountId(selectedId);
       if (selectedId) {
-        const response = await useFinanceLedgerReportsApi(selectedId).getReports(startDate, endDate);
+        const response = await getReports(selectedId, startDate, endDate);
         setReport(response);
       } else {
         setReport(null);
@@ -54,7 +54,7 @@ export default function ReportsScreen() {
     } finally {
       setLoading(false);
     }
-  }, [accountId, endDate, listAccounts, startDate]);
+  }, [accountId, endDate, getReports, listAccounts, startDate]);
 
   useEffect(() => { void refresh(); }, [refresh]);
 
@@ -63,7 +63,7 @@ export default function ReportsScreen() {
     setLoading(true);
     setError(null);
     try {
-      const response = await useFinanceLedgerReportsApi(selectedId).getReports(startDate, endDate);
+      const response = await getReports(selectedId, startDate, endDate);
       setReport(response);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to load this account report.');
