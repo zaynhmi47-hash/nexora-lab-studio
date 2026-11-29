@@ -13,6 +13,7 @@ export default function RootLayout() {
         contentStyle: { backgroundColor: colors.background },
       }}>
         <Stack.Screen name="index" options={{ title: 'Nexora Health' }} />
+        <Stack.Screen name="vitals/[profileId]" options={{ title: 'Pemantauan Vital' }} />
       </Stack>
     </>
   );
