@@ -146,11 +146,14 @@ class FinanceReversalService:
             ):
                 return {
                     "reference": by_key[key_out].metadata["transfer_reference"],
-                    "outgoing": by_key[key_out],
-                    "incoming": by_key[key_in],
+                    "outgoing": by_key[key_in],
+                    "incoming": by_key[key_out],
                 }
             raise ConflictException("This idempotency key is already used by another transaction.")
-        if outgoing.reversal_of_id or incoming.reversal_of_id:
+        if (
+            outgoing.reversal_of_id or incoming.reversal_of_id
+            or hasattr(outgoing, "reversal") or hasattr(incoming, "reversal")
+        ):
             raise ConflictException("This transfer has already been reversed.")
 
         reversal_reference = f"internal-transfer-reversal:{idempotency_key}"
