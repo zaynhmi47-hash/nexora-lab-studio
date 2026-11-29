@@ -75,3 +75,59 @@ class CareerProject(AuditableBaseModel):
             raise ValidationError({"completed_at": "Completion date cannot precede the start date."})
         if self.status == self.Status.COMPLETED and not self.completed_at:
             raise ValidationError({"completed_at": "Completed projects require a completion date."})
+
+
+class CareerProjectShareGrant(AuditableBaseModel):
+    project = models.ForeignKey(CareerProject, on_delete=models.CASCADE, related_name="share_grants")
+    owner = models.ForeignKey(NexoraUser, on_delete=models.CASCADE, related_name="career_project_share_grants")
+    organization = models.ForeignKey("organizations.Organization", on_delete=models.CASCADE, related_name="career_project_share_grants")
+    granted_by = models.ForeignKey(NexoraUser, on_delete=models.PROTECT, related_name="career_project_grants_created")
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revoked_by = models.ForeignKey(
+        NexoraUser, null=True, blank=True, on_delete=models.PROTECT, related_name="career_project_grants_revoked"
+    )
+
+    class Meta:
+        db_table = "career_project_share_grants"
+        constraints = [
+            models.UniqueConstraint(
+                fields=("project", "organization"),
+                condition=models.Q(revoked_at__isnull=True, deleted_at__isnull=True),
+                name="career_share_active_project_org_uq",
+            )
+        ]
+        indexes = [
+            models.Index(fields=("owner", "created_at"), name="career_share_owner_created_idx"),
+            models.Index(fields=("organization", "revoked_at"), name="career_share_org_revoked_idx"),
+        ]
+
+    @property
+    def is_active(self):
+        return self.revoked_at is None and self.deleted_at is None
+
+
+class CareerProjectShareEvent(AuditableBaseModel):
+    class Action(models.TextChoices):
+        SHARED = "shared", "Shared"
+        REVOKED = "revoked", "Revoked"
+
+    grant = models.ForeignKey(CareerProjectShareGrant, on_delete=models.PROTECT, related_name="events")
+    project = models.ForeignKey(CareerProject, on_delete=models.PROTECT, related_name="share_events")
+    owner = models.ForeignKey(NexoraUser, on_delete=models.PROTECT, related_name="career_project_share_events")
+    organization = models.ForeignKey("organizations.Organization", on_delete=models.PROTECT, related_name="career_project_share_events")
+    actor = models.ForeignKey(NexoraUser, on_delete=models.PROTECT, related_name="career_project_share_actions")
+    action = models.CharField(max_length=12, choices=Action.choices)
+    occurred_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "career_project_share_events"
+        ordering = ("occurred_at", "created_at")
+        indexes = [models.Index(fields=("owner", "occurred_at"), name="career_share_event_owner_idx")]
+
+    def save(self, *args, **kwargs):
+        if self.pk and type(self).objects.filter(pk=self.pk).exists():
+            raise ValidationError("Career project share events are append-only.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Career project share events cannot be deleted.")
