@@ -195,15 +195,19 @@ def process_pending_nexverse_asset_jobs(*, limit=20, max_attempts=5, lease_minut
                     last_error=message,
                     updated_at=timezone.now(),
                 )
-                if claimed and exhausted:
-                    NexverseUploadSession.objects.filter(pk=session.pk).update(
-                        status=NexverseUploadSession.Status.FAILED,
-                        malware_scan_status="clean" if scan_engine else "pending",
-                        malware_scanned_at=scan_completed_at,
-                        malware_scan_engine=scan_engine,
-                        processing_error="Processing failed after repeated attempts. Retry from Upload Center.",
-                        updated_at=timezone.now(),
-                    )
+                if claimed:
+                    session_updates = {
+                        "malware_scan_status": "clean" if scan_engine else "pending",
+                        "malware_scanned_at": scan_completed_at,
+                        "malware_scan_engine": scan_engine,
+                        "updated_at": timezone.now(),
+                    }
+                    if exhausted:
+                        session_updates.update({
+                            "status": NexverseUploadSession.Status.FAILED,
+                            "processing_error": "Processing failed after repeated attempts. Retry from Upload Center.",
+                        })
+                    NexverseUploadSession.objects.filter(pk=session.pk).update(**session_updates)
         else:
             now = timezone.now()
             with transaction.atomic():
