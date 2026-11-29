@@ -336,6 +336,9 @@ class NexverseAssetProcessingApiTests(APITestCase):
         session.refresh_from_db()
         job = NexverseAssetProcessingJob.objects.get(session=session)
         self.assertEqual(session.status, NexverseUploadSession.Status.READY)
+        self.assertEqual(session.malware_scan_status, "clean")
+        self.assertEqual(session.malware_scan_engine, "clamav")
+        self.assertIsNotNone(session.malware_scanned_at)
         self.assertEqual(session.processing_metadata["format"], "TXT")
         self.assertGreater(session.processing_metadata["words"], 0)
         self.assertIsNotNone(session.processed_at)
@@ -451,6 +454,30 @@ class NexverseAssetProcessingApiTests(APITestCase):
         self.assertEqual(session.status, NexverseUploadSession.Status.READY)
         self.assertEqual(job.status, NexverseAssetProcessingJob.Status.COMPLETED)
         self.assertEqual(job.attempts, 2)
+
+    def test_legacy_ready_asset_can_only_return_to_processing_for_rescan(self):
+        session = self.make_uploaded_session()
+        session.status = NexverseUploadSession.Status.READY
+        session.malware_scan_status = NexverseUploadSession.MalwareScanStatus.LEGACY_UNSCANNED
+        session.save(update_fields=("status", "malware_scan_status", "updated_at"))
+        job = NexverseAssetProcessingJob.objects.create(
+            session=session,
+            status=NexverseAssetProcessingJob.Status.COMPLETED,
+            completed_at=timezone.now(),
+        )
+
+        response = self.client.post(
+            f"/api/v1/nexverse/creator/uploads/{session.id}/process/",
+            data={},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 202, response.data)
+        session.refresh_from_db()
+        job.refresh_from_db()
+        self.assertEqual(session.status, NexverseUploadSession.Status.PROCESSING)
+        self.assertEqual(session.malware_scan_status, "pending")
+        self.assertEqual(job.status, NexverseAssetProcessingJob.Status.QUEUED)
 
     def test_other_user_cannot_process_asset(self):
         session = self.make_uploaded_session()
