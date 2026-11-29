@@ -83,6 +83,9 @@ class FinanceReconciliationServiceTests(TestCase):
         self.assertEqual(line.matched_transaction_id, record.pk)
         self.assertEqual(line.match_method, FinanceStatementLine.MatchMethod.AUTOMATIC)
         self.assertTrue(line.events.filter(event_type=FinanceReconciliationEvent.EventType.AUTO_MATCHED).exists())
+        batch = line.statement_import
+        batch.refresh_from_db()
+        self.assertEqual(batch.status, "completed")
 
     def test_auto_match_does_not_guess_when_multiple_candidates_exist(self):
         self.create_transaction(key="reconcile-ambiguous-1")
