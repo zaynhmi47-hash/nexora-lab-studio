@@ -955,3 +955,10 @@ class NexverseMalwareScannerTests(SimpleTestCase):
     def test_scanner_rejects_payload_over_upload_limit(self):
         with self.assertRaises(MalwareScannerUnavailable):
             scan_upload_bytes(b"12345")
+
+    @patch("apps.nexverse.management.commands.check_nexverse_malware_scanner.scan_upload_bytes", return_value="clamav")
+    def test_scanner_health_command_reports_clean_verdict(self, scan,):
+        output = StringIO()
+        call_command("check_nexverse_malware_scanner", stdout=output)
+        self.assertIn("returned a clean verdict", output.getvalue())
+        scan.assert_called_once()
