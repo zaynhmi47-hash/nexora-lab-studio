@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime, time, timedelta, timezone
 
 from django.db.models import BigIntegerField, Count, Sum, Value
 from django.db.models.functions import Coalesce
@@ -36,13 +36,15 @@ def get_finance_budget_summary(*, organization_id, start_date: date, end_date: d
 
         actual_start = max(budget.start_date, start_date)
         actual_end = min(budget.end_date, end_date)
+        actual_start_at = datetime.combine(actual_start, time.min, tzinfo=timezone.utc)
+        actual_end_at = datetime.combine(actual_end + timedelta(days=1), time.min, tzinfo=timezone.utc)
         actual = FinanceTransaction.objects.active().filter(
             organization_id=organization_id,
             status=FinanceTransaction.Status.POSTED,
             direction=FinanceTransaction.Direction.EXPENSE,
             category=budget.category,
-            occurred_at__date__gte=actual_start,
-            occurred_at__date__lte=actual_end,
+            occurred_at__gte=actual_start_at,
+            occurred_at__lt=actual_end_at,
         ).aggregate(
             amount_minor=Coalesce(Sum("amount_minor"), zero),
             transaction_count=Count("id"),
