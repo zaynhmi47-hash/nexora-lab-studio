@@ -1,0 +1,177 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { colors } from '@/constants/theme';
+import { healthApi, type CreateMedicalRecord, type MedicalRecord } from '@/lib/health-api';
+
+const recordTypes: { value: CreateMedicalRecord['record_type']; label: string }[] = [
+  { value: 'clinical_note', label: 'Catatan klinis' },
+  { value: 'diagnosis', label: 'Diagnosis' },
+  { value: 'allergy', label: 'Alergi' },
+  { value: 'procedure', label: 'Prosedur' },
+  { value: 'lab_result', label: 'Hasil lab' },
+  { value: 'imaging', label: 'Radiologi' },
+  { value: 'vaccination', label: 'Vaksinasi' },
+  { value: 'discharge_summary', label: 'Ringkasan pulang' },
+  { value: 'other', label: 'Lainnya' },
+];
+
+const recordTypeLabel = (value: string) => recordTypes.find(item => item.value === value)?.label ?? value;
+const dateLabel = (value: string) => new Date(value).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+
+export default function MedicalRecordsScreen() {
+  const { profileId } = useLocalSearchParams<{ profileId: string }>();
+  const router = useRouter();
+  const [items, setItems] = useState<MedicalRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [showForm, setShowForm] = useState(false);
+  const [type, setType] = useState<CreateMedicalRecord['record_type']>('clinical_note');
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [sourceName, setSourceName] = useState('');
+  const [facility, setFacility] = useState('');
+  const [clinician, setClinician] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!profileId) return;
+    setError(null);
+    try {
+      setItems(await healthApi.listRecords(profileId));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Rekam medis gagal dimuat.');
+    } finally {
+      setLoading(false);
+    }
+  }, [profileId]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const create = async () => {
+    if (!profileId || !title.trim()) {
+      Alert.alert('Judul diperlukan', 'Masukkan judul rekam medis.');
+      return;
+    }
+    setSaving(true);
+    try {
+      await healthApi.createMedicalRecord(profileId, {
+        record_type: type,
+        title: title.trim(),
+        description: description.trim(),
+        occurred_at: new Date().toISOString(),
+        source_type: 'patient_reported',
+        source_name: sourceName.trim(),
+        facility_name: facility.trim(),
+        clinician_name: clinician.trim(),
+      });
+      setTitle('');
+      setDescription('');
+      setSourceName('');
+      setFacility('');
+      setClinician('');
+      setShowForm(false);
+      await load();
+    } catch (cause) {
+      Alert.alert('Rekam medis gagal disimpan', cause instanceof Error ? cause.message : 'Periksa kembali data.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      <View style={styles.header}>
+        <Pressable onPress={() => router.back()} style={styles.back}><Ionicons name="arrow-back" size={18} color={colors.primary} /></Pressable>
+        <View style={{ flex: 1 }}><Text style={styles.title}>Rekam medis</Text><Text style={styles.subtitle}>Riwayat kesehatan dan catatan pemeriksaan</Text></View>
+      </View>
+      <View style={styles.notice}>
+        <Ionicons name="shield-checkmark-outline" size={18} color={colors.primary} />
+        <Text style={styles.noticeText}>Catatan yang Anda masukkan ditandai sebagai laporan pribadi dan belum diverifikasi tenaga medis. Unggah dokumen akan tersedia setelah penyimpanan privat diterapkan.</Text>
+      </View>
+      <Pressable onPress={() => setShowForm(value => !value)} style={styles.addButton}>
+        <Ionicons name={showForm ? 'close' : 'add'} size={18} color="#FFFFFF" />
+        <Text style={styles.addText}>{showForm ? 'Tutup formulir' : 'Tambah catatan'}</Text>
+      </Pressable>
+      {showForm && <View style={styles.card}>
+        <Text style={styles.cardTitle}>Catatan kesehatan baru</Text>
+        <Text style={styles.label}>Jenis catatan</Text>
+        <View style={styles.chips}>
+          {recordTypes.map(item => <Pressable key={item.value} onPress={() => setType(item.value)} style={[styles.chip, type === item.value && styles.chipActive]}><Text style={[styles.chipText, type === item.value && styles.chipTextActive]}>{item.label}</Text></Pressable>)}
+        </View>
+        <Text style={styles.label}>Judul *</Text>
+        <TextInput value={title} onChangeText={setTitle} placeholder="Contoh: Pemeriksaan rutin" style={styles.input} placeholderTextColor={colors.textMuted} maxLength={180} />
+        <Text style={styles.label}>Keterangan</Text>
+        <TextInput value={description} onChangeText={setDescription} placeholder="Ringkasan hasil atau keluhan" style={[styles.input, styles.multiline]} multiline maxLength={20000} placeholderTextColor={colors.textMuted} />
+        <Text style={styles.label}>Nama sumber (opsional)</Text>
+        <TextInput value={sourceName} onChangeText={setSourceName} placeholder="Nama dokumen atau sumber" style={styles.input} placeholderTextColor={colors.textMuted} />
+        <Text style={styles.label}>Fasilitas kesehatan (opsional)</Text>
+        <TextInput value={facility} onChangeText={setFacility} placeholder="Nama klinik / rumah sakit" style={styles.input} placeholderTextColor={colors.textMuted} />
+        <Text style={styles.label}>Tenaga medis (opsional)</Text>
+        <TextInput value={clinician} onChangeText={setClinician} placeholder="Nama dokter / tenaga medis" style={styles.input} placeholderTextColor={colors.textMuted} />
+        <Text style={styles.sourceNote}>Waktu kejadian dicatat pada saat formulir disimpan.</Text>
+        <Pressable onPress={() => void create()} disabled={saving} style={[styles.saveButton, saving && { opacity: 0.6 }]}>
+          {saving ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.saveText}>Simpan catatan</Text>}
+        </Pressable>
+      </View>}
+      <View style={styles.listHeader}>
+        <View><Text style={styles.cardTitle}>Riwayat tersimpan</Text><Text style={styles.smallText}>Data terbaru ditampilkan lebih dahulu</Text></View>
+        <Pressable onPress={() => void load()}><Ionicons name="refresh" size={20} color={colors.primary} /></Pressable>
+      </View>
+      {loading ? <ActivityIndicator color={colors.primary} style={{ marginTop: 20 }} /> :
+        error ? <View style={styles.empty}><Text style={styles.error}>{error}</Text><Pressable onPress={() => void load()}><Text style={styles.retry}>Coba lagi</Text></Pressable></View> :
+        items.length === 0 ? <View style={styles.empty}><Ionicons name="documents-outline" size={28} color={colors.textMuted} /><Text style={styles.smallText}>Belum ada rekam medis yang dicatat.</Text></View> :
+        items.map(item => <View key={item.id} style={styles.recordCard}>
+          <View style={styles.recordIcon}><Ionicons name="document-text-outline" size={19} color={colors.primary} /></View>
+          <View style={styles.recordBody}>
+            <Text style={styles.recordType}>{recordTypeLabel(item.recordType)} · {item.verificationStatus === 'verified' ? 'Terverifikasi' : item.verificationStatus === 'disputed' ? 'Disengketakan' : 'Belum diverifikasi'}</Text>
+            <Text style={styles.recordTitle}>{item.title}</Text>
+            {item.description ? <Text style={styles.description}>{item.description}</Text> : null}
+            <Text style={styles.meta}>{dateLabel(item.occurredAt)}</Text>
+            <Text style={styles.meta}>{item.sourceType === 'patient_reported' ? 'Laporan pribadi' : item.sourceType === 'clinician_document' ? 'Dokumen tenaga medis' : item.sourceType}</Text>
+          </View>
+        </View>)
+      }
+      <Text style={styles.disclaimer}>Informasi rekam medis bersifat sensitif. Hanya catat data yang memang ingin disimpan pada profil ini. Status verifikasi tidak boleh dianggap sebagai diagnosis otomatis.</Text>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { padding: 17, paddingBottom: 42 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16 },
+  back: { width: 40, height: 40, borderRadius: 13, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  title: { color: colors.text, fontSize: 23, fontWeight: '800' },
+  subtitle: { color: colors.textMuted, fontSize: 12, marginTop: 4 },
+  notice: { flexDirection: 'row', gap: 9, backgroundColor: colors.primarySoft, borderRadius: 13, padding: 12, marginBottom: 14 },
+  noticeText: { color: colors.text, fontSize: 10, lineHeight: 16, flex: 1 },
+  addButton: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 7, backgroundColor: colors.primary, borderRadius: 12, padding: 12, marginBottom: 18 },
+  addText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
+  card: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 17, padding: 14, marginBottom: 22 },
+  cardTitle: { color: colors.text, fontSize: 16, fontWeight: '800' },
+  label: { color: colors.text, fontSize: 11, fontWeight: '700', marginTop: 13, marginBottom: 7 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  chip: { borderWidth: 1, borderColor: colors.border, borderRadius: 18, paddingHorizontal: 9, paddingVertical: 7 },
+  chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  chipText: { color: colors.textMuted, fontSize: 10, fontWeight: '700' },
+  chipTextActive: { color: '#FFFFFF' },
+  input: { borderWidth: 1, borderColor: colors.border, backgroundColor: '#FAFCFB', borderRadius: 11, paddingHorizontal: 12, paddingVertical: 11, color: colors.text, fontSize: 12 },
+  multiline: { minHeight: 80, textAlignVertical: 'top' },
+  sourceNote: { color: colors.textMuted, fontSize: 10, marginTop: 10 },
+  saveButton: { backgroundColor: colors.primary, borderRadius: 11, padding: 12, alignItems: 'center', marginTop: 14 },
+  saveText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
+  listHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  smallText: { color: colors.textMuted, fontSize: 10, marginTop: 4 },
+  empty: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 15, padding: 22, alignItems: 'center', gap: 8 },
+  error: { color: colors.warning, fontSize: 11, textAlign: 'center' },
+  retry: { color: colors.primary, fontSize: 11, fontWeight: '800' },
+  recordCard: { flexDirection: 'row', gap: 10, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 15, padding: 13, marginBottom: 9 },
+  recordIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  recordBody: { flex: 1 },
+  recordType: { color: colors.primary, fontSize: 9, fontWeight: '800' },
+  recordTitle: { color: colors.text, fontSize: 13, fontWeight: '800', marginTop: 4 },
+  description: { color: colors.textMuted, fontSize: 11, lineHeight: 16, marginTop: 5 },
+  meta: { color: colors.textMuted, fontSize: 9, marginTop: 5 },
+  disclaimer: { color: colors.textMuted, fontSize: 10, lineHeight: 16, marginTop: 18 },
+});
