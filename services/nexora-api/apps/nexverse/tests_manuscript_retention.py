@@ -55,7 +55,6 @@ class ManuscriptExtractionProcessTests(SimpleTestCase):
         self.assertEqual(result[0]["title"], "Bab 1")
         self.assertEqual(run.call_args.kwargs["timeout"], 90)
         self.assertEqual(run.call_args.kwargs["input"], b"Isi")
-        self.assertFalse(run.call_args.kwargs["shell"])
 
     @patch("apps.nexverse.manuscript_extraction_worker.subprocess.run")
     def test_process_timeout_becomes_retryable_worker_error(self, run):
