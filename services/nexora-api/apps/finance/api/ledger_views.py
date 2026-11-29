@@ -9,7 +9,7 @@ from apps.access.services import authorize
 from apps.core.api.response import error_response, success_response
 from apps.core.exceptions import AuthenticationException, PermissionDeniedException
 from apps.finance.api.ledger_serializers import FinanceJournalEntrySerializer, FinanceLedgerAccountSerializer
-from apps.finance.models import FinanceAccount, FinanceJournalEntry, FinanceLedgerAccount
+from apps.finance.models import FinanceAccount, FinanceJournalEntry, FinanceJournalLine, FinanceLedgerAccount
 from apps.identity.authentication import FirebaseIdentityAuthentication
 
 
@@ -62,3 +62,18 @@ class FinanceAccountJournalAPIView(FinanceAccountLedgerAPIView):
             .order_by("-posted_at", "-created_at")
         )
         return success_response(FinanceJournalEntrySerializer(records, many=True).data)
+
+
+
+class FinanceAccountTrialBalanceAPIView(FinanceAccountLedgerAPIView):
+    def get(self, request, account_id):
+        account = self._account(request, account_id)
+        totals = FinanceJournalLine.objects.filter(
+            entry__transaction__account=account,
+            entry__status=FinanceJournalEntry.Status.POSTED,
+        ).aggregate(
+            debit_total_minor=Coalesce(Sum("debit_minor"), Value(0), output_field=BigIntegerField()),
+            credit_total_minor=Coalesce(Sum("credit_minor"), Value(0), output_field=BigIntegerField()),
+        )
+        totals["is_balanced"] = totals["debit_total_minor"] == totals["credit_total_minor"]
+        return success_response(totals)
