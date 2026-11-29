@@ -19,7 +19,7 @@ The ten development pillars are lenses for reflection and planning, not diagnost
 
 ## Progress dashboard
 
-**Estimated feature implementation: 62%**  
+**Estimated feature implementation: 63%**  
 **Production/release readiness: 30%**
 
 These are roadmap estimates, not measured code coverage. Feature completion and release readiness are tracked separately. A feature is not marked fully complete until its backend contract, frontend integration, authorization/privacy behavior, automated tests and CI checks are verified.
@@ -27,13 +27,13 @@ These are roadmap estimates, not measured code coverage. Feature completion and 
 | Workstream | Estimate | Current state |
 |---|---:|---|
 | Parent app, identity and organization context | 85% | Main shell, Nexora identity session, organization context and domain navigation implemented |
-| Learn | 75% | Courses, lesson content, quizzes, progress, competencies, evidence, review and development planning implemented in code |
+| Learn | 78% | Courses, lesson content, quizzes, progress, competencies, evidence, review and development planning implemented in code |
 | Grow | 70% | Goals, journal, habits, insights, timeline, milestones and reviews implemented in code |
 | Academic | 55% | Curriculum, offerings, enrollment, KRS/prerequisites, schedules, gradebook and progress foundations implemented in code |
 | Career | 40% | Experience and project workflows implemented; deeper career planning and matching remain |
 | Research | 60% | Projects, contributions, outputs and verification workflow implemented; broader collaboration/publishing remains |
 | AI | 5% | Product boundaries and navigation only; provider/model integration is not claimed |
-| Cross-domain profile, evidence and governance | 55% | Identity and evidence links exist; deeper aggregation, consent UX and operational controls remain |
+| Cross-domain profile, evidence and governance | 60% | Identity and evidence links exist; deeper aggregation, consent UX and operational controls remain |
 
 ### Completed implementation slices (code present on this recovery branch)
 
@@ -72,16 +72,16 @@ Backend is not treated as a prerequisite phase that must finish before frontend 
 
 ## Recovery note
 
-The previous Dignity PR #40 was closed without being merged. Its Dignity-related changes were therefore not assumed to exist on `main`. The 204 changed paths from that implementation were ported onto a new branch based on the current `main` commit, preserving newer unrelated `main` work. This recovery branch is `feat/dignity-parallel-evidence-foundation` and is tracked by draft PR #42. The recovered tree is being validated by Backend CI, API Guardrails, Dependency Boundaries and Frontend CI; do not merge until all checks pass and the diff is reviewed.
+The previous Dignity PR #40 was closed without being merged. Its Dignity-related changes were therefore not assumed to exist on `main`. The 204 changed paths from that implementation were ported onto a new branch based on the current `main` commit, preserving newer unrelated `main` work. This recovery branch is `feat/dignity-parallel-evidence-foundation` and is tracked by draft PR #42. The recovered tree is tracked by draft PR #42. All four CI workflows currently pass on its head. PR #42 remains draft and is not merged; review and explicit approval are still required before integration into `main`.
 
 ## Latest parallel implementation slice
 
-**Evidence → competency assessment** is implemented in backend and Expo mobile code; CI is pending.
+**Evidence → competency assessment** is implemented in backend and Expo mobile code; all four CI workflows pass on the current PR head.
 
 - Backend: nullable evidence FK on assessment history for legacy compatibility; migration 0018 plus merge migration 0019; service requires the exact evidence item to be verified, non-deleted and actively shared with the assessor's organization; learner and outcome are resolved from that evidence; assessor permission and self-assessment restrictions remain enforced.
 - Frontend: the evidence review queue offers a direct transition into the versioned rubric workspace; the workspace submits evidenceId rather than learnerId/outcomeKey; assessment history shows evidence provenance.
 - Tests: premature assessment of pending evidence is rejected; assessment after consent withdrawal is rejected; event history stores the exact evidence reference.
-- Validation: waiting for the latest PR #42 CI run. Do not treat this slice as release-ready until backend tests, migration checks and mobile typecheck pass.
+- Validation: Backend CI, Nexora API Guardrails, Dependency Boundaries and Frontend CI all passed on commit `5b55756fd53a06e581cae02815b3ec2ae2b45402`. This validates code and tests in CI; production deployment and device QA are still outstanding.
 
 ## Next implementation stages
 
