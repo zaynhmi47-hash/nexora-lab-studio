@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "services/nexora-api/**"
+      - "apps/dignity/README.md"
       - ".github/workflows/nexora-api-guardrails.yml"
   push:
     branches:
@@ -11,6 +12,7 @@ on:
       - "feat/**"
     paths:
       - "services/nexora-api/**"
+      - "apps/dignity/README.md"
       - ".github/workflows/nexora-api-guardrails.yml"
 
 jobs:
