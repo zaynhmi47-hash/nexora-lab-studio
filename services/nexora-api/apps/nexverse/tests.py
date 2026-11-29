@@ -950,6 +950,7 @@ class NexverseMalwareScannerTests(SimpleTestCase):
         connection.recv.return_value = b"stream: OK\\0"
         self.assertEqual(scan_upload_bytes(b"safe-looking bytes"), "clamav")
 
+    @patch("apps.nexverse.malware_scanner.MAX_SCAN_BYTES", 4)
     def test_scanner_rejects_payload_over_upload_limit(self):
         with self.assertRaises(MalwareScannerUnavailable):
-            scan_upload_bytes(b"x" * (50 * 1024 * 1024 + 1))
+            scan_upload_bytes(b"12345")
