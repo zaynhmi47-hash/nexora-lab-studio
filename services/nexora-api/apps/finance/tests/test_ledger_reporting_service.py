@@ -2,7 +2,7 @@ from datetime import date, datetime, timezone
 
 from django.test import TestCase
 
-from apps.finance.models import FinanceAccount, FinanceJournalEntry, FinanceLedgerAccount
+from apps.finance.models import FinanceAccount, FinanceJournalEntry
 from apps.finance.services.ledger_reporting_service import FinanceLedgerReportingService
 from apps.finance.services.transaction_service import FinanceTransactionService
 from apps.identity.models import NexoraUser
