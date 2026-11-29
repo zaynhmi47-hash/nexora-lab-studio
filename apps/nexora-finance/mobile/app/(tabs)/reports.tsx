@@ -39,37 +39,40 @@ export default function ReportsScreen() {
     try {
       const available = await listAccounts();
       setAccounts(available);
-      const selectedId = accountId && available.some((item) => item.id === accountId)
-        ? accountId
-        : available[0]?.id ?? '';
-      setAccountId(selectedId);
-      if (selectedId) {
-        const response = await getReports(selectedId, startDate, endDate);
-        setReport(response);
-      } else {
-        setReport(null);
-      }
+      setAccountId((current) => (
+        current && available.some((item) => item.id === current)
+          ? current
+          : available[0]?.id ?? ''
+      ));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Unable to load financial reports.');
+      setError(cause instanceof Error ? cause.message : 'Unable to load finance accounts.');
     } finally {
       setLoading(false);
     }
-  }, [accountId, endDate, getReports, listAccounts, startDate]);
+  }, [listAccounts]);
 
   useEffect(() => { void refresh(); }, [refresh]);
 
-  const selectAccount = async (selectedId: string) => {
-    setAccountId(selectedId);
+  useEffect(() => {
+    if (!accountId) {
+      setReport(null);
+      return;
+    }
+    let active = true;
     setLoading(true);
     setError(null);
-    try {
-      const response = await getReports(selectedId, startDate, endDate);
-      setReport(response);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Unable to load this account report.');
-    } finally {
-      setLoading(false);
-    }
+    getReports(accountId, startDate, endDate)
+      .then((response) => { if (active) setReport(response); })
+      .catch((cause: unknown) => {
+        if (active) setError(cause instanceof Error ? cause.message : 'Unable to load financial reports.');
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [accountId, endDate, getReports, startDate]);
+
+  const selectAccount = (selectedId: string) => {
+    setReport(null);
+    setAccountId(selectedId);
   };
 
   return (
