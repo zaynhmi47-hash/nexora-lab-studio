@@ -79,13 +79,13 @@ firebase deploy --only storage --project nexora-73cfa
 
 - 50 MiB per file; resumable Firebase Storage upload is enabled on the client.
 - Manuscripts: PDF, EPUB, TXT. Covers: JPEG, PNG, WEBP. Attachments: PDF, JPEG, PNG.
-- Asset validation now runs through a durable database-backed job queue. Start a worker with `python manage.py run_nexverse_asset_worker --limit 20`; schedule it as a separate long-running/periodic process in deployment. The API only enqueues work and returns HTTP 202. The worker uses a 15-minute lease, recovers stale processing jobs, retries transient failures with exponential backoff, and marks a session failed after five attempts. This is **not** antivirus/malware scanning, moderation approval, or publication.
+- Asset validation now runs through a durable database-backed job queue. Start a worker with `python manage.py run_nexverse_asset_worker --limit 20`; schedule it as a separate long-running/periodic process in deployment. The API only enqueues work and returns HTTP 202. The worker uses a 15-minute lease, recovers stale processing jobs, retries transient failures with exponential backoff, and marks a session failed after five attempts. ClamAV malware scanning is a prerequisite in this worker path; this queue still does not provide moderation approval or publication.
 - TXT extracts UTF-8 word/character counts and a short private preview; EPUB checks ZIP limits,
   safe paths, the EPUB mimetype/container/package, and title metadata; PDF checks basic header/end
   markers; images are decoded and checked for dimensions.
 - Upload Center shows per-asset processing state, metadata, validation errors, retry, and the
   manuscript review action for ready PDF/EPUB/TXT files. Bounded OCR is integrated in the separate
-  manuscript extraction worker. Malware scanning, secure preview delivery and media transcoding remain subsequent work.
+  manuscript extraction worker. Secure preview delivery and media transcoding remain subsequent work; malware scanning is enforced before an asset can become ready.
 
 
 ## Creator Chapter Studio
@@ -125,7 +125,7 @@ firebase deploy --only storage --project nexora-73cfa
 - Upload Center polls the creator-owned upload library while an asset is `processing`, without repeatedly replacing the visible library with a loading screen. It distinguishes queued jobs from active worker execution and displays the attempt count and final validation result when the worker updates the session.
 - The queue uses database row locking (`select_for_update(skip_locked=True)`) and a per-claim UUID fencing token. Every completion, rejection and retry update is conditional on the worker still owning that token, so a worker whose lease expired cannot overwrite the result from a newer claim.
 - Lease expiry can still cause duplicate computation if an old worker is stuck in a long storage/inspection call; fencing prevents stale writes, not duplicate CPU/storage work. Keep processing bounded and tune the lease above expected processing duration. Use a production database with row-lock support such as PostgreSQL before running multiple worker processes; use a single worker process in SQLite development environments. No Celery/Redis dependency was introduced.
-- The asset-validation queue is for structural validation and metadata extraction only. It does not provide malware scanning, OCR, transcoding, publication approval, or reader delivery. Manuscript OCR runs in the separate extraction worker.
+- The asset-validation worker runs a ClamAV scan before structural validation. It does not provide OCR, transcoding, publication approval, or reader delivery. Manuscript OCR runs in the separate extraction worker.
 
 ## Worker lease heartbeat
 
@@ -182,7 +182,7 @@ The command deliberately excludes `last_error`, claim tokens, storage paths, fil
 - Run a non-mutating preview from services/nexora-api with python manage.py cleanup_nexverse_manuscript_results --dry-run. Execute cleanup with python manage.py cleanup_nexverse_manuscript_results. The command supports --limit and --grace-hours, deletes only completed result objects whose recorded expiry has passed, and clears the object pointer while preserving the completed job and expiry metadata for audit.
 - Schedule the cleanup command in production. The storage adapter currently exposes object-level exists, download and delete, but no prefix-list operation; this stage therefore does not claim to sweep unreferenced claim-specific orphan objects. Best-effort stale-worker deletion and operational monitoring remain necessary.
 - The 30-day period is a retention policy for temporary extraction previews, not a permanent manuscript archive. Authors should explicitly import desired chapters into their draft work before the result expires; they can start extraction again if needed.
-- Manuscript parsing now runs in a separate Python child process with a hard 90-second wall-clock timeout. The parent worker terminates a timed-out child, records the attempt as a transient failure, and uses the existing bounded retry/backoff policy. The child process also enforces the 50 MiB input and 8 MiB serialized-output limits; subprocess invocation does not use a shell. This is a time bound, not an OS-level memory/CPU quota or malware sandbox.
+- Manuscript parsing now runs in a separate Python child process with a hard 90-second wall-clock timeout. The parent worker terminates a timed-out child, records the attempt as a transient failure, and uses the existing bounded retry/backoff policy. The child process also enforces the 50 MiB input and 8 MiB serialized-output limits; subprocess invocation does not use a shell. This is a time bound, not an OS-level memory/CPU quota or malware sandbox; ClamAV scanning remains a separate prerequisite.
 
 
 ## Scanned PDF OCR operations
@@ -192,7 +192,7 @@ The command deliberately excludes `last_error`, claim tokens, storage paths, fil
 - Default language is `eng+ind`, configurable through `NEXVERSE_OCR_LANG`. Ensure both language packs exist on the host or configure an available language. Missing Tesseract is a terminal configuration error; transient engine failures are retried by the existing extraction queue.
 - Resource limits are 50 OCR pages, 144 DPI, 16 million rendered pixels per page, 10 seconds per page, 50 MiB input and 90 seconds total child-process wall time. The parser rejects documents exceeding the OCR page cap instead of silently omitting scanned pages.
 - OCR output is an editable draft proposal, not trusted publication content. Image-only pages with poor scan quality may still produce empty or inaccurate text. Human review remains mandatory.
-- The 90-second process timeout is not an OS memory/CPU quota or a malware sandbox. Deploy extraction workers with container/process memory and CPU limits, and keep malware scanning as a separate pre-publication control.
+- The 90-second process timeout is not an OS memory/CPU quota or a malware sandbox. Deploy extraction workers with container/process memory and CPU limits. ClamAV is an upload gate, not a substitute for sandboxing.
 
 
 ## Upload malware scanning and quarantine
