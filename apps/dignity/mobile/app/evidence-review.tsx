@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Screen } from '@/components/dignity/Screen';
 import { SurfaceCard } from '@/components/dignity/SurfaceCard';
 import { useNexoraApi } from '@/lib/api/NexoraApiProvider';
@@ -37,9 +37,6 @@ export default function EvidenceReviewScreen() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [assessmentItem, setAssessmentItem] = useState<ReviewItem | null>(null);
-  const [level, setLevel] = useState('3');
-  const [method, setMethod] = useState('reviewed_portfolio');
-  const [rationale, setRationale] = useState('');
 
   const load = useCallback(async () => {
     if (!organization) {
@@ -89,7 +86,6 @@ export default function EvidenceReviewScreen() {
       setItems((current) => current.filter((entry) => entry.evidenceId !== item.evidenceId));
       if (decision === 'verified') {
         setAssessmentItem(item);
-        setRationale('');
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to review this evidence.');
@@ -98,40 +94,14 @@ export default function EvidenceReviewScreen() {
     }
   }, [api, organization]);
 
-  const assess = useCallback(async () => {
-    if (!organization || !assessmentItem || !rationale.trim() || !method.trim()) return;
-    const parsedLevel = Number(level);
-    if (!Number.isInteger(parsedLevel) || parsedLevel < 1 || parsedLevel > 5) {
-      setError('Mastery level must be between 1 and 5.');
-      return;
-    }
-    setBusyId(assessmentItem.evidenceId);
-    setError(null);
-    try {
-      await api.request(
-        `/api/v1/learning/organizations/${organization.id}/mastery/assess/`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            learnerId: assessmentItem.learnerId,
-            outcomeKey: assessmentItem.outcomeKey,
-            level: parsedLevel,
-            status: 'provisional',
-            assessmentMethod: method.trim(),
-            rationale: rationale.trim(),
-          }),
-        },
-      );
-      setNotice('Provisional mastery assessment saved with reviewer provenance.');
-      setAssessmentItem(null);
-      setRationale('');
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Unable to save the mastery assessment.');
-    } finally {
-      setBusyId(null);
-    }
-  }, [api, assessmentItem, level, method, organization, rationale]);
+  const assess = useCallback(() => {
+    if (!assessmentItem) return;
+    router.push(
+      '/assessment-workspace?evidenceId=' + encodeURIComponent(assessmentItem.evidenceId)
+      + '&outcomeKey=' + encodeURIComponent(assessmentItem.outcomeKey),
+    );
+    setAssessmentItem(null);
+  }, [assessmentItem]);
 
   return <Screen>
     <Pressable onPress={() => router.back()} style={styles.back}>
@@ -191,26 +161,12 @@ export default function EvidenceReviewScreen() {
     {assessmentItem ? (
       <SurfaceCard style={styles.assessment}>
         <Text style={styles.assessmentEyebrow}>OPTIONAL NEXT STEP</Text>
-        <Text style={styles.cardTitle}>Record a mastery assessment</Text>
+        <Text style={styles.cardTitle}>Evidence verified</Text>
         <Text style={styles.detail}>{assessmentItem.learnerDisplayName} · {assessmentItem.outcomeTitle}</Text>
-        <Text style={styles.fieldLabel}>Assessed proficiency level (1–5)</Text>
-        <View style={styles.levels}>
-          {[1, 2, 3, 4, 5].map((value) => (
-            <Pressable key={value} onPress={() => setLevel(String(value))} style={[styles.levelButton, level === String(value) && styles.levelSelected]}>
-              <Text style={[styles.levelText, level === String(value) && styles.levelTextSelected]}>{value}</Text>
-            </Pressable>
-          ))}
-        </View>
-        <Text style={styles.fieldLabel}>Assessment method</Text>
-        <TextInput value={method} onChangeText={setMethod} style={styles.input} placeholder="e.g. reviewed_portfolio" placeholderTextColor={colors.muted} />
-        <Text style={styles.fieldLabel}>Rationale (required)</Text>
-        <TextInput value={rationale} onChangeText={setRationale} style={[styles.input, styles.multiline]} multiline textAlignVertical="top" placeholder="Explain which criteria were demonstrated and why this level is appropriate…" placeholderTextColor={colors.muted} />
-        <Text style={styles.detail}>This records a provisional assessment. It does not automatically certify the learner or change academic grades.</Text>
+        <Text style={styles.detail}>Continue to the versioned rubric workspace. The server will derive learner and outcome from this exact evidence record.</Text>
         <View style={styles.actions}>
           <Pressable onPress={() => setAssessmentItem(null)} style={styles.reject}><Text style={styles.rejectText}>Skip</Text></Pressable>
-          <Pressable disabled={!rationale.trim() || !method.trim() || busyId !== null} onPress={() => void assess()} style={[styles.verify, (!rationale.trim() || !method.trim() || busyId !== null) && styles.disabled]}>
-            <Text style={styles.verifyText}>{busyId === assessmentItem.evidenceId ? 'Saving…' : 'Save assessment'}</Text>
-          </Pressable>
+          <Pressable onPress={assess} style={styles.verify}><Text style={styles.verifyText}>Open assessment workspace</Text></Pressable>
         </View>
       </SurfaceCard>
     ) : null}
