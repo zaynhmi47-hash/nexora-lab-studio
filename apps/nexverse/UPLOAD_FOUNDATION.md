@@ -193,3 +193,15 @@ The command deliberately excludes `last_error`, claim tokens, storage paths, fil
 - Resource limits are 50 OCR pages, 144 DPI, 16 million rendered pixels per page, 10 seconds per page, 50 MiB input and 90 seconds total child-process wall time. The parser rejects documents exceeding the OCR page cap instead of silently omitting scanned pages.
 - OCR output is an editable draft proposal, not trusted publication content. Image-only pages with poor scan quality may still produce empty or inaccurate text. Human review remains mandatory.
 - The 90-second process timeout is not an OS memory/CPU quota or a malware sandbox. Deploy extraction workers with container/process memory and CPU limits, and keep malware scanning as a separate pre-publication control.
+
+
+## Upload malware scanning and quarantine
+
+- Every new upload is processed through ClamAV before structural validation can mark the session `ready`. The worker uses the ClamAV TCP `INSTREAM` protocol and streams bounded chunks; it does not write uploaded content to a local temporary file.
+- Configure the private ClamAV daemon connection on every asset worker: `NEXVERSE_CLAMAV_HOST`, `NEXVERSE_CLAMAV_PORT` (default 3310), and `NEXVERSE_CLAMAV_TIMEOUT_SECONDS` (default 60; allowed 1–180). The scanner defaults to `127.0.0.1` and fails closed when the daemon is unreachable, times out, or returns an invalid response. Such failures are retried by the durable asset queue; they are never interpreted as a clean verdict.
+- An infected verdict permanently rejects that upload session and records only the safe verdict state, timestamp and engine name. Signature names, raw scanner responses and file bytes are not exposed through the creator API. The original object remains in private Firebase Storage and is not delivered to readers.
+- Upload Center exposes the scan state: pending, scanning, clean or infected. The asset reaches `ready` only after a clean scan and successful structural validation. Manuscript extraction and chapter import both require a clean scan.
+- Existing `ready` uploads from before this feature are marked `legacy_unscanned` by migration. They cannot be extracted/imported until their owner starts a rescan from Upload Center. The rescan uses the same durable queue and fail-closed gate.
+- Deploy ClamAV as a private service on the same internal network as the backend workers. Do not publish port 3310 to the public internet. Keep `freshclam` signature updates enabled and monitor daemon health.
+- ClamAV's default stream/file limits may be below Nexverse's 50 MiB upload cap. Configure `StreamMaxLength 55M`, `MaxFileSize 55M` and `MaxScanSize 100M` (or stricter values compatible with your deployment) and test with the actual ClamAV image/configuration. Keep resource limits on the ClamAV container.
+- ClamAV scanning is one security layer, not a guarantee that a file is harmless. Structural parsing limits, private Storage rules, creator review, publication moderation and server-side authorization remain mandatory.
