@@ -62,10 +62,10 @@ export default function UploadCenterScreen() {
     created: 'Menunggu upload',
     uploaded: 'Tersimpan · siap diperiksa',
     processing: 'Menunggu / sedang diperiksa oleh worker',
-    ready: 'Lolos pemeriksaan struktur',
+    ready: 'Lolos pemindaian keamanan dan pemeriksaan struktur',
     failed: 'Pemeriksaan gagal · dapat dicoba lagi',
     expired: 'Kedaluwarsa',
-    rejected: 'Ditolak · format tidak valid',
+    rejected: 'Ditolak · berkas tidak lolos pemeriksaan',
   })[status];
 
   const formatBytes = (bytes: number) => bytes < 1024 * 1024
@@ -233,6 +233,15 @@ export default function UploadCenterScreen() {
             <Text style={s.assetName} numberOfLines={1}>{item.filename}</Text>
             <Text style={s.cardBody}>{item.assetType === 'cover' ? 'Cover' : item.assetType === 'manuscript' ? 'Manuskrip' : 'Lampiran'} · {formatBytes(item.uploadedSizeBytes ?? item.expectedSizeBytes)}</Text>
             <Text style={s.assetStatus}>{statusLabel(item.status)}</Text>
+            <Text style={s.assetMeta}>
+              {item.malwareScan.status === 'clean'
+                ? 'Pemindaian malware: bersih'
+                : item.malwareScan.status === 'infected'
+                  ? 'Pemindaian malware: ancaman terdeteksi'
+                  : item.malwareScan.status === 'scanning'
+                    ? 'Pemindaian malware sedang berlangsung'
+                    : 'Menunggu pemindaian malware'}
+            </Text>
             {item.status === 'processing' && item.processingJob ? (
               <Text style={s.assetMeta}>
                 {item.processingJob.status === 'queued' ? 'Dalam antrean worker' : 'Worker sedang memeriksa berkas'}
