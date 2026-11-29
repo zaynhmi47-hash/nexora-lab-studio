@@ -101,9 +101,9 @@ export default function AccountDetailScreen() {
                     <View style={styles.copy}><Text style={styles.transactionTitle}>{item.category}</Text><Text style={styles.muted}>{new Date(item.occurred_at).toLocaleString()} {item.description ? '· ' + item.description : ''}</Text></View>
                     <View style={styles.transactionActions}>
                       <Text style={[styles.amount, item.direction === 'income' ? styles.income : styles.expense]}>{item.direction === 'income' ? '+' : '−'}{new Intl.NumberFormat('id-ID').format(item.amount_minor)}</Text>
-                      {item.status === 'posted' && !item.reversal_of_id && !item.is_reversed && item.metadata.transfer_type !== 'internal' ? (
+                      {item.status === 'posted' && !item.reversal_of_id && !item.is_reversed ? (
                         <Pressable disabled={reversingId === item.id} onPress={() => confirmReversal(item)}>
-                          <Text style={styles.actionText}>{reversingId === item.id ? 'Reversing…' : 'Reverse'}</Text>
+                          <Text style={styles.actionText}>{reversingId === item.id ? 'Reversing…' : item.metadata.transfer_type === 'internal' ? 'Reverse transfer' : 'Reverse'}</Text>
                         </Pressable>
                       ) : null}
                     </View>
