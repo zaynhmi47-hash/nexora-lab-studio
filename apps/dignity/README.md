@@ -21,7 +21,7 @@ The ten development pillars are lenses for reflection and planning, not diagnost
 
 ## Progress dashboard
 
-**Estimated feature implementation: 64%**  
+**Estimated feature implementation: 65%**  
 **Production/release readiness: 31%**
 
 These are roadmap estimates, not measured code coverage. Feature completion and release readiness are tracked separately. A feature is not marked fully complete until its backend contract, frontend integration, authorization/privacy behavior, automated tests and CI checks are verified.
@@ -32,10 +32,10 @@ These are roadmap estimates, not measured code coverage. Feature completion and 
 | Learn | 78% | Courses, lesson content, quizzes, progress, competencies, evidence, review and development planning implemented in code |
 | Grow | 70% | Goals, journal, habits, insights, timeline, milestones and reviews implemented in code |
 | Academic | 55% | Curriculum, offerings, enrollment, KRS/prerequisites, schedules, gradebook and progress foundations implemented in code |
-| Career | 48% | Experience and project workflows implemented; deeper career planning and matching remain |
+| Career | 50% | Owner-controlled project sharing, organization-scoped reads and mobile consent controls implemented; career planning and matching remain |
 | Research | 60% | Projects, contributions, outputs and verification workflow implemented; broader collaboration/publishing remains |
 | AI | 5% | Product boundaries and navigation only; provider/model integration is not claimed |
-| Cross-domain profile, evidence and governance | 63% | Identity and evidence links exist; deeper aggregation, consent UX and operational controls remain |
+| Cross-domain profile, evidence and governance | 65% | Learning and Career consent controls exist; profile aggregation, Research profile grants and operational controls remain |
 
 ### Completed implementation slices (code present on this recovery branch)
 
@@ -105,7 +105,7 @@ The previous Dignity PR #40 was closed without being merged. Its Dignity-related
 
 - Backend mapping reads now require an active `VERIFIED` research verification; revoked or rejected cases no longer make a mapped output appear as currently verified in the owner-facing competency-mapping API.
 - Regression tests extend the verified-output mapping flow: after the owner withdraws consent, the verification transition succeeds and the mapping API returns an empty list. A separate Learning Journey integration test now revokes multiple active research verifications one by one and confirms each fresh journey read drops only the withdrawn verification; after the final withdrawal, no verified research evidence remains. Verification/audit records are retained.
-- This slice deliberately does not introduce a public Career/Research profile endpoint. Career project visibility currently supports only private/unlisted states, so a cross-domain share grant and explicit profile consent contract must be designed before any public aggregation.
+- Career project sharing is now handled by a separate explicit organization grant. Research verification consent remains distinct from any future profile-sharing grant; no public Research profile endpoint is claimed.
 - Current-head validation: commit `791b14f8982d4c645837c05b57242c7fe0374d79` passed Backend CI, Frontend CI, Nexora API Guardrails and Dependency Boundaries. New commits must be checked independently.
 
 ## Privacy and authority rules
@@ -126,3 +126,10 @@ The previous Dignity PR #40 was closed without being merged. Its Dignity-related
 - Mobile Career now reads grant history and allows the owner to share a project to the currently selected organization or revoke an active grant after confirmation. The UI does not share experiences or private Growth data.
 - Regression tests cover explicit share, idempotent share, active membership, no implicit access from `unlisted`, revocation removing organization access, audit retention and cross-owner revoke isolation.
 - CI initially caught a malformed import insertion and an unused service import; both were corrected. Latest validated code head `0671cd3a8d141818f60a77214641133f56e7cbc3` passed Backend CI, Frontend CI, Nexora API Guardrails and Dependency Boundaries. Dignity mobile typecheck and web typecheck/build also passed.
+
+
+## Latest implementation update — Career share audit hardening
+
+- Added a regression that attempts to update, soft-delete and hard-delete a Career project share audit event. The model rejects all three operations and the original audit event remains queryable.
+- This is model-level immutability; privileged bulk ORM operations or direct database access are outside this guard and require database policy/operational controls before production.
+- Latest test commit: `e28a0c864861205905d2ceb11417fd1716963d0b`. Fresh CI is pending for this head; previous green workflows do not validate this new test.
