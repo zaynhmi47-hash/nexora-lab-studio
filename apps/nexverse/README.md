@@ -519,3 +519,9 @@ python manage.py inspect_nexverse_asset_queue --json
 - `GET /api/v1/nexverse/works/{work_slug}/document/` checks public publication state and issues a five-minute Firebase signed URL only when every published chapter is readable by the requesting account. Anonymous readers need every published chapter marked as free preview; signed-in readers need active paid entitlements for all remaining chapters.
 - The mobile work detail offers a PDF/EPUB handoff only when the approved source exists. The short-lived URL opens in a compatible external viewer. EPUB-derived chapter content remains available through the in-app text reader after creator review and publication.
 - This milestone does not yet embed a native PDF/EPUB rendering engine inside the app. External viewer behavior depends on installed device applications; signed URLs are bearer links until expiry and must not be logged or persisted.
+
+## Reader navigation and document formats
+
+The chapter reader now loads the server-published chapter sequence and provides previous/next navigation plus a direct return to the work's chapter list. Chapter access continues to be checked by the backend for every navigation request; the mobile sequence is not an entitlement source.
+
+Approved PDF/EPUB editions are delivered through short-lived signed URLs after publication and entitlement checks. The current mobile action opens that URL with a compatible external viewer. Embedded native PDF/EPUB rendering, document-specific page-position synchronization, bookmarks inside source documents and offline document access remain separate implementation work; they are not implied by the chapter reader.
