@@ -151,6 +151,19 @@ class FinanceDoubleEntryLedgerTests(TestCase):
         self.assertEqual(debit.ledger_account.account_type, FinanceLedgerAccount.AccountType.EXPENSE)
         self.assertEqual(credit.ledger_account.account_type, FinanceLedgerAccount.AccountType.LIABILITY)
 
+    def test_journal_must_reference_the_transaction_finance_account(self):
+        record = self.create_transaction()
+        entry = FinanceJournalEntry(
+            transaction=record,
+            finance_account=self.savings,
+            entry_date=self.occurred_at.date(),
+            description="Invalid cross-account journal",
+            debit_total_minor=record.amount_minor,
+            credit_total_minor=record.amount_minor,
+        )
+        with self.assertRaises(ValidationError):
+            entry.save()
+
     def test_posted_journal_entry_and_lines_are_immutable(self):
         record = self.create_transaction()
         entry = FinanceJournalEntry.objects.get(transaction=record)
