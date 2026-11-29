@@ -93,7 +93,7 @@ class FinanceReconciliationAPIView(FinanceAccountLedgerAPIView):
     def get(self, request, account_id):
         account = self._account(request, account_id)
         batches = FinanceStatementImport.objects.active().filter(account=account).order_by("-created_at")[:50]
-        lines = FinanceStatementLine.objects.active().filter(account=account).select_related("matched_transaction").order_by("-transaction_date", "-created_at")[:500]
+        lines = FinanceStatementLine.objects.active().filter(account=account).select_related("matched_transaction").order_by("-transaction_date", "-created_at")
         candidates = FinanceTransaction.objects.active().filter(
             account=account,
             status=FinanceTransaction.Status.POSTED,
@@ -105,6 +105,7 @@ class FinanceReconciliationAPIView(FinanceAccountLedgerAPIView):
             if status not in FinanceStatementLine.Status.values:
                 raise serializers.ValidationError({"status": "Unsupported statement line status."})
             lines = lines.filter(status=status)
+        lines = lines[:500]
         return success_response({
             "imports": FinanceStatementImportSerializer(batches, many=True).data,
             "lines": FinanceStatementLineSerializer(lines, many=True).data,
