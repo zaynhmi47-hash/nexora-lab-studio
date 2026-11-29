@@ -1,6 +1,6 @@
 from datetime import timedelta
 import json
-from io import BytesIO, StringIO
+from io import StringIO
 from uuid import uuid4
 from unittest.mock import patch
 
