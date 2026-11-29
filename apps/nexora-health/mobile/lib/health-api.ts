@@ -18,6 +18,17 @@ export type MedicalRecord = {
 
 export type CreateHealthProfile = { display_name: string; date_of_birth?: string | null };
 
+export type CreateMedicalRecord = {
+  record_type: MedicalRecord['recordType'];
+  title: string;
+  description?: string;
+  occurred_at: string;
+  source_type: 'patient_reported' | 'clinician_document' | 'imported' | 'other';
+  source_name?: string;
+  facility_name?: string;
+  clinician_name?: string;
+};
+
 export type VitalMeasurement = {
   id: string;
   profileId: string;
