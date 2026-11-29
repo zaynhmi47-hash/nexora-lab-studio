@@ -2,7 +2,7 @@ import { useCallback, useRef } from 'react';
 import { useNexoraApi } from '@/lib/api/NexoraApiProvider';
 export type AccountTransactionDirection = 'income' | 'expense';
 export interface AccountTransaction {
-  id: string; account_id: string; organization_id: string | null; owner_user_id: string | null;
+  id: string; reversal_of_id?: string | null; is_reversed?: boolean; account_id: string; organization_id: string | null; owner_user_id: string | null;
   direction: AccountTransactionDirection; amount_minor: number; currency: 'IDR'; category: string;
   description: string; occurred_at: string; status: 'posted' | 'void'; reference: string;
   metadata: Record<string, unknown>; created_at: string; updated_at: string;
