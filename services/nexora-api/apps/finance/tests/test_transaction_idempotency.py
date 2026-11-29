@@ -77,3 +77,12 @@ class FinanceTransactionImmutabilityTests(TestCase):
                 transaction_record=self.transaction,
                 description="Attempted edit",
             )
+
+    def test_posted_transaction_cannot_be_voided_through_service(self):
+        from apps.core.exceptions import ValidationException
+
+        with self.assertRaises(ValidationException):
+            FinanceTransactionService.void_transaction(transaction_record=self.transaction)
+
+        self.transaction.refresh_from_db()
+        self.assertEqual(self.transaction.status, FinanceTransaction.Status.POSTED)
