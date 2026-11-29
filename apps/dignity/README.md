@@ -21,8 +21,8 @@ The ten development pillars are lenses for reflection and planning, not diagnost
 
 ## Progress dashboard
 
-**Estimated feature implementation: 63%**  
-**Production/release readiness: 30%**
+**Estimated feature implementation: 64%**  
+**Production/release readiness: 31%**
 
 These are roadmap estimates, not measured code coverage. Feature completion and release readiness are tracked separately. A feature is not marked fully complete until its backend contract, frontend integration, authorization/privacy behavior, automated tests and CI checks are verified.
 
@@ -32,10 +32,10 @@ These are roadmap estimates, not measured code coverage. Feature completion and 
 | Learn | 78% | Courses, lesson content, quizzes, progress, competencies, evidence, review and development planning implemented in code |
 | Grow | 70% | Goals, journal, habits, insights, timeline, milestones and reviews implemented in code |
 | Academic | 55% | Curriculum, offerings, enrollment, KRS/prerequisites, schedules, gradebook and progress foundations implemented in code |
-| Career | 40% | Experience and project workflows implemented; deeper career planning and matching remain |
+| Career | 48% | Experience and project workflows implemented; deeper career planning and matching remain |
 | Research | 60% | Projects, contributions, outputs and verification workflow implemented; broader collaboration/publishing remains |
 | AI | 5% | Product boundaries and navigation only; provider/model integration is not claimed |
-| Cross-domain profile, evidence and governance | 60% | Identity and evidence links exist; deeper aggregation, consent UX and operational controls remain |
+| Cross-domain profile, evidence and governance | 63% | Identity and evidence links exist; deeper aggregation, consent UX and operational controls remain |
 
 ### Completed implementation slices (code present on this recovery branch)
 
@@ -125,4 +125,4 @@ The previous Dignity PR #40 was closed without being merged. Its Dignity-related
 - `private` and `unlisted` project visibility are not sharing grants. Experiences, Grow journal entries, reflection bodies and other private profile data are not included in the organization response.
 - Mobile Career now reads grant history and allows the owner to share a project to the currently selected organization or revoke an active grant after confirmation. The UI does not share experiences or private Growth data.
 - Regression tests cover explicit share, idempotent share, active membership, no implicit access from `unlisted`, revocation removing organization access, audit retention and cross-owner revoke isolation.
-- CI initially caught a malformed import insertion in the new API module; the import was corrected. The newest head must complete Backend CI, Frontend CI, Nexora API Guardrails and Dependency Boundaries before this slice is marked validated.
+- CI initially caught a malformed import insertion and an unused service import; both were corrected. Latest validated code head `0671cd3a8d141818f60a77214641133f56e7cbc3` passed Backend CI, Frontend CI, Nexora API Guardrails and Dependency Boundaries. Dignity mobile typecheck and web typecheck/build also passed.
