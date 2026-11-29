@@ -1131,6 +1131,14 @@ class NexversePublishedDocumentDeliveryTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.data["documentAvailable"])
 
+    def test_unreviewed_ready_upload_is_not_a_published_reader_document(self):
+        self.document.is_published_source = False
+        self.document.save(update_fields=("is_published_source", "updated_at"))
+        detail = self.client.get("/api/v1/nexverse/works/document-work/")
+        delivery = self.client.get("/api/v1/nexverse/works/document-work/document/")
+        self.assertFalse(detail.data["documentAvailable"])
+        self.assertEqual(delivery.status_code, 404)
+
 
 class NexversePublishedSourceApprovalTests(APITestCase):
     def test_approval_marks_only_a_clean_ready_manuscript_as_published_source(self):
