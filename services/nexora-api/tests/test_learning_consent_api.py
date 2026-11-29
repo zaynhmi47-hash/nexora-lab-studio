@@ -32,7 +32,6 @@ def test_owner_can_review_and_revoke_share_history_without_exposing_other_users(
 
     shared = client.post(endpoint, body, format="json")
     assert shared.status_code == 201
-    share_id = shared.json()["shareId"] if "shareId" in shared.json() else None
 
     active_history = client.get(endpoint)
     assert active_history.status_code == 200
