@@ -64,7 +64,7 @@ class LearningMasteryAssessmentEventAdmin(admin.ModelAdmin):
     readonly_fields = (
         "id", "created_at", "updated_at", "deleted_at", "user", "outcome",
         "level", "status", "assessment_method", "rationale", "rubric_version",
-        "criterion_scores", "assessed_by", "assessed_at",
+        "criterion_scores", "evidence", "assessed_by", "assessed_at",
     )
 
     def has_add_permission(self, request):
