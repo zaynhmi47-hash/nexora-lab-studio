@@ -70,10 +70,6 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name="financestatementline",
-            constraint=models.UniqueConstraint(condition=models.Q(("deleted_at__isnull", True), models.Q(("external_id", ""), _negated=True)), fields=("account", "external_id"), name="finance_statement_external_id_unique"),
-        ),
-        migrations.AddConstraint(
-            model_name="financestatementline",
             constraint=models.CheckConstraint(condition=models.Q(("amount_minor__gt", 0)), name="finance_statement_amount_positive"),
         ),
         migrations.AddConstraint(
