@@ -18,7 +18,8 @@ const recordTypes: { value: CreateMedicalRecord['record_type']; label: string }[
 ];
 
 const recordTypeLabel = (value: string) => recordTypes.find(item => item.value === value)?.label ?? value;
-const dateLabel = (value: string) => new Date(value).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });\nconst localDate = () => { const date = new Date(); return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0'); };
+const dateLabel = (value: string) => new Date(value).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+const localDate = () => { const date = new Date(); return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0'); };
 
 export default function MedicalRecordsScreen() {
   const { profileId } = useLocalSearchParams<{ profileId: string }>();
@@ -32,7 +33,8 @@ export default function MedicalRecordsScreen() {
   const [description, setDescription] = useState('');
   const [sourceName, setSourceName] = useState('');
   const [facility, setFacility] = useState('');
-  const [clinician, setClinician] = useState('');\n  const [occurredDate, setOccurredDate] = useState(localDate());
+  const [clinician, setClinician] = useState('');
+  const [occurredDate, setOccurredDate] = useState(localDate());
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -50,8 +52,8 @@ export default function MedicalRecordsScreen() {
   useEffect(() => { void load(); }, [load]);
 
   const create = async () => {
-    if (!profileId || !title.trim()) {
-      Alert.alert('Judul diperlukan', 'Masukkan judul rekam medis.');
+    if (!profileId || !title.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(occurredDate) || Number.isNaN(new Date(occurredDate + 'T12:00:00').getTime())) {
+      Alert.alert('Data belum lengkap', 'Masukkan judul dan tanggal kejadian dengan format YYYY-MM-DD.');
       return;
     }
     setSaving(true);
@@ -71,6 +73,7 @@ export default function MedicalRecordsScreen() {
       setSourceName('');
       setFacility('');
       setClinician('');
+      setOccurredDate(localDate());
       setShowForm(false);
       await load();
     } catch (cause) {
@@ -102,7 +105,9 @@ export default function MedicalRecordsScreen() {
         </View>
         <Text style={styles.label}>Judul *</Text>
         <TextInput value={title} onChangeText={setTitle} placeholder="Contoh: Pemeriksaan rutin" style={styles.input} placeholderTextColor={colors.textMuted} maxLength={180} />
-        <Text style={styles.label}>Tanggal kejadian (YYYY-MM-DD) *</Text>\n        <TextInput value={occurredDate} onChangeText={setOccurredDate} placeholder="2026-11-30" style={styles.input} placeholderTextColor={colors.textMuted} />\n        <Text style={styles.label}>Keterangan</Text>
+        <Text style={styles.label}>Tanggal kejadian (YYYY-MM-DD) *</Text>
+        <TextInput value={occurredDate} onChangeText={setOccurredDate} placeholder="2026-11-30" style={styles.input} placeholderTextColor={colors.textMuted} />
+        <Text style={styles.label}>Keterangan</Text>
         <TextInput value={description} onChangeText={setDescription} placeholder="Ringkasan hasil atau keluhan" style={[styles.input, styles.multiline]} multiline maxLength={20000} placeholderTextColor={colors.textMuted} />
         <Text style={styles.label}>Nama sumber (opsional)</Text>
         <TextInput value={sourceName} onChangeText={setSourceName} placeholder="Nama dokumen atau sumber" style={styles.input} placeholderTextColor={colors.textMuted} />
