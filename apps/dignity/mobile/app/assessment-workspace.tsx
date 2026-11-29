@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Screen } from '@/components/dignity/Screen';
@@ -18,8 +18,9 @@ function payload<T>(value: unknown): T {
 export default function AssessmentWorkspaceScreen() {
   const api = useNexoraApi();
   const { organization } = useOrganization();
-  const [learnerId, setLearnerId] = useState('');
-  const [outcomeKey, setOutcomeKey] = useState('');
+  const params = useLocalSearchParams<{ evidenceId?: string; outcomeKey?: string }>();
+  const evidenceId = typeof params.evidenceId === 'string' ? params.evidenceId : '';
+  const outcomeKey = typeof params.outcomeKey === 'string' ? params.outcomeKey : '';
   const [rubric, setRubric] = useState<Rubric | null>(null);
   const [scores, setScores] = useState<Record<string, number>>({});
   const [level, setLevel] = useState(3);
@@ -32,7 +33,7 @@ export default function AssessmentWorkspaceScreen() {
   const [notice, setNotice] = useState<string | null>(null);
 
   const loadRubric = useCallback(async () => {
-    if (!outcomeKey.trim()) { setError('Masukkan outcome key terlebih dahulu.'); return; }
+    if (!evidenceId || !outcomeKey.trim()) { setError('Buka penilaian dari bukti yang sudah diverifikasi.'); return; }
     setLoadingRubric(true); setError(null); setNotice(null); setRubric(null); setScores({});
     try {
       const response = await api.request<Rubric>('/api/v1/learning/rubrics/?outcomeKey=' + encodeURIComponent(outcomeKey.trim()));
@@ -42,14 +43,20 @@ export default function AssessmentWorkspaceScreen() {
       setScores(Object.fromEntries(next.criteria.map((item) => [item.key, 3])));
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Tidak dapat memuat rubrik.'); }
     finally { setLoadingRubric(false); }
-  }, [api, outcomeKey]);
+  }, [api, evidenceId, outcomeKey]);
 
   useEffect(() => { setRubric(null); setScores({}); }, [organization?.id]);
 
+  useEffect(() => {
+    if (evidenceId && outcomeKey) void loadRubric();
+    else setError('Pilih bukti terverifikasi dari ruang review untuk memulai penilaian.');
+  }, [evidenceId, loadRubric, outcomeKey]);
+
   const submit = useCallback(async () => {
     if (!organization) { setError('Pilih organisasi terlebih dahulu.'); return; }
+    if (!evidenceId) { setError('Bukti sumber penilaian tidak tersedia.'); return; }
     if (!rubric) { setError('Muat rubrik outcome terlebih dahulu.'); return; }
-    if (!learnerId.trim() || !rationale.trim()) { setError('Learner ID dan alasan penilaian wajib diisi.'); return; }
+    if (!rationale.trim()) { setError('Alasan penilaian wajib diisi.'); return; }
     if (rubric.criteria.some((item) => !Number.isInteger(scores[item.key]) || scores[item.key] < 1 || scores[item.key] > 5)) {
       setError('Berikan skor 1–5 untuk setiap kriteria.'); return;
     }
@@ -58,7 +65,7 @@ export default function AssessmentWorkspaceScreen() {
       await api.request('/api/v1/learning/organizations/' + organization.id + '/mastery/assess/', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          learnerId: learnerId.trim(), outcomeKey: rubric.outcomeKey, level, status: assessmentStatus,
+          evidenceId, level, status: assessmentStatus,
           assessmentMethod: method.trim(), rationale: rationale.trim(), criterionScores: scores,
         }),
       });
@@ -66,7 +73,7 @@ export default function AssessmentWorkspaceScreen() {
       setRationale('');
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Penilaian gagal disimpan.'); }
     finally { setSaving(false); }
-  }, [api, assessmentStatus, learnerId, level, method, organization, rationale, rubric, scores]);
+  }, [api, assessmentStatus, evidenceId, level, method, organization, rationale, rubric, scores]);
 
   return <Screen>
     <ScrollView contentContainerStyle={styles.content}>
@@ -80,11 +87,12 @@ export default function AssessmentWorkspaceScreen() {
       </SurfaceCard>
       <Text style={styles.sectionTitle}>Subjek dan outcome</Text>
       <SurfaceCard style={styles.form}>
-        <Text style={styles.label}>Learner ID</Text>
-        <TextInput value={learnerId} onChangeText={setLearnerId} autoCapitalize="none" placeholder="UUID peserta" placeholderTextColor={colors.muted} style={styles.input} />
+        <Text style={styles.label}>Evidence source</Text>
+        <Text selectable style={styles.detail}>{evidenceId || 'No verified evidence selected'}</Text>
         <Text style={styles.label}>Outcome key</Text>
-        <TextInput value={outcomeKey} onChangeText={setOutcomeKey} autoCapitalize="none" placeholder="mis. critical-thinking-evaluate-claim" placeholderTextColor={colors.muted} style={styles.input} />
-        <Pressable disabled={loadingRubric} onPress={() => void loadRubric()} style={styles.secondaryButton}><Text style={styles.secondaryText}>{loadingRubric ? 'Memuat rubrik…' : 'Muat rubrik aktif'}</Text></Pressable>
+        <Text selectable style={styles.detail}>{outcomeKey || 'Not available'}</Text>
+        <Text style={styles.detail}>Learner and outcome are resolved by the server from this evidence record. Client-supplied identity fields are not trusted.</Text>
+        <Pressable disabled={loadingRubric || !evidenceId || !outcomeKey} onPress={() => void loadRubric()} style={styles.secondaryButton}><Text style={styles.secondaryText}>{loadingRubric ? 'Memuat rubrik…' : 'Muat ulang rubrik aktif'}</Text></Pressable>
       </SurfaceCard>
       {rubric ? <>
         <Text style={styles.sectionTitle}>{rubric.outcomeTitle}</Text>
