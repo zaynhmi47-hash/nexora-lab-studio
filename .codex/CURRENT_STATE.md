@@ -351,3 +351,23 @@ Validation status at update time:
 - GitHub Actions was triggered for PR #47. Frontend typecheck, backend, isolated environment and guardrail jobs were still running; no passing result is claimed.
 - Local Expo runtime/device build, local Django tests, migration checks and end-to-end identity/API integration have not been executed in this session.
 - Nexora Health is not production-ready. Remaining priorities: review CI results, complete identity/session wiring, add bounded pagination and query-efficient audit handling, consent UX, private attachment storage, retention/export/deletion, vital measurements, medication and device workflows, and security/privacy review.
+
+
+### Nexora Health CI validation update (2026-11-29)
+
+Latest verified results on PR #47:
+- Health mobile workspace: pnpm frozen-lockfile installation succeeded and the dedicated Expo/TypeScript typecheck passed.
+- Health-only backend regression job: **22 passed**.
+- Django system checks: passed.
+- Migration consistency check: passed.
+- Backend Ruff including `apps/health`: passed.
+- Combined feature-domain suite: **142 passed, 6 failed**. All six reported failures are in existing Nexverse manuscript/upload tests; none are Health tests. The separate Health-only job passes independently.
+- Repository-wide CI is therefore not green yet because Nexverse regression failures remain. Do not attribute those failures to Nexora Health.
+
+Additional validation fixes discovered during this audit:
+- Nexverse upload API imported `Q` from the wrong Django module; corrected to `django.db.models`.
+- `pypdf` was present in the top-level requirements but missing from the base dependency set while Nexverse imports its PDF processor during URL loading; added it to base requirements.
+- Corrected existing Nexverse Ruff findings (migration import placement and unused imports) so the changed-domain lint step could complete.
+- Corrected the Health API client's trailing-slash regex after the first Health typecheck caught a TypeScript syntax error.
+
+PR #47 remains open and draft; no merge to main has occurred. The mobile app is still a foundation, not a production-ready clinical application. Authentication provider wiring, live API integration, web client, pagination/query optimization, attachment lifecycle, vitals, medication, device integration, consent UX and privacy/security review remain outstanding.
