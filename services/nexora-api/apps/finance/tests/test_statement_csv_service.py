@@ -45,7 +45,7 @@ class FinanceStatementCSVServiceTests(SimpleTestCase):
     def test_preview_reports_invalid_rows_without_partial_import_permission(self):
         result = FinanceStatementCSVService.preview(
             csv_text="Tanggal,Nominal,Jenis\ninvalid,0,Debit\n",
-            mapping=self.mapping,
+            mapping={"date": "Tanggal", "amount": "Nominal", "direction": "Jenis"},
         )
         self.assertFalse(result["can_import"])
         self.assertEqual(result["error_count"], 1)
@@ -61,7 +61,7 @@ class FinanceStatementCSVServiceTests(SimpleTestCase):
     def test_preview_rejects_unsupported_direction(self):
         result = FinanceStatementCSVService.preview(
             csv_text="Tanggal,Nominal,Jenis\n29/11/2026,1000,unknown\n",
-            mapping=self.mapping,
+            mapping={"date": "Tanggal", "amount": "Nominal", "direction": "Jenis"},
         )
         self.assertFalse(result["can_import"])
         self.assertIn("Unsupported direction", result["errors"][0]["message"])
