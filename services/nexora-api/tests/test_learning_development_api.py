@@ -103,8 +103,17 @@ def test_assessment_history_is_private_to_learner():
     other = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, email="history-other@example.com")
     assessor = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, email="history-assessor@example.com")
     outcome = create_outcome("history-outcome")
+    evidence = LearningEvidence.objects.create(
+        user=owner,
+        outcome=outcome,
+        evidence_type=LearningEvidence.EvidenceType.PROJECT,
+        title="Verified assessment artifact",
+        status=LearningEvidence.Status.VERIFIED,
+        reviewed_by=assessor,
+        reviewed_at=timezone.now(),
+    )
     LearningMasteryAssessmentEvent.objects.create(
-        user=owner, outcome=outcome, level=3, status="verified",
+        user=owner, outcome=outcome, evidence=evidence, level=3, status="verified",
         assessment_method="portfolio_review", rationale="Clear evidence of application.",
         assessed_by=assessor, assessed_at=timezone.now(), rubric_version=2, criterion_scores={"reasoning": 4},
     )
@@ -119,6 +128,7 @@ def test_assessment_history_is_private_to_learner():
     client.force_authenticate(user=owner)
     owner_history = client.get("/api/v1/learning/assessment-history/")
     assert owner_history.status_code == 200
+    assert owner_history.json()[0]["evidenceId"] == str(evidence.id)
     assert owner_history.json()[0]["rubricVersion"] == 2
     assert owner_history.json()[0]["criterionScores"] == {"reasoning": 4}
 
