@@ -7,6 +7,7 @@ from apps.core.api.response import success_response
 from apps.finance.api.ledger_views import FinanceAccountLedgerAPIView
 from apps.finance.models import FinanceReconciliationEvent, FinanceStatementImport, FinanceStatementLine, FinanceTransaction
 from apps.finance.services.reconciliation_service import FinanceReconciliationService
+from apps.finance.services.statement_csv_service import FinanceStatementCSVService
 
 
 class FinanceStatementLineInputSerializer(serializers.Serializer):
@@ -77,6 +78,24 @@ class FinanceReconciliationEventSerializer(serializers.ModelSerializer):
 class FinanceManualMatchInputSerializer(serializers.Serializer):
     transaction_id = serializers.UUIDField()
     reason = serializers.CharField(min_length=3, max_length=500)
+
+
+class FinanceStatementCSVPreviewInputSerializer(serializers.Serializer):
+    csv_text = serializers.CharField(max_length=2 * 1024 * 1024)
+    mapping = serializers.DictField(child=serializers.CharField(allow_blank=True), allow_empty=False)
+
+
+class FinanceStatementCSVPreviewAPIView(FinanceAccountLedgerAPIView):
+    def post(self, request, account_id):
+        FinanceReconciliationAPIView()._write_account(request, account_id)
+        payload = FinanceStatementCSVPreviewInputSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        try:
+            result = FinanceStatementCSVService.preview(**payload.validated_data)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(getattr(exc, "message_dict", exc.messages)) from exc
+        result.pop("rows", None)
+        return success_response(result)
 
 
 class FinanceReconciliationAPIView(FinanceAccountLedgerAPIView):
