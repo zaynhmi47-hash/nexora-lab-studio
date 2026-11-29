@@ -70,7 +70,7 @@ class FinanceReversalServiceTests(TestCase):
 
     def test_reversal_cannot_be_reversed_again(self):
         reversal = self.reverse()
-        with self.assertRaises(ValidationError):
+        with self.assertRaises(ValidationException):
             FinanceReversalService.reverse_transaction(
                 transaction_id=reversal.pk,
                 idempotency_key="reverse-of-reversal",
