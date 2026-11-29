@@ -40,6 +40,9 @@ export default function FinanceReconciliationScreen() {
   const [descriptionColumn, setDescriptionColumn] = useState('Keterangan');
   const [referenceColumn, setReferenceColumn] = useState('Referensi');
   const [externalIdColumn, setExternalIdColumn] = useState('ID Transaksi');
+  const [dateFormat, setDateFormat] = useState('');
+  const [decimalSeparator, setDecimalSeparator] = useState('');
+  const [thousandsSeparator, setThousandsSeparator] = useState('');
   const [csvPreview, setCsvPreview] = useState<FinanceCSVPreview | null>(null);
   const [csvBusy, setCsvBusy] = useState(false);
 
@@ -67,6 +70,9 @@ export default function FinanceReconciliationScreen() {
     description: descriptionColumn.trim(),
     reference: referenceColumn.trim(),
     external_id: externalIdColumn.trim(),
+    date_format: dateFormat.trim(),
+    decimal_separator: decimalSeparator,
+    thousands_separator: thousandsSeparator,
   });
 
   const runCsvPreview = async () => {
@@ -195,6 +201,9 @@ export default function FinanceReconciliationScreen() {
             <Field label="Description column (optional)" value={descriptionColumn} onChangeText={setDescriptionColumn} placeholder="Keterangan" styles={styles} />
             <Field label="Reference column (optional)" value={referenceColumn} onChangeText={setReferenceColumn} placeholder="Referensi" styles={styles} />
             <Field label="External ID column (optional)" value={externalIdColumn} onChangeText={setExternalIdColumn} placeholder="ID Transaksi" styles={styles} />
+            <Field label="Date format (optional)" value={dateFormat} onChangeText={setDateFormat} placeholder="%d/%m/%Y" styles={styles} />
+            <Field label="Decimal separator (optional)" value={decimalSeparator} onChangeText={setDecimalSeparator} placeholder=", or ." styles={styles} />
+            <Field label="Thousands separator (optional)" value={thousandsSeparator} onChangeText={setThousandsSeparator} placeholder=". or ," styles={styles} />
             <Pressable disabled={csvBusy} onPress={() => void runCsvPreview()} style={styles.secondary}>{csvBusy ? <ActivityIndicator color={theme.colors.primary} /> : <Text style={styles.action}>Preview CSV</Text>}</Pressable>
             {csvPreview ? (
               <View style={styles.candidates}>
