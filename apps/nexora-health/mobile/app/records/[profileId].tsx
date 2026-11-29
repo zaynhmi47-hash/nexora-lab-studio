@@ -18,7 +18,7 @@ const recordTypes: { value: CreateMedicalRecord['record_type']; label: string }[
 ];
 
 const recordTypeLabel = (value: string) => recordTypes.find(item => item.value === value)?.label ?? value;
-const dateLabel = (value: string) => new Date(value).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+const dateLabel = (value: string) => new Date(value).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });\nconst localDate = () => { const date = new Date(); return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0'); };
 
 export default function MedicalRecordsScreen() {
   const { profileId } = useLocalSearchParams<{ profileId: string }>();
@@ -32,7 +32,7 @@ export default function MedicalRecordsScreen() {
   const [description, setDescription] = useState('');
   const [sourceName, setSourceName] = useState('');
   const [facility, setFacility] = useState('');
-  const [clinician, setClinician] = useState('');
+  const [clinician, setClinician] = useState('');\n  const [occurredDate, setOccurredDate] = useState(localDate());
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -60,7 +60,7 @@ export default function MedicalRecordsScreen() {
         record_type: type,
         title: title.trim(),
         description: description.trim(),
-        occurred_at: new Date().toISOString(),
+        occurred_at: new Date(occurredDate + 'T12:00:00').toISOString(),
         source_type: 'patient_reported',
         source_name: sourceName.trim(),
         facility_name: facility.trim(),
@@ -102,7 +102,7 @@ export default function MedicalRecordsScreen() {
         </View>
         <Text style={styles.label}>Judul *</Text>
         <TextInput value={title} onChangeText={setTitle} placeholder="Contoh: Pemeriksaan rutin" style={styles.input} placeholderTextColor={colors.textMuted} maxLength={180} />
-        <Text style={styles.label}>Keterangan</Text>
+        <Text style={styles.label}>Tanggal kejadian (YYYY-MM-DD) *</Text>\n        <TextInput value={occurredDate} onChangeText={setOccurredDate} placeholder="2026-11-30" style={styles.input} placeholderTextColor={colors.textMuted} />\n        <Text style={styles.label}>Keterangan</Text>
         <TextInput value={description} onChangeText={setDescription} placeholder="Ringkasan hasil atau keluhan" style={[styles.input, styles.multiline]} multiline maxLength={20000} placeholderTextColor={colors.textMuted} />
         <Text style={styles.label}>Nama sumber (opsional)</Text>
         <TextInput value={sourceName} onChangeText={setSourceName} placeholder="Nama dokumen atau sumber" style={styles.input} placeholderTextColor={colors.textMuted} />
@@ -110,7 +110,7 @@ export default function MedicalRecordsScreen() {
         <TextInput value={facility} onChangeText={setFacility} placeholder="Nama klinik / rumah sakit" style={styles.input} placeholderTextColor={colors.textMuted} />
         <Text style={styles.label}>Tenaga medis (opsional)</Text>
         <TextInput value={clinician} onChangeText={setClinician} placeholder="Nama dokter / tenaga medis" style={styles.input} placeholderTextColor={colors.textMuted} />
-        <Text style={styles.sourceNote}>Waktu kejadian dicatat pada saat formulir disimpan.</Text>
+        <Text style={styles.sourceNote}>Tanggal kejadian dapat berbeda dari waktu pencatatan.</Text>
         <Pressable onPress={() => void create()} disabled={saving} style={[styles.saveButton, saving && { opacity: 0.6 }]}>
           {saving ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.saveText}>Simpan catatan</Text>}
         </Pressable>
