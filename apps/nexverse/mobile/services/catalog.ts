@@ -221,3 +221,29 @@ export function getNexverseApiErrorMessage(error: unknown) {
   }
   return 'Terjadi kesalahan yang tidak diketahui. Coba lagi.';
 }
+
+
+export type PublishedDocumentAccess = {
+  url: string;
+  filename: string;
+  contentType: 'application/pdf' | 'application/epub+zip';
+  expiresAt: string;
+  expiresInSeconds: number;
+};
+
+export async function getPublishedDocument(workSlug: string): Promise<PublishedDocumentAccess> {
+  let accessToken: string | null;
+  try {
+    accessToken = await getNexoraCoreAccessToken();
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('Konfigurasi Firebase belum lengkap')) {
+      accessToken = null;
+    } else {
+      throw error;
+    }
+  }
+  return request<PublishedDocumentAccess>(
+    '/nexverse/works/' + encodeURIComponent(workSlug) + '/document/',
+    accessToken,
+  );
+}
