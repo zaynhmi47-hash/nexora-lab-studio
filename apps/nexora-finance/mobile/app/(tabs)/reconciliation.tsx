@@ -1,0 +1,228 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+
+import { AdaptiveHeader, ResponsiveContainer, ResponsiveScaffold } from '@/components/layout';
+import { useFinanceReconciliationApi } from '@/lib/features/accounts/financeReconciliationApi';
+import type { FinanceReconciliationCandidate, FinanceStatementLine } from '@/lib/features/accounts/financeReconciliationApi';
+import { useTheme } from '@/lib/theme';
+
+const money = (amount: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(amount);
+const todayIso = () => new Date().toISOString();
+
+export default function FinanceReconciliationScreen() {
+  const params = useLocalSearchParams<{ accountId: string }>();
+  const accountId = Array.isArray(params.accountId) ? params.accountId[0] : params.accountId;
+  const router = useRouter();
+  const { theme } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
+  const { getReconciliation, importStatement, autoMatch, manualMatch } = useFinanceReconciliationApi(accountId ?? '');
+  const [lines, setLines] = useState<FinanceStatementLine[]>([]);
+  const [candidates, setCandidates] = useState<FinanceReconciliationCandidate[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [matching, setMatching] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [sourceName, setSourceName] = useState('Bank statement');
+  const [externalId, setExternalId] = useState('');
+  const [transactionDate, setTransactionDate] = useState(todayIso().slice(0, 16));
+  const [direction, setDirection] = useState<'income' | 'expense'>('expense');
+  const [amount, setAmount] = useState('');
+  const [reference, setReference] = useState('');
+  const [description, setDescription] = useState('');
+  const [selectedLine, setSelectedLine] = useState<string | null>(null);
+  const [reason, setReason] = useState('Verified against the original bank statement.');
+
+  const refresh = useCallback(async () => {
+    if (!accountId) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await getReconciliation();
+      setLines(result.lines);
+      setCandidates(result.candidate_transactions);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to load reconciliation data.');
+    } finally {
+      setLoading(false);
+    }
+  }, [accountId, getReconciliation]);
+
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  const submitImport = async () => {
+    const amountValue = Number(amount);
+    if (!sourceName.trim() || !Number.isSafeInteger(amountValue) || amountValue <= 0) {
+      setError('Enter a source name and a valid positive amount in rupiah.');
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      await importStatement({
+        source_name: sourceName.trim(),
+        lines: [{
+          external_id: externalId.trim(),
+          transaction_date: new Date(transactionDate).toISOString(),
+          direction,
+          amount_minor: amountValue,
+          currency: 'IDR',
+          reference: reference.trim(),
+          description: description.trim(),
+        }],
+      });
+      setAmount('');
+      setExternalId('');
+      setReference('');
+      setDescription('');
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to import statement line.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const runAutoMatch = async () => {
+    setMatching(true);
+    setError(null);
+    try {
+      const result = await autoMatch();
+      await refresh();
+      setError('Auto-match result: ' + result.matched + ' matched, ' + result.unmatched + ' unmatched, ' + result.ambiguous + ' ambiguous.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Automatic matching failed.');
+    } finally {
+      setMatching(false);
+    }
+  };
+
+  const runManualMatch = async (transaction: FinanceReconciliationCandidate) => {
+    if (!selectedLine) return;
+    setMatching(true);
+    setError(null);
+    try {
+      await manualMatch(selectedLine, transaction.id, reason);
+      setSelectedLine(null);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Manual matching failed.');
+    } finally {
+      setMatching(false);
+    }
+  };
+
+  const pending = lines.filter((line) => line.status === 'pending');
+  const matched = lines.filter((line) => line.status === 'matched');
+  const duplicates = lines.filter((line) => line.status === 'duplicate');
+
+  return (
+    <ResponsiveScaffold>
+      <ResponsiveContainer maxWidth={1000}>
+        <ScrollView contentContainerStyle={styles.content}>
+          <AdaptiveHeader title="Bank reconciliation" subtitle="Compare imported statement entries with posted Nexora transactions." />
+          <Pressable onPress={() => router.back()} style={styles.back}><Text style={styles.action}>Back to ledger</Text></Pressable>
+          {error ? <View style={styles.notice}><Text style={styles.noticeText}>{error}</Text></View> : null}
+          <View style={styles.summary}>
+            <Metric label="Pending" value={String(pending.length)} />
+            <Metric label="Matched" value={String(matched.length)} />
+            <Metric label="Duplicates" value={String(duplicates.length)} />
+          </View>
+          <View style={styles.section}>
+            <Text style={styles.heading}>Add statement entry</Text>
+            <Text style={styles.muted}>Initial input supports normalized statement rows. CSV/OFX bank-file parsing is a later adapter; this form does not connect directly to a bank.</Text>
+            <Field label="Source / bank" value={sourceName} onChangeText={setSourceName} placeholder="Bank or e-wallet name" styles={styles} />
+            <Field label="External transaction ID" value={externalId} onChangeText={setExternalId} placeholder="Optional bank transaction ID" styles={styles} />
+            <Field label="Transaction date" value={transactionDate} onChangeText={setTransactionDate} placeholder="YYYY-MM-DDTHH:mm" styles={styles} />
+            <Text style={styles.label}>Direction</Text>
+            <View style={styles.row}>
+              <Choice active={direction === 'expense'} label="Expense / debit" onPress={() => setDirection('expense')} styles={styles} />
+              <Choice active={direction === 'income'} label="Income / credit" onPress={() => setDirection('income')} styles={styles} />
+            </View>
+            <Field label="Amount (IDR)" value={amount} onChangeText={setAmount} placeholder="250000" keyboardType="numeric" styles={styles} />
+            <Field label="Bank reference" value={reference} onChangeText={setReference} placeholder="Optional reference" styles={styles} />
+            <Field label="Description" value={description} onChangeText={setDescription} placeholder="Statement description" styles={styles} />
+            <Pressable disabled={saving} onPress={() => void submitImport()} style={styles.primary}>{saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Import statement row</Text>}</Pressable>
+          </View>
+          <View style={styles.section}>
+            <View style={styles.headerRow}><Text style={styles.heading}>Reconciliation queue</Text><Pressable disabled={matching || pending.length === 0} onPress={() => void runAutoMatch()} style={styles.secondary}>{matching ? <ActivityIndicator color={theme.colors.primary} /> : <Text style={styles.action}>Auto-match</Text>}</Pressable></View>
+            {loading ? <ActivityIndicator color={theme.colors.primary} /> : lines.length === 0 ? <Text style={styles.muted}>No statement rows imported yet.</Text> : lines.map((line) => (
+              <View key={line.id} style={styles.lineCard}>
+                <View style={styles.headerRow}>
+                  <Text style={styles.lineTitle}>{line.description || line.reference || 'Statement transaction'}</Text>
+                  <Text style={line.status === 'matched' ? styles.good : line.status === 'duplicate' ? styles.bad : styles.pending}>{line.status}</Text>
+                </View>
+                <Text style={styles.muted}>{new Date(line.transaction_date).toLocaleString('id-ID')} · {line.direction}</Text>
+                <Text style={styles.amount}>{money(line.amount_minor)}</Text>
+                {line.status === 'pending' ? <Pressable onPress={() => setSelectedLine(selectedLine === line.id ? null : line.id)} style={styles.secondary}><Text style={styles.action}>{selectedLine === line.id ? 'Close manual match' : 'Match manually'}</Text></Pressable> : null}
+                {selectedLine === line.id ? (
+                  <View style={styles.candidates}>
+                    <Text style={styles.label}>Select the corresponding internal transaction</Text>
+                    <Field label="Audit reason" value={reason} onChangeText={setReason} placeholder="Reason for manual match" styles={styles} />
+                    {candidates.filter((item) => item.direction === line.direction && item.amount_minor === line.amount_minor && item.currency === line.currency).map((item) => (
+                      <Pressable key={item.id} disabled={matching} onPress={() => void runManualMatch(item)} style={styles.candidate}>
+                        <Text style={styles.lineTitle}>{item.description || 'Internal transaction'}</Text>
+                        <Text style={styles.muted}>{new Date(item.occurred_at).toLocaleString('id-ID')} · {item.reference || 'No reference'}</Text>
+                        <Text style={styles.amount}>{money(item.amount_minor)}</Text>
+                      </Pressable>
+                    ))}
+                    {candidates.filter((item) => item.direction === line.direction && item.amount_minor === line.amount_minor && item.currency === line.currency).length === 0 ? <Text style={styles.muted}>No exact amount and direction candidate is available.</Text> : null}
+                  </View>
+                ) : null}
+              </View>
+            ))}
+          </View>
+          <Text style={styles.footnote}>A match records a link and audit event. It does not create, edit, or post a financial transaction or journal.</Text>
+        </ScrollView>
+      </ResponsiveContainer>
+    </ResponsiveScaffold>
+  );
+}
+
+function Field({ label, value, onChangeText, placeholder, keyboardType = 'default', styles }: {
+  label: string; value: string; onChangeText: (value: string) => void; placeholder: string;
+  keyboardType?: 'default' | 'numeric'; styles: ReturnType<typeof createStyles>;
+}) {
+  return <View style={styles.field}><Text style={styles.label}>{label}</Text><TextInput value={value} onChangeText={onChangeText} placeholder={placeholder} keyboardType={keyboardType} style={styles.input} /></View>;
+}
+
+function Choice({ active, label, onPress, styles }: { active: boolean; label: string; onPress: () => void; styles: ReturnType<typeof createStyles> }) {
+  return <Pressable onPress={onPress} style={[styles.choice, active && styles.choiceActive]}><Text style={active ? styles.action : styles.label}>{label}</Text></Pressable>;
+}
+
+function Metric({ label, value }: { label: string; value: string }) {
+  return <View style={{ alignItems: 'center', flex: 1 }}><Text style={{ fontSize: 22, fontWeight: '900' }}>{value}</Text><Text style={{ fontSize: 12 }}>{label}</Text></View>;
+}
+
+function createStyles(theme: ReturnType<typeof useTheme>['theme']) {
+  return StyleSheet.create({
+    content: { paddingTop: 20, paddingBottom: 40, gap: 16 },
+    back: { alignSelf: 'flex-start', paddingVertical: 8 },
+    action: { color: theme.colors.primary, fontWeight: '800' },
+    section: { padding: 16, gap: 12, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 16, backgroundColor: theme.colors.surface },
+    heading: { color: theme.colors.text, fontSize: 18, fontWeight: '900' },
+    muted: { color: theme.colors.muted, fontSize: 12, lineHeight: 18 },
+    label: { color: theme.colors.textSecondary, fontSize: 12, fontWeight: '700' },
+    field: { gap: 6 },
+    input: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, color: theme.colors.text, backgroundColor: theme.colors.background },
+    row: { flexDirection: 'row', gap: 8 },
+    choice: { flex: 1, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 10, padding: 10, alignItems: 'center' },
+    choiceActive: { borderColor: theme.colors.primary, backgroundColor: theme.colors.primary + '14' },
+    primary: { minHeight: 44, borderRadius: 11, backgroundColor: theme.colors.primary, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
+    primaryText: { color: '#fff', fontWeight: '800' },
+    secondary: { alignSelf: 'flex-start', borderWidth: 1, borderColor: theme.colors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
+    summary: { flexDirection: 'row', borderWidth: 1, borderColor: theme.colors.border, borderRadius: 14, padding: 14, backgroundColor: theme.colors.surface },
+    headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+    lineCard: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: 12, padding: 12, gap: 8 },
+    lineTitle: { color: theme.colors.text, fontSize: 14, fontWeight: '800', flex: 1 },
+    amount: { color: theme.colors.text, fontSize: 15, fontWeight: '900' },
+    good: { color: theme.colors.success, fontSize: 11, fontWeight: '900' },
+    bad: { color: theme.colors.danger, fontSize: 11, fontWeight: '900' },
+    pending: { color: theme.colors.primary, fontSize: 11, fontWeight: '900' },
+    candidates: { gap: 10, paddingTop: 8 },
+    candidate: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: 10, padding: 10, gap: 4 },
+    notice: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: 10, padding: 12, backgroundColor: theme.colors.surface },
+    noticeText: { color: theme.colors.text, fontSize: 12 },
+    footnote: { color: theme.colors.muted, fontSize: 11, lineHeight: 17 },
+  });
+}
