@@ -13,6 +13,7 @@ from infrastructure.common.types import ObjectReference
 from infrastructure.firebase.registry import FirebaseProviderRegistry
 
 from .asset_processing import AssetValidationError, inspect_asset
+from .malware_scanner import MalwareDetected, scan_upload_bytes
 from .assets import NexverseUploadSession
 from .models import NexverseAssetProcessingJob
 
@@ -96,9 +97,16 @@ def process_pending_nexverse_asset_jobs(*, limit=20, max_attempts=5, lease_minut
                 job.save(update_fields=("status", "locked_at", "claim_token", "last_error", "updated_at"))
                 continue
 
+        NexverseUploadSession.objects.filter(pk=session.pk).update(
+            malware_scan_status="scanning",
+            malware_scanned_at=None,
+            malware_scan_engine="",
+        )
         stop_heartbeat, heartbeat_thread = _start_lease_heartbeat(
             job.pk, claim_token, lease_minutes
         )
+        scan_engine = ""
+        scan_completed_at = None
         try:
             reference = ObjectReference(
                 namespace="nexverse",
@@ -109,12 +117,38 @@ def process_pending_nexverse_asset_jobs(*, limit=20, max_attempts=5, lease_minut
                 raise AssetValidationError(
                     "Downloaded object size does not match the verified upload session."
                 )
+            scan_engine = scan_upload_bytes(data)
+            scan_completed_at = timezone.now()
             metadata = inspect_asset(
                 data,
                 asset_type=session.asset_type,
                 content_type=session.content_type,
                 filename=session.original_filename,
             )
+        except MalwareDetected as exc:
+            now = timezone.now()
+            message = str(exc)[:500]
+            with transaction.atomic():
+                claimed = NexverseAssetProcessingJob.objects.filter(
+                    pk=job.pk,
+                    status=NexverseAssetProcessingJob.Status.PROCESSING,
+                    claim_token=claim_token,
+                ).update(
+                    status=NexverseAssetProcessingJob.Status.FAILED,
+                    locked_at=None,
+                    claim_token=None,
+                    last_error="Malware detected; upload rejected.",
+                    updated_at=now,
+                )
+                if claimed:
+                    NexverseUploadSession.objects.filter(pk=session.pk).update(
+                        status=NexverseUploadSession.Status.REJECTED,
+                        malware_scan_status="infected",
+                        malware_scanned_at=now,
+                        malware_scan_engine="clamav",
+                        processing_error=message,
+                        updated_at=now,
+                    )
         except AssetValidationError as exc:
             message = str(exc)[:500]
             now = timezone.now()
@@ -133,6 +167,9 @@ def process_pending_nexverse_asset_jobs(*, limit=20, max_attempts=5, lease_minut
                 if claimed:
                     NexverseUploadSession.objects.filter(pk=session.pk).update(
                         status=NexverseUploadSession.Status.REJECTED,
+                        malware_scan_status="clean" if scan_engine else "pending",
+                        malware_scanned_at=scan_completed_at,
+                        malware_scan_engine=scan_engine,
                         processing_error=message,
                         updated_at=now,
                     )
@@ -161,6 +198,9 @@ def process_pending_nexverse_asset_jobs(*, limit=20, max_attempts=5, lease_minut
                 if claimed and exhausted:
                     NexverseUploadSession.objects.filter(pk=session.pk).update(
                         status=NexverseUploadSession.Status.FAILED,
+                        malware_scan_status="clean" if scan_engine else "pending",
+                        malware_scanned_at=scan_completed_at,
+                        malware_scan_engine=scan_engine,
                         processing_error="Processing failed after repeated attempts. Retry from Upload Center.",
                         updated_at=timezone.now(),
                     )
@@ -182,6 +222,9 @@ def process_pending_nexverse_asset_jobs(*, limit=20, max_attempts=5, lease_minut
                 if claimed:
                     NexverseUploadSession.objects.filter(pk=session.pk).update(
                         status=NexverseUploadSession.Status.READY,
+                        malware_scan_status="clean",
+                        malware_scanned_at=scan_completed_at,
+                        malware_scan_engine=scan_engine,
                         processing_metadata=metadata,
                         processing_error="",
                         processed_at=now,
