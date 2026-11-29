@@ -16,6 +16,39 @@ export type MedicalRecord = {
   verificationStatus: string;
 };
 
+export type VitalMeasurement = {
+  id: string;
+  profileId: string;
+  metric: VitalMetric;
+  value: string;
+  secondaryValue: string | null;
+  unit: string;
+  measuredAt: string;
+  sourceType: string;
+  sourceLabel: string;
+  notes: string;
+};
+
+export type VitalMetric =
+  | 'blood_pressure'
+  | 'heart_rate'
+  | 'body_temperature'
+  | 'body_weight'
+  | 'height'
+  | 'blood_glucose'
+  | 'oxygen_saturation';
+
+export type CreateVitalMeasurement = {
+  metric: VitalMetric;
+  value: string;
+  secondary_value?: string;
+  unit: string;
+  measured_at: string;
+  source_type: 'self_reported' | 'device' | 'clinician' | 'imported';
+  source_label?: string;
+  notes?: string;
+};
+
 type ApiEnvelope<T> = { data: T };
 
 let accessTokenProvider: (() => Promise<string | null>) | null = null;
@@ -29,7 +62,7 @@ function apiBaseUrl() {
   return value ? value.replace(/\/$/, '') : null;
 }
 
-async function request<T>(path: string): Promise<T> {
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const baseUrl = apiBaseUrl();
   if (!baseUrl) throw new Error('API URL belum dikonfigurasi.');
   if (!accessTokenProvider) throw new Error('Sesi Nexora belum dihubungkan.');
@@ -37,11 +70,22 @@ async function request<T>(path: string): Promise<T> {
   if (!token) throw new Error('Silakan masuk menggunakan akun Nexora.');
 
   const response = await fetch(`${baseUrl}/api/v1/health${path}`, {
-    headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+    ...init,
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Bearer ${token}`,
+      ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+      ...init.headers,
+    },
   });
   if (!response.ok) {
     if (response.status === 401) throw new Error('Sesi berakhir. Silakan masuk kembali.');
-    if (response.status === 404) throw new Error('Data kesehatan tidak ditemukan atau akses tidak diberikan.');
+    if (response.status === 403 || response.status === 404) throw new Error('Data kesehatan tidak ditemukan atau akses tidak diberikan.');
+    if (response.status === 400) {
+      const body = await response.json().catch(() => null);
+      const detail = body?.detail ?? body?.data ?? 'Data pengukuran tidak valid.';
+      throw new Error(typeof detail === 'string' ? detail : 'Periksa kembali nilai dan satuan pengukuran.');
+    }
     throw new Error(`Permintaan gagal (HTTP ${response.status}).`);
   }
   const body = (await response.json()) as ApiEnvelope<T>;
@@ -52,4 +96,11 @@ export const healthApi = {
   listProfiles: () => request<HealthProfile[]>('/profiles/'),
   listRecords: (profileId: string) =>
     request<MedicalRecord[]>(`/profiles/${encodeURIComponent(profileId)}/records/`),
+  listVitals: (profileId: string) =>
+    request<VitalMeasurement[]>(`/profiles/${encodeURIComponent(profileId)}/vitals/`),
+  createVital: (profileId: string, payload: CreateVitalMeasurement) =>
+    request<VitalMeasurement>(`/profiles/${encodeURIComponent(profileId)}/vitals/`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };
