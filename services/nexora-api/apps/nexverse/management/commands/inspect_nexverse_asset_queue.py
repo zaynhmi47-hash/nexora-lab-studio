@@ -5,7 +5,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db.models import Q
 from django.utils import timezone
 
-from apps.nexverse.models import NexverseAssetProcessingJob, NexverseManuscriptExtractionJob
+from apps.nexverse.models import NexverseAssetProcessingJob, NexverseManuscriptExtractionJob\nfrom apps.nexverse.assets import NexverseUploadSession
 
 
 class Command(BaseCommand):
@@ -51,6 +51,15 @@ class Command(BaseCommand):
                 status=NexverseAssetProcessingJob.Status.COMPLETED
             ).count(),
         }
+        upload_sessions = NexverseUploadSession.objects.filter(deleted_at__isnull=True)
+        summary["malwareScanPending"] = upload_sessions.filter(malware_scan_status="pending").count()
+        summary["malwareScanRunning"] = upload_sessions.filter(malware_scan_status="scanning").count()
+        summary["malwareScanClean"] = upload_sessions.filter(malware_scan_status="clean").count()
+        summary["malwareScanInfected"] = upload_sessions.filter(malware_scan_status="infected").count()
+        summary["malwareScanLegacyUnscanned"] = upload_sessions.filter(
+            malware_scan_status="legacy_unscanned"
+        ).count()
+
         extraction_jobs = NexverseManuscriptExtractionJob.objects.filter(deleted_at__isnull=True)
         summary["manuscriptExtractionQueued"] = extraction_jobs.filter(
             status=NexverseManuscriptExtractionJob.Status.QUEUED
