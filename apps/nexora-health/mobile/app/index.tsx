@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'expo-router';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '@/constants/theme';
@@ -12,6 +13,7 @@ const modules = [
 ];
 
 export default function HealthHomeScreen() {
+  const router = useRouter();
   const [profiles, setProfiles] = useState<HealthProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -56,7 +58,7 @@ export default function HealthHomeScreen() {
       {loading ? <View style={styles.stateCard}><ActivityIndicator color={colors.primary} /><Text style={styles.stateText}>Memuat profil...</Text></View> :
         error ? <View style={styles.stateCard}><Ionicons name="cloud-offline-outline" size={24} color={colors.warning} /><Text style={styles.stateText}>{error}</Text><Pressable onPress={() => { setLoading(true); void loadProfiles(); }} style={styles.retry}><Text style={styles.retryText}>Coba lagi</Text></Pressable></View> :
         profiles.length === 0 ? <View style={styles.stateCard}><Ionicons name="person-add-outline" size={25} color={colors.primary} /><Text style={styles.emptyTitle}>Belum ada profil</Text><Text style={styles.stateText}>Profil kesehatan akan muncul setelah dibuat melalui layanan Nexora Health.</Text></View> :
-        profiles.map(profile => <View key={profile.id} style={styles.profileCard}><View style={styles.avatar}><Ionicons name="person" size={20} color={colors.primary} /></View><View style={styles.profileInfo}><Text style={styles.profileName}>{profile.displayName}</Text><Text style={styles.profileMeta}>{profile.dateOfBirth ? `Tanggal lahir: ${profile.dateOfBirth}` : 'Tanggal lahir belum ditambahkan'}</Text></View><Ionicons name="chevron-forward" size={18} color={colors.textMuted} /></View>)
+        profiles.map(profile => <Pressable key={profile.id} onPress={() => router.push({ pathname: '/vitals/[profileId]', params: { profileId: profile.id } })} style={styles.profileCard}><View style={styles.avatar}><Ionicons name="person" size={20} color={colors.primary} /></View><View style={styles.profileInfo}><Text style={styles.profileName}>{profile.displayName}</Text><Text style={styles.profileMeta}>{profile.dateOfBirth ? `Tanggal lahir: ${profile.dateOfBirth}` : 'Tanggal lahir belum ditambahkan'}</Text><Text style={styles.openVitals}>Buka pemantauan vital</Text></View><Ionicons name="chevron-forward" size={18} color={colors.primary} /></Pressable>)
       }
 
       <View style={styles.sectionHeading}><View><Text style={styles.sectionTitle}>Layanan kesehatan</Text><Text style={styles.sectionSub}>Modul yang dikembangkan bertahap</Text></View></View>
@@ -91,6 +93,7 @@ const styles = StyleSheet.create({
   profileInfo: { flex: 1 },
   profileName: { color: colors.text, fontWeight: '700', fontSize: 14 },
   profileMeta: { color: colors.textMuted, fontSize: 11, marginTop: 4 },
+  openVitals: { color: colors.primary, fontSize: 10, fontWeight: '700', marginTop: 6 },
   moduleGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 11 },
   moduleCard: { width: '48%', flexGrow: 1, backgroundColor: colors.surface, borderRadius: 18, padding: 14, borderWidth: 1, borderColor: colors.border, minHeight: 166 },
   moduleIcon: { width: 38, height: 38, borderRadius: 13, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
