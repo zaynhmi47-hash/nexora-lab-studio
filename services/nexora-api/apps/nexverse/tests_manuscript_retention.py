@@ -79,3 +79,20 @@ class ManuscriptExtractionProcessTests(SimpleTestCase):
         )
         with self.assertRaisesRegex(ValueError, "8 MiB"):
             _extract_in_isolated_process(b"data", "text/plain", "draft.txt")
+
+
+
+class ManuscriptOCRBoundsTests(SimpleTestCase):
+    def test_native_text_pages_do_not_require_ocr_runtime(self):
+        from .manuscript_ocr import extract_scanned_pdf_pages
+
+        self.assertEqual(
+            extract_scanned_pdf_pages(b"unused", ["A" * 40, "Native PDF text"]),
+            {},
+        )
+
+    def test_rejects_more_than_fifty_scanned_pages(self):
+        from .manuscript_ocr import extract_scanned_pdf_pages
+
+        with self.assertRaisesRegex(ValueError, "lebih dari 50"):
+            extract_scanned_pdf_pages(b"unused", [""] * 51)
