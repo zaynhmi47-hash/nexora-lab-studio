@@ -57,6 +57,7 @@ export type ModerationDecisionResponse = {
   publicationStatus: string;
   reviewedAt: string;
   reviewNote: string;
+  documentPublished?: boolean;
 };
 
 type AccessTokenProvider = () => Promise<string | null>;
