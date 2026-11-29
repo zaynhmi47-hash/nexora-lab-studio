@@ -500,3 +500,12 @@ python manage.py inspect_nexverse_asset_queue --json
 - Creator Upload Center shows pending, scanning, clean and infected verdicts. Infected assets are rejected. Scanner outages are retried, never treated as clean. Signature names and raw scanner output are not returned to clients.
 - Existing ready uploads are marked legacy-unscanned by migration and must be rescanned from Upload Center before manuscript extraction/import. Both extraction and import APIs require a clean verdict.
 - The original object remains in private Storage; this workflow is quarantine-by-access-control, not a separate physical quarantine bucket. ClamAV is one defense layer, not a substitute for structural validation, moderation or authorization.
+
+
+## Secure asset delivery and preview
+
+- The upload-session creation response returns `storagePath` only because the mobile client needs it for the direct Firebase upload. The creator upload library, completion response, processing response and preview response do not expose the internal object path.
+- `GET /api/v1/nexverse/creator/uploads/{session_id}/preview/` is authenticated and owner-scoped. It issues a five-minute Firebase signed GET URL only when the asset belongs to the requesting creator, is `ready`, and has a `clean` ClamAV verdict.
+- The mobile Upload Center exposes inline preview for PDF and image assets through the short-lived URL. EPUB and TXT remain on the manuscript extraction/review flow; they are not advertised as inline previews.
+- Missing ownership, deleted assets, legacy-unscanned files, infected files, and assets not yet ready do not receive a URL. Provider failures return a generic unavailable response without leaking Storage paths or provider errors.
+- Signed URLs are bearer capabilities until expiry. Do not log or persist them. For highly sensitive content, a future authenticated streaming proxy or CDN tokenized delivery layer may be preferable; this endpoint is currently creator-preview only and does not replace reader publication/entitlement delivery.
