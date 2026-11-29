@@ -184,3 +184,13 @@ The command deliberately excludes `last_error`, claim tokens, storage paths, fil
 - Schedule the cleanup command in production. The storage adapter currently exposes object-level exists, download and delete, but no prefix-list operation; this stage therefore does not claim to sweep unreferenced claim-specific orphan objects. Best-effort stale-worker deletion and operational monitoring remain necessary.
 - The 30-day period is a retention policy for temporary extraction previews, not a permanent manuscript archive. Authors should explicitly import desired chapters into their draft work before the result expires; they can start extraction again if needed.
 - Manuscript parsing now runs in a separate Python child process with a hard 90-second wall-clock timeout. The parent worker terminates a timed-out child, records the attempt as a transient failure, and uses the existing bounded retry/backoff policy. The child process also enforces the 50 MiB input and 8 MiB serialized-output limits; subprocess invocation does not use a shell. This is a time bound, not an OS-level memory/CPU quota or malware sandbox.
+
+
+## Scanned PDF OCR operations
+
+- OCR runs inside the existing isolated manuscript parser child process. It is applied only to pages whose native extracted text is shorter than 40 characters; pages with normal embedded text bypass OCR. This supports scanned-only and mixed digital/scanned PDFs.
+- Install the Python packages from `services/nexora-api/requirements.txt` and install the Tesseract system executable plus language packs on every extraction worker. The Python package `pytesseract` does not install the Tesseract executable.
+- Default language is `eng+ind`, configurable through `NEXVERSE_OCR_LANG`. Ensure both language packs exist on the host or configure an available language. Missing Tesseract is a terminal configuration error; transient engine failures are retried by the existing extraction queue.
+- Resource limits are 50 OCR pages, 144 DPI, 16 million rendered pixels per page, 10 seconds per page, 50 MiB input and 90 seconds total child-process wall time. The parser rejects documents exceeding the OCR page cap instead of silently omitting scanned pages.
+- OCR output is an editable draft proposal, not trusted publication content. Image-only pages with poor scan quality may still produce empty or inaccurate text. Human review remains mandatory.
+- The 90-second process timeout is not an OS memory/CPU quota or a malware sandbox. Deploy extraction workers with container/process memory and CPU limits, and keep malware scanning as a separate pre-publication control.
