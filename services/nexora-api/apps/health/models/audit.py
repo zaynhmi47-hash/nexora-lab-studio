@@ -24,6 +24,11 @@ class HealthAccessAuditEvent(UUIDModel, TimestampedModel):
         RECORD_UPDATED = "record.updated", "Medical record updated"
         VITAL_READ = "vital.read", "Vital measurement read"
         VITAL_CREATED = "vital.created", "Vital measurement created"
+        MEDICATION_READ = "medication.read", "Medication read"
+        MEDICATION_CREATED = "medication.created", "Medication created"
+        MEDICATION_UPDATED = "medication.updated", "Medication updated"
+        DOSE_READ = "dose.read", "Medication dose log read"
+        DOSE_LOGGED = "dose.logged", "Medication dose logged"
 
     objects = ImmutableAuditQuerySet.as_manager()
 
