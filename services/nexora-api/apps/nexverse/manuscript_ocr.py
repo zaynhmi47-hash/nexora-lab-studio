@@ -31,18 +31,18 @@ def extract_scanned_pdf_pages(data: bytes, page_texts: list[str]) -> dict[int, s
         )
 
     try:
-        import fitz
+        import pypdfium2 as pdfium
         from PIL import Image
         import pytesseract
     except ImportError as exc:
         raise ValueError(
-            "Komponen OCR belum terpasang. Pasang dependensi PyMuPDF, Pillow, "
+            "Komponen OCR belum terpasang. Pasang dependensi pypdfium2, Pillow, "
             "pytesseract, dan binary Tesseract pada worker."
         ) from exc
 
     language = os.environ.get("NEXVERSE_OCR_LANG", "eng+ind").strip() or "eng"
     try:
-        document = fitz.open(stream=data, filetype="pdf")
+        document = pdfium.PdfDocument(data)
     except Exception as exc:
         raise ValueError("PDF tidak dapat dirender untuk OCR.") from exc
 
@@ -53,21 +53,20 @@ def extract_scanned_pdf_pages(data: bytes, page_texts: list[str]) -> dict[int, s
     extracted: dict[int, str] = {}
     try:
         for index in targets:
-            page = document.load_page(index)
+            page = document[index]
             scale = OCR_DPI / 72
-            bounds = page.rect
-            estimated_pixels = math.ceil(bounds.width * scale) * math.ceil(bounds.height * scale)
+            page_width, page_height = page.get_size()
+            estimated_pixels = math.ceil(page_width * scale) * math.ceil(page_height * scale)
             if estimated_pixels > MAX_RENDER_PIXELS:
                 raise ValueError(
                     f"Resolusi halaman {index + 1} terlalu besar untuk OCR."
                 )
-            pixmap = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
-            if pixmap.width * pixmap.height > MAX_RENDER_PIXELS:
+            bitmap = page.render(scale=scale)
+            if bitmap.width * bitmap.height > MAX_RENDER_PIXELS:
                 raise ValueError(
                     f"Resolusi halaman {index + 1} terlalu besar untuk OCR."
                 )
-            image_bytes = pixmap.tobytes("png")
-            with Image.open(BytesIO(image_bytes)) as image:
+            with bitmap.to_pil() as image:
                 try:
                     text = pytesseract.image_to_string(
                         image, lang=language, config="--psm 3",
