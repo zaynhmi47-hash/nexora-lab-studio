@@ -19,7 +19,8 @@ export type UploadProcessingJob = {
 
 export type UploadMalwareScan = {
   status: 'pending' | 'scanning' | 'clean' | 'infected' | 'legacy_unscanned';
-  scannedAt: string | null;\n  engine: string | null;
+  scannedAt: string | null;
+  engine: string | null;
 };
 
 export type UploadLibraryItem = {
