@@ -319,8 +319,9 @@ class NexverseAssetProcessingApiTests(APITestCase):
         self.assertNotIn("lastError", item["processingJob"])
         self.assertEqual(job.status, NexverseAssetProcessingJob.Status.QUEUED)
 
+    @patch("apps.nexverse.processing_worker.scan_upload_bytes", return_value="clamav")
     @patch("apps.nexverse.processing_worker.FirebaseProviderRegistry")
-    def test_valid_utf8_manuscript_is_processed_by_background_worker(self, registry):
+    def test_valid_utf8_manuscript_is_processed_by_background_worker(self, registry, scanner):
         data = b"Hello Nexverse\nThis is a chapter."
         session = self.make_uploaded_session(data=data)
         self.queue_processing(session)
@@ -337,8 +338,9 @@ class NexverseAssetProcessingApiTests(APITestCase):
         self.assertIsNotNone(session.processed_at)
         self.assertEqual(job.status, NexverseAssetProcessingJob.Status.COMPLETED)
 
+    @patch("apps.nexverse.processing_worker.scan_upload_bytes", return_value="clamav")
     @patch("apps.nexverse.processing_worker.FirebaseProviderRegistry")
-    def test_expired_worker_claim_cannot_overwrite_new_claim_result(self, registry):
+    def test_expired_worker_claim_cannot_overwrite_new_claim_result(self, registry, scanner):
         data = b"Valid manuscript data."
         session = self.make_uploaded_session(data=data)
         job = self.queue_processing(session)
@@ -363,8 +365,9 @@ class NexverseAssetProcessingApiTests(APITestCase):
         self.assertNotEqual(job.claim_token, original_token)
         self.assertIsNone(session.processed_at)
 
+    @patch("apps.nexverse.processing_worker.scan_upload_bytes", return_value="clamav")
     @patch("apps.nexverse.processing_worker.FirebaseProviderRegistry")
-    def test_mime_spoofed_pdf_is_rejected_by_worker(self, registry):
+    def test_mime_spoofed_pdf_is_rejected_by_worker(self, registry, scanner):
         data = b"not a pdf file"
         session = self.make_uploaded_session(
             filename="chapter.pdf",
@@ -382,8 +385,9 @@ class NexverseAssetProcessingApiTests(APITestCase):
         self.assertIn("signature", session.processing_error.lower())
         self.assertEqual(job.status, NexverseAssetProcessingJob.Status.FAILED)
 
+    @patch("apps.nexverse.processing_worker.scan_upload_bytes", return_value="clamav")
     @patch("apps.nexverse.processing_worker.FirebaseProviderRegistry")
-    def test_storage_failure_is_retried_by_worker(self, registry):
+    def test_storage_failure_is_retried_by_worker(self, registry, scanner):
         data = b"Retry this manuscript."
         session = self.make_uploaded_session(data=data)
         job = self.queue_processing(session)
