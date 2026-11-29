@@ -23,6 +23,7 @@ from infrastructure.firebase.registry import FirebaseProviderRegistry
 
 from .assets import NexverseUploadSession
 from .models import NexverseChapter, NexverseManuscriptExtractionJob, NexverseWork
+from .manuscript_ocr import extract_scanned_pdf_pages
 
 
 MAX_CHAPTERS = 200
@@ -166,8 +167,7 @@ def _pdf_text(data: bytes) -> tuple[str, int]:
             raise ValueError("PDF tidak memiliki halaman.")
         if page_count > MAX_PDF_PAGES:
             raise ValueError("PDF melebihi batas 500 halaman.")
-        parts = []
-        total = 0
+        page_texts = []
         for page_number, page in enumerate(reader.pages, start=1):
             try:
                 page_text = page.extract_text() or ""
@@ -175,10 +175,22 @@ def _pdf_text(data: bytes) -> tuple[str, int]:
                 raise ValueError(f"Teks halaman {page_number} tidak dapat dibaca.") from exc
             if len(page_text) > MAX_PDF_PAGE_CHARS:
                 raise ValueError(f"Teks halaman {page_number} melebihi batas 500.000 karakter.")
-            remaining = MAX_TEXT_CHARS - total
-            if len(page_text) > remaining:
+            page_texts.append(page_text)
+
+        # OCR is applied only to sparse-text pages. Native text is retained for
+        # mixed PDFs; the OCR adapter bounds page count, raster size and runtime.
+        ocr_text = extract_scanned_pdf_pages(data, page_texts)
+        parts = []
+        total = 0
+        for index, page_text in enumerate(page_texts):
+            selected_text = ocr_text.get(index) or page_text
+            if len(selected_text) > MAX_PDF_PAGE_CHARS:
+                raise ValueError(
+                    f"Teks halaman {index + 1} melebihi batas 500.000 karakter."
+                )
+            cleaned = _normalise(selected_text)
+            if len(cleaned) > MAX_TEXT_CHARS - total:
                 raise ValueError("Teks PDF melebihi batas ekstraksi 20 juta karakter.")
-            cleaned = _normalise(page_text)
             if cleaned:
                 parts.append(cleaned)
                 total += len(cleaned)
