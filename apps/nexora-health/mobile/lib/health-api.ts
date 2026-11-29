@@ -31,6 +31,55 @@ export type VitalMeasurement = {
   notes: string;
 };
 
+export type Medication = {
+  id: string;
+  profileId: string;
+  name: string;
+  activeIngredient: string;
+  dosage: string;
+  route: 'oral' | 'topical' | 'inhaled' | 'injection' | 'other';
+  frequency: 'daily' | 'twice_daily' | 'three_times_daily' | 'weekly' | 'as_needed' | 'custom';
+  scheduleTimes: string[];
+  instructions: string;
+  prescriberName: string;
+  startDate: string;
+  endDate: string | null;
+  status: 'active' | 'paused' | 'completed' | 'discontinued';
+  sourceType: 'self_reported' | 'clinician' | 'imported';
+};
+
+export type CreateMedication = {
+  name: string;
+  active_ingredient?: string;
+  dosage: string;
+  route?: Medication['route'];
+  frequency: Medication['frequency'];
+  schedule_times?: string[];
+  instructions?: string;
+  prescriber_name?: string;
+  start_date: string;
+  end_date?: string | null;
+  status?: Medication['status'];
+  source_type?: Medication['sourceType'];
+};
+
+export type MedicationDoseLog = {
+  id: string;
+  medicationId: string;
+  scheduledFor: string;
+  status: 'taken' | 'skipped';
+  takenAt: string | null;
+  notes: string;
+  createdAt: string;
+};
+
+export type CreateMedicationDoseLog = {
+  scheduled_for: string;
+  status: MedicationDoseLog['status'];
+  taken_at?: string | null;
+  notes?: string;
+};
+
 export type VitalMetric =
   | 'blood_pressure'
   | 'heart_rate'
@@ -103,6 +152,25 @@ export const healthApi = {
     request<VitalMeasurement[]>(`/profiles/${encodeURIComponent(profileId)}/vitals/`),
   createVital: (profileId: string, payload: CreateVitalMeasurement) =>
     request<VitalMeasurement>(`/profiles/${encodeURIComponent(profileId)}/vitals/`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  listMedications: (profileId: string) =>
+    request<Medication[]>(`/profiles/${encodeURIComponent(profileId)}/medications/`),
+  createMedication: (profileId: string, payload: CreateMedication) =>
+    request<Medication>(`/profiles/${encodeURIComponent(profileId)}/medications/`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateMedication: (profileId: string, medicationId: string, payload: Partial<CreateMedication>) =>
+    request<Medication>(`/profiles/${encodeURIComponent(profileId)}/medications/${encodeURIComponent(medicationId)}/`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  listMedicationDoses: (profileId: string, medicationId: string) =>
+    request<MedicationDoseLog[]>(`/profiles/${encodeURIComponent(profileId)}/medications/${encodeURIComponent(medicationId)}/doses/`),
+  createMedicationDose: (profileId: string, medicationId: string, payload: CreateMedicationDoseLog) =>
+    request<MedicationDoseLog>(`/profiles/${encodeURIComponent(profileId)}/medications/${encodeURIComponent(medicationId)}/doses/`, {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
