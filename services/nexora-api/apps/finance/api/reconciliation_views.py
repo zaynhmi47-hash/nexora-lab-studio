@@ -40,6 +40,7 @@ class FinanceStatementImportInputSerializer(serializers.Serializer):
 
 
 class FinanceStatementLineSerializer(serializers.ModelSerializer):
+    statement_import_id = serializers.UUIDField(read_only=True)
     matched_transaction_id = serializers.UUIDField(read_only=True)
     duplicate_of_id = serializers.UUIDField(read_only=True)
 
@@ -64,6 +65,9 @@ class FinanceStatementImportSerializer(serializers.ModelSerializer):
 
 
 class FinanceReconciliationEventSerializer(serializers.ModelSerializer):
+    transaction_id = serializers.UUIDField(read_only=True)
+    actor_id = serializers.UUIDField(read_only=True)
+
     class Meta:
         model = FinanceReconciliationEvent
         fields = ("id", "event_type", "transaction_id", "actor_id", "details", "created_at")
