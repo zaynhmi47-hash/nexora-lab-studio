@@ -104,9 +104,9 @@ The previous Dignity PR #40 was closed without being merged. Its Dignity-related
 ## Latest implementation update — Research consent propagation
 
 - Backend mapping reads now require an active `VERIFIED` research verification; revoked or rejected cases no longer make a mapped output appear as currently verified in the owner-facing competency-mapping API.
-- Regression test extends the verified-output mapping flow: after the owner withdraws consent, the verification transition succeeds and the mapping API returns an empty list. The verification/audit records are retained.
+- Regression tests extend the verified-output mapping flow: after the owner withdraws consent, the verification transition succeeds and the mapping API returns an empty list. A separate Learning Journey integration test now revokes multiple active research verifications one by one and confirms each fresh journey read drops only the withdrawn verification; after the final withdrawal, no verified research evidence remains. Verification/audit records are retained.
 - This slice deliberately does not introduce a public Career/Research profile endpoint. Career project visibility currently supports only private/unlisted states, so a cross-domain share grant and explicit profile consent contract must be designed before any public aggregation.
-- Current-head CI for this change is pending; do not treat the previous four green workflows as validation of this new commit.
+- Current-head CI for the mapping and journey consent-propagation changes must be checked before treating this slice as validated; earlier green workflows do not validate newer commits.
 
 ## Privacy and authority rules
 
