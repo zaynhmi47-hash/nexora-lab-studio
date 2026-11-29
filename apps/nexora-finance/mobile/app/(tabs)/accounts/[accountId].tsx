@@ -77,6 +77,7 @@ export default function AccountDetailScreen() {
         description: description.trim(), occurredAt: new Date().toISOString(),
       });
       setTransactions((current) => [record, ...current]);
+      setLedger(await getLedger());
       setAmount(''); setCategory(''); setDescription(''); setModalOpen(false);
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to save transaction.'); }
     finally { setSaving(false); }
