@@ -316,7 +316,7 @@ class NexverseAssetProcessingApiTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         item = next(value for value in response.data["items"] if value["id"] == str(session.id))
         self.assertEqual(item["processingJob"]["status"], "queued")
-        self.assertEqual(item["processingJob"]["attempts"], 0)
+        self.assertEqual(item["processingJob"]["attempts"], 0)\n        self.assertEqual(item["malwareScan"]["status"], "pending")
         self.assertIn("availableAt", item["processingJob"])
         self.assertNotIn("lastError", item["processingJob"])
         self.assertEqual(job.status, NexverseAssetProcessingJob.Status.QUEUED)
@@ -403,6 +403,27 @@ class NexverseAssetProcessingApiTests(APITestCase):
         self.assertEqual(session.malware_scan_status, "infected")
         self.assertIsNotNone(session.malware_scanned_at)
         self.assertEqual(job.status, NexverseAssetProcessingJob.Status.FAILED)
+
+    @patch("apps.nexverse.processing_worker.scan_upload_bytes", side_effect=[MalwareScannerUnavailable("clamd offline"), "clamav"])
+    @patch("apps.nexverse.processing_worker.FirebaseProviderRegistry")
+    def test_scanner_outage_retries_without_marking_upload_clean(self, registry, scanner):
+        data = b"retry after scanner recovery"
+        session = self.make_uploaded_session(data=data)
+        job = self.queue_processing(session)
+        registry.return_value.storage.return_value.download.return_value = data
+
+        self.assertEqual(process_pending_nexverse_asset_jobs(limit=1, max_attempts=3), 0)
+        session.refresh_from_db()
+        job.refresh_from_db()
+        self.assertEqual(session.status, NexverseUploadSession.Status.PROCESSING)
+        self.assertEqual(session.malware_scan_status, "pending")
+        self.assertEqual(job.status, NexverseAssetProcessingJob.Status.QUEUED)
+
+        NexverseAssetProcessingJob.objects.filter(pk=job.pk).update(available_at=timezone.now())
+        self.assertEqual(process_pending_nexverse_asset_jobs(limit=1, max_attempts=3), 1)
+        session.refresh_from_db()
+        self.assertEqual(session.status, NexverseUploadSession.Status.READY)
+        self.assertEqual(session.malware_scan_status, "clean")
 
     @patch("apps.nexverse.processing_worker.scan_upload_bytes", return_value="clamav")
     @patch("apps.nexverse.processing_worker.FirebaseProviderRegistry")
