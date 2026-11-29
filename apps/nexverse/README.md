@@ -487,6 +487,6 @@ python manage.py inspect_nexverse_asset_queue --json
 
 - Manuscript extraction now OCRs PDF pages with sparse native text, while preserving embedded text on ordinary pages. Mixed PDFs are supported.
 - OCR is bounded to 50 candidate pages, 144 DPI, 16 million rendered pixels per page, 10 seconds per page and the existing 90-second isolated parser timeout.
-- Extraction workers require PyMuPDF, pytesseract, the Tesseract executable and configured language data. Default language is `eng+ind`; configure `NEXVERSE_OCR_LANG` to match installed packs. Installing the Python package alone does not install Tesseract.
+- Extraction workers require pypdfium2, pytesseract, the Tesseract executable and configured language data. Default language is `eng+ind`; configure `NEXVERSE_OCR_LANG` to match installed packs. Installing the Python package alone does not install Tesseract.
 - OCR proposals remain editable and require explicit creator confirmation before draft import. OCR is not malware scanning, and the process timeout is not an OS-level resource sandbox.
 - Backend tests, migration checks, mobile typecheck, Expo diagnostics and Android build have not been executed in this environment. Runtime OCR quality and worker resource usage still require validation on the deployment image.
