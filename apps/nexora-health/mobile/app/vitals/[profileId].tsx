@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '@/constants/theme';
 import { healthApi, type VitalMetric, type VitalMeasurement } from '@/lib/health-api';
@@ -17,6 +17,7 @@ const metrics: { key: VitalMetric; label: string; unit: string; icon: keyof type
 
 export default function VitalMonitoringScreen() {
   const { profileId } = useLocalSearchParams<{ profileId: string }>();
+  const router = useRouter();
   const [selected, setSelected] = useState<VitalMetric>('blood_pressure');
   const [value, setValue] = useState('');
   const [secondary, setSecondary] = useState('');
@@ -84,6 +85,7 @@ export default function VitalMonitoringScreen() {
         <View style={styles.iconCircle}><Ionicons name="heart" size={23} color={colors.primary} /></View>
         <Text style={styles.title}>Pemantauan vital</Text>
         <Text style={styles.subtitle}>Catat dan tinjau pengukuran kesehatan Anda. Data perangkat konsumen bukan diagnosis klinis.</Text>
+        <Pressable onPress={() => router.push({ pathname: '/medications/[profileId]', params: { profileId: profileId ?? '' } })} style={styles.medicationLink}><Ionicons name="medkit-outline" size={16} color={colors.primary} /><Text style={styles.medicationLinkText}>Kelola obat dan jadwal</Text></Pressable>
       </View>
 
       <View style={styles.card}>
@@ -141,6 +143,8 @@ const styles = StyleSheet.create({
   container: { padding: 17, paddingBottom: 40 },
   intro: { marginBottom: 18 },
   iconCircle: { width: 46, height: 46, borderRadius: 16, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center', marginBottom: 13 },
+  medicationLink: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 7, backgroundColor: colors.primarySoft, borderRadius: 11, paddingHorizontal: 11, paddingVertical: 9, marginTop: 12 },
+  medicationLinkText: { color: colors.primary, fontSize: 11, fontWeight: '800' },
   title: { color: colors.text, fontSize: 24, fontWeight: '800' },
   subtitle: { color: colors.textMuted, fontSize: 12, lineHeight: 18, marginTop: 6 },
   card: { backgroundColor: colors.surface, borderRadius: 20, padding: 16, borderWidth: 1, borderColor: colors.border, marginBottom: 24 },
