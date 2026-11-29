@@ -93,7 +93,7 @@ class FinanceStatementCSVService:
         try:
             sample = csv_text.lstrip("\ufeff")[:8192]
             try:
-                dialect = csv.Sniffer().sniff(sample, delimiters=",;\\t")
+                dialect = csv.Sniffer().sniff(sample, delimiters=",;\t")
             except csv.Error:
                 dialect = csv.excel
             reader = csv.DictReader(io.StringIO(csv_text.lstrip("\ufeff")), dialect=dialect)
