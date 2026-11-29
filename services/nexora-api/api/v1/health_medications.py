@@ -1,6 +1,6 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
-from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -38,7 +38,9 @@ class MedicationSerializer(serializers.Serializer):
         start_date = attrs.get("start_date") or getattr(self.instance, "start_date", None)
         if attrs.get("end_date") and start_date and attrs["end_date"] < start_date:
             raise serializers.ValidationError({"end_date": "Tanggal akhir tidak boleh sebelum tanggal mulai."})
-        if attrs.get("frequency") == Medication.Frequency.CUSTOM and not attrs.get("schedule_times"):
+        frequency = attrs.get("frequency", getattr(self.instance, "frequency", None))
+        schedule_times = attrs.get("schedule_times", getattr(self.instance, "schedule_times", []))
+        if frequency == Medication.Frequency.CUSTOM and not schedule_times:
             raise serializers.ValidationError({"schedule_times": "Jadwal wajib untuk frekuensi khusus."})
         return attrs
 
@@ -107,7 +109,7 @@ class HealthMedicationDetailAPIView(APIView):
     def patch(self, request, profile_id, medication_id):
         profile = get_accessible_profile(actor=request.user, profile_id=profile_id, scope="medications.write")
         medication = get_medication_for_profile(actor=request.user, profile=profile, medication_id=medication_id, scope="medications.write")
-        serializer = MedicationSerializer(data=request.data, partial=True)
+        serializer = MedicationSerializer(medication, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         try:
             item = update_medication(actor=request.user, medication=medication, **serializer.validated_data)
