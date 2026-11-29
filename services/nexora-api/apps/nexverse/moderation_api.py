@@ -9,6 +9,7 @@ from rest_framework.views import APIView
 
 from apps.identity.authentication import FirebaseIdentityAuthentication
 
+from .assets import NexverseUploadSession
 from .models import (
     NexverseChapter,
     NexverseModerator,
@@ -171,6 +172,22 @@ class NexverseModerationDecisionView(APIView):
                     published_at=now,
                     updated_at=now,
                 )
+                NexverseUploadSession.objects.filter(work=work).update(
+                    is_published_source=False,
+                    updated_at=now,
+                )
+                published_source = NexverseUploadSession.objects.filter(
+                    work=work,
+                    owner=work.author.user,
+                    asset_type=NexverseUploadSession.AssetType.MANUSCRIPT,
+                    content_type__in=("application/pdf", "application/epub+zip"),
+                    status=NexverseUploadSession.Status.READY,
+                    malware_scan_status=NexverseUploadSession.MalwareScanStatus.CLEAN,
+                    deleted_at__isnull=True,
+                ).order_by("-processed_at", "-created_at").first()
+                if published_source is not None:
+                    published_source.is_published_source = True
+                    published_source.save(update_fields=("is_published_source", "updated_at"))
                 event_decision = NexverseReviewEvent.Decision.APPROVED
             else:
                 work.review_status = NexverseWork.ReviewStatus.REJECTED
