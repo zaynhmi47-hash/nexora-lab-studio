@@ -15,6 +15,7 @@ export type CatalogPage = {
 
 export type WorkDetail = Story & {
   chapterList: StoryChapter[];
+  documentAvailable: boolean;
 };
 
 export type ChapterContent = {
@@ -72,6 +73,7 @@ type ApiWork = {
   viewCount: number;
   publishedAt: string | null;
   chapters?: ApiChapter[];
+  documentAvailable?: boolean;
 };
 
 type ApiCatalogResponse = {
@@ -181,7 +183,7 @@ export async function getCatalog(options: {
 export async function getWorkDetail(slug: string): Promise<WorkDetail> {
   const work = await request<ApiWork>('/nexverse/works/' + encodeURIComponent(slug) + '/');
   const mapped = mapWork(work);
-  return { ...mapped, chapterList: mapped.chapterList ?? [] };
+  return { ...mapped, chapterList: mapped.chapterList ?? [], documentAvailable: work.documentAvailable === true };
 }
 
 export async function getChapterContent(slug: string, chapterId: string): Promise<ChapterContent> {
