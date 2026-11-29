@@ -1,6 +1,8 @@
 from rest_framework.authentication import BaseAuthentication
 from rest_framework.exceptions import NotAuthenticated, NotFound, PermissionDenied
 from rest_framework.permissions import IsAuthenticated
+from django.db.models import Q, Sum, Value, BigIntegerField
+from django.db.models.functions import Coalesce
 from rest_framework.views import APIView
 
 from apps.access.services import authorize
@@ -37,7 +39,16 @@ class FinanceAccountLedgerAPIView(APIView):
 
     def get(self, request, account_id):
         account = self._account(request, account_id)
-        records = FinanceLedgerAccount.objects.active().filter(account=account, is_active=True)
+        records = FinanceLedgerAccount.objects.active().filter(account=account, is_active=True).annotate(
+            debit_total_minor=Coalesce(
+                Sum("journal_lines__debit_minor", filter=Q(journal_lines__entry__status=FinanceJournalEntry.Status.POSTED)),
+                Value(0), output_field=BigIntegerField(),
+            ),
+            credit_total_minor=Coalesce(
+                Sum("journal_lines__credit_minor", filter=Q(journal_lines__entry__status=FinanceJournalEntry.Status.POSTED)),
+                Value(0), output_field=BigIntegerField(),
+            ),
+        )
         return success_response(FinanceLedgerAccountSerializer(records, many=True).data)
 
 
