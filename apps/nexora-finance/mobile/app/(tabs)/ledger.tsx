@@ -50,7 +50,7 @@ export default function AccountLedgerScreen() {
                 <Text style={styles.heading}>Chart of accounts</Text>
                 {accounts.length === 0 ? <Text style={styles.muted}>No ledger accounts have been generated yet. Add a posted transaction to initialize the account ledger.</Text> : accounts.map((item) => (
                   <View key={item.id} style={styles.accountRow}>
-                    <View style={styles.copy}><Text style={styles.accountName}>{item.name}</Text><Text style={styles.muted}>{item.code} · {item.account_type}</Text></View>
+                    <View style={styles.copy}><Text style={styles.accountName}>{item.name}</Text><Text style={styles.muted}>{item.code} · {item.account_type}</Text><Text style={styles.balance}>{money(item.net_balance_minor)}</Text><Text style={styles.muted}>Dr {money(item.debit_total_minor)} · Cr {money(item.credit_total_minor)}</Text></View>
                     <Text style={styles.system}>{item.is_system ? 'System' : 'Custom'}</Text>
                   </View>
                 ))}
@@ -94,6 +94,7 @@ function createStyles(theme: ReturnType<typeof useTheme>['theme']) {
     copy: { flex: 1, gap: 3 },
     accountRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: 1, borderBottomColor: theme.colors.border },
     accountName: { color: theme.colors.text, fontSize: 14, fontWeight: '800' },
+    balance: { color: theme.colors.text, fontSize: 13, fontWeight: '900' },
     muted: { color: theme.colors.muted, fontSize: 12, lineHeight: 18 },
     system: { color: theme.colors.textSecondary, fontSize: 11, fontWeight: '700' },
     journal: { padding: 12, gap: 10, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 12 },
