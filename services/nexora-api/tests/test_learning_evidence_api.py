@@ -9,6 +9,7 @@ from apps.learning.models import (
     LearningCompetency,
     LearningEvidence,
     LearningMastery,
+    LearningMasteryAssessmentEvent,
     LearningOutcome,
     LearningEvidenceShare,
 )
@@ -317,8 +318,7 @@ def test_only_authorized_organization_reviewer_can_review_explicitly_shared_evid
     assessed = reviewer_client.post(
         f"/api/v1/learning/organizations/{organization.id}/mastery/assess/",
         {
-            "learnerId": str(learner.id),
-            "outcomeKey": outcome.key,
+            "evidenceId": str(evidence.id),
             "level": 3,
             "status": LearningMastery.Status.PROVISIONAL,
             "assessmentMethod": "reviewed_portfolio",
@@ -327,8 +327,13 @@ def test_only_authorized_organization_reviewer_can_review_explicitly_shared_evid
         format="json",
     )
     assert assessed.status_code == 200
+    assert assessed.json()["evidenceId"] == str(evidence.id)
     assert assessed.json()["level"] == 3
     assert assessed.json()["status"] == LearningMastery.Status.PROVISIONAL
+    event = LearningMasteryAssessmentEvent.objects.get(evidence=evidence)
+    assert event.user_id == learner.id
+    assert event.outcome_id == outcome.id
+    assert event.assessed_by_id == reviewer.id
     mastery = LearningMastery.objects.get(user=learner, outcome=outcome)
     assert mastery.assessed_by_id == reviewer.id
     assert mastery.assessed_at is not None
