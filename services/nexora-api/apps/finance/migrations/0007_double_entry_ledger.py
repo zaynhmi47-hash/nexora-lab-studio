@@ -164,7 +164,7 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name="financejournalline",
-            constraint=models.CheckConstraint(condition=(Q(debit_minor__gt=0, credit_minor=0) | Q(credit_minor__gt=0, debit_minor=0)), name="finance_journal_line_one_side_positive"),
+            constraint=models.CheckConstraint(condition=((Q(debit_minor__gt=0) & Q(credit_minor=0)) | (Q(credit_minor__gt=0) & Q(debit_minor=0))), name="finance_journal_line_one_side_positive"),
         ),
         migrations.RunPython(backfill_posted_account_transactions, migrations.RunPython.noop),
     ]
