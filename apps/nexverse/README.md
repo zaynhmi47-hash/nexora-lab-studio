@@ -116,7 +116,7 @@ A purchase intent starts as `pending` and does not grant access. `confirm_verifi
 **Last audited:** 29 November 2026  
 **Repository:** `zaynhmi47-hash/nexora-lab-studio`  
 **Branch:** `main`  
-**Latest inspected Nexverse commit:** `d0386927f7ba627b0404ddb7359a67aea3ad0f7c`
+**Latest inspected Nexverse commit:** `25a915c29c232057e176ff7e15145ca04fac748d`
 
 > Progress percentages are engineering estimates against the full Nexverse product scope, not commit counts. Code/documentation presence alone does not establish production readiness.
 
