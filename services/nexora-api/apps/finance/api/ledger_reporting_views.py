@@ -1,5 +1,3 @@
-from datetime import date
-
 from django.utils.dateparse import parse_date
 from rest_framework.authentication import BaseAuthentication
 from rest_framework.exceptions import NotAuthenticated, NotFound, PermissionDenied, ValidationError
