@@ -1,0 +1,101 @@
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { colors } from '@/constants/theme';
+import { healthApi, type HealthProfile } from '@/lib/health-api';
+
+const modules = [
+  { icon: 'document-text-outline' as const, title: 'Rekam medis', detail: 'Riwayat pemeriksaan dan dokumen' },
+  { icon: 'heart-outline' as const, title: 'Vital & kesehatan', detail: 'Tekanan darah, nadi, dan pengukuran' },
+  { icon: 'medkit-outline' as const, title: 'Obat & jadwal', detail: 'Daftar obat dan pengingat' },
+  { icon: 'walk-outline' as const, title: 'Aktivitas & kebugaran', detail: 'Aktivitas, tidur, dan nutrisi' },
+];
+
+export default function HealthHomeScreen() {
+  const [profiles, setProfiles] = useState<HealthProfile[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadProfiles = useCallback(async () => {
+    setError(null);
+    try {
+      setProfiles(await healthApi.listProfiles());
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Tidak dapat memuat profil kesehatan.');
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => { void loadProfiles(); }, [loadProfiles]);
+
+  const onRefresh = () => {
+    setRefreshing(true);
+    void loadProfiles();
+  };
+
+  return (
+    <ScrollView contentContainerStyle={styles.container} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}>
+      <View style={styles.hero}>
+        <View style={styles.heroTop}>
+          <View style={styles.brandMark}><Ionicons name="heart" size={20} color="#FFFFFF" /></View>
+          <Text style={styles.eyebrow}>NEXORA ECOSYSTEM</Text>
+        </View>
+        <Text style={styles.heroTitle}>Kesehatan,{ '\n' }dalam kendali Anda.</Text>
+        <Text style={styles.heroCopy}>Kelola informasi kesehatan pribadi dan keluarga dengan akses yang transparan.</Text>
+        <View style={styles.privacyPill}><Ionicons name="shield-checkmark-outline" size={15} color="#DDF5ED" /><Text style={styles.privacyText}>Privasi dan persetujuan sebagai prioritas</Text></View>
+      </View>
+
+      <View style={styles.sectionHeading}>
+        <View><Text style={styles.sectionTitle}>Profil kesehatan</Text><Text style={styles.sectionSub}>Data yang dapat Anda akses</Text></View>
+        <Ionicons name="people-outline" size={22} color={colors.primary} />
+      </View>
+
+      {loading ? <View style={styles.stateCard}><ActivityIndicator color={colors.primary} /><Text style={styles.stateText}>Memuat profil...</Text></View> :
+        error ? <View style={styles.stateCard}><Ionicons name="cloud-offline-outline" size={24} color={colors.warning} /><Text style={styles.stateText}>{error}</Text><Pressable onPress={() => { setLoading(true); void loadProfiles(); }} style={styles.retry}><Text style={styles.retryText}>Coba lagi</Text></Pressable></View> :
+        profiles.length === 0 ? <View style={styles.stateCard}><Ionicons name="person-add-outline" size={25} color={colors.primary} /><Text style={styles.emptyTitle}>Belum ada profil</Text><Text style={styles.stateText}>Profil kesehatan akan muncul setelah dibuat melalui layanan Nexora Health.</Text></View> :
+        profiles.map(profile => <View key={profile.id} style={styles.profileCard}><View style={styles.avatar}><Ionicons name="person" size={20} color={colors.primary} /></View><View style={styles.profileInfo}><Text style={styles.profileName}>{profile.displayName}</Text><Text style={styles.profileMeta}>{profile.dateOfBirth ? `Tanggal lahir: ${profile.dateOfBirth}` : 'Tanggal lahir belum ditambahkan'}</Text></View><Ionicons name="chevron-forward" size={18} color={colors.textMuted} /></View>)
+      }
+
+      <View style={styles.sectionHeading}><View><Text style={styles.sectionTitle}>Layanan kesehatan</Text><Text style={styles.sectionSub}>Modul yang dikembangkan bertahap</Text></View></View>
+      <View style={styles.moduleGrid}>
+        {modules.map(item => <View key={item.title} style={styles.moduleCard}><View style={styles.moduleIcon}><Ionicons name={item.icon} size={21} color={colors.primary} /></View><Text style={styles.moduleTitle}>{item.title}</Text><Text style={styles.moduleDetail}>{item.detail}</Text><Text style={styles.comingSoon}>Dalam pengembangan</Text></View>)}
+      </View>
+      <Text style={styles.disclaimer}>Nexora Health membantu mengelola informasi kesehatan. Aplikasi ini bukan pengganti diagnosis atau konsultasi tenaga medis.</Text>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { padding: 18, paddingBottom: 36 },
+  hero: { backgroundColor: colors.primary, borderRadius: 24, padding: 22, marginBottom: 26 },
+  heroTop: { flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: 22 },
+  brandMark: { width: 34, height: 34, borderRadius: 12, backgroundColor: '#FFFFFF22', alignItems: 'center', justifyContent: 'center' },
+  eyebrow: { color: '#D7EEE7', fontSize: 11, fontWeight: '800', letterSpacing: 1.4 },
+  heroTitle: { color: '#FFFFFF', fontSize: 29, fontWeight: '800', lineHeight: 35 },
+  heroCopy: { color: '#E0F1EC', fontSize: 14, lineHeight: 21, marginTop: 10, maxWidth: 290 },
+  privacyPill: { flexDirection: 'row', alignItems: 'center', gap: 7, alignSelf: 'flex-start', backgroundColor: '#FFFFFF20', borderRadius: 20, paddingHorizontal: 11, paddingVertical: 8, marginTop: 19 },
+  privacyText: { color: '#E6F6F0', fontSize: 11, fontWeight: '600' },
+  sectionHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 13, marginTop: 2 },
+  sectionTitle: { color: colors.text, fontSize: 18, fontWeight: '800' },
+  sectionSub: { color: colors.textMuted, fontSize: 12, marginTop: 3 },
+  stateCard: { backgroundColor: colors.surface, borderRadius: 18, padding: 22, alignItems: 'center', gap: 9, borderWidth: 1, borderColor: colors.border, marginBottom: 25 },
+  stateText: { color: colors.textMuted, textAlign: 'center', fontSize: 13, lineHeight: 19 },
+  emptyTitle: { color: colors.text, fontSize: 15, fontWeight: '700' },
+  retry: { paddingHorizontal: 16, paddingVertical: 9, backgroundColor: colors.primarySoft, borderRadius: 12, marginTop: 4 },
+  retryText: { color: colors.primary, fontWeight: '700', fontSize: 13 },
+  profileCard: { backgroundColor: colors.surface, borderRadius: 17, padding: 15, borderWidth: 1, borderColor: colors.border, flexDirection: 'row', alignItems: 'center', marginBottom: 24 },
+  avatar: { width: 42, height: 42, borderRadius: 15, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
+  profileInfo: { flex: 1 },
+  profileName: { color: colors.text, fontWeight: '700', fontSize: 14 },
+  profileMeta: { color: colors.textMuted, fontSize: 11, marginTop: 4 },
+  moduleGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 11 },
+  moduleCard: { width: '48%', flexGrow: 1, backgroundColor: colors.surface, borderRadius: 18, padding: 14, borderWidth: 1, borderColor: colors.border, minHeight: 166 },
+  moduleIcon: { width: 38, height: 38, borderRadius: 13, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
+  moduleTitle: { color: colors.text, fontWeight: '700', fontSize: 13 },
+  moduleDetail: { color: colors.textMuted, fontSize: 11, lineHeight: 16, marginTop: 5 },
+  comingSoon: { color: colors.primary, fontSize: 10, fontWeight: '700', marginTop: 12 },
+  disclaimer: { color: colors.textMuted, fontSize: 11, lineHeight: 17, marginTop: 22 },
+});
