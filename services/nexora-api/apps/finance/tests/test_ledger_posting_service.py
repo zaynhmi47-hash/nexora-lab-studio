@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 
 from django.core.exceptions import ValidationError
+from django.db.models import Sum
 from django.test import TestCase
 
 from apps.finance.models import FinanceAccount, FinanceJournalEntry, FinanceLedgerAccount, FinanceTransaction
@@ -71,8 +72,8 @@ class FinanceLedgerPostingServiceTests(TestCase):
         entry = FinanceJournalEntry.objects.get(transaction=record)
         asset = entry.lines.get(ledger_account__account_type=FinanceLedgerAccount.AccountType.ASSET).ledger_account
         income = entry.lines.get(ledger_account__account_type=FinanceLedgerAccount.AccountType.INCOME).ledger_account
-        self.assertEqual(asset.journal_lines.aggregate(total=__import__("django").db.models.Sum("debit_minor"))["total"], 125000)
-        self.assertEqual(income.journal_lines.aggregate(total=__import__("django").db.models.Sum("credit_minor"))["total"], 125000)
+        self.assertEqual(asset.journal_lines.aggregate(total=Sum("debit_minor"))["total"], 125000)
+        self.assertEqual(income.journal_lines.aggregate(total=Sum("credit_minor"))["total"], 125000)
 
     def test_void_transaction_cannot_be_posted(self):
         record = self.create_transaction()
