@@ -27,6 +27,7 @@ class FinanceStatementLineInputSerializer(serializers.Serializer):
 
 class FinanceStatementImportInputSerializer(serializers.Serializer):
     source_name = serializers.CharField(max_length=120)
+    idempotency_key = serializers.CharField(max_length=128, required=False, allow_blank=True, default="")
     external_account_ref = serializers.CharField(max_length=120, required=False, allow_blank=True, default="")
     statement_start = serializers.DateField(required=False, allow_null=True)
     statement_end = serializers.DateField(required=False, allow_null=True)
@@ -100,6 +101,7 @@ class FinanceStatementCSVPreviewAPIView(FinanceAccountLedgerAPIView):
 
 class FinanceStatementCSVImportInputSerializer(FinanceStatementCSVPreviewInputSerializer):
     source_name = serializers.CharField(max_length=120)
+    idempotency_key = serializers.CharField(max_length=128, required=False, allow_blank=True, default="")
     external_account_ref = serializers.CharField(max_length=120, required=False, allow_blank=True, default="")
     statement_start = serializers.DateField(required=False, allow_null=True)
     statement_end = serializers.DateField(required=False, allow_null=True)
@@ -125,6 +127,7 @@ class FinanceStatementCSVImportAPIView(FinanceAccountLedgerAPIView):
                 external_account_ref=values["external_account_ref"],
                 statement_start=values.get("statement_start"),
                 statement_end=values.get("statement_end"),
+                idempotency_key=values["idempotency_key"],
                 lines=parsed["rows"],
             )
         except DjangoValidationError as exc:
