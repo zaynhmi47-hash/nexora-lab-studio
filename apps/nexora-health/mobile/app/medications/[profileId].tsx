@@ -69,7 +69,7 @@ export default function MedicationManagementScreen() {
       setReminderEnabled(enabled);
       if (enabled) {
         try {
-          const result = await syncMedicationReminders(medications);
+          const result = await syncMedicationReminders(medications, profileId);
           setReminderEnabled(result.enabled);
           setReminderSummary(
             !result.enabled
@@ -160,7 +160,7 @@ export default function MedicationManagementScreen() {
         setReminderEnabled(false);
         setReminderSummary('Semua pengingat obat lokal telah dimatikan.');
       } else {
-        const result = await enableMedicationReminders(items);
+        const result = await enableMedicationReminders(items, profileId);
         if (!result.enabled) {
           setReminderSummary('Izin notifikasi belum diberikan. Aktifkan izin melalui pengaturan perangkat.');
           Alert.alert('Izin notifikasi diperlukan', 'Nexora Health tidak dapat menjadwalkan pengingat tanpa izin notifikasi.');
