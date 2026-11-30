@@ -44,7 +44,6 @@ class FinanceStatementLine(AuditableBaseModel):
         MATCHED = "matched", "Matched"
         DUPLICATE = "duplicate", "Duplicate"
         IGNORED = "ignored", "Ignored"
-        BATCH_CANCELLED = "batch_cancelled", "Import batch cancelled"
 
     class MatchMethod(models.TextChoices):
         AUTOMATIC = "automatic", "Automatic"
@@ -128,6 +127,7 @@ class FinanceReconciliationEvent(AuditableBaseModel):
         MANUALLY_MATCHED = "manually_matched", "Manually matched"
         DUPLICATE_DETECTED = "duplicate_detected", "Duplicate detected"
         IGNORED = "ignored", "Ignored"
+        BATCH_CANCELLED = "batch_cancelled", "Import batch cancelled"
 
     statement_line = models.ForeignKey(
         FinanceStatementLine, on_delete=models.PROTECT, related_name="events",
