@@ -22,6 +22,9 @@ class FakeStorage:
     def download(self, reference):
         return self.uploaded[(reference.namespace, reference.key)]
 
+    def exists(self, reference):
+        return (reference.namespace, reference.key) in self.uploaded
+
 
 class FakeRegistry:
     storage_instance = FakeStorage()
