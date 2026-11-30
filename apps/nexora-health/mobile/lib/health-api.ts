@@ -159,6 +159,11 @@ export const healthApi = {
   createProfile: (payload: CreateHealthProfile) => request<HealthProfile>('/profiles/', { method: 'POST', body: JSON.stringify(payload) }),
   listRecords: (profileId: string) =>
     request<MedicalRecord[]>(`/profiles/${encodeURIComponent(profileId)}/records/`),
+  createMedicalRecord: (profileId: string, payload: CreateMedicalRecord) =>
+    request<MedicalRecord>(`/profiles/${encodeURIComponent(profileId)}/records/`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   listVitals: (profileId: string) =>
     request<VitalMeasurement[]>(`/profiles/${encodeURIComponent(profileId)}/vitals/`),
   createVital: (profileId: string, payload: CreateVitalMeasurement) =>
