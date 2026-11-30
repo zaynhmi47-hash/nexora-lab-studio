@@ -499,3 +499,52 @@ def test_health_scan_worker_applies_backoff_and_retries_after_due_time(monkeypat
     assert attachment.scan_status == MedicalRecordAttachment.ScanStatus.CLEAN
     assert attachment.scan_next_attempt_at is None
     assert attachment.scan_attempts == 2
+@pytest.mark.django_db
+def test_download_rechecks_stored_object_integrity_and_quarantines_tampering(monkeypatch):
+    from apps.health.services import attachments
+
+    registry = FakeRegistry()
+    monkeypatch.setattr(attachments, "FirebaseProviderRegistry", lambda: registry)
+    owner = make_user("attachment-tampered-owner@example.com")
+    profile, record = make_record(owner)
+    client = APIClient()
+    client.force_authenticate(user=owner)
+    original = b"%PDF-1.7\\noriginal"
+    upload = SimpleUploadedFile("result.pdf", original, content_type="application/pdf")
+    created = client.post(
+        f"/api/v1/health/profiles/{profile.pk}/records/{record.pk}/attachments/",
+        {"file": upload},
+        format="multipart",
+    )
+    attachment = MedicalRecordAttachment.objects.get(pk=created.data["data"]["id"])
+    claim_token = uuid4()
+    attachment.scan_status = MedicalRecordAttachment.ScanStatus.SCANNING
+    attachment.scan_claim_token = claim_token
+    attachment.save(update_fields=("scan_status", "scan_claim_token", "updated_at"))
+    attachments.complete_attachment_scan(
+        attachment_id=attachment.pk,
+        claim_token=claim_token,
+        scanner_name="test-scanner",
+        clean=True,
+        result_code="CLEAN",
+    )
+    registry.storage_instance.uploaded[
+        (attachment.storage_namespace, attachment.storage_key)
+    ] = b"%PDF-1.7\\nmodified"
+
+    response = client.get(
+        f"/api/v1/health/profiles/{profile.pk}/attachments/{attachment.pk}/download/",
+    )
+
+    assert response.status_code == 409
+    assert response.data["code"] == "ATTACHMENT_INTEGRITY_FAILED"
+    attachment.refresh_from_db()
+    assert attachment.scan_status == MedicalRecordAttachment.ScanStatus.QUARANTINED
+    assert attachment.scan_result_code == "DOWNLOAD_INTEGRITY_MISMATCH"
+    assert not HealthAccessAuditEvent.objects.filter(
+        profile=profile, action=HealthAccessAuditEvent.Action.ATTACHMENT_READ,
+    ).exists()
+    assert HealthAccessAuditEvent.objects.filter(
+        profile=profile, action=HealthAccessAuditEvent.Action.ATTACHMENT_QUARANTINED,
+        actor_kind="system", actor_label="integrity-check",
+    ).exists()
