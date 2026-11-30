@@ -47,6 +47,9 @@ class MedicalRecordAttachment(AuditableBaseModel):
     scanned_at = models.DateTimeField(null=True, blank=True)
     scanner_name = models.CharField(max_length=80, blank=True)
     scan_result_code = models.CharField(max_length=80, blank=True)
+    storage_deleted_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    storage_delete_attempts = models.PositiveSmallIntegerField(default=0)
+    storage_delete_last_error = models.CharField(max_length=240, blank=True)
 
     class Meta:
         db_table = "health_medical_record_attachments"
