@@ -1,5 +1,6 @@
 import re
 from datetime import datetime
+from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
 from django.utils import timezone
@@ -57,8 +58,11 @@ class FinanceStatementOFXService:
                     raise ValueError("Posted date is missing or invalid.")
                 parsed_date = datetime.strptime(raw_date[:14].ljust(14, "0"), "%Y%m%d%H%M%S")
                 parsed_date = timezone.make_aware(parsed_date, timezone.get_current_timezone())
-                amount = abs(float(raw_amount))
-                if not raw_amount or not amount.is_integer() or amount <= 0:
+                try:
+                    amount = abs(Decimal(raw_amount))
+                except InvalidOperation as exc:
+                    raise ValueError("Transaction amount is not a valid decimal value.") from exc
+                if not raw_amount or amount != amount.to_integral_value() or amount <= 0:
                     raise ValueError("Transaction amount must be a non-zero whole IDR value.")
                 amount_minor = int(amount)
                 direction = "expense" if raw_amount.startswith("-") else "income"
