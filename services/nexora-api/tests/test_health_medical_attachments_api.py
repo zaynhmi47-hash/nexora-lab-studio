@@ -1,5 +1,6 @@
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.health.models import HealthAccessAuditEvent, HealthProfile, MedicalRecord, MedicalRecordAttachment
@@ -38,7 +39,7 @@ def make_record(owner):
         record_type=MedicalRecord.RecordType.OTHER,
         title="Test document",
         description="",
-        occurred_at="2026-11-30T00:00:00Z",
+        occurred_at=timezone.now(),
         source_type=MedicalRecord.SourceType.PATIENT_REPORTED,
         recorded_by=owner,
     )
