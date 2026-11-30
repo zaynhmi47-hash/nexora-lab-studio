@@ -5,13 +5,18 @@ import { Stack, router } from 'expo-router';
 import { colors } from '@/constants/theme';
 import { getNexoraHealthAccessToken } from '@/services/firebaseAuth';
 import { configureHealthSession } from '@/lib/health-api';
-import '@/services/medication-reminders';
+import { restoreMedicationReminders } from '@/services/medication-reminders';
 
 // Resolve the live shared Nexora Core session for every protected Health request.
 configureHealthSession(getNexoraHealthAccessToken);
 
 export default function RootLayout() {
   useEffect(() => {
+    // Rebuild OS alarms from the server after an app/device process restart.
+    void restoreMedicationReminders().catch(() => {
+      // Do not block app startup when signed out or temporarily offline.
+    });
+
     const openMedicationFromReminder = (response: Notifications.NotificationResponse) => {
       const data = response.notification.request.content.data;
       if (data?.kind !== 'health-medication-reminder' || typeof data.profileId !== 'string') return;
