@@ -1,3 +1,5 @@
+import uuid
+
 from django.db import models
 
 from apps.core.models import AuditableBaseModel
@@ -41,6 +43,7 @@ class MedicalRecordAttachment(AuditableBaseModel):
     )
     scan_started_at = models.DateTimeField(null=True, blank=True)
     scan_attempts = models.PositiveSmallIntegerField(default=0)
+    scan_claim_token = models.UUIDField(null=True, blank=True, editable=False)
     scan_last_error = models.CharField(max_length=240, blank=True)
     scanned_at = models.DateTimeField(null=True, blank=True)
     scanner_name = models.CharField(max_length=80, blank=True)
