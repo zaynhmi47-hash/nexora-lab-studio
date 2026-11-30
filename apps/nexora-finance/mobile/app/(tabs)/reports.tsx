@@ -13,7 +13,8 @@ const dateString = (date: Date) => {
   const day = String(date.getDate()).padStart(2, '0');
   return year + '-' + month + '-' + day;
 };
-const money = (amount: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(amount);
+const currencyExponent: Record<string, number> = { IDR: 0, USD: 2, EUR: 2, GBP: 2, JPY: 0, SGD: 2, AUD: 2, CAD: 2, CHF: 2, CNY: 2, INR: 2, KRW: 0, THB: 2, MYR: 2, PHP: 2, VND: 0, AED: 2, SAR: 2, NZD: 2, HKD: 2, KWD: 3, BHD: 3, OMR: 3 };
+const money = (amount: number, currency = 'IDR') => new Intl.NumberFormat('id-ID', { style: 'currency', currency, maximumFractionDigits: currencyExponent[currency] ?? 2 }).format(amount / (10 ** (currencyExponent[currency] ?? 2)));
 
 export default function FinanceReportsScreen() {
   const params = useLocalSearchParams<{ accountId: string }>();
@@ -63,10 +64,10 @@ export default function FinanceReportsScreen() {
             <>
               <View style={styles.section}>
                 <Text style={styles.heading}>Profit and loss</Text>
-                <Metric label="Income" value={money(income?.income_minor ?? 0)} />
-                <Metric label="Expenses" value={money(income?.expense_minor ?? 0)} />
-                <Metric label="Net profit" value={money(income?.net_profit_minor ?? 0)} strong />
-                {income?.lines.map((line) => <View key={line.code} style={styles.line}><Text style={styles.muted}>{line.name} · {line.account_type}</Text><Text style={styles.value}>{money(line.balance_minor)}</Text></View>)}
+                <Metric label="Income" value={money(income?.income_minor ?? 0, income?.currency)} />
+                <Metric label="Expenses" value={money(income?.expense_minor ?? 0, income?.currency)} />
+                <Metric label="Net profit" value={money(income?.net_profit_minor ?? 0, income?.currency)} strong />
+                {income?.lines.map((line) => <View key={line.code} style={styles.line}><Text style={styles.muted}>{line.name} · {line.account_type}</Text><Text style={styles.value}>{money(line.balance_minor, income?.currency)}</Text></View>)}
               </View>
               <View style={styles.section}>
                 <View style={styles.headerRow}><Text style={styles.heading}>Balance sheet</Text><Text style={balance?.is_balanced ? styles.good : styles.bad}>{balance?.is_balanced ? 'Balanced' : 'Review'}</Text></View>
@@ -83,9 +84,9 @@ export default function FinanceReportsScreen() {
               </View>
               <View style={styles.section}>
                 <Text style={styles.heading}>Cash flow</Text>
-                <Metric label="Cash inflow" value={money(cashFlow?.cash_inflow_minor ?? 0)} />
-                <Metric label="Cash outflow" value={money(cashFlow?.cash_outflow_minor ?? 0)} />
-                <Metric label="Net cash flow" value={money(cashFlow?.net_cash_flow_minor ?? 0)} strong />
+                <Metric label="Cash inflow" value={money(cashFlow?.cash_inflow_minor ?? 0, cashFlow?.currency)} />
+                <Metric label="Cash outflow" value={money(cashFlow?.cash_outflow_minor ?? 0, cashFlow?.currency)} />
+                <Metric label="Net cash flow" value={money(cashFlow?.net_cash_flow_minor ?? 0, cashFlow?.currency)} strong />
                 <Text style={styles.muted}>{cashFlow?.scope}</Text>
               </View>
             </>
