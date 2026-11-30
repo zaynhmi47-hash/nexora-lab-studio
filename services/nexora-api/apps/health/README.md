@@ -42,6 +42,7 @@ The repository now includes medical-record, private-attachment, vital-measuremen
 ## Next backend stages
 
 1. Harden all Health API validation, pagination, rate limits and operational audit monitoring.
+2. Add notification schedule preview, daylight-saving/timezone-change handling and device-level delivery diagnostics.
 2. Complete retention, export, correction and deletion workflows across records, attachments, vitals and medications.
 3. Add clinician credential verification, encounter grouping and standards-based interoperability.
 4. Add device ingestion with provenance, source verification and reconciliation.
@@ -80,6 +81,6 @@ This stage stores structured record metadata and text only. It does not expose p
 - Medication schedules remain authoritative in the Health API. The mobile app derives local reminders from active medication records; no duplicate reminder schedule or sensitive medication name is stored in a push-notification service.
 - Reminders are opt-in and require OS notification permission. Android uses a dedicated `Pengingat obat` channel; iOS uses the system notification permission.
 - The mobile scheduler creates a rolling 14-day window in the device's local timezone, respects medication start/end dates, and re-syncs when the medication screen is loaded or the app returns to the foreground. A maximum of 60 pending notifications is maintained for iOS pending-notification limits.
-- Paused, completed, discontinued, as-needed and weekly medications are not scheduled. Weekly reminders require weekday selection, which is not yet part of the medication model. Schedules with no valid time are skipped.
+- Paused, completed, discontinued and as-needed medications are not scheduled. Weekly schedules require one or more ISO weekdays (Monday=1 through Sunday=7) and at least one valid time; invalid or empty schedules are rejected by the API and model validation.
 - Pausing a medication or disabling reminders cancels its pending local notifications on the next synchronization. Device-local reminders are not a substitute for clinical instructions and are not guaranteed delivery by the operating system.
 - These are local notifications only; remote push delivery, cross-device reminder preferences, and server-side reminder orchestration are not implemented.
