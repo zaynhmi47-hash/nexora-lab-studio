@@ -194,3 +194,23 @@ def test_weekly_medication_requires_days_and_time_and_serializes_iso_weekdays():
     assert created.status_code == 201
     assert created.data["data"]["daysOfWeek"] == [1, 3, 5]
     assert created.data["data"]["scheduleTimes"] == ["08:30"]
+
+
+@pytest.mark.django_db
+def test_fixed_daily_frequencies_require_matching_number_of_times():
+    owner = make_user("medication-frequency-owner@example.com")
+    profile = HealthProfile.objects.create(owner=owner, display_name="Frequency validation")
+    client = APIClient()
+    client.force_authenticate(user=owner)
+    endpoint = f"/api/v1/health/profiles/{profile.pk}/medications/"
+
+    cases = [
+        ("daily", ["08:00", "20:00"], 400),
+        ("twice_daily", ["08:00"], 400),
+        ("twice_daily", ["08:00", "20:00"], 201),
+        ("three_times_daily", ["08:00", "13:00"], 400),
+        ("three_times_daily", ["08:00", "13:00", "20:00"], 201),
+    ]
+    for frequency, times, expected_status in cases:
+        response = client.post(endpoint, medication_payload(frequency=frequency, schedule_times=times), format="json")
+        assert response.status_code == expected_status
