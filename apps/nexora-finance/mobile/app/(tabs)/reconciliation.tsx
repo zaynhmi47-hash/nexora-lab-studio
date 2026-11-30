@@ -121,7 +121,7 @@ export default function FinanceReconciliationScreen() {
         return;
       }
       setCsvText(content);
-      setCsvSource(asset.name.replace(/\\.csv$/i, '') || 'Bank CSV');
+      setCsvSource(asset.name.slice(0, asset.name.lastIndexOf('.')) || 'Bank CSV');
       setCsvPreview(null); setCsvImportKey(createImportAttemptKey());
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to read the selected CSV file.');
@@ -156,7 +156,7 @@ export default function FinanceReconciliationScreen() {
         return;
       }
       setOfxText(content);
-      setOfxSource(asset.name.replace(/\\.(ofx|qfx)$/i, '') || 'Bank OFX');
+      setOfxSource(asset.name.slice(0, asset.name.lastIndexOf('.')) || 'Bank OFX');
       setOfxPreview(null);
       setOfxImportKey(createImportAttemptKey());
     } catch (cause) {
