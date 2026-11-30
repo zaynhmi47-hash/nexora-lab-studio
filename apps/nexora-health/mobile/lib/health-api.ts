@@ -38,7 +38,7 @@ export type MedicalRecordAttachment = {
   createdAt: string;
 };
 
-export type MedicalRecord = {
+export type MedicalRecordRevision = {\n  id: string;\n  revisionNumber: number;\n  snapshot: Record<string, string>;\n  changeReason: string;\n  changedById: string;\n  createdAt: string;\n};\n\nexport type MedicalRecord = {
   id: string;
   profileId: string;
   recordType: string;
