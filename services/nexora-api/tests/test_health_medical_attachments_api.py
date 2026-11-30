@@ -371,3 +371,72 @@ def test_health_scan_worker_retries_when_clamav_is_unavailable(monkeypatch):
         f"/api/v1/health/profiles/{profile.pk}/attachments/{attachment.pk}/download/",
     )
     assert download.status_code == 409
+
+
+@pytest.mark.django_db
+def test_health_scan_worker_quarantines_clamav_malware_verdict(monkeypatch):
+    from apps.health.services import attachment_scanner, attachments
+    from infrastructure.security.clamav import MalwareDetected
+
+    registry = FakeRegistry()
+    monkeypatch.setattr(attachments, "FirebaseProviderRegistry", lambda: registry)
+    monkeypatch.setattr(attachment_scanner, "FirebaseProviderRegistry", lambda: registry)
+
+    def infected(_content):
+        raise MalwareDetected("Malware signature detected.")
+
+    monkeypatch.setattr(attachment_scanner, "scan_upload_bytes", infected)
+    owner = make_user("attachment-worker-infected@example.com")
+    profile, record = make_record(owner)
+    client = APIClient()
+    client.force_authenticate(user=owner)
+    upload = SimpleUploadedFile("infected.pdf", b"%PDF-1.7\\ninfected", content_type="application/pdf")
+    created = client.post(
+        f"/api/v1/health/profiles/{profile.pk}/records/{record.pk}/attachments/",
+        {"file": upload},
+        format="multipart",
+    )
+    attachment = MedicalRecordAttachment.objects.get(pk=created.data["data"]["id"])
+
+    result = attachment_scanner.process_pending_health_attachment_scans(limit=5)
+
+    attachment.refresh_from_db()
+    assert result == {"clean": 0, "quarantined": 1, "retried": 0}
+    assert attachment.scan_status == MedicalRecordAttachment.ScanStatus.QUARANTINED
+    assert attachment.scan_result_code == "MALWARE_DETECTED"
+
+
+@pytest.mark.django_db
+def test_stale_scan_claim_cannot_overwrite_newer_worker_verdict():
+    from apps.health.services.attachments import complete_attachment_scan
+
+    owner = make_user("attachment-fencing-owner@example.com")
+    profile, record = make_record(owner)
+    attachment = MedicalRecordAttachment.objects.create(
+        record=record,
+        profile=profile,
+        uploaded_by=owner,
+        original_filename="fenced.pdf",
+        content_type="application/pdf",
+        size_bytes=8,
+        checksum_sha256="c" * 64,
+        storage_key=f"profiles/{profile.pk}/records/{record.pk}/fenced-object",
+        scan_status=MedicalRecordAttachment.ScanStatus.SCANNING,
+        scan_claim_token=uuid4(),
+    )
+    current_token = attachment.scan_claim_token
+    stale_result = complete_attachment_scan(
+        attachment_id=attachment.pk,
+        claim_token=uuid4(),
+        scanner_name="stale-worker",
+        clean=True,
+        result_code="CLEAN",
+    )
+
+    attachment.refresh_from_db()
+    assert stale_result is None
+    assert attachment.scan_status == MedicalRecordAttachment.ScanStatus.SCANNING
+    assert attachment.scan_claim_token == current_token
+    assert not HealthAccessAuditEvent.objects.filter(
+        profile=profile, action=HealthAccessAuditEvent.Action.ATTACHMENT_SCAN_CLEAN,
+    ).exists()
