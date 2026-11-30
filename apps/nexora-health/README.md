@@ -41,6 +41,8 @@ Backend lives in `services/nexora-api` and reuses Nexora Core identity and authe
   - `POST/DELETE /profiles/{profile_id}/access-grants/`
   - `GET/POST /profiles/{profile_id}/records/`
   - `GET/PATCH /profiles/{profile_id}/records/{record_id}/`
+  - `GET/POST /profiles/{profile_id}/records/{record_id}/attachments/`
+  - `GET /profiles/{profile_id}/attachments/{attachment_id}/download/`
   - `GET/POST /profiles/{profile_id}/vitals/`
   - `GET/POST /profiles/{profile_id}/medications/`
   - `PATCH /profiles/{profile_id}/medications/{medication_id}/`
