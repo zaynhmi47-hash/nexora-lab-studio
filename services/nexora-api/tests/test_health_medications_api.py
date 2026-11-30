@@ -154,3 +154,43 @@ def test_delegated_medication_access_requires_matching_scope():
         format="json",
     )
     assert denied.status_code == 404
+
+@pytest.mark.django_db
+def test_weekly_medication_requires_days_and_time_and_serializes_iso_weekdays():
+    owner = make_user("medication-weekly-owner@example.com")
+    profile = HealthProfile.objects.create(owner=owner, display_name="Weekly schedule")
+    client = APIClient()
+    client.force_authenticate(user=owner)
+    endpoint = f"/api/v1/health/profiles/{profile.pk}/medications/"
+
+    missing_days = client.post(
+        endpoint,
+        medication_payload(frequency="weekly", schedule_times=["08:30"]),
+        format="json",
+    )
+    assert missing_days.status_code == 400
+    assert "days_of_week" in missing_days.data
+
+    missing_time = client.post(
+        endpoint,
+        medication_payload(frequency="weekly", days_of_week=[1, 3, 5], schedule_times=[]),
+        format="json",
+    )
+    assert missing_time.status_code == 400
+    assert "schedule_times" in missing_time.data
+
+    duplicate_days = client.post(
+        endpoint,
+        medication_payload(frequency="weekly", days_of_week=[1, 1], schedule_times=["08:30"]),
+        format="json",
+    )
+    assert duplicate_days.status_code == 400
+
+    created = client.post(
+        endpoint,
+        medication_payload(frequency="weekly", days_of_week=[1, 3, 5], schedule_times=["08:30"]),
+        format="json",
+    )
+    assert created.status_code == 201
+    assert created.data["data"]["daysOfWeek"] == [1, 3, 5]
+    assert created.data["data"]["scheduleTimes"] == ["08:30"]
