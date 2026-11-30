@@ -1,5 +1,3 @@
-from datetime import datetime, timezone
-
 from rest_framework.test import APITestCase
 
 from apps.finance.models import FinanceAccount, FinanceStatementImport, FinanceStatementLine
@@ -26,9 +24,9 @@ class FinanceStatementCSVAPITests(APITestCase):
         self.preview_url = f"/api/v1/finance/accounts/{self.account.pk}/statement-imports/csv-preview/"
         self.import_url = f"/api/v1/finance/accounts/{self.account.pk}/statement-imports/csv/"
         self.csv_text = (
-            "Date,Debit,Credit,Description,Reference\\n"
-            "2026-11-29,125000,,Supplier payment,REF-001\\n"
-            "2026-11-30,,50000,Customer receipt,REF-002\\n"
+            "Date,Debit,Credit,Description,Reference\n"
+            "2026-11-29,125000,,Supplier payment,REF-001\n"
+            "2026-11-30,,50000,Customer receipt,REF-002\n"
         )
         self.mapping = {
             "date": "Date",
@@ -77,7 +75,7 @@ class FinanceStatementCSVAPITests(APITestCase):
         self.assertEqual(lines[1].amount_minor, 50000)
 
     def test_import_rejects_invalid_rows_without_creating_a_batch(self):
-        invalid_csv = "Date,Debit,Credit\\n2026-11-29,1000,2000\\n"
+        invalid_csv = "Date,Debit,Credit\n2026-11-29,1000,2000\n"
         response = self.client.post(
             self.import_url,
             {
