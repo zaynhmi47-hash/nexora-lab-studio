@@ -94,7 +94,7 @@ function buildReminderCandidates(
 
 export async function disableMedicationReminders(): Promise<void> {
   await AsyncStorage.setItem(ENABLED_KEY, 'false');
-  await cancelExistingMedicationReminders();
+  await cancelMedicationReminders(await getExistingMedicationReminders());
 }
 
 export async function enableMedicationReminders(
