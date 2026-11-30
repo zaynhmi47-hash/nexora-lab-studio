@@ -38,3 +38,16 @@
 - Standardize shared UI/theme primitives under `packages/` before duplicating design systems across apps.
 - Add CI jobs for mobile typecheck/lint once the workspace scripts are finalized.
 - Add EAS configuration only when a build profile and application identifiers are finalized.
+
+
+## Stage 13 — Multi-currency foundation (in progress)
+
+- Added a provider-neutral ISO currency metadata module with minor-unit precision for IDR, USD, EUR, GBP, JPY, SGD, AUD, CAD, CNY, INR, KRW, THB, MYR, PHP, VND, AED, SAR, NZD, HKD, KWD, BHD, and OMR.
+- Finance accounts can now select a supported currency. Existing accounts retain the IDR default.
+- Account-linked transactions must use the same currency as their finance account. This prevents mixed-currency aggregation in a single account ledger; cross-currency conversion is intentionally not implemented yet.
+- Statement rows must match their account currency. Removed the database-level IDR-only statement-line constraint through migration 0011.
+- CSV and OFX parsing now convert decimal major-unit amounts into integer minor units using the account currency exponent. OFX statement currency is checked against the selected account.
+- Internal transfers remain restricted to accounts with the same currency. Same-currency transfer support no longer has an IDR-only service restriction.
+- Financial statement APIs now return the account currency. Mobile account creation exposes currency selection and reports format values using the currency exponent.
+- CI found and exposed a circular import caused by placing currency primitives inside the eager-imported services package. The module was moved to apps.finance.currency; affected imports were corrected.
+- Pending: rerun backend tests, migration checks, Ruff, and Finance mobile typecheck on the latest head; complete currency-aware transaction entry/account-detail/reconciliation formatting and add FX rate snapshots before enabling cross-currency transfers.
