@@ -22,6 +22,24 @@ class FinanceReconciliationService:
                 account=account, external_id=external_id,
             ).exclude(status=FinanceStatementLine.Status.DUPLICATE).order_by("created_at").first()
             if existing_external:
+                existing_identity = (
+                    existing_external.transaction_date,
+                    existing_external.direction,
+                    existing_external.amount_minor,
+                    existing_external.currency,
+                )
+                incoming_identity = (
+                    row["transaction_date"],
+                    row["direction"],
+                    row["amount_minor"],
+                    row.get("currency", "IDR"),
+                )
+                if existing_identity != incoming_identity:
+                    raise ValidationError({
+                        "external_id": (
+                            "A statement external ID already exists with different transaction details."
+                        )
+                    })
                 return existing_external
         candidates = FinanceStatementLine.objects.filter(
             account=account,
