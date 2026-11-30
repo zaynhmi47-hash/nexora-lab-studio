@@ -45,9 +45,11 @@ class FinanceStatementCSVService:
         return parsed
 
     @staticmethod
-    def _parse_amount(value, decimal_separator="", thousands_separator=""):
-        raw = (value or "").strip().replace(" ", "")
+    def _parse_amount(value, decimal_separator="", thousands_separator="", *, allow_zero=False):
+        raw = (str(value) if value is not None else "").strip().replace(" ", "")
         if not raw:
+            if allow_zero:
+                return 0
             raise ValueError("Amount is empty.")
         negative = raw.startswith("(") and raw.endswith(")")
         raw = raw.strip("()")
@@ -74,8 +76,8 @@ class FinanceStatementCSVService:
             raise ValueError("Amount is not a valid number.") from exc
         if negative:
             amount = -amount
-        if amount <= 0:
-            raise ValueError("Amount must be greater than zero; direction is mapped separately.")
+        if amount < 0 or (amount == 0 and not allow_zero):
+            raise ValueError("Amount must be greater than zero.")
         if amount != amount.to_integral_value():
             raise ValueError("IDR amounts must be whole rupiah values.")
         return int(amount)
@@ -86,10 +88,15 @@ class FinanceStatementCSVService:
             raise ValidationError({"csv_text": "CSV content is required."})
         if len(csv_text.encode("utf-8")) > MAX_CSV_BYTES:
             raise ValidationError({"csv_text": "CSV content exceeds the 2 MB limit."})
-        required = ("date", "amount", "direction")
-        missing = [key for key in required if not mapping.get(key)]
-        if missing:
-            raise ValidationError({"mapping": f"Column mapping required for: {', '.join(missing)}."})
+
+        has_single_amount = bool(mapping.get("amount"))
+        has_direction = bool(mapping.get("direction"))
+        has_split_amounts = bool(mapping.get("debit_amount") and mapping.get("credit_amount"))
+        if not mapping.get("date") or not (has_single_amount and has_direction or has_split_amounts):
+            raise ValidationError({
+                "mapping": "Map date and either amount + direction or both debit_amount + credit_amount columns."
+            })
+
         try:
             sample = csv_text.lstrip("\ufeff")[:8192]
             try:
@@ -100,41 +107,89 @@ class FinanceStatementCSVService:
             headers = reader.fieldnames or []
             if not headers:
                 raise ValidationError({"csv_text": "CSV header row is missing."})
-            column_keys = ("date", "amount", "direction", "description", "reference", "external_id")
+
+            column_keys = ("date", "amount", "direction", "debit_amount", "credit_amount",
+                           "description", "reference", "external_id")
             mapped = [mapping[key] for key in column_keys if mapping.get(key)]
             unknown = [column for column in mapped if column not in headers]
             if unknown:
                 raise ValidationError({"mapping": f"Mapped columns not found: {', '.join(unknown)}."})
+
             rows, errors = [], []
+            debit_total = credit_total = 0
             for line_number, raw in enumerate(reader, start=2):
                 if not any((value or "").strip() for value in raw.values()):
                     continue
                 if len(rows) + len(errors) >= MAX_CSV_ROWS:
                     raise ValidationError({"csv_text": "CSV import is limited to 5,000 data rows."})
                 try:
-                    raw_direction = (raw.get(mapping["direction"]) or "").strip().casefold()
-                    direction = cls.DIRECTION_MAP.get(raw_direction)
-                    if direction is None:
-                        raise ValueError(f"Unsupported direction value: {raw_direction or '(empty)'}")
-                    amount = cls._parse_amount(
-                        raw.get(mapping["amount"]),
-                        decimal_separator=mapping.get("decimal_separator", ""),
-                        thousands_separator=mapping.get("thousands_separator", ""),
-                    )
-                    row = {
-                        "transaction_date": cls._parse_date(raw.get(mapping["date"]), mapping.get("date_format", "")).isoformat(),
+                    if has_split_amounts:
+                        debit = cls._parse_amount(
+                            raw.get(mapping["debit_amount"]), mapping.get("decimal_separator", ""),
+                            mapping.get("thousands_separator", ""), allow_zero=True,
+                        )
+                        credit = cls._parse_amount(
+                            raw.get(mapping["credit_amount"]), mapping.get("decimal_separator", ""),
+                            mapping.get("thousands_separator", ""), allow_zero=True,
+                        )
+                        if (debit > 0) == (credit > 0):
+                            raise ValueError("Exactly one of debit or credit must contain a positive amount.")
+                        direction, amount = ("expense", debit) if debit else ("income", credit)
+                    else:
+                        raw_direction = (raw.get(mapping["direction"]) or "").strip().casefold()
+                        direction = cls.DIRECTION_MAP.get(raw_direction)
+                        if direction is None:
+                            raise ValueError(f"Unsupported direction value: {raw_direction or '(empty)'}")
+                        amount = cls._parse_amount(
+                            raw.get(mapping["amount"]),
+                            decimal_separator=mapping.get("decimal_separator", ""),
+                            thousands_separator=mapping.get("thousands_separator", ""),
+                        )
+                    debit_total += amount if direction == "expense" else 0
+                    credit_total += amount if direction == "income" else 0
+                    rows.append({
+                        "transaction_date": cls._parse_date(
+                            raw.get(mapping["date"]), mapping.get("date_format", "")
+                        ).isoformat(),
                         "direction": direction,
                         "amount_minor": amount,
                         "currency": "IDR",
                         "description": (raw.get(mapping.get("description", "")) or "")[:500],
                         "reference": (raw.get(mapping.get("reference", "")) or "")[:150],
                         "external_id": (raw.get(mapping.get("external_id", "")) or "")[:150],
-                    }
-                    rows.append(row)
+                    })
                 except (ValueError, TypeError) as exc:
                     errors.append({"row": line_number, "message": str(exc)})
+
             if not rows and not errors:
                 raise ValidationError({"csv_text": "CSV contains no data rows."})
+
+            net_movement = credit_total - debit_total
+            opening_balance = mapping.get("opening_balance", "").strip()
+            closing_balance = mapping.get("closing_balance", "").strip()
+            balance_check = None
+            if opening_balance or closing_balance:
+                if not opening_balance or not closing_balance:
+                    raise ValidationError({
+                        "mapping": "Provide both opening_balance and closing_balance to validate statement balance."
+                    })
+                opening = cls._parse_amount(
+                    opening_balance, mapping.get("decimal_separator", ""),
+                    mapping.get("thousands_separator", ""), allow_zero=True,
+                )
+                closing = cls._parse_amount(
+                    closing_balance, mapping.get("decimal_separator", ""),
+                    mapping.get("thousands_separator", ""), allow_zero=True,
+                )
+                expected = opening + net_movement
+                balance_check = {
+                    "opening_balance_minor": opening,
+                    "closing_balance_minor": closing,
+                    "expected_closing_balance_minor": expected,
+                    "difference_minor": closing - expected,
+                    "is_balanced": closing == expected,
+                }
+
             return {
                 "headers": headers,
                 "preview": rows[:20],
@@ -143,7 +198,11 @@ class FinanceStatementCSVService:
                 "valid_count": len(rows),
                 "error_count": len(errors),
                 "errors": errors[:100],
-                "can_import": bool(rows) and not errors,
+                "debit_total_minor": debit_total,
+                "credit_total_minor": credit_total,
+                "net_movement_minor": net_movement,
+                "balance_check": balance_check,
+                "can_import": bool(rows) and not errors and (balance_check is None or balance_check["is_balanced"]),
             }
         except csv.Error as exc:
             raise ValidationError({"csv_text": f"Unable to parse CSV: {exc}"}) from exc
