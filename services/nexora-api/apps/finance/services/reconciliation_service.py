@@ -19,7 +19,7 @@ class FinanceReconciliationService:
         external_id = (row.get("external_id") or "").strip()
         if external_id:
             existing_external = FinanceStatementLine.objects.filter(
-                account=account, external_id=external_id,
+                account=account, external_id=external_id, statement_import__status__ne=FinanceStatementImport.Status.CANCELLED,
             ).exclude(status=FinanceStatementLine.Status.DUPLICATE).order_by("created_at").first()
             if existing_external:
                 existing_identity = (
@@ -46,6 +46,7 @@ class FinanceReconciliationService:
             amount_minor=row["amount_minor"],
             direction=row["direction"],
             currency=row.get("currency", "IDR"),
+            statement_import__status__ne=FinanceStatementImport.Status.CANCELLED,
             transaction_date__date=row["transaction_date"].date(),
         ).exclude(status=FinanceStatementLine.Status.DUPLICATE)
         if exclude_id:
@@ -99,7 +100,7 @@ class FinanceReconciliationService:
             statement_start=statement_start,
             statement_end=statement_end,
             imported_count=len(normalized_rows),
-        ).order_by("-created_at")
+        ).exclude(status=FinanceStatementImport.Status.CANCELLED).order_by("-created_at")
         keys = ("external_id", "transaction_date", "direction", "amount_minor", "currency", "description", "reference")
         expected = [tuple(row[key] for key in keys) for row in normalized_rows]
         for existing_batch in candidates:
