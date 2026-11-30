@@ -21,10 +21,19 @@ class FinanceStatementImport(AuditableBaseModel):
     statement_end = models.DateField(null=True, blank=True)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.IMPORTED, db_index=True)
     imported_count = models.PositiveIntegerField(default=0)
+    idempotency_key = models.CharField(max_length=128, blank=True, default="")
+    request_fingerprint = models.CharField(max_length=64, blank=True, default="")
 
     class Meta:
         db_table = "finance_statement_imports"
         ordering = ("-created_at",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=("account", "idempotency_key"),
+                condition=~Q(idempotency_key=""),
+                name="finance_stmt_account_idempotency_uniq",
+            ),
+        ]
 
     def clean(self):
         super().clean()
