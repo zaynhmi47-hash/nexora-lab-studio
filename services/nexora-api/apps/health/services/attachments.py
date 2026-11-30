@@ -1,0 +1,191 @@
+from __future__ import annotations
+
+import hashlib
+import re
+from pathlib import PurePath
+from uuid import uuid4
+
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
+from django.utils import timezone
+
+from apps.core.context import get_request_context
+from apps.health.models import HealthAccessAuditEvent, HealthProfile, MedicalRecord, MedicalRecordAttachment
+from apps.health.services.access import can_access_profile
+from infrastructure.common.exceptions import ObjectStorageError, ProviderUnavailableError
+from infrastructure.common.types import ObjectReference
+from infrastructure.firebase.registry import FirebaseProviderRegistry
+from infrastructure.storage.ports.object_storage import UploadRequest
+
+
+MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024
+ALLOWED_TYPES = {
+    ".pdf": ("application/pdf", b"%PDF-"),
+    ".jpg": ("image/jpeg", b"\xff\xd8\xff"),
+    ".jpeg": ("image/jpeg", b"\xff\xd8\xff"),
+    ".png": ("image/png", b"\x89PNG\r\n\x1a\n"),
+}
+
+
+def _audit(*, actor, profile, action, attachment):
+    context = get_request_context()
+    HealthAccessAuditEvent.objects.create(
+        profile=profile,
+        actor=actor,
+        subject=profile.owner,
+        grantee=actor,
+        action=action,
+        purpose="medical_record_attachment_management",
+        scopes=["records.write" if action == HealthAccessAuditEvent.Action.ATTACHMENT_UPLOADED else "records.read"],
+        policy_version="health-attachment-policy-v1",
+        correlation_id=context.correlation_id or "",
+        details={
+            "resource": "medical_record_attachment",
+            "resource_id": str(attachment.pk),
+            "record_id": str(attachment.record_id),
+            "size_bytes": attachment.size_bytes,
+        },
+    )
+
+
+def _safe_filename(value: str) -> str:
+    name = PurePath(value.replace("\\", "/")).name.strip()
+    name = re.sub(r"[^A-Za-z0-9._-]+", "-", name)[:180].strip(".-")
+    if not name:
+        raise ValidationError({"file": "A valid filename is required."})
+    return name
+
+
+def _validated_content(uploaded_file):
+    filename = _safe_filename(uploaded_file.name)
+    extension = PurePath(filename).suffix.lower()
+    rule = ALLOWED_TYPES.get(extension)
+    if rule is None:
+        raise ValidationError({"file": "Only PDF, JPEG and PNG documents are accepted."})
+    expected_type, signature = rule
+    if uploaded_file.content_type != expected_type:
+        raise ValidationError({"file": "File content type does not match the allowed extension."})
+    if uploaded_file.size < 1 or uploaded_file.size > MAX_ATTACHMENT_BYTES:
+        raise ValidationError({"file": "File size must be between 1 byte and 15 MB."})
+    content = uploaded_file.read(MAX_ATTACHMENT_BYTES + 1)
+    if len(content) != uploaded_file.size or len(content) > MAX_ATTACHMENT_BYTES:
+        raise ValidationError({"file": "Uploaded file size is invalid."})
+    if not content.startswith(signature):
+        raise ValidationError({"file": "File signature does not match the declared document type."})
+    return filename, expected_type, content
+
+
+@transaction.atomic
+def create_medical_attachment(*, actor, record: MedicalRecord, uploaded_file):
+    if not can_access_profile(actor=actor, profile=record.profile, scope="records.write"):
+        raise PermissionDenied("Explicit records.write access is required.")
+    filename, content_type, content = _validated_content(uploaded_file)
+    attachment_id = uuid4()
+    storage_namespace = "health-private"
+    storage_key = f"profiles/{record.profile_id}/records/{record.pk}/{attachment_id}"
+    reference = ObjectReference(namespace=storage_namespace, key=storage_key)
+    provider = FirebaseProviderRegistry().storage()
+    provider.upload(UploadRequest(reference=reference, content=content, content_type=content_type))
+    try:
+        attachment = MedicalRecordAttachment.objects.create(
+            id=attachment_id,
+            record=record,
+            profile=record.profile,
+            uploaded_by=actor,
+            original_filename=filename,
+            content_type=content_type,
+            size_bytes=len(content),
+            checksum_sha256=hashlib.sha256(content).hexdigest(),
+            storage_namespace=storage_namespace,
+            storage_key=storage_key,
+            scan_status=MedicalRecordAttachment.ScanStatus.PENDING,
+        )
+        _audit(
+            actor=actor,
+            profile=record.profile,
+            action=HealthAccessAuditEvent.Action.ATTACHMENT_UPLOADED,
+            attachment=attachment,
+        )
+    except Exception:
+        provider.delete(reference)
+        raise
+    return attachment
+
+
+def get_accessible_attachment(*, actor, profile_id, attachment_id, scope="records.read"):
+    attachment = MedicalRecordAttachment.objects.select_related(
+        "profile", "record", "uploaded_by",
+    ).filter(
+        pk=attachment_id,
+        profile_id=profile_id,
+        deleted_at__isnull=True,
+        profile__deleted_at__isnull=True,
+        profile__status=HealthProfile.Status.ACTIVE,
+        record__deleted_at__isnull=True,
+    ).first()
+    if attachment is None or not can_access_profile(actor=actor, profile=attachment.profile, scope=scope):
+        from rest_framework.exceptions import NotFound
+        raise NotFound("Medical attachment is not available.")
+    return attachment
+
+
+def list_record_attachments(*, actor, record: MedicalRecord):
+    if not can_access_profile(actor=actor, profile=record.profile, scope="records.read"):
+        from rest_framework.exceptions import NotFound
+        raise NotFound("Medical record is not available.")
+    return MedicalRecordAttachment.objects.filter(
+        record=record,
+        profile=record.profile,
+        deleted_at__isnull=True,
+    ).order_by("-created_at")
+
+
+def download_medical_attachment(*, actor, attachment: MedicalRecordAttachment) -> bytes:
+    if attachment.scan_status != MedicalRecordAttachment.ScanStatus.CLEAN:
+        from rest_framework.exceptions import PermissionDenied
+        raise PermissionDenied("Attachment is not available until security scanning is complete.")
+    provider = FirebaseProviderRegistry().storage()
+    content = provider.download(ObjectReference(
+        namespace=attachment.storage_namespace,
+        key=attachment.storage_key,
+    ))
+    _audit(
+        actor=actor,
+        profile=attachment.profile,
+        action=HealthAccessAuditEvent.Action.ATTACHMENT_READ,
+        attachment=attachment,
+    )
+    return content
+
+
+@transaction.atomic
+def complete_attachment_scan(*, attachment_id, scanner_actor, scanner_name, clean, result_code=""):
+    """Worker-only hook: call after a trusted malware scanner has completed."""
+    attachment = MedicalRecordAttachment.objects.select_for_update().filter(
+        pk=attachment_id,
+        deleted_at__isnull=True,
+    ).select_related("profile", "record").first()
+    if attachment is None:
+        return None
+    if attachment.scan_status != MedicalRecordAttachment.ScanStatus.PENDING:
+        return attachment
+    attachment.scan_status = (
+        MedicalRecordAttachment.ScanStatus.CLEAN if clean
+        else MedicalRecordAttachment.ScanStatus.QUARANTINED
+    )
+    attachment.scanned_at = timezone.now()
+    attachment.scanner_name = scanner_name[:80]
+    attachment.scan_result_code = result_code[:80]
+    attachment.save(update_fields=(
+        "scan_status", "scanned_at", "scanner_name", "scan_result_code", "updated_at",
+    ))
+    _audit(
+        actor=scanner_actor,
+        profile=attachment.profile,
+        action=(
+            HealthAccessAuditEvent.Action.ATTACHMENT_SCAN_CLEAN
+            if clean else HealthAccessAuditEvent.Action.ATTACHMENT_QUARANTINED
+        ),
+        attachment=attachment,
+    )
+    return attachment
