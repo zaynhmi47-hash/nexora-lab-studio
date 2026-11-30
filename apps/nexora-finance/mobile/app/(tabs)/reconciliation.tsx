@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import * as DocumentPicker from 'expo-document-picker';
+import * as FileSystem from 'expo-file-system/legacy';
 
 import { AdaptiveHeader, ResponsiveContainer, ResponsiveScaffold } from '@/components/layout';
 import { useFinanceReconciliationApi } from '@/lib/features/accounts/financeReconciliationApi';
@@ -83,6 +85,37 @@ export default function FinanceReconciliationScreen() {
     decimal_separator: decimalSeparator,
     thousands_separator: thousandsSeparator,
   });
+
+  const pickCsvFile = async () => {
+    setError(null);
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['text/csv', 'text/comma-separated-values', 'application/vnd.ms-excel'],
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+      if (result.canceled || !result.assets.length) return;
+      const asset = result.assets[0];
+      const info = await FileSystem.getInfoAsync(asset.uri);
+      const size = asset.size ?? (info.exists && 'size' in info ? info.size : undefined);
+      if (typeof size === 'number' && size > 2 * 1024 * 1024) {
+        setError('CSV file exceeds the 2 MB limit.');
+        return;
+      }
+      const content = await FileSystem.readAsStringAsync(asset.uri, {
+        encoding: FileSystem.EncodingType.UTF8,
+      });
+      if (!content.trim()) {
+        setError('The selected CSV file is empty.');
+        return;
+      }
+      setCsvText(content);
+      setCsvSource(asset.name.replace(/\\.csv$/i, '') || 'Bank CSV');
+      setCsvPreview(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to read the selected CSV file.');
+    }
+  };
 
   const runCsvPreview = async () => {
     if (!csvText.trim()) {
@@ -201,6 +234,10 @@ export default function FinanceReconciliationScreen() {
             <Text style={styles.heading}>Import bank CSV</Text>
             <Text style={styles.muted}>Paste CSV text with a header row or select a generic debit/credit layout. Maximum 2 MB and 5,000 rows. Opening/closing balance validation is optional.</Text>
             <Field label="Bank / source name" value={csvSource} onChangeText={setCsvSource} placeholder="Bank CSV" styles={styles} />
+            <Pressable disabled={csvBusy} onPress={() => void pickCsvFile()} style={styles.secondary}>
+              <Text style={styles.action}>Choose CSV file from device</Text>
+            </Pressable>
+            <Text style={styles.muted}>CSV file is read locally for preview; it is sent to the API only when preview/import is requested.</Text>
             <Text style={styles.label}>CSV content</Text>
             <TextInput multiline value={csvText} onChangeText={(value) => { setCsvText(value); setCsvPreview(null); }} placeholder="Tanggal,Nominal,Jenis,Keterangan,Referensi\n29/11/2026,125000,Debit,Pembelian,REF-01" textAlignVertical="top" style={styles.csvInput} />
             <Text style={styles.heading}>Import format</Text>
