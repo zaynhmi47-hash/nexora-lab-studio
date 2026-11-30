@@ -41,6 +41,7 @@ class Medication(AuditableBaseModel):
     route = models.CharField(max_length=16, choices=Route.choices, default=Route.ORAL)
     frequency = models.CharField(max_length=24, choices=Frequency.choices)
     schedule_times = models.JSONField(default=list, blank=True)
+    days_of_week = models.JSONField(default=list, blank=True)
     instructions = models.CharField(max_length=500, blank=True)
     prescriber_name = models.CharField(max_length=160, blank=True)
     start_date = models.DateField()
@@ -71,6 +72,16 @@ class Medication(AuditableBaseModel):
             raise ValidationError({"schedule_times": "Jadwal maksimal 8 waktu unik."})
         if self.frequency == self.Frequency.CUSTOM and not self.schedule_times:
             raise ValidationError({"schedule_times": "Jadwal waktu wajib untuk frekuensi khusus."})
+        if not isinstance(self.days_of_week, list):
+            raise ValidationError({"days_of_week": "Hari jadwal harus berupa daftar."})
+        if any(type(value) is not int or value < 1 or value > 7 for value in self.days_of_week):
+            raise ValidationError({"days_of_week": "Gunakan nomor hari ISO: Senin 1 sampai Minggu 7."})
+        if len(set(self.days_of_week)) != len(self.days_of_week):
+            raise ValidationError({"days_of_week": "Hari jadwal tidak boleh duplikat."})
+        if self.frequency == self.Frequency.WEEKLY and not self.days_of_week:
+            raise ValidationError({"days_of_week": "Pilih minimal satu hari untuk jadwal mingguan."})
+        if self.frequency != self.Frequency.WEEKLY and self.days_of_week:
+            raise ValidationError({"days_of_week": "Hari khusus hanya berlaku untuk frekuensi mingguan."})
 
     def __str__(self):
         return f"{self.name} ({self.dosage})"
