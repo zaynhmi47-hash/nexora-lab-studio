@@ -1,3 +1,24 @@
+export type HealthAccessGrant = {
+  granteeId: string;
+  role: 'caregiver' | 'clinician' | 'viewer';
+  scopes: string[];
+  expiresAt: string | null;
+  revokedAt: string | null;
+  consentId: string | null;
+  consentStatus: 'granted' | 'revoked' | 'expired' | 'missing';
+  policyVersion: string | null;
+  grantedAt: string;
+  isActive: boolean;
+};
+
+export type CreateHealthAccessGrant = {
+  grantee_id: string;
+  scopes: string[];
+  policy_version: string;
+  role?: HealthAccessGrant['role'];
+  expires_at?: string | null;
+};
+
 export type HealthProfile = {
   id: string;
   displayName: string;
@@ -171,6 +192,16 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export const healthApi = {
   listProfiles: () => request<HealthProfile[]>('/profiles/'),
+  listAccessGrants: (profileId: string) =>
+    request<HealthAccessGrant[]>(`/profiles/${encodeURIComponent(profileId)}/access-grants/`),
+  grantProfileAccess: (profileId: string, payload: CreateHealthAccessGrant) =>
+    request<HealthAccessGrant>(`/profiles/${encodeURIComponent(profileId)}/access-grants/`, {
+      method: 'POST', body: JSON.stringify(payload),
+    }),
+  revokeProfileAccess: (profileId: string, granteeId: string) =>
+    request<{ revoked: boolean }>(`/profiles/${encodeURIComponent(profileId)}/access-grants/`, {
+      method: 'DELETE', body: JSON.stringify({ grantee_id: granteeId }),
+    }),
   createProfile: (payload: CreateHealthProfile) => request<HealthProfile>('/profiles/', { method: 'POST', body: JSON.stringify(payload) }),
   listRecords: (profileId: string) =>
     request<MedicalRecord[]>(`/profiles/${encodeURIComponent(profileId)}/records/`),
