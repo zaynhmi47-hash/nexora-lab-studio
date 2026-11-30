@@ -107,6 +107,20 @@ class FinanceReconciliationServiceTests(TestCase):
             event_type=FinanceReconciliationEvent.EventType.BATCH_CANCELLED,
         ).count(), 1)
 
+    def test_cancelled_batch_does_not_block_a_corrected_reimport(self):
+        first = self.import_rows([self.row(external_id="bank-retry-id")])
+        FinanceReconciliationService.cancel_import_batch(
+            account=self.account,
+            batch_id=first["batch"].pk,
+            actor=self.user,
+            reason="Wrong period selected.",
+        )
+        second = self.import_rows([self.row(external_id="bank-retry-id")])
+        self.assertNotEqual(first["batch"].pk, second["batch"].pk)
+        self.assertFalse(second["replayed"])
+        self.assertEqual(second["duplicate_count"], 0)
+        self.assertEqual(second["batch"].status, "reconciling")
+
     def test_import_batch_cannot_be_cancelled_after_a_line_is_matched(self):
         transaction_record = self.create_transaction()
         result = self.import_rows([self.row()])
