@@ -6,7 +6,7 @@ from decimal import Decimal, InvalidOperation
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
-from apps.finance.services.currency_service import decimal_to_minor, normalize_currency
+from apps.finance.services.currency_service import currency_exponent, decimal_to_minor, normalize_currency
 
 
 MAX_CSV_BYTES = 2 * 1024 * 1024
@@ -61,16 +61,17 @@ class FinanceStatementCSVService:
             if decimal_separator != ".":
                 raw = raw.replace(decimal_separator, ".")
         else:
+            max_fraction = currency_exponent(currency)
             comma, dot = raw.rfind(","), raw.rfind(".")
             if comma >= 0 and dot >= 0:
                 decimal = "," if comma > dot else "."
                 raw = raw.replace("." if decimal == "," else ",", "").replace(decimal, ".")
             elif comma >= 0:
                 tail = raw.rsplit(",", 1)[-1]
-                raw = raw.replace(",", "." if len(tail) in (1, 2) else "")
+                raw = raw.replace(",", "." if 1 <= len(tail) <= max(max_fraction, 1) else "")
             elif dot >= 0:
                 tail = raw.rsplit(".", 1)[-1]
-                if len(tail) not in (1, 2):
+                if not (1 <= len(tail) <= max(max_fraction, 1)):
                     raw = raw.replace(".", "")
         try:
             amount = Decimal(raw)
