@@ -4,6 +4,7 @@ from django.db import models
 from django.db.models import Q
 
 from apps.core.models import AuditableBaseModel
+from apps.finance.services.currency_service import normalize_currency
 
 
 class FinanceTransaction(AuditableBaseModel):
@@ -86,12 +87,16 @@ class FinanceTransaction(AuditableBaseModel):
         super().clean()
         if self.amount_minor <= 0:
             raise ValidationError({"amount_minor": "Transaction amount must be greater than zero."})
-        if self.currency != "IDR":
-            raise ValidationError({"currency": "Only IDR is supported by the initial finance domain contract."})
+        try:
+            self.currency = normalize_currency(self.currency)
+        except ValueError as exc:
+            raise ValidationError({"currency": str(exc)}) from exc
         if not isinstance(self.metadata, dict):
             raise ValidationError({"metadata": "Metadata must be a JSON object."})
         if self.account_id:
             account = self.account
+            if self.currency != account.currency:
+                raise ValidationError({"currency": "Transaction currency must match its finance account currency. Use a dedicated FX workflow for conversion."})
             if account.ownership_type == "personal":
                 if self.owner_user_id != account.owner_user_id or self.organization_id is not None:
                     raise ValidationError("Personal transactions must use their account owner's identity only.")
