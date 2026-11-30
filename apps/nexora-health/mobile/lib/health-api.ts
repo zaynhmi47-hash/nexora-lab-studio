@@ -84,6 +84,7 @@ export type Medication = {
   route: 'oral' | 'topical' | 'inhaled' | 'injection' | 'other';
   frequency: 'daily' | 'twice_daily' | 'three_times_daily' | 'weekly' | 'as_needed' | 'custom';
   scheduleTimes: string[];
+  daysOfWeek: number[];
   instructions: string;
   prescriberName: string;
   startDate: string;
@@ -99,6 +100,7 @@ export type CreateMedication = {
   route?: Medication['route'];
   frequency: Medication['frequency'];
   schedule_times?: string[];
+  days_of_week?: number[];
   instructions?: string;
   prescriber_name?: string;
   start_date: string;
