@@ -26,13 +26,15 @@ ALLOWED_TYPES = {
 }
 
 
-def _audit(*, actor, profile, action, attachment):
+def _audit(*, actor, profile, action, attachment, actor_kind="user", actor_label=""):
     context = get_request_context()
     HealthAccessAuditEvent.objects.create(
         profile=profile,
         actor=actor,
+        actor_kind=actor_kind,
+        actor_label=actor_label[:80],
         subject=profile.owner,
-        grantee=actor,
+        grantee=actor or profile.owner,
         action=action,
         purpose="medical_record_attachment_management",
         scopes=(
@@ -179,28 +181,33 @@ def download_medical_attachment(*, actor, attachment: MedicalRecordAttachment) -
 
 
 @transaction.atomic
-def complete_attachment_scan(*, attachment_id, scanner_actor, scanner_name, clean, result_code=""):
+def complete_attachment_scan(*, attachment_id, claim_token, scanner_name, clean, result_code=""):
     """Worker-only hook: call after a trusted malware scanner has completed."""
     attachment = MedicalRecordAttachment.objects.select_for_update().filter(
         pk=attachment_id,
         deleted_at__isnull=True,
+        scan_status=MedicalRecordAttachment.ScanStatus.SCANNING,
+        scan_claim_token=claim_token,
     ).select_related("profile", "record").first()
     if attachment is None:
         return None
-    if attachment.scan_status != MedicalRecordAttachment.ScanStatus.PENDING:
-        return attachment
     attachment.scan_status = (
         MedicalRecordAttachment.ScanStatus.CLEAN if clean
         else MedicalRecordAttachment.ScanStatus.QUARANTINED
     )
     attachment.scanned_at = timezone.now()
+    attachment.scan_started_at = None
+    attachment.scan_claim_token = None
+    attachment.scan_last_error = ""
     attachment.scanner_name = scanner_name[:80]
     attachment.scan_result_code = result_code[:80]
     attachment.save(update_fields=(
-        "scan_status", "scanned_at", "scanner_name", "scan_result_code", "updated_at",
+        "scan_status", "scanned_at", "scan_started_at", "scan_claim_token", "scan_last_error", "scanner_name", "scan_result_code", "updated_at",
     ))
     _audit(
-        actor=scanner_actor,
+        actor=None,
+        actor_kind="system",
+        actor_label=scanner_name,
         profile=attachment.profile,
         action=(
             HealthAccessAuditEvent.Action.ATTACHMENT_SCAN_CLEAN
