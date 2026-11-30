@@ -76,7 +76,7 @@ class HealthMedicalAttachmentDownloadView(APIView):
         attachment = get_accessible_attachment(
             actor=request.user, profile_id=profile_id, attachment_id=attachment_id,
         )
-        if attachment.scan_status == MedicalRecordAttachment.ScanStatus.PENDING:
+        if attachment.scan_status in {MedicalRecordAttachment.ScanStatus.PENDING, MedicalRecordAttachment.ScanStatus.SCANNING}:
             return Response(
                 {"detail": "Document is awaiting security scanning.", "code": "ATTACHMENT_SCAN_PENDING"},
                 status=status.HTTP_409_CONFLICT,
