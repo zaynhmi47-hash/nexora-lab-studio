@@ -46,8 +46,6 @@ class FinanceTransferService:
 
         if source.currency != destination.currency:
             raise ValidationError("Transfers between different currencies are not supported.")
-        if source.currency != "IDR":
-            raise ValidationError("Only IDR transfers are currently supported.")
 
         transfer_reference = f"internal-transfer:{idempotency_key}"
         common_metadata = {
