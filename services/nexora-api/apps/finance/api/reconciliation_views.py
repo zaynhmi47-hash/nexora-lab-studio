@@ -85,11 +85,11 @@ class FinanceStatementCSVPreviewInputSerializer(serializers.Serializer):
 
 class FinanceStatementCSVPreviewAPIView(FinanceAccountLedgerAPIView):
     def post(self, request, account_id):
-        FinanceReconciliationAPIView()._write_account(request, account_id)
+        account = FinanceReconciliationAPIView()._write_account(request, account_id)
         payload = FinanceStatementCSVPreviewInputSerializer(data=request.data)
         payload.is_valid(raise_exception=True)
         try:
-            result = FinanceStatementCSVService.preview(**payload.validated_data)
+            result = FinanceStatementCSVService.preview(**payload.validated_data, currency=account.currency)
         except DjangoValidationError as exc:
             raise serializers.ValidationError(getattr(exc, "message_dict", exc.messages)) from exc
         result.pop("rows", None)
@@ -111,7 +111,7 @@ class FinanceStatementCSVImportAPIView(FinanceAccountLedgerAPIView):
         payload.is_valid(raise_exception=True)
         values = payload.validated_data
         try:
-            parsed = FinanceStatementCSVService.preview(csv_text=values["csv_text"], mapping=values["mapping"])
+            parsed = FinanceStatementCSVService.preview(csv_text=values["csv_text"], mapping=values["mapping"], currency=account.currency)
             if not parsed["can_import"]:
                 raise serializers.ValidationError({
                     "csv_rows": "Correct all invalid rows before importing.",
