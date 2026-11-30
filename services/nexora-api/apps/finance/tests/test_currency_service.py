@@ -1,7 +1,7 @@
 from django.core.exceptions import ValidationError
 from django.test import SimpleTestCase
 
-from apps.finance.services.currency_service import (
+from apps.finance.currency import (
     currency_exponent,
     decimal_to_minor,
     normalize_currency,
