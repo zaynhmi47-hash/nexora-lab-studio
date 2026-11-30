@@ -25,6 +25,7 @@ class Migration(migrations.Migration):
                     ("dose.read", "Medication dose log read"),
                     ("dose.logged", "Medication dose logged"),
                     ("attachment.uploaded", "Medical attachment uploaded"),
+                    ("attachment.listed", "Medical attachment metadata listed"),
                     ("attachment.read", "Medical attachment downloaded"),
                     ("attachment.scan_clean", "Medical attachment scan clean"),
                     ("attachment.quarantined", "Medical attachment quarantined"),
