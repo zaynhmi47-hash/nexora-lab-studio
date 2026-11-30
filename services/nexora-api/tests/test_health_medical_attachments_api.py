@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
@@ -152,9 +154,13 @@ def test_clean_scanned_attachment_can_be_downloaded_and_access_is_audited(monkey
     )
     attachment = MedicalRecordAttachment.objects.get(pk=created.data["data"]["id"])
 
+    claim_token = uuid4()
+    attachment.scan_status = MedicalRecordAttachment.ScanStatus.SCANNING
+    attachment.scan_claim_token = claim_token
+    attachment.save(update_fields=("scan_status", "scan_claim_token", "updated_at"))
     attachments.complete_attachment_scan(
         attachment_id=attachment.pk,
-        scanner_actor=owner,
+        claim_token=claim_token,
         scanner_name="test-scanner",
         clean=True,
         result_code="CLEAN",
@@ -276,9 +282,13 @@ def test_quarantined_attachment_cannot_be_downloaded(monkeypatch):
     )
     attachment = MedicalRecordAttachment.objects.get(pk=created.data["data"]["id"])
 
+    claim_token = uuid4()
+    attachment.scan_status = MedicalRecordAttachment.ScanStatus.SCANNING
+    attachment.scan_claim_token = claim_token
+    attachment.save(update_fields=("scan_status", "scan_claim_token", "updated_at"))
     attachments.complete_attachment_scan(
         attachment_id=attachment.pk,
-        scanner_actor=owner,
+        claim_token=claim_token,
         scanner_name="test-scanner",
         clean=False,
         result_code="MALWARE_DETECTED",
@@ -289,3 +299,75 @@ def test_quarantined_attachment_cannot_be_downloaded(monkeypatch):
 
     assert downloaded.status_code == 403
     assert attachment.scan_status == MedicalRecordAttachment.ScanStatus.QUARANTINED
+
+
+@pytest.mark.django_db
+def test_health_scan_worker_marks_clean_and_records_system_actor(monkeypatch):
+    from apps.health.services import attachment_scanner, attachments
+
+    registry = FakeRegistry()
+    monkeypatch.setattr(attachments, "FirebaseProviderRegistry", lambda: registry)
+    monkeypatch.setattr(attachment_scanner, "FirebaseProviderRegistry", lambda: registry)
+    monkeypatch.setattr(attachment_scanner, "scan_upload_bytes", lambda content: "clamav")
+    owner = make_user("attachment-worker-clean@example.com")
+    profile, record = make_record(owner)
+    client = APIClient()
+    client.force_authenticate(user=owner)
+    upload = SimpleUploadedFile("clean.pdf", b"%PDF-1.7\\nclean", content_type="application/pdf")
+    created = client.post(
+        f"/api/v1/health/profiles/{profile.pk}/records/{record.pk}/attachments/",
+        {"file": upload},
+        format="multipart",
+    )
+    attachment = MedicalRecordAttachment.objects.get(pk=created.data["data"]["id"])
+
+    result = attachment_scanner.process_pending_health_attachment_scans(limit=5)
+
+    attachment.refresh_from_db()
+    scan_event = HealthAccessAuditEvent.objects.get(
+        profile=profile, action=HealthAccessAuditEvent.Action.ATTACHMENT_SCAN_CLEAN,
+    )
+    assert result == {"clean": 1, "quarantined": 0, "retried": 0}
+    assert attachment.scan_status == MedicalRecordAttachment.ScanStatus.CLEAN
+    assert attachment.scan_attempts == 1
+    assert scan_event.actor is None
+    assert scan_event.actor_kind == "system"
+    assert scan_event.actor_label == "clamav"
+
+
+@pytest.mark.django_db
+def test_health_scan_worker_retries_when_clamav_is_unavailable(monkeypatch):
+    from apps.health.services import attachment_scanner, attachments
+    from infrastructure.security.clamav import MalwareScannerUnavailable
+
+    registry = FakeRegistry()
+    monkeypatch.setattr(attachments, "FirebaseProviderRegistry", lambda: registry)
+    monkeypatch.setattr(attachment_scanner, "FirebaseProviderRegistry", lambda: registry)
+
+    def unavailable(_content):
+        raise MalwareScannerUnavailable("ClamAV is offline.")
+
+    monkeypatch.setattr(attachment_scanner, "scan_upload_bytes", unavailable)
+    owner = make_user("attachment-worker-retry@example.com")
+    profile, record = make_record(owner)
+    client = APIClient()
+    client.force_authenticate(user=owner)
+    upload = SimpleUploadedFile("retry.pdf", b"%PDF-1.7\\nretry", content_type="application/pdf")
+    created = client.post(
+        f"/api/v1/health/profiles/{profile.pk}/records/{record.pk}/attachments/",
+        {"file": upload},
+        format="multipart",
+    )
+    attachment = MedicalRecordAttachment.objects.get(pk=created.data["data"]["id"])
+
+    result = attachment_scanner.process_pending_health_attachment_scans(limit=5)
+
+    attachment.refresh_from_db()
+    assert result == {"clean": 0, "quarantined": 0, "retried": 1}
+    assert attachment.scan_status == MedicalRecordAttachment.ScanStatus.PENDING
+    assert attachment.scan_claim_token is None
+    assert "offline" in attachment.scan_last_error.lower()
+    download = client.get(
+        f"/api/v1/health/profiles/{profile.pk}/attachments/{attachment.pk}/download/",
+    )
+    assert download.status_code == 409
