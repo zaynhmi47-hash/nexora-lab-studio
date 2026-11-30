@@ -200,3 +200,92 @@ def test_listing_attachment_metadata_is_audited_and_never_exposes_storage_key():
     assert HealthAccessAuditEvent.objects.filter(
         profile=profile, action=HealthAccessAuditEvent.Action.ATTACHMENT_LISTED,
     ).count() == 1
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("filename", "content", "content_type"),
+    [
+        ("result.pdf", b"%PDF-1.7", "image/png"),
+        ("result.exe", b"MZ\\x00\\x00", "application/octet-stream"),
+        ("result.png", b"not-a-png", "image/png"),
+    ],
+)
+def test_upload_rejects_unsupported_or_mismatched_file_headers(
+    monkeypatch, filename, content, content_type,
+):
+    from apps.health.services import attachments
+
+    monkeypatch.setattr(attachments, "FirebaseProviderRegistry", lambda: FakeRegistry())
+    owner = make_user(f"attachment-invalid-{filename}@example.com")
+    profile, record = make_record(owner)
+    client = APIClient()
+    client.force_authenticate(user=owner)
+    upload = SimpleUploadedFile(filename, content, content_type=content_type)
+
+    response = client.post(
+        f"/api/v1/health/profiles/{profile.pk}/records/{record.pk}/attachments/",
+        {"file": upload},
+        format="multipart",
+    )
+
+    assert response.status_code == 400
+    assert MedicalRecordAttachment.objects.filter(profile=profile).count() == 0
+
+
+@pytest.mark.django_db
+def test_upload_rejects_file_larger_than_fifteen_megabytes(monkeypatch):
+    from apps.health.services import attachments
+
+    monkeypatch.setattr(attachments, "FirebaseProviderRegistry", lambda: FakeRegistry())
+    owner = make_user("attachment-large-owner@example.com")
+    profile, record = make_record(owner)
+    client = APIClient()
+    client.force_authenticate(user=owner)
+    upload = SimpleUploadedFile(
+        "large-result.pdf",
+        b"%PDF-" + (b"x" * (15 * 1024 * 1024)),
+        content_type="application/pdf",
+    )
+
+    response = client.post(
+        f"/api/v1/health/profiles/{profile.pk}/records/{record.pk}/attachments/",
+        {"file": upload},
+        format="multipart",
+    )
+
+    assert response.status_code == 400
+    assert MedicalRecordAttachment.objects.filter(profile=profile).count() == 0
+
+
+@pytest.mark.django_db
+def test_quarantined_attachment_cannot_be_downloaded(monkeypatch):
+    from apps.health.services import attachments
+
+    registry = FakeRegistry()
+    monkeypatch.setattr(attachments, "FirebaseProviderRegistry", lambda: registry)
+    owner = make_user("attachment-quarantine-owner@example.com")
+    profile, record = make_record(owner)
+    client = APIClient()
+    client.force_authenticate(user=owner)
+    upload = SimpleUploadedFile("suspect.pdf", b"%PDF-1.7\\nmalware", content_type="application/pdf")
+    created = client.post(
+        f"/api/v1/health/profiles/{profile.pk}/records/{record.pk}/attachments/",
+        {"file": upload},
+        format="multipart",
+    )
+    attachment = MedicalRecordAttachment.objects.get(pk=created.data["data"]["id"])
+
+    attachments.complete_attachment_scan(
+        attachment_id=attachment.pk,
+        scanner_actor=owner,
+        scanner_name="test-scanner",
+        clean=False,
+        result_code="MALWARE_DETECTED",
+    )
+    downloaded = client.get(
+        f"/api/v1/health/profiles/{profile.pk}/attachments/{attachment.pk}/download/",
+    )
+
+    assert downloaded.status_code == 403
+    assert attachment.scan_status == MedicalRecordAttachment.ScanStatus.QUARANTINED
