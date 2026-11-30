@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
-import type { Medication } from '@/lib/health-api';
+import { healthApi, type Medication } from '@/lib/health-api';
 
 const ENABLED_KEY = '@nexora/health/medication-reminders-enabled';
 const REMINDER_KIND = 'health-medication-reminder';
@@ -142,4 +142,20 @@ export async function syncMedicationReminders(
   }
 
   return { enabled: true, scheduled, skipped, truncated };
+}
+
+
+/** Rebuild local alarms from server schedules when the app process starts. */
+export async function restoreMedicationReminders(): Promise<void> {
+  if (!(await areMedicationRemindersEnabled())) return;
+  const permission = await Notifications.getPermissionsAsync();
+  if (!permission.granted) {
+    await cancelExistingMedicationReminders();
+    return;
+  }
+  const profiles = await healthApi.listProfiles();
+  const groups = await Promise.all(
+    profiles.filter(profile => profile.status === 'active').map(profile => healthApi.listMedications(profile.id)),
+  );
+  await syncMedicationReminders(groups.flat());
 }
