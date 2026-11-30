@@ -2,7 +2,7 @@ import pytest
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from apps.health.models import HealthAccessAuditEvent, HealthProfile
+from apps.health.models import HealthAccessAuditEvent, HealthProfile, MedicalRecordRevision
 from apps.health.services.access_grants import grant_profile_access
 from apps.identity.models import NexoraUser
 
@@ -50,7 +50,7 @@ def test_owner_can_create_list_read_and_update_medical_record_with_audit():
 
     updated = client.patch(
         f"/api/v1/health/profiles/{profile.pk}/records/{record_id}/",
-        {"title": "Updated consultation note"},
+        {"title": "Updated consultation note", "change_reason": "Corrected transcription"},
         format="json",
     )
     assert updated.status_code == 200
