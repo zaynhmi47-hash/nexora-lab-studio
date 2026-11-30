@@ -298,6 +298,7 @@ def test_quarantined_attachment_cannot_be_downloaded(monkeypatch):
     )
 
     assert downloaded.status_code == 403
+    attachment.refresh_from_db()
     assert attachment.scan_status == MedicalRecordAttachment.ScanStatus.QUARANTINED
 
 
