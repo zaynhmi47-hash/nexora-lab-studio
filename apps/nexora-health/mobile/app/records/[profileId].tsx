@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import * as DocumentPicker from 'expo-document-picker';
 import { colors } from '@/constants/theme';
-import { healthApi, type CreateMedicalRecord, type MedicalRecord } from '@/lib/health-api';
+import { healthApi, type CreateMedicalRecord, type MedicalRecord, type MedicalRecordAttachment } from '@/lib/health-api';
 
 const recordTypes: { value: CreateMedicalRecord['record_type']; label: string }[] = [
   { value: 'clinical_note', label: 'Catatan klinis' },
@@ -19,6 +20,12 @@ const recordTypes: { value: CreateMedicalRecord['record_type']; label: string }[
 
 const recordTypeLabel = (value: string) => recordTypes.find(item => item.value === value)?.label ?? value;
 const dateLabel = (value: string) => new Date(value).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+const scanStatusLabel: Record<MedicalRecordAttachment['scanStatus'], string> = {
+  pending: 'Menunggu pemindaian',
+  scanning: 'Sedang dipindai',
+  clean: 'Lolos pemindaian',
+  quarantined: 'Dikarantina — tidak dapat diunduh',
+};
 const localDate = () => { const date = new Date(); return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0'); };
 
 export default function MedicalRecordsScreen() {
@@ -36,6 +43,10 @@ export default function MedicalRecordsScreen() {
   const [clinician, setClinician] = useState('');
   const [occurredDate, setOccurredDate] = useState(localDate());
   const [error, setError] = useState<string | null>(null);
+  const [expandedRecordId, setExpandedRecordId] = useState<string | null>(null);
+  const [attachmentsByRecord, setAttachmentsByRecord] = useState<Record<string, MedicalRecordAttachment[]>>({});
+  const [attachmentLoadingId, setAttachmentLoadingId] = useState<string | null>(null);
+  const [uploadingRecordId, setUploadingRecordId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!profileId) return;
@@ -50,6 +61,71 @@ export default function MedicalRecordsScreen() {
   }, [profileId]);
 
   useEffect(() => { void load(); }, [load]);
+
+  const loadAttachments = async (recordId: string) => {
+    if (!profileId) return;
+    setAttachmentLoadingId(recordId);
+    try {
+      const attachments = await healthApi.listMedicalAttachments(profileId, recordId);
+      setAttachmentsByRecord(current => ({ ...current, [recordId]: attachments }));
+    } catch (cause) {
+      Alert.alert('Lampiran gagal dimuat', cause instanceof Error ? cause.message : 'Coba lagi.');
+    } finally {
+      setAttachmentLoadingId(null);
+    }
+  };
+
+  const toggleAttachments = async (recordId: string) => {
+    if (expandedRecordId === recordId) {
+      setExpandedRecordId(null);
+      return;
+    }
+    setExpandedRecordId(recordId);
+    await loadAttachments(recordId);
+  };
+
+  const pickAndUploadAttachment = async (recordId: string) => {
+    if (!profileId) return;
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['application/pdf', 'image/jpeg', 'image/png'],
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+      if (result.canceled || !result.assets[0]) return;
+      const file = result.assets[0];
+      const extension = file.name.split('.').pop()?.toLowerCase();
+      const mimeType = file.mimeType ?? (
+        extension === 'pdf' ? 'application/pdf' :
+        extension === 'jpg' || extension === 'jpeg' ? 'image/jpeg' :
+        extension === 'png' ? 'image/png' : ''
+      );
+      if (!['application/pdf', 'image/jpeg', 'image/png'].includes(mimeType)) {
+        Alert.alert('Format tidak didukung', 'Pilih dokumen PDF, JPG, JPEG, atau PNG.');
+        return;
+      }
+      if (typeof file.size === 'number' && file.size > 15 * 1024 * 1024) {
+        Alert.alert('Ukuran terlalu besar', 'Ukuran dokumen maksimum 15 MB.');
+        return;
+      }
+      setUploadingRecordId(recordId);
+      await healthApi.uploadMedicalAttachment(profileId, recordId, {
+        uri: file.uri,
+        name: file.name,
+        type: mimeType,
+      });
+      await loadAttachments(recordId);
+      Alert.alert(
+        'Dokumen diterima',
+        'Dokumen tersimpan secara privat dan menunggu pemindaian keamanan. Dokumen belum dapat diunduh sebelum pemindaian selesai.',
+      );
+    } catch (cause) {
+      Alert.alert('Unggah gagal', cause instanceof Error ? cause.message : 'Periksa koneksi lalu coba lagi.');
+    } finally {
+      setUploadingRecordId(null);
+    }
+  };
+
 
   const create = async () => {
     if (!profileId || !title.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(occurredDate) || Number.isNaN(new Date(occurredDate + 'T12:00:00').getTime())) {
@@ -135,6 +211,33 @@ export default function MedicalRecordsScreen() {
             {item.description ? <Text style={styles.description}>{item.description}</Text> : null}
             <Text style={styles.meta}>{dateLabel(item.occurredAt)}</Text>
             <Text style={styles.meta}>{item.sourceType === 'patient_reported' ? 'Laporan pribadi' : item.sourceType === 'clinician_document' ? 'Dokumen tenaga medis' : item.sourceType}</Text>
+            <Pressable onPress={() => void toggleAttachments(item.id)} style={styles.attachmentToggle}>
+              <Ionicons name="attach-outline" size={15} color={colors.primary} />
+              <Text style={styles.attachmentToggleText}>Lampiran {attachmentsByRecord[item.id] ? `(${attachmentsByRecord[item.id].length})` : ''}</Text>
+              <Ionicons name={expandedRecordId === item.id ? 'chevron-up' : 'chevron-down'} size={14} color={colors.primary} />
+            </Pressable>
+            {expandedRecordId === item.id ? <View style={styles.attachmentPanel}>
+              {attachmentLoadingId === item.id ? <ActivityIndicator color={colors.primary} /> :
+                (attachmentsByRecord[item.id] ?? []).length === 0
+                  ? <Text style={styles.attachmentEmpty}>Belum ada dokumen terlampir.</Text>
+                  : (attachmentsByRecord[item.id] ?? []).map(attachment => <View key={attachment.id} style={styles.attachmentRow}>
+                    <Ionicons name="document-outline" size={15} color={colors.primary} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.attachmentName} numberOfLines={1}>{attachment.filename}</Text>
+                      <Text style={styles.attachmentStatus}>{scanStatusLabel[attachment.scanStatus]}</Text>
+                    </View>
+                    <Text style={styles.attachmentSize}>{(attachment.sizeBytes / (1024 * 1024)).toFixed(1)} MB</Text>
+                  </View>)
+              }
+              <Pressable
+                onPress={() => void pickAndUploadAttachment(item.id)}
+                disabled={uploadingRecordId === item.id}
+                style={[styles.uploadButton, uploadingRecordId === item.id && { opacity: 0.6 }]}
+              >
+                {uploadingRecordId === item.id ? <ActivityIndicator color={colors.primary} size="small" /> : <Ionicons name="cloud-upload-outline" size={15} color={colors.primary} />}
+                <Text style={styles.uploadButtonText}>{uploadingRecordId === item.id ? 'Mengunggah…' : 'Pilih dokumen'}</Text>
+              </Pressable>
+            </View> : null}
           </View>
         </View>)
       }
@@ -178,5 +281,15 @@ const styles = StyleSheet.create({
   recordTitle: { color: colors.text, fontSize: 13, fontWeight: '800', marginTop: 4 },
   description: { color: colors.textMuted, fontSize: 11, lineHeight: 16, marginTop: 5 },
   meta: { color: colors.textMuted, fontSize: 9, marginTop: 5 },
+  attachmentToggle: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 10, paddingVertical: 5 },
+  attachmentToggleText: { color: colors.primary, fontSize: 10, fontWeight: '800', flex: 1 },
+  attachmentPanel: { backgroundColor: '#F7FAF8', borderRadius: 10, padding: 9, marginTop: 4 },
+  attachmentEmpty: { color: colors.textMuted, fontSize: 10, paddingVertical: 6 },
+  attachmentRow: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: colors.border },
+  attachmentName: { color: colors.text, fontSize: 10, fontWeight: '700' },
+  attachmentStatus: { color: colors.textMuted, fontSize: 9, marginTop: 2 },
+  attachmentSize: { color: colors.textMuted, fontSize: 9 },
+  uploadButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderWidth: 1, borderColor: colors.primary, borderRadius: 9, paddingVertical: 8, marginTop: 9 },
+  uploadButtonText: { color: colors.primary, fontSize: 10, fontWeight: '800' },
   disclaimer: { color: colors.textMuted, fontSize: 10, lineHeight: 16, marginTop: 18 },
 });
