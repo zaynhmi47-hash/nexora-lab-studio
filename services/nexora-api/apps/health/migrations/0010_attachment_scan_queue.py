@@ -1,3 +1,4 @@
+import django.db.models.deletion
 from django.db import migrations, models
 
 
@@ -11,7 +12,7 @@ class Migration(migrations.Migration):
             field=models.ForeignKey(
                 blank=True,
                 null=True,
-                on_delete=models.deletion.PROTECT,
+                on_delete=django.db.models.deletion.PROTECT,
                 related_name="health_access_audit_actions",
                 to="identity.nexorauser",
             ),
