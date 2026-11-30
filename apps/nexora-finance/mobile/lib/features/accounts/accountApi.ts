@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { useNexoraApi } from '@/lib/api/NexoraApiProvider';
 
 export type FinanceAccountOwnership = 'personal' | 'business';
+export type FinanceCurrency = 'IDR' | 'USD' | 'EUR' | 'GBP' | 'JPY' | 'SGD' | 'AUD' | 'CAD' | 'CHF' | 'CNY' | 'INR' | 'KRW' | 'THB' | 'MYR' | 'PHP' | 'VND' | 'AED' | 'SAR' | 'NZD' | 'HKD' | 'KWD' | 'BHD' | 'OMR';
 export type FinanceAccountType = 'cash' | 'bank' | 'savings' | 'e_wallet' | 'credit_card' | 'other';
 export interface FinanceAccount {
   id: string;
@@ -10,7 +11,7 @@ export interface FinanceAccount {
   organization_id: string | null;
   name: string;
   account_type: FinanceAccountType;
-  currency: 'IDR';
+  currency: FinanceCurrency;
   status: 'active' | 'archived';
   metadata: Record<string, unknown>;
   created_at: string;
@@ -21,6 +22,7 @@ export interface CreateFinanceAccountInput {
   name: string;
   accountType?: FinanceAccountType;
   organizationId?: string;
+  currency?: FinanceCurrency;
   metadata?: Record<string, unknown>;
 }
 export function useFinanceAccountsApi() {
@@ -38,6 +40,7 @@ export function useFinanceAccountsApi() {
         ownership_type: input.ownershipType,
         name: input.name,
         account_type: input.accountType ?? 'cash',
+        currency: input.currency ?? 'IDR',
         ...(input.organizationId ? { organization_id: input.organizationId } : {}),
         metadata: input.metadata ?? {},
       }),
