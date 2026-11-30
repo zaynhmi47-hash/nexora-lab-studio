@@ -346,7 +346,7 @@ export default function FinanceReconciliationScreen() {
           <View style={styles.section}>
             <Text style={styles.heading}>Import bank CSV</Text>
             <Text style={styles.muted}>Paste CSV text with a header row or select a generic debit/credit layout. Maximum 2 MB and 5,000 rows. Opening/closing balance validation is optional.</Text>
-            <Field label="Bank / source name" value={csvSource} onChangeText={setCsvSource} placeholder="Bank CSV" styles={styles} />
+            <Field label="Bank / source name" value={csvSource} onChangeText={(value) => { setCsvSource(value); setCsvImportKey(createImportAttemptKey()); }} placeholder="Bank CSV" styles={styles} />
             <Pressable disabled={csvBusy} onPress={() => void pickCsvFile()} style={styles.secondary}>
               <Text style={styles.action}>Choose CSV file from device</Text>
             </Pressable>
@@ -398,7 +398,7 @@ export default function FinanceReconciliationScreen() {
           <View style={styles.section}>
             <Text style={styles.heading}>Import OFX / QFX bank statement</Text>
             <Text style={styles.muted}>Import a downloaded OFX/QFX statement. The file is read locally and sent only for preview/import. Current adapter accepts IDR statements, up to 2 MB and 5,000 transactions.</Text>
-            <Field label="Bank / source name" value={ofxSource} onChangeText={setOfxSource} placeholder="Bank OFX" styles={styles} />
+            <Field label="Bank / source name" value={ofxSource} onChangeText={(value) => { setOfxSource(value); setOfxImportKey(createImportAttemptKey()); }} placeholder="Bank OFX" styles={styles} />
             <Pressable disabled={ofxBusy} onPress={() => void pickOfxFile()} style={styles.secondary}>
               <Text style={styles.action}>Choose .ofx / .qfx file</Text>
             </Pressable>
