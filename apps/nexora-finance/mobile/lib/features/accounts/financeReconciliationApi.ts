@@ -116,11 +116,13 @@ export function useFinanceReconciliationApi(accountId: string) {
     source_name: string;
     csv_text: string;
     mapping: Record<string, string>;
+    idempotency_key: string;
   }) => {
     const response = await api.request<{
       import: { id: string; source_name: string; imported_count: number; status: string; created_at: string };
       imported_count: number;
       duplicate_count: number;
+      replayed: boolean;
     }>(base + 'statement-imports/csv/', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
