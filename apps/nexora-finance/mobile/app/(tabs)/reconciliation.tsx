@@ -11,6 +11,7 @@ import { useTheme } from '@/lib/theme';
 
 const money = (amount: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(amount);
 const todayIso = () => new Date().toISOString();
+const createImportAttemptKey = () => 'finance-csv-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
 
 export default function FinanceReconciliationScreen() {
   const params = useLocalSearchParams<{ accountId: string }>();
@@ -39,6 +40,7 @@ export default function FinanceReconciliationScreen() {
   const [reason, setReason] = useState('Verified against the original bank statement.');
   const [csvSource, setCsvSource] = useState('Bank CSV');
   const [csvText, setCsvText] = useState('');
+  const [csvImportKey, setCsvImportKey] = useState(createImportAttemptKey);
   const [dateColumn, setDateColumn] = useState('Tanggal');
   const [amountColumn, setAmountColumn] = useState('Nominal');
   const [directionColumn, setDirectionColumn] = useState('Jenis');
@@ -144,10 +146,17 @@ export default function FinanceReconciliationScreen() {
     setCsvBusy(true);
     setError(null);
     try {
-      const result = await importCsv({ source_name: csvSource.trim() || 'Bank CSV', csv_text: csvText, mapping: csvMapping() });
-      setError('CSV imported: ' + result.imported_count + ' rows; ' + result.duplicate_count + ' duplicates detected.');
+      const result = await importCsv({
+        source_name: csvSource.trim() || 'Bank CSV',
+        csv_text: csvText,
+        mapping: csvMapping(),
+        idempotency_key: csvImportKey,
+      });
+      setError((result.replayed ? 'Recovered previous import: ' : 'CSV imported: ')
+        + result.imported_count + ' rows; ' + result.duplicate_count + ' duplicates detected.');
       setCsvPreview(null);
       setCsvText('');
+      setCsvImportKey(createImportAttemptKey());
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'CSV import failed.');
@@ -263,7 +272,7 @@ export default function FinanceReconciliationScreen() {
             </Pressable>
             <Text style={styles.muted}>CSV file is read locally for preview; it is sent to the API only when preview/import is requested.</Text>
             <Text style={styles.label}>CSV content</Text>
-            <TextInput multiline value={csvText} onChangeText={(value) => { setCsvText(value); setCsvPreview(null); }} placeholder="Tanggal,Nominal,Jenis,Keterangan,Referensi\n29/11/2026,125000,Debit,Pembelian,REF-01" textAlignVertical="top" style={styles.csvInput} />
+            <TextInput multiline value={csvText} onChangeText={(value) => { setCsvText(value); setCsvPreview(null); setCsvImportKey(createImportAttemptKey()); }} placeholder="Tanggal,Nominal,Jenis,Keterangan,Referensi\n29/11/2026,125000,Debit,Pembelian,REF-01" textAlignVertical="top" style={styles.csvInput} />
             <Text style={styles.heading}>Import format</Text>
             <View style={styles.row}>
               <Choice active={csvMode === 'single'} label="Amount + direction" onPress={() => { setCsvMode('single'); setCsvPreview(null); }} styles={styles} />
