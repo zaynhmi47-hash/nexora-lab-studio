@@ -272,6 +272,7 @@ export default function MedicalRecordsScreen() {
                       <Text style={styles.attachmentStatus}>{scanStatusLabel[attachment.scanStatus]}</Text>
                     </View>
                     <Text style={styles.attachmentSize}>{(attachment.sizeBytes / (1024 * 1024)).toFixed(1)} MB</Text>
+                    <Pressable onPress={() => removeAttachment(attachment.id, item.id)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Hapus ${attachment.filename}`}><Ionicons name="trash-outline" size={17} color={colors.warning} /></Pressable>
                   </View>)
               }
               <Pressable
