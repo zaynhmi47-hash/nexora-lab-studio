@@ -167,7 +167,7 @@ export default function MedicalRecordsScreen() {
       </View>
       <View style={styles.notice}>
         <Ionicons name="shield-checkmark-outline" size={18} color={colors.primary} />
-        <Text style={styles.noticeText}>Catatan yang Anda masukkan ditandai sebagai laporan pribadi dan belum diverifikasi tenaga medis. Backend lampiran privat sudah tersedia; pemilihan berkas di aplikasi dan pemindaian keamanan otomatis masih dalam tahap integrasi. Dokumen tidak dapat diunduh sebelum lolos pemindaian.</Text>
+        <Text style={styles.noticeText}>Catatan yang Anda masukkan ditandai sebagai laporan pribadi dan belum diverifikasi tenaga medis. Dokumen disimpan secara privat dan dipindai melalui worker keamanan. Dokumen hanya dapat diakses setelah pemindaian memberikan hasil bersih; bila layanan pemindai tidak tersedia, status tetap tertunda.</Text>
       </View>
       <Pressable onPress={() => setShowForm(value => !value)} style={styles.addButton}>
         <Ionicons name={showForm ? 'close' : 'add'} size={18} color="#FFFFFF" />
