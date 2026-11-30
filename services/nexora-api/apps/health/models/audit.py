@@ -30,6 +30,7 @@ class HealthAccessAuditEvent(UUIDModel, TimestampedModel):
         DOSE_READ = "dose.read", "Medication dose log read"
         DOSE_LOGGED = "dose.logged", "Medication dose logged"
         ATTACHMENT_UPLOADED = "attachment.uploaded", "Medical attachment uploaded"
+        ATTACHMENT_LISTED = "attachment.listed", "Medical attachment metadata listed"
         ATTACHMENT_READ = "attachment.read", "Medical attachment downloaded"
         ATTACHMENT_SCAN_CLEAN = "attachment.scan_clean", "Medical attachment scan clean"
         ATTACHMENT_QUARANTINED = "attachment.quarantined", "Medical attachment quarantined"
