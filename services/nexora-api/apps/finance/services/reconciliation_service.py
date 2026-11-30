@@ -19,8 +19,12 @@ class FinanceReconciliationService:
         external_id = (row.get("external_id") or "").strip()
         if external_id:
             existing_external = FinanceStatementLine.objects.filter(
-                account=account, external_id=external_id, statement_import__status__ne=FinanceStatementImport.Status.CANCELLED,
-            ).exclude(status=FinanceStatementLine.Status.DUPLICATE).order_by("created_at").first()
+                account=account, external_id=external_id,
+            ).exclude(
+                status=FinanceStatementLine.Status.DUPLICATE,
+            ).exclude(
+                statement_import__status=FinanceStatementImport.Status.CANCELLED,
+            ).order_by("created_at").first()
             if existing_external:
                 existing_identity = (
                     existing_external.transaction_date,
@@ -46,9 +50,12 @@ class FinanceReconciliationService:
             amount_minor=row["amount_minor"],
             direction=row["direction"],
             currency=row.get("currency", "IDR"),
-            statement_import__status__ne=FinanceStatementImport.Status.CANCELLED,
             transaction_date__date=row["transaction_date"].date(),
-        ).exclude(status=FinanceStatementLine.Status.DUPLICATE)
+        ).exclude(
+            status=FinanceStatementLine.Status.DUPLICATE,
+        ).exclude(
+            statement_import__status=FinanceStatementImport.Status.CANCELLED,
+        )
         if exclude_id:
             candidates = candidates.exclude(pk=exclude_id)
         reference = (row.get("reference") or "").strip().casefold()
