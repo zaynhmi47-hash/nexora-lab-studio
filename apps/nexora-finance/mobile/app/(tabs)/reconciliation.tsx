@@ -37,6 +37,11 @@ export default function FinanceReconciliationScreen() {
   const [dateColumn, setDateColumn] = useState('Tanggal');
   const [amountColumn, setAmountColumn] = useState('Nominal');
   const [directionColumn, setDirectionColumn] = useState('Jenis');
+  const [debitColumn, setDebitColumn] = useState('Debit');
+  const [creditColumn, setCreditColumn] = useState('Kredit');
+  const [csvMode, setCsvMode] = useState<'single' | 'split'>('single');
+  const [openingBalance, setOpeningBalance] = useState('');
+  const [closingBalance, setClosingBalance] = useState('');
   const [descriptionColumn, setDescriptionColumn] = useState('Keterangan');
   const [referenceColumn, setReferenceColumn] = useState('Referensi');
   const [externalIdColumn, setExternalIdColumn] = useState('ID Transaksi');
@@ -66,7 +71,11 @@ export default function FinanceReconciliationScreen() {
   const csvMapping = () => ({
     date: dateColumn.trim(),
     amount: amountColumn.trim(),
-    direction: directionColumn.trim(),
+    direction: csvMode === 'single' ? directionColumn.trim() : '',
+    debit_amount: csvMode === 'split' ? debitColumn.trim() : '',
+    credit_amount: csvMode === 'split' ? creditColumn.trim() : '',
+    opening_balance: openingBalance.trim(),
+    closing_balance: closingBalance.trim(),
     description: descriptionColumn.trim(),
     reference: referenceColumn.trim(),
     external_id: externalIdColumn.trim(),
@@ -190,25 +199,46 @@ export default function FinanceReconciliationScreen() {
           </View>
           <View style={styles.section}>
             <Text style={styles.heading}>Import bank CSV</Text>
-            <Text style={styles.muted}>Paste CSV text with a header row. Map date, amount and direction columns. Maximum 2 MB and 5,000 rows. Supported direction labels include Debit/Kredit and Pengeluaran/Pemasukan.</Text>
+            <Text style={styles.muted}>Paste CSV text with a header row or select a generic debit/credit layout. Maximum 2 MB and 5,000 rows. Opening/closing balance validation is optional.</Text>
             <Field label="Bank / source name" value={csvSource} onChangeText={setCsvSource} placeholder="Bank CSV" styles={styles} />
             <Text style={styles.label}>CSV content</Text>
             <TextInput multiline value={csvText} onChangeText={(value) => { setCsvText(value); setCsvPreview(null); }} placeholder="Tanggal,Nominal,Jenis,Keterangan,Referensi\n29/11/2026,125000,Debit,Pembelian,REF-01" textAlignVertical="top" style={styles.csvInput} />
+            <Text style={styles.heading}>Import format</Text>
+            <View style={styles.row}>
+              <Choice active={csvMode === 'single'} label="Amount + direction" onPress={() => { setCsvMode('single'); setCsvPreview(null); }} styles={styles} />
+              <Choice active={csvMode === 'split'} label="Separate debit / credit" onPress={() => { setCsvMode('split'); setCsvPreview(null); }} styles={styles} />
+            </View>
+            <Text style={styles.muted}>Choose a generic column layout. These are editable mappings, not verified bank-specific formats.</Text>
+            <View style={styles.row}>
+              <Pressable onPress={() => { setCsvMode('single'); setDateColumn('Tanggal'); setAmountColumn('Nominal'); setDirectionColumn('Jenis'); setDescriptionColumn('Keterangan'); setReferenceColumn('Referensi'); setCsvPreview(null); }} style={styles.secondary}><Text style={styles.action}>Generic amount / type</Text></Pressable>
+              <Pressable onPress={() => { setCsvMode('split'); setDateColumn('Tanggal'); setDebitColumn('Debit'); setCreditColumn('Kredit'); setDescriptionColumn('Keterangan'); setReferenceColumn('Referensi'); setCsvPreview(null); }} style={styles.secondary}><Text style={styles.action}>Generic debit / credit</Text></Pressable>
+            </View>
             <Text style={styles.heading}>Column mapping</Text>
             <Field label="Date column (required)" value={dateColumn} onChangeText={setDateColumn} placeholder="Tanggal" styles={styles} />
-            <Field label="Amount column (required)" value={amountColumn} onChangeText={setAmountColumn} placeholder="Nominal" styles={styles} />
-            <Field label="Direction column (required)" value={directionColumn} onChangeText={setDirectionColumn} placeholder="Jenis" styles={styles} />
+            {csvMode === 'single' ? <>
+              <Field label="Amount column (required)" value={amountColumn} onChangeText={setAmountColumn} placeholder="Nominal" styles={styles} />
+              <Field label="Direction column (required)" value={directionColumn} onChangeText={setDirectionColumn} placeholder="Jenis" styles={styles} />
+            </> : <>
+              <Field label="Debit / expense column" value={debitColumn} onChangeText={setDebitColumn} placeholder="Debit" styles={styles} />
+              <Field label="Credit / income column" value={creditColumn} onChangeText={setCreditColumn} placeholder="Kredit" styles={styles} />
+            </>}
             <Field label="Description column (optional)" value={descriptionColumn} onChangeText={setDescriptionColumn} placeholder="Keterangan" styles={styles} />
             <Field label="Reference column (optional)" value={referenceColumn} onChangeText={setReferenceColumn} placeholder="Referensi" styles={styles} />
             <Field label="External ID column (optional)" value={externalIdColumn} onChangeText={setExternalIdColumn} placeholder="ID Transaksi" styles={styles} />
             <Field label="Date format (optional)" value={dateFormat} onChangeText={setDateFormat} placeholder="%d/%m/%Y" styles={styles} />
             <Field label="Decimal separator (optional)" value={decimalSeparator} onChangeText={setDecimalSeparator} placeholder=", or ." styles={styles} />
             <Field label="Thousands separator (optional)" value={thousandsSeparator} onChangeText={setThousandsSeparator} placeholder=". or ," styles={styles} />
+            <Text style={styles.heading}>Statement balance validation (optional)</Text>
+            <Text style={styles.muted}>Enter both balances to check: opening balance + credits − debits = closing balance. A mismatch blocks import.</Text>
+            <Field label="Opening balance (IDR)" value={openingBalance} onChangeText={(value) => { setOpeningBalance(value); setCsvPreview(null); }} placeholder="1000000" keyboardType="numeric" styles={styles} />
+            <Field label="Closing balance (IDR)" value={closingBalance} onChangeText={(value) => { setClosingBalance(value); setCsvPreview(null); }} placeholder="925000" keyboardType="numeric" styles={styles} />
             <Pressable disabled={csvBusy} onPress={() => void runCsvPreview()} style={styles.secondary}>{csvBusy ? <ActivityIndicator color={theme.colors.primary} /> : <Text style={styles.action}>Preview CSV</Text>}</Pressable>
             {csvPreview ? (
               <View style={styles.candidates}>
                 <Text style={styles.heading}>Import preview</Text>
                 <Text style={styles.muted}>{csvPreview.valid_count} valid · {csvPreview.error_count} invalid · {csvPreview.row_count} total rows</Text>
+                <Text style={styles.muted}>Debit: {money(csvPreview.debit_total_minor)} · Credit: {money(csvPreview.credit_total_minor)} · Net: {money(csvPreview.net_movement_minor)}</Text>
+                {csvPreview.balance_check ? <Text style={csvPreview.balance_check.is_balanced ? styles.good : styles.bad}>{csvPreview.balance_check.is_balanced ? 'Statement balances reconcile.' : 'Balance mismatch: ' + money(csvPreview.balance_check.difference_minor)}</Text> : null}
                 {csvPreview.preview.map((row, index) => <View key={index} style={styles.candidate}><Text style={styles.lineTitle}>{row.description || row.reference || row.direction}</Text><Text style={styles.muted}>{new Date(row.transaction_date).toLocaleString('id-ID')} · {row.direction} · {money(row.amount_minor)}</Text></View>)}
                 {csvPreview.errors.map((item) => <Text key={item.row} style={styles.bad}>Row {item.row}: {item.message}</Text>)}
                 <Pressable disabled={csvBusy || !csvPreview.can_import} onPress={() => void confirmCsvImport()} style={[styles.primary, !csvPreview.can_import && { opacity: 0.45 }]}>{csvBusy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Confirm and import {csvPreview.valid_count} rows</Text>}</Pressable>
