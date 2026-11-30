@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '@/constants/theme';
 import { healthApi, type Medication, type MedicationDoseLog } from '@/lib/health-api';
+import { areMedicationRemindersEnabled, disableMedicationReminders, enableMedicationReminders, syncMedicationReminders } from '@/services/medication-reminders';
 
 const frequencies: { value: Medication['frequency']; label: string }[] = [
   { value: 'daily', label: '1× sehari' },
@@ -51,12 +52,32 @@ export default function MedicationManagementScreen() {
   const [historyId, setHistoryId] = useState<string | null>(null);
   const [history, setHistory] = useState<MedicationDoseLog[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [reminderEnabled, setReminderEnabled] = useState(false);
+  const [reminderBusy, setReminderBusy] = useState(false);
+  const [reminderSummary, setReminderSummary] = useState('Pengingat lokal belum diaktifkan.');
 
   const load = useCallback(async () => {
     if (!profileId) return;
     setLoading(true);
     try {
-      setItems(await healthApi.listMedications(profileId));
+      const medications = await healthApi.listMedications(profileId);
+      setItems(medications);
+      const enabled = await areMedicationRemindersEnabled();
+      setReminderEnabled(enabled);
+      if (enabled) {
+        try {
+          const result = await syncMedicationReminders(medications);
+          setReminderSummary(
+            result.scheduled > 0
+              ? `${result.scheduled} pengingat dijadwalkan untuk 14 hari ke depan.${result.truncated ? ' Sebagian jadwal menunggu sinkronisasi berikutnya.' : ''}`
+              : 'Belum ada jadwal aktif yang dapat diingatkan.',
+          );
+        } catch {
+          setReminderSummary('Sinkronisasi pengingat gagal. Coba muat ulang daftar obat.');
+        }
+      } else {
+        setReminderSummary('Pengingat lokal belum diaktifkan.');
+      }
     } catch (cause) {
       Alert.alert('Tidak dapat memuat obat', cause instanceof Error ? cause.message : 'Terjadi kesalahan.');
     } finally {
@@ -65,6 +86,13 @@ export default function MedicationManagementScreen() {
   }, [profileId]);
 
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') void load();
+    });
+    return () => subscription.remove();
+  }, [load]);
 
   const create = async () => {
     if (!profileId || !name.trim() || !dosage.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
@@ -99,6 +127,35 @@ export default function MedicationManagementScreen() {
       Alert.alert('Tidak dapat menyimpan obat', cause instanceof Error ? cause.message : 'Periksa kembali data obat.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const toggleReminders = async () => {
+    if (reminderBusy) return;
+    setReminderBusy(true);
+    try {
+      if (reminderEnabled) {
+        await disableMedicationReminders();
+        setReminderEnabled(false);
+        setReminderSummary('Semua pengingat obat lokal telah dimatikan.');
+      } else {
+        const result = await enableMedicationReminders(items);
+        if (!result.enabled) {
+          setReminderSummary('Izin notifikasi belum diberikan. Aktifkan izin melalui pengaturan perangkat.');
+          Alert.alert('Izin notifikasi diperlukan', 'Nexora Health tidak dapat menjadwalkan pengingat tanpa izin notifikasi.');
+          return;
+        }
+        setReminderEnabled(true);
+        setReminderSummary(
+          result.scheduled > 0
+            ? `${result.scheduled} pengingat dijadwalkan untuk 14 hari ke depan.${result.truncated ? ' Sebagian jadwal menunggu sinkronisasi berikutnya.' : ''}`
+            : 'Belum ada jadwal waktu pada obat aktif yang dapat diingatkan.',
+        );
+      }
+    } catch (cause) {
+      Alert.alert('Pengaturan pengingat gagal', cause instanceof Error ? cause.message : 'Terjadi kesalahan.');
+    } finally {
+      setReminderBusy(false);
     }
   };
 
@@ -156,8 +213,12 @@ export default function MedicationManagementScreen() {
 
       <View style={styles.notice}>
         <Ionicons name="information-circle-outline" size={18} color={colors.primary} />
-        <Text style={styles.noticeText}>Jadwal disimpan sebagai catatan. Notifikasi pengingat belum diaktifkan. Ikuti instruksi tenaga medis atau label obat.</Text>
+        <Text style={styles.noticeText}>{reminderSummary} Pengingat berjalan di perangkat ini, menggunakan waktu lokal, dan bukan pengganti instruksi tenaga medis atau label obat.</Text>
       </View>
+      <Pressable onPress={() => void toggleReminders()} disabled={reminderBusy} style={[styles.reminderButton, reminderBusy && styles.disabled]}>
+        {reminderBusy ? <ActivityIndicator color={colors.primary} /> : <Ionicons name={reminderEnabled ? 'notifications-off-outline' : 'notifications-outline'} size={17} color={colors.primary} />}
+        <Text style={styles.reminderButtonText}>{reminderEnabled ? 'Matikan pengingat obat' : 'Aktifkan pengingat obat'}</Text>
+      </Pressable>
 
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Tambah obat</Text>
@@ -233,6 +294,8 @@ const styles = StyleSheet.create({
   subtitle: { color: colors.textMuted, fontSize: 12, lineHeight: 17, marginTop: 4 },
   notice: { flexDirection: 'row', gap: 9, backgroundColor: colors.primarySoft, borderRadius: 14, padding: 12, marginBottom: 18 },
   noticeText: { color: colors.text, fontSize: 11, lineHeight: 17, flex: 1 },
+  reminderButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1, borderColor: colors.primary, borderRadius: 12, paddingVertical: 12, marginBottom: 18 },
+  reminderButtonText: { color: colors.primary, fontSize: 12, fontWeight: '800' },
   card: { backgroundColor: colors.surface, borderRadius: 19, borderWidth: 1, borderColor: colors.border, padding: 15, marginBottom: 23 },
   cardTitle: { color: colors.text, fontSize: 17, fontWeight: '800' },
   label: { color: colors.text, fontSize: 11, fontWeight: '700', marginTop: 14, marginBottom: 7 },
