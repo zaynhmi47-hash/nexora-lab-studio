@@ -10,6 +10,7 @@ class FinanceStatementImport(AuditableBaseModel):
         IMPORTED = "imported", "Imported"
         RECONCILING = "reconciling", "Reconciling"
         COMPLETED = "completed", "Completed"
+        CANCELLED = "cancelled", "Cancelled"
 
     account = models.ForeignKey(
         "finance.FinanceAccount", on_delete=models.PROTECT, related_name="statement_imports",
@@ -43,6 +44,7 @@ class FinanceStatementLine(AuditableBaseModel):
         MATCHED = "matched", "Matched"
         DUPLICATE = "duplicate", "Duplicate"
         IGNORED = "ignored", "Ignored"
+        BATCH_CANCELLED = "batch_cancelled", "Import batch cancelled"
 
     class MatchMethod(models.TextChoices):
         AUTOMATIC = "automatic", "Automatic"
