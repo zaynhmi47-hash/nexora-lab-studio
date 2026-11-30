@@ -5,7 +5,7 @@ from decimal import Decimal, InvalidOperation
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
-from apps.finance.services.currency_service import decimal_to_minor, normalize_currency
+from apps.finance.currency import decimal_to_minor, normalize_currency
 
 
 MAX_OFX_BYTES = 2 * 1024 * 1024
