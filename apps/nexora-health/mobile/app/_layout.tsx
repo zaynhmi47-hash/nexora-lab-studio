@@ -1,5 +1,7 @@
+import { useEffect } from 'react';
 import { StatusBar } from 'react-native';
-import { Stack } from 'expo-router';
+import * as Notifications from 'expo-notifications';
+import { Stack, router } from 'expo-router';
 import { colors } from '@/constants/theme';
 import { getNexoraHealthAccessToken } from '@/services/firebaseAuth';
 import { configureHealthSession } from '@/lib/health-api';
@@ -9,6 +11,20 @@ import '@/services/medication-reminders';
 configureHealthSession(getNexoraHealthAccessToken);
 
 export default function RootLayout() {
+  useEffect(() => {
+    const openMedicationFromReminder = (response: Notifications.NotificationResponse) => {
+      const data = response.notification.request.content.data;
+      if (data?.kind !== 'health-medication-reminder' || typeof data.profileId !== 'string') return;
+      router.push({ pathname: '/medications/[profileId]', params: { profileId: data.profileId } });
+      void Notifications.clearLastNotificationResponseAsync();
+    };
+
+    const lastResponse = Notifications.getLastNotificationResponse();
+    if (lastResponse) openMedicationFromReminder(lastResponse);
+    const subscription = Notifications.addNotificationResponseReceivedListener(openMedicationFromReminder);
+    return () => subscription.remove();
+  }, []);
+
   return (
     <>
       <StatusBar barStyle="dark-content" backgroundColor={colors.background} />
@@ -20,6 +36,7 @@ export default function RootLayout() {
       }}>
         <Stack.Screen name="index" options={{ title: 'Nexora Health' }} />
         <Stack.Screen name="vitals/[profileId]" options={{ title: 'Pemantauan Vital' }} />
+        <Stack.Screen name="medications/[profileId]" options={{ title: 'Obat & jadwal' }} />
         <Stack.Screen name="access/[profileId]" options={{ title: 'Akses Keluarga' }} />
       </Stack>
     </>
