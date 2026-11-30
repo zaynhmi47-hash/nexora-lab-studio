@@ -4,7 +4,7 @@ from apps.finance.api.account_transaction_views import FinanceAccountTransaction
 from apps.finance.api.ledger_views import FinanceAccountJournalAPIView, FinanceAccountLedgerAPIView, FinanceAccountTrialBalanceAPIView
 from apps.finance.api.financial_report_views import FinanceBalanceSheetAPIView, FinanceCashFlowAPIView, FinanceIncomeStatementAPIView
 from apps.finance.api.reversal_views import FinanceTransactionReversalAPIView
-from apps.finance.api.reconciliation_views import FinanceAutoReconcileAPIView, FinanceManualReconcileAPIView, FinanceReconciliationAPIView, FinanceReconciliationEventsAPIView, FinanceStatementCSVImportAPIView, FinanceStatementCSVPreviewAPIView, FinanceStatementImportCancelAPIView
+from apps.finance.api.reconciliation_views import FinanceAutoReconcileAPIView, FinanceManualReconcileAPIView, FinanceReconciliationAPIView, FinanceReconciliationEventsAPIView, FinanceStatementCSVImportAPIView, FinanceStatementCSVPreviewAPIView, FinanceStatementImportCancelAPIView, FinanceStatementOFXPreviewAPIView, FinanceStatementOFXImportAPIView
 
 urlpatterns = [
     path("<uuid:account_id>/transactions/", FinanceAccountTransactionAPIView.as_view(), name="finance-account-transactions"),
