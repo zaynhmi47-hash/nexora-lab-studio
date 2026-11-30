@@ -548,3 +548,126 @@ def test_download_rechecks_stored_object_integrity_and_quarantines_tampering(mon
         profile=profile, action=HealthAccessAuditEvent.Action.ATTACHMENT_QUARANTINED,
         actor_kind="system", actor_label="integrity-check",
     ).exists()
+
+@pytest.mark.django_db
+def test_owner_can_delete_attachment_and_storage_object_is_purged(monkeypatch):
+    from apps.health.services import attachments
+
+    registry = FakeRegistry()
+    monkeypatch.setattr(attachments, "FirebaseProviderRegistry", lambda: registry)
+    owner = make_user("attachment-delete-owner@example.com")
+    profile, record = make_record(owner)
+    client = APIClient()
+    client.force_authenticate(user=owner)
+    upload = SimpleUploadedFile("delete-me.pdf", b"%PDF-1.7\\ndelete", content_type="application/pdf")
+    created = client.post(
+        f"/api/v1/health/profiles/{profile.pk}/records/{record.pk}/attachments/",
+        {"file": upload},
+        format="multipart",
+    )
+    attachment = MedicalRecordAttachment.objects.get(pk=created.data["data"]["id"])
+    object_key = (attachment.storage_namespace, attachment.storage_key)
+    assert object_key in registry.storage_instance.uploaded
+
+    deleted = client.delete(
+        f"/api/v1/health/profiles/{profile.pk}/attachments/{attachment.pk}/",
+    )
+
+    assert deleted.status_code == 204
+    attachment.refresh_from_db()
+    assert attachment.deleted_at is not None
+    assert attachment.storage_deleted_at is not None
+    assert object_key not in registry.storage_instance.uploaded
+    assert HealthAccessAuditEvent.objects.filter(
+        profile=profile,
+        action=HealthAccessAuditEvent.Action.ATTACHMENT_DELETED,
+        actor=owner,
+    ).count() == 1
+    listing = client.get(
+        f"/api/v1/health/profiles/{profile.pk}/records/{record.pk}/attachments/",
+    )
+    assert listing.status_code == 200
+    assert listing.data["data"] == []
+
+
+@pytest.mark.django_db
+def test_storage_delete_failure_hides_attachment_and_purge_worker_retries(monkeypatch):
+    from apps.health.services import attachments
+
+    registry = FakeRegistry()
+    monkeypatch.setattr(attachments, "FirebaseProviderRegistry", lambda: registry)
+    owner = make_user("attachment-delete-retry@example.com")
+    profile, record = make_record(owner)
+    client = APIClient()
+    client.force_authenticate(user=owner)
+    upload = SimpleUploadedFile("retry-delete.pdf", b"%PDF-1.7\\nretry", content_type="application/pdf")
+    created = client.post(
+        f"/api/v1/health/profiles/{profile.pk}/records/{record.pk}/attachments/",
+        {"file": upload},
+        format="multipart",
+    )
+    attachment = MedicalRecordAttachment.objects.get(pk=created.data["data"]["id"])
+    object_key = (attachment.storage_namespace, attachment.storage_key)
+    original_delete = registry.storage_instance.delete
+
+    def unavailable(reference):
+        raise RuntimeError("private object store temporarily unavailable")
+
+    monkeypatch.setattr(registry.storage_instance, "delete", unavailable)
+    deleted = client.delete(
+        f"/api/v1/health/profiles/{profile.pk}/attachments/{attachment.pk}/",
+    )
+    assert deleted.status_code == 202
+    attachment.refresh_from_db()
+    assert attachment.deleted_at is not None
+    assert attachment.storage_deleted_at is None
+    assert attachment.storage_delete_attempts == 1
+    assert object_key in registry.storage_instance.uploaded
+
+    hidden = client.get(
+        f"/api/v1/health/profiles/{profile.pk}/records/{record.pk}/attachments/",
+    )
+    assert hidden.status_code == 200
+    assert hidden.data["data"] == []
+
+    monkeypatch.setattr(registry.storage_instance, "delete", original_delete)
+    result = attachments.purge_deleted_health_attachments(limit=10)
+    attachment.refresh_from_db()
+
+    assert result == {"purged": 1, "retried": 0}
+    assert attachment.storage_deleted_at is not None
+    assert object_key not in registry.storage_instance.uploaded
+
+
+@pytest.mark.django_db
+def test_unrelated_user_cannot_delete_private_medical_attachment(monkeypatch):
+    from apps.health.services import attachments
+
+    registry = FakeRegistry()
+    monkeypatch.setattr(attachments, "FirebaseProviderRegistry", lambda: registry)
+    owner = make_user("attachment-delete-owner2@example.com")
+    stranger = make_user("attachment-delete-stranger@example.com")
+    profile, record = make_record(owner)
+    attachment = MedicalRecordAttachment.objects.create(
+        record=record,
+        profile=profile,
+        uploaded_by=owner,
+        original_filename="private-delete.pdf",
+        content_type="application/pdf",
+        size_bytes=8,
+        checksum_sha256="d" * 64,
+        storage_key=f"profiles/{profile.pk}/records/{record.pk}/private-delete",
+    )
+    client = APIClient()
+    client.force_authenticate(user=stranger)
+
+    response = client.delete(
+        f"/api/v1/health/profiles/{profile.pk}/attachments/{attachment.pk}/",
+    )
+
+    assert response.status_code == 404
+    attachment.refresh_from_db()
+    assert attachment.deleted_at is None
+    assert HealthAccessAuditEvent.objects.filter(
+        profile=profile, action=HealthAccessAuditEvent.Action.ATTACHMENT_DELETED,
+    ).count() == 0
