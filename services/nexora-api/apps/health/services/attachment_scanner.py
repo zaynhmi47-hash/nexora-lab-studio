@@ -30,6 +30,7 @@ def process_pending_health_attachment_scans(*, limit=20, stale_after_minutes=15)
     completed = 0
     quarantined = 0
     retried = 0
+    attempted_ids = set()
 
     for _ in range(limit):
         now = timezone.now()
@@ -39,6 +40,7 @@ def process_pending_health_attachment_scans(*, limit=20, stale_after_minutes=15)
                 MedicalRecordAttachment.objects.select_for_update(skip_locked=True)
                 .select_related("profile", "record")
                 .filter(deleted_at__isnull=True)
+                .exclude(pk__in=attempted_ids)
                 .filter(
                     Q(scan_status=MedicalRecordAttachment.ScanStatus.PENDING)
                     | Q(
@@ -51,6 +53,7 @@ def process_pending_health_attachment_scans(*, limit=20, stale_after_minutes=15)
             )
             if attachment is None:
                 break
+            attempted_ids.add(attachment.pk)
             claim_token = uuid4()
             attachment.scan_status = MedicalRecordAttachment.ScanStatus.SCANNING
             attachment.scan_started_at = now
