@@ -43,6 +43,7 @@ class MedicalRecordAttachment(AuditableBaseModel):
     scan_attempts = models.PositiveSmallIntegerField(default=0)
     scan_claim_token = models.UUIDField(null=True, blank=True, editable=False)
     scan_last_error = models.CharField(max_length=240, blank=True)
+    scan_next_attempt_at = models.DateTimeField(null=True, blank=True, db_index=True)
     scanned_at = models.DateTimeField(null=True, blank=True)
     scanner_name = models.CharField(max_length=80, blank=True)
     scan_result_code = models.CharField(max_length=80, blank=True)
