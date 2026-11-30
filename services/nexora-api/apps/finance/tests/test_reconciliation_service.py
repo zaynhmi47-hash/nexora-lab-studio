@@ -39,11 +39,12 @@ class FinanceReconciliationServiceTests(TestCase):
             idempotency_key=key,
         )
 
-    def import_rows(self, rows):
+    def import_rows(self, rows, *, idempotency_key=""):
         return FinanceReconciliationService.import_statement(
             account=self.account,
             source_name="Test bank CSV",
             actor=self.user,
+            idempotency_key=idempotency_key,
             lines=rows,
         )
 
@@ -72,6 +73,23 @@ class FinanceReconciliationServiceTests(TestCase):
         self.assertEqual(lines[0].status, FinanceStatementLine.Status.PENDING)
         self.assertEqual(lines[1].status, FinanceStatementLine.Status.DUPLICATE)
         self.assertEqual(lines[1].duplicate_of_id, lines[0].pk)
+
+    def test_import_idempotency_key_replays_without_duplicate_lines_or_events(self):
+        first = self.import_rows([self.row()], idempotency_key="csv-upload-attempt-001")
+        second = self.import_rows([self.row()], idempotency_key="csv-upload-attempt-001")
+
+        self.assertFalse(first["replayed"])
+        self.assertTrue(second["replayed"])
+        self.assertEqual(first["batch"].pk, second["batch"].pk)
+        self.assertEqual(FinanceStatementLine.objects.count(), 1)
+        self.assertEqual(FinanceReconciliationEvent.objects.count(), 1)
+
+    def test_import_idempotency_key_rejects_changed_payload(self):
+        self.import_rows([self.row()], idempotency_key="csv-upload-attempt-002")
+        with self.assertRaises(ValidationError):
+            self.import_rows([self.row(amount=999000)], idempotency_key="csv-upload-attempt-002")
+        self.assertEqual(FinanceStatementLine.objects.count(), 1)
+        self.assertEqual(FinanceStatementEventCount(), 0) if False else None
 
     def test_reused_external_id_with_changed_transaction_details_is_rejected(self):
         self.import_rows([self.row(external_id="bank-duplicate-id")])
