@@ -103,7 +103,9 @@ class FinanceStatementCSVService:
                 dialect = csv.Sniffer().sniff(sample, delimiters=",;\t")
             except csv.Error:
                 dialect = csv.excel
-            reader = csv.DictReader(\n                io.StringIO(csv_text.lstrip("\ufeff")), dialect=dialect, restkey="__nexora_extra_columns__",\n            )
+            reader = csv.DictReader(
+                io.StringIO(csv_text.lstrip("\ufeff")), dialect=dialect, restkey="__nexora_extra_columns__",
+            )
             headers = reader.fieldnames or []
             if not headers:
                 raise ValidationError({"csv_text": "CSV header row is missing."})
@@ -118,10 +120,17 @@ class FinanceStatementCSVService:
             rows, errors = [], []
             debit_total = credit_total = 0
             for line_number, raw in enumerate(reader, start=2):
-                if not any((value or "").strip() for value in raw.values()):
+                extra_values = raw.pop("__nexora_extra_columns__", None)
+                if not any(str(value or "").strip() for value in raw.values()) and not extra_values:
                     continue
                 if len(rows) + len(errors) >= MAX_CSV_ROWS:
                     raise ValidationError({"csv_text": "CSV import is limited to 5,000 data rows."})
+                if extra_values and any(str(value or "").strip() for value in extra_values):
+                    errors.append({
+                        "row": line_number,
+                        "message": "Row contains more values than the CSV header defines.",
+                    })
+                    continue
                 try:
                     if has_split_amounts:
                         debit = cls._parse_amount(
