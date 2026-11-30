@@ -115,3 +115,39 @@ def test_owner_can_grant_and_grantee_can_revoke_via_api():
     assert revoked.status_code == 200
     assert revoked.data["data"]["revoked"] is True
     assert caregiver_client.get(f"/api/v1/health/profiles/{profile.pk}/").status_code == 404
+
+
+@pytest.mark.django_db
+def test_owner_can_list_access_grants_but_delegate_cannot_and_read_is_audited():
+    owner = make_user("health-owner-access-list@example.com")
+    caregiver = make_user("health-caregiver-access-list@example.com")
+    profile = HealthProfile.objects.create(owner=owner, display_name="Family Health")
+
+    owner_client = APIClient()
+    owner_client.force_authenticate(user=owner)
+    created = owner_client.post(
+        f"/api/v1/health/profiles/{profile.pk}/access-grants/",
+        {
+            "grantee_id": str(caregiver.pk),
+            "scopes": ["records.read"],
+            "policy_version": "v1",
+            "role": "caregiver",
+        },
+        format="json",
+    )
+    assert created.status_code == 201
+
+    listing = owner_client.get(f"/api/v1/health/profiles/{profile.pk}/access-grants/")
+    assert listing.status_code == 200
+    assert listing.data["data"][0]["granteeId"] == str(caregiver.pk)
+    assert listing.data["data"][0]["isActive"] is True
+    assert HealthAccessAuditEvent.objects.filter(
+        profile=profile,
+        actor=owner,
+        action=HealthAccessAuditEvent.Action.ACCESS_LISTED,
+    ).count() == 1
+
+    caregiver_client = APIClient()
+    caregiver_client.force_authenticate(user=caregiver)
+    denied = caregiver_client.get(f"/api/v1/health/profiles/{profile.pk}/access-grants/")
+    assert denied.status_code == 403
