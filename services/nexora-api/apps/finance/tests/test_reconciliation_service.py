@@ -89,7 +89,7 @@ class FinanceReconciliationServiceTests(TestCase):
         with self.assertRaises(ValidationError):
             self.import_rows([self.row(amount=999000)], idempotency_key="csv-upload-attempt-002")
         self.assertEqual(FinanceStatementLine.objects.count(), 1)
-        self.assertEqual(FinanceStatementEventCount(), 0) if False else None
+        self.assertEqual(FinanceReconciliationEvent.objects.count(), 1)
 
     def test_reused_external_id_with_changed_transaction_details_is_rejected(self):
         self.import_rows([self.row(external_id="bank-duplicate-id")])
