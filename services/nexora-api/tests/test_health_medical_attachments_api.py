@@ -1,0 +1,133 @@
+import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
+from rest_framework.test import APIClient
+
+from apps.health.models import HealthAccessAuditEvent, HealthProfile, MedicalRecord, MedicalRecordAttachment
+from apps.identity.models import NexoraUser
+
+
+class FakeStorage:
+    def __init__(self):
+        self.uploaded = {}
+
+    def upload(self, request):
+        self.uploaded[(request.reference.namespace, request.reference.key)] = request.content
+
+    def delete(self, reference):
+        self.uploaded.pop((reference.namespace, reference.key), None)
+
+    def download(self, reference):
+        return self.uploaded[(reference.namespace, reference.key)]
+
+
+class FakeRegistry:
+    storage_instance = FakeStorage()
+
+    def storage(self):
+        return self.storage_instance
+
+
+def make_user(email):
+    return NexoraUser.objects.create(email=email, status=NexoraUser.Status.ACTIVE)
+
+
+def make_record(owner):
+    profile = HealthProfile.objects.create(owner=owner, display_name="Private health")
+    record = MedicalRecord.objects.create(
+        profile=profile,
+        record_type=MedicalRecord.RecordType.OTHER,
+        title="Test document",
+        description="",
+        occurred_at="2026-11-30T00:00:00Z",
+        source_type=MedicalRecord.SourceType.PATIENT_REPORTED,
+        recorded_by=owner,
+    )
+    return profile, record
+
+
+@pytest.mark.django_db
+def test_owner_can_upload_attachment_but_download_waits_for_clean_scan(monkeypatch):
+    from apps.health.services import attachments
+
+    registry = FakeRegistry()
+    monkeypatch.setattr(attachments, "FirebaseProviderRegistry", lambda: registry)
+    owner = make_user("attachment-owner@example.com")
+    profile, record = make_record(owner)
+    client = APIClient()
+    client.force_authenticate(user=owner)
+    upload = SimpleUploadedFile("lab-result.pdf", b"%PDF-1.7\nprivate", content_type="application/pdf")
+
+    response = client.post(
+        f"/api/v1/health/profiles/{profile.pk}/records/{record.pk}/attachments/",
+        {"file": upload},
+        format="multipart",
+    )
+
+    assert response.status_code == 201
+    data = response.data["data"]
+    assert data["scanStatus"] == "pending"
+    assert "storageKey" not in data
+    attachment = MedicalRecordAttachment.objects.get(pk=data["id"])
+    assert attachment.profile_id == profile.pk
+    assert attachment.storage_key not in str(response.data)
+    download = client.get(
+        f"/api/v1/health/profiles/{profile.pk}/attachments/{attachment.pk}/download/",
+    )
+    assert download.status_code == 409
+    assert download.data["code"] == "ATTACHMENT_SCAN_PENDING"
+    assert not HealthAccessAuditEvent.objects.filter(
+        profile=profile, action=HealthAccessAuditEvent.Action.ATTACHMENT_READ,
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_unrelated_user_cannot_list_or_download_medical_attachments(monkeypatch):
+    from apps.health.services import attachments
+
+    monkeypatch.setattr(attachments, "FirebaseProviderRegistry", lambda: FakeRegistry())
+    owner = make_user("attachment-owner@example.com")
+    stranger = make_user("attachment-stranger@example.com")
+    profile, record = make_record(owner)
+    attachment = MedicalRecordAttachment.objects.create(
+        record=record,
+        profile=profile,
+        uploaded_by=owner,
+        original_filename="private.pdf",
+        content_type="application/pdf",
+        size_bytes=8,
+        checksum_sha256="a" * 64,
+        storage_key=f"profiles/{profile.pk}/records/{record.pk}/private-object",
+    )
+    client = APIClient()
+    client.force_authenticate(user=stranger)
+
+    listing = client.get(
+        f"/api/v1/health/profiles/{profile.pk}/records/{record.pk}/attachments/",
+    )
+    download = client.get(
+        f"/api/v1/health/profiles/{profile.pk}/attachments/{attachment.pk}/download/",
+    )
+
+    assert listing.status_code == 404
+    assert download.status_code == 404
+
+
+@pytest.mark.django_db
+def test_upload_rejects_extension_mime_or_signature_mismatch(monkeypatch):
+    from apps.health.services import attachments
+
+    monkeypatch.setattr(attachments, "FirebaseProviderRegistry", lambda: FakeRegistry())
+    owner = make_user("attachment-owner@example.com")
+    profile, record = make_record(owner)
+    client = APIClient()
+    client.force_authenticate(user=owner)
+    upload = SimpleUploadedFile("lab-result.pdf", b"not a pdf", content_type="application/pdf")
+
+    response = client.post(
+        f"/api/v1/health/profiles/{profile.pk}/records/{record.pk}/attachments/",
+        {"file": upload},
+        format="multipart",
+    )
+
+    assert response.status_code == 400
+    assert MedicalRecordAttachment.objects.count() == 0
