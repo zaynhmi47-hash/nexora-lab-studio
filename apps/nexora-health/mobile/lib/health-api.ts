@@ -5,6 +5,18 @@ export type HealthProfile = {
   status: 'active' | 'inactive' | string;
 };
 
+export type MedicalRecordAttachment = {
+  id: string;
+  recordId: string;
+  filename: string;
+  contentType: string;
+  sizeBytes: number;
+  checksumSha256: string;
+  scanStatus: 'pending' | 'clean' | 'quarantined';
+  scannedAt: string | null;
+  createdAt: string;
+};
+
 export type MedicalRecord = {
   id: string;
   profileId: string;
@@ -136,7 +148,9 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers: {
       Accept: 'application/json',
       Authorization: `Bearer ${token}`,
-      ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(init.body && !(typeof FormData !== 'undefined' && init.body instanceof FormData)
+        ? { 'Content-Type': 'application/json' }
+        : {}),
       ...init.headers,
     },
   });
@@ -164,6 +178,16 @@ export const healthApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  listMedicalAttachments: (profileId: string, recordId: string) =>
+    request<MedicalRecordAttachment[]>(`/profiles/${encodeURIComponent(profileId)}/records/${encodeURIComponent(recordId)}/attachments/`),
+  uploadMedicalAttachment: (profileId: string, recordId: string, file: { uri: string; name: string; type: string }) => {
+    const body = new FormData();
+    body.append('file', { uri: file.uri, name: file.name, type: file.type } as unknown as Blob);
+    return request<MedicalRecordAttachment>(
+      `/profiles/${encodeURIComponent(profileId)}/records/${encodeURIComponent(recordId)}/attachments/`,
+      { method: 'POST', body },
+    );
+  },
   listVitals: (profileId: string) =>
     request<VitalMeasurement[]>(`/profiles/${encodeURIComponent(profileId)}/vitals/`),
   createVital: (profileId: string, payload: CreateVitalMeasurement) =>
