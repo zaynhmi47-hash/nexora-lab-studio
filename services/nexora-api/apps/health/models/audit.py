@@ -38,7 +38,9 @@ class HealthAccessAuditEvent(UUIDModel, TimestampedModel):
     objects = ImmutableAuditQuerySet.as_manager()
 
     profile = models.ForeignKey("health.HealthProfile", on_delete=models.PROTECT, related_name="access_audit_events")
-    actor = models.ForeignKey("identity.NexoraUser", on_delete=models.PROTECT, related_name="health_access_audit_actions")
+    actor = models.ForeignKey("identity.NexoraUser", null=True, blank=True, on_delete=models.PROTECT, related_name="health_access_audit_actions")
+    actor_kind = models.CharField(max_length=12, choices=[("user", "User"), ("system", "System")], default="user")
+    actor_label = models.CharField(max_length=80, blank=True)
     subject = models.ForeignKey("identity.NexoraUser", on_delete=models.PROTECT, related_name="health_access_audit_subject_events")
     grantee = models.ForeignKey("identity.NexoraUser", on_delete=models.PROTECT, related_name="health_access_audit_grantee_events")
     action = models.CharField(max_length=24, choices=Action.choices)
