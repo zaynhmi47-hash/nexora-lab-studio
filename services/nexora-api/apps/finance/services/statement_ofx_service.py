@@ -16,7 +16,7 @@ class FinanceStatementOFXService:
     @staticmethod
     def _tag_value(block, tag):
         match = re.search(
-            rf"<{tag}>([^<\\r\\n]*)",
+            rf"<{tag}>([^<\r\n]*)",
             block,
             flags=re.IGNORECASE,
         )
@@ -28,7 +28,7 @@ class FinanceStatementOFXService:
             raise ValidationError({"ofx_text": "OFX/QFX content is required."})
         if len(ofx_text.encode("utf-8")) > MAX_OFX_BYTES:
             raise ValidationError({"ofx_text": "OFX/QFX content exceeds the 2 MB limit."})
-        if not re.search(r"<OFX(?:\\s|>)", ofx_text, flags=re.IGNORECASE):
+        if not re.search(r"<OFX(?:\s|>)", ofx_text, flags=re.IGNORECASE):
             raise ValidationError({"ofx_text": "The file does not contain an OFX document root."})
 
         currency = cls._tag_value(ofx_text, "CURDEF").upper() or "IDR"
