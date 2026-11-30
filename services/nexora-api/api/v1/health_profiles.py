@@ -7,7 +7,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.health.models import HealthProfile, HealthProfileMember
-from apps.health.services.access_grants import grant_profile_access, revoke_profile_access
+from apps.health.services.access_grants import grant_profile_access, list_profile_access_grants, revoke_profile_access
 from apps.health.services.profile_access import (
     PROFILE_READ_SCOPE,
     get_accessible_profile,
@@ -93,6 +93,13 @@ class HealthProfileDetailView(HealthProfileAPIView):
 
 
 class HealthProfileAccessGrantView(HealthProfileAPIView):
+    def get(self, request, profile_id):
+        try:
+            grants = list_profile_access_grants(actor=request.user, profile_id=profile_id)
+        except DjangoPermissionDenied as exc:
+            self._translate_domain_error(exc)
+        return Response({"data": grants})
+
     def post(self, request, profile_id):
         serializer = HealthProfileGrantSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
