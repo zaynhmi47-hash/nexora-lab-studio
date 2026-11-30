@@ -79,6 +79,67 @@ class FinanceReconciliationServiceTests(TestCase):
             self.import_rows([self.row(external_id="bank-duplicate-id", amount=999000)])
         self.assertEqual(FinanceStatementLine.objects.count(), 1)
 
+    def test_import_batch_can_be_cancelled_with_audit_trail(self):
+        result = self.import_rows([self.row()])
+        batch = result["batch"]
+        cancelled = FinanceReconciliationService.cancel_import_batch(
+            account=self.account,
+            batch_id=batch.pk,
+            actor=self.user,
+            reason="Imported from the wrong statement period.",
+        )
+        batch.refresh_from_db()
+        line = FinanceStatementLine.objects.get()
+        self.assertEqual(batch.status, "cancelled")
+        self.assertEqual(line.status, FinanceStatementLine.Status.IGNORED)
+        event = line.events.get(event_type=FinanceReconciliationEvent.EventType.BATCH_CANCELLED)
+        self.assertEqual(event.actor_id, self.user.pk)
+        self.assertEqual(event.details["reason"], "Imported from the wrong statement period.")
+        self.assertEqual(cancelled["cancelled_count"], 1)
+        replay = FinanceReconciliationService.cancel_import_batch(
+            account=self.account,
+            batch_id=batch.pk,
+            actor=self.user,
+            reason="Retry cancellation.",
+        )
+        self.assertTrue(replay["already_cancelled"])
+        self.assertEqual(line.events.filter(
+            event_type=FinanceReconciliationEvent.EventType.BATCH_CANCELLED,
+        ).count(), 1)
+
+    def test_import_batch_cannot_be_cancelled_after_a_line_is_matched(self):
+        transaction_record = self.create_transaction()
+        result = self.import_rows([self.row()])
+        line = result["batch"].lines.get()
+        FinanceReconciliationService.manual_match(
+            account=self.account,
+            statement_line_id=line.pk,
+            transaction_id=transaction_record.pk,
+            actor=self.user,
+            reason="Verified against statement.",
+        )
+        with self.assertRaises(ValidationError):
+            FinanceReconciliationService.cancel_import_batch(
+                account=self.account,
+                batch_id=result["batch"].pk,
+                actor=self.user,
+                reason="Attempt to cancel reconciled data.",
+            )
+        line.refresh_from_db()
+        self.assertEqual(line.status, FinanceStatementLine.Status.MATCHED)
+
+    def test_import_batch_cancellation_requires_reason(self):
+        result = self.import_rows([self.row()])
+        with self.assertRaises(ValidationError):
+            FinanceReconciliationService.cancel_import_batch(
+                account=self.account,
+                batch_id=result["batch"].pk,
+                actor=self.user,
+                reason="",
+            )
+        result["batch"].refresh_from_db()
+        self.assertNotEqual(result["batch"].status, "cancelled")
+
     def test_auto_match_requires_unique_exact_amount_direction_and_reference(self):
         record = self.create_transaction()
         self.import_rows([self.row()])
