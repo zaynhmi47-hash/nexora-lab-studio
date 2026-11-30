@@ -180,6 +180,8 @@ export const healthApi = {
     }),
   listMedicalAttachments: (profileId: string, recordId: string) =>
     request<MedicalRecordAttachment[]>(`/profiles/${encodeURIComponent(profileId)}/records/${encodeURIComponent(recordId)}/attachments/`),
+  deleteMedicalAttachment: (profileId: string, attachmentId: string) =>
+    request<void>(`/profiles/${encodeURIComponent(profileId)}/attachments/${encodeURIComponent(attachmentId)}/`, { method: "DELETE" }),
   uploadMedicalAttachment: (profileId: string, recordId: string, file: { uri: string; name: string; type: string }) => {
     const body = new FormData();
     body.append('file', { uri: file.uri, name: file.name, type: file.type } as unknown as Blob);
