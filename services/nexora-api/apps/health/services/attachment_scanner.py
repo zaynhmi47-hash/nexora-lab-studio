@@ -23,6 +23,22 @@ from infrastructure.security.clamav import (
 logger = logging.getLogger(__name__)
 
 
+def _defer_retry(*, attachment, claim_token, error):
+    delay_seconds = min(30 * (2 ** min(attachment.scan_attempts, 10)), 6 * 60 * 60)
+    return MedicalRecordAttachment.objects.filter(
+        pk=attachment.pk,
+        scan_status=MedicalRecordAttachment.ScanStatus.SCANNING,
+        scan_claim_token=claim_token,
+    ).update(
+        scan_status=MedicalRecordAttachment.ScanStatus.PENDING,
+        scan_started_at=None,
+        scan_claim_token=None,
+        scan_next_attempt_at=timezone.now() + timedelta(seconds=delay_seconds),
+        scan_last_error=(str(error) or "Scanner temporarily unavailable.")[:240],
+        updated_at=timezone.now(),
+    )
+
+
 def process_pending_health_attachment_scans(*, limit=20, stale_after_minutes=15):
     """Scan a bounded batch; run from a private worker/management process."""
     limit = max(1, min(int(limit), 100))
@@ -42,7 +58,12 @@ def process_pending_health_attachment_scans(*, limit=20, stale_after_minutes=15)
                 .filter(deleted_at__isnull=True)
                 .exclude(pk__in=attempted_ids)
                 .filter(
-                    Q(scan_status=MedicalRecordAttachment.ScanStatus.PENDING)
+                    Q(
+                        scan_status=MedicalRecordAttachment.ScanStatus.PENDING,
+                    ) & (
+                        Q(scan_next_attempt_at__isnull=True)
+                        | Q(scan_next_attempt_at__lte=now)
+                    )
                     | Q(
                         scan_status=MedicalRecordAttachment.ScanStatus.SCANNING,
                         scan_started_at__lt=stale_before,
@@ -62,7 +83,7 @@ def process_pending_health_attachment_scans(*, limit=20, stale_after_minutes=15)
             attachment.scan_last_error = ""
             attachment.save(update_fields=(
                 "scan_status", "scan_started_at", "scan_attempts",
-                "scan_claim_token", "scan_last_error", "updated_at",
+                "scan_claim_token", "scan_last_error", "scan_next_attempt_at", "updated_at",
             ))
 
         reference = ObjectReference(
@@ -98,31 +119,11 @@ def process_pending_health_attachment_scans(*, limit=20, stale_after_minutes=15)
                 quarantined += 1
         except (MalwareScannerUnavailable, InfrastructureError) as exc:
             # Fail closed and retry later. Scanner/storage outages never mean clean.
-            MedicalRecordAttachment.objects.filter(
-                pk=attachment.pk,
-                scan_status=MedicalRecordAttachment.ScanStatus.SCANNING,
-                scan_claim_token=claim_token,
-            ).update(
-                scan_status=MedicalRecordAttachment.ScanStatus.PENDING,
-                scan_started_at=None,
-                scan_claim_token=None,
-                scan_last_error=(str(exc) or "Scanner temporarily unavailable.")[:240],
-                updated_at=timezone.now(),
-            )
+            _defer_retry(attachment=attachment, claim_token=claim_token, error=exc)
             retried += 1
         except Exception as exc:
             logger.exception("Unexpected Health attachment scan failure for %s", attachment.pk)
-            MedicalRecordAttachment.objects.filter(
-                pk=attachment.pk,
-                scan_status=MedicalRecordAttachment.ScanStatus.SCANNING,
-                scan_claim_token=claim_token,
-            ).update(
-                scan_status=MedicalRecordAttachment.ScanStatus.PENDING,
-                scan_started_at=None,
-                scan_claim_token=None,
-                scan_last_error=(str(exc) or "Unexpected scanner failure.")[:240],
-                updated_at=timezone.now(),
-            )
+            _defer_retry(attachment=attachment, claim_token=claim_token, error=exc)
             retried += 1
         else:
             scanned = complete_attachment_scan(
