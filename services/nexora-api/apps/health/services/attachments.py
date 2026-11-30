@@ -277,6 +277,13 @@ def _mark_storage_deleted(*, attachment):
     )
 
 
+def _purge_storage_reference(*, namespace, key):
+    provider = FirebaseProviderRegistry().storage()
+    reference = ObjectReference(namespace=namespace, key=key)
+    if provider.exists(reference):
+        provider.delete(reference)
+
+
 def delete_medical_attachment(*, actor, attachment: MedicalRecordAttachment) -> bool:
     """Hide the attachment immediately; return whether its private object was purged."""
     if not can_access_profile(actor=actor, profile=attachment.profile, scope="records.write"):
@@ -297,10 +304,7 @@ def delete_medical_attachment(*, actor, attachment: MedicalRecordAttachment) -> 
             attachment=locked,
         )
     try:
-        FirebaseProviderRegistry().storage().delete(ObjectReference(
-            namespace=locked.storage_namespace,
-            key=locked.storage_key,
-        ))
+        _purge_storage_reference(namespace=locked.storage_namespace, key=locked.storage_key)
     except Exception as exc:
         _record_storage_delete_failure(attachment=locked, error=exc)
         return False
@@ -319,10 +323,7 @@ def purge_deleted_health_attachments(*, limit=50):
     ).order_by("deleted_at")[:limit]
     for attachment in pending:
         try:
-            FirebaseProviderRegistry().storage().delete(ObjectReference(
-                namespace=attachment.storage_namespace,
-                key=attachment.storage_key,
-            ))
+            _purge_storage_reference(namespace=attachment.storage_namespace, key=attachment.storage_key)
         except Exception as exc:
             _record_storage_delete_failure(attachment=attachment, error=exc)
             retried += 1
