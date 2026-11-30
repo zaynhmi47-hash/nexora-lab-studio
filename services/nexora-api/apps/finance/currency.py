@@ -28,8 +28,13 @@ def decimal_to_minor(value: str | Decimal, currency: str) -> int:
         raise ValueError("Amount must be a valid decimal value.") from exc
     if not amount.is_finite():
         raise ValueError("Amount must be finite.")
+    if not amount.is_finite():
+        raise ValueError("Amount must be finite.")
     scale = Decimal(10) ** exponent
-    quantized = amount.quantize(Decimal(1) / scale, rounding=ROUND_HALF_UP)
+    try:
+        quantized = amount.quantize(Decimal(1) / scale, rounding=ROUND_HALF_UP)
+    except InvalidOperation as exc:
+        raise ValueError("Amount is outside the supported precision range.") from exc
     if quantized != amount:
         raise ValueError(f"{currency} supports at most {exponent} decimal places.")
     return int(quantized * scale)
