@@ -1,4 +1,6 @@
 from datetime import datetime, timedelta
+import hashlib
+import json
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -73,7 +75,7 @@ class FinanceReconciliationService:
     @classmethod
     @transaction.atomic
     def import_statement(cls, *, account, source_name, lines, actor=None, external_account_ref="",
-                         statement_start=None, statement_end=None):
+                         statement_start=None, statement_end=None, idempotency_key=""):
         if not lines:
             raise ValidationError("At least one statement line is required.")
         if len(lines) > 5000:
@@ -99,6 +101,44 @@ class FinanceReconciliationService:
                 "description": row.get("description", ""),
                 "reference": row.get("reference", ""),
             })
+
+        normalized_fingerprint_payload = {
+            "source_name": source_name,
+            "external_account_ref": external_account_ref,
+            "statement_start": statement_start.isoformat() if statement_start else None,
+            "statement_end": statement_end.isoformat() if statement_end else None,
+            "lines": [
+                {
+                    key: (value.isoformat() if isinstance(value, datetime) else value)
+                    for key, value in row.items()
+                }
+                for row in normalized_rows
+            ],
+        }
+        request_fingerprint = hashlib.sha256(
+            json.dumps(normalized_fingerprint_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()
+        idempotency_key = (idempotency_key or "").strip()
+        if idempotency_key:
+            if len(idempotency_key) > 128:
+                raise ValidationError({"idempotency_key": "Idempotency key must be 128 characters or fewer."})
+            existing_keyed_batch = FinanceStatementImport.objects.select_for_update().filter(
+                account=locked_account,
+                idempotency_key=idempotency_key,
+            ).first()
+            if existing_keyed_batch:
+                if existing_keyed_batch.request_fingerprint != request_fingerprint:
+                    raise ValidationError({
+                        "idempotency_key": "This idempotency key was already used with a different statement payload."
+                    })
+                return {
+                    "batch": existing_keyed_batch,
+                    "imported_count": existing_keyed_batch.imported_count,
+                    "duplicate_count": existing_keyed_batch.lines.filter(
+                        status=FinanceStatementLine.Status.DUPLICATE,
+                    ).count(),
+                    "replayed": True,
+                }
 
         candidates = FinanceStatementImport.objects.select_for_update().filter(
             account=locked_account,
@@ -131,6 +171,8 @@ class FinanceReconciliationService:
             external_account_ref=external_account_ref,
             statement_start=statement_start,
             statement_end=statement_end,
+            idempotency_key=idempotency_key,
+            request_fingerprint=request_fingerprint,
         )
         imported = 0
         duplicates = 0
