@@ -65,3 +65,10 @@ Reads, creates and updates produce append-only audit events. Delegated read and 
 ### Deliberate limits
 
 This stage stores structured record metadata and text only. It does not expose public document URLs or claim to provide secure binary attachment storage. Private file storage, malware scanning, signed downloads, retention/export workflows and clinical interoperability are separate follow-up work. Clinical coding dictionaries, encounter grouping and clinician credential verification also remain future work.
+
+
+## Delegated access management
+- `GET /api/v1/health/profiles/{profile_id}/access-grants/` lists access grants and the latest consent state for the profile owner only; the read is audited.
+- `POST` creates/replaces a scoped grant and appends a versioned consent record.
+- `DELETE` revokes a grant. Authorization checks both the active membership and a matching active consent on every protected request, so revocation blocks delegated reads/writes immediately.
+- The mobile access-management screen is owner-only and supports grant listing, scope selection and revocation. It requires the recipient's canonical Nexora user UUID; family relationship alone does not grant access.
