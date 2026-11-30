@@ -35,9 +35,9 @@ function localDateKey(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
-async function cancelExistingMedicationReminders() {
+async function cancelExistingMedicationReminders(profileId?: string) {
   const scheduled = await Notifications.getAllScheduledNotificationsAsync();
-  const owned = scheduled.filter(item => item.content.data?.kind === REMINDER_KIND);
+  const owned = scheduled.filter(item => item.content.data?.kind === REMINDER_KIND && (!profileId || item.content.data?.profileId === profileId));
   await Promise.all(owned.map(item => Notifications.cancelScheduledNotificationAsync(item.identifier)));
 }
 
@@ -48,6 +48,7 @@ export async function disableMedicationReminders(): Promise<void> {
 
 export async function enableMedicationReminders(
   medications: Medication[],
+  profileId?: string,
 ): Promise<MedicationReminderSyncResult> {
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('health-medication-reminders', {
@@ -66,11 +67,12 @@ export async function enableMedicationReminders(
   }
 
   await AsyncStorage.setItem(ENABLED_KEY, 'true');
-  return syncMedicationReminders(medications);
+  return syncMedicationReminders(medications, profileId);
 }
 
 export async function syncMedicationReminders(
   medications: Medication[],
+  profileId?: string,
 ): Promise<MedicationReminderSyncResult> {
   if (!(await areMedicationRemindersEnabled())) {
     return { enabled: false, scheduled: 0, skipped: medications.length, truncated: false };
@@ -78,11 +80,11 @@ export async function syncMedicationReminders(
 
   const permission = await Notifications.getPermissionsAsync();
   if (!permission.granted) {
-    await cancelExistingMedicationReminders();
+    await cancelExistingMedicationReminders(profileId);
     return { enabled: false, scheduled: 0, skipped: medications.length, truncated: false };
   }
 
-  await cancelExistingMedicationReminders();
+  await cancelExistingMedicationReminders(profileId);
   const now = new Date();
   const today = localDateKey(now);
   let scheduled = 0;
