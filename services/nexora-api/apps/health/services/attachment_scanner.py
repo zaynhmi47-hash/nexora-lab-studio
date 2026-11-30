@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 
 def _defer_retry(*, attachment, claim_token, error):
-    delay_seconds = min(30 * (2 ** min(attachment.scan_attempts, 10)), 6 * 60 * 60)
+    delay_seconds = min(30 * (2 ** min(max(attachment.scan_attempts - 1, 0), 10)), 6 * 60 * 60)
     return MedicalRecordAttachment.objects.filter(
         pk=attachment.pk,
         scan_status=MedicalRecordAttachment.ScanStatus.SCANNING,
