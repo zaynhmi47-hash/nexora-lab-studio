@@ -12,6 +12,7 @@ from apps.health.models import MedicalRecordAttachment
 from apps.health.services.attachments import (
     AttachmentIntegrityError,
     create_medical_attachment,
+    delete_medical_attachment,
     download_medical_attachment,
     get_accessible_attachment,
     list_record_attachments,
@@ -104,3 +105,18 @@ class HealthMedicalAttachmentDownloadView(APIView):
         response["Pragma"] = "no-cache"
         response["X-Content-Type-Options"] = "nosniff"
         return response
+
+
+class HealthMedicalAttachmentDetailView(APIView):
+    authentication_classes = [FirebaseIdentityAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request, profile_id, attachment_id):
+        attachment = get_accessible_attachment(
+            actor=request.user, profile_id=profile_id, attachment_id=attachment_id,
+            scope="records.write",
+        )
+        purged = delete_medical_attachment(actor=request.user, attachment=attachment)
+        return Response(
+            status=status.HTTP_204_NO_CONTENT if purged else status.HTTP_202_ACCEPTED,
+        )
