@@ -441,3 +441,61 @@ def test_stale_scan_claim_cannot_overwrite_newer_worker_verdict():
     assert not HealthAccessAuditEvent.objects.filter(
         profile=profile, action=HealthAccessAuditEvent.Action.ATTACHMENT_SCAN_CLEAN,
     ).exists()
+
+
+@pytest.mark.django_db
+def test_health_scan_worker_applies_backoff_and_retries_after_due_time(monkeypatch):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from apps.health.services import attachment_scanner, attachments
+    from infrastructure.security.clamav import MalwareScannerUnavailable
+
+    registry = FakeRegistry()
+    monkeypatch.setattr(attachments, "FirebaseProviderRegistry", lambda: registry)
+    monkeypatch.setattr(attachment_scanner, "FirebaseProviderRegistry", lambda: registry)
+
+    def unavailable(_content):
+        raise MalwareScannerUnavailable("ClamAV is offline.")
+
+    monkeypatch.setattr(attachment_scanner, "scan_upload_bytes", unavailable)
+    owner = make_user("attachment-worker-backoff@example.com")
+    profile, record = make_record(owner)
+    client = APIClient()
+    client.force_authenticate(user=owner)
+    upload = SimpleUploadedFile(
+        "backoff.pdf", b"%PDF-1.7\\nbackoff", content_type="application/pdf",
+    )
+    created = client.post(
+        f"/api/v1/health/profiles/{profile.pk}/records/{record.pk}/attachments/",
+        {"file": upload},
+        format="multipart",
+    )
+    attachment = MedicalRecordAttachment.objects.get(pk=created.data["data"]["id"])
+
+    first = attachment_scanner.process_pending_health_attachment_scans(limit=5)
+    attachment.refresh_from_db()
+    first_retry_at = attachment.scan_next_attempt_at
+
+    second = attachment_scanner.process_pending_health_attachment_scans(limit=5)
+    attachment.refresh_from_db()
+
+    assert first == {"clean": 0, "quarantined": 0, "retried": 1}
+    assert first_retry_at is not None
+    assert first_retry_at >= timezone.now() + timedelta(seconds=25)
+    assert second == {"clean": 0, "quarantined": 0, "retried": 0}
+    assert attachment.scan_attempts == 1
+    assert attachment.scan_status == MedicalRecordAttachment.ScanStatus.PENDING
+
+    attachment.scan_next_attempt_at = timezone.now() - timedelta(seconds=1)
+    attachment.save(update_fields=("scan_next_attempt_at", "updated_at"))
+    monkeypatch.setattr(attachment_scanner, "scan_upload_bytes", lambda _content: "clamav")
+
+    third = attachment_scanner.process_pending_health_attachment_scans(limit=5)
+    attachment.refresh_from_db()
+
+    assert third == {"clean": 1, "quarantined": 0, "retried": 0}
+    assert attachment.scan_status == MedicalRecordAttachment.ScanStatus.CLEAN
+    assert attachment.scan_next_attempt_at is None
+    assert attachment.scan_attempts == 2
