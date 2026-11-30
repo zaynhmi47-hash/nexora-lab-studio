@@ -199,6 +199,31 @@ class FinanceReconciliationAPIView(FinanceAccountLedgerAPIView):
         }, status=201)
 
 
+class FinanceStatementImportCancelInputSerializer(serializers.Serializer):
+    reason = serializers.CharField(min_length=3, max_length=500)
+
+
+class FinanceStatementImportCancelAPIView(FinanceAccountLedgerAPIView):
+    def post(self, request, account_id, import_id):
+        account = FinanceReconciliationAPIView()._write_account(request, account_id)
+        payload = FinanceStatementImportCancelInputSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        try:
+            result = FinanceReconciliationService.cancel_import_batch(
+                account=account,
+                batch_id=import_id,
+                actor=request.user,
+                reason=payload.validated_data["reason"],
+            )
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(getattr(exc, "message_dict", exc.messages)) from exc
+        return success_response({
+            "import": FinanceStatementImportSerializer(result["batch"]).data,
+            "cancelled_count": result["cancelled_count"],
+            "already_cancelled": result["already_cancelled"],
+        })
+
+
 class FinanceAutoReconcileAPIView(FinanceAccountLedgerAPIView):
     def post(self, request, account_id):
         account = FinanceReconciliationAPIView()._write_account(request, account_id)
