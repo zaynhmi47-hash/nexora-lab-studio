@@ -1,11 +1,12 @@
 import { useCallback } from 'react';
 
 import { useNexoraApi } from '@/lib/api/NexoraApiProvider';
+import type { FinanceCurrency } from '@/lib/features/accounts/accountApi';
 
 export interface FinanceIncomeStatement {
   period_start: string;
   period_end: string;
-  currency: 'IDR';
+  currency: FinanceCurrency;
   income_minor: number;
   expense_minor: number;
   net_profit_minor: number;
