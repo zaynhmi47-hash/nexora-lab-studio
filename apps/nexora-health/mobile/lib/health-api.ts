@@ -12,7 +12,7 @@ export type MedicalRecordAttachment = {
   contentType: string;
   sizeBytes: number;
   checksumSha256: string;
-  scanStatus: 'pending' | 'clean' | 'quarantined';
+  scanStatus: 'pending' | 'scanning' | 'clean' | 'quarantined';
   scannedAt: string | null;
   createdAt: string;
 };
