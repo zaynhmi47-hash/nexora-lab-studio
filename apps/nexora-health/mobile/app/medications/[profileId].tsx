@@ -106,6 +106,12 @@ export default function MedicationManagementScreen() {
       return;
     }
     const scheduleTimes = times.split(',').map(value => value.trim()).filter(Boolean);
+    const expectedTimes: Partial<Record<Medication['frequency'], number>> = { daily: 1, twice_daily: 2, three_times_daily: 3 };
+    const expectedCount = expectedTimes[frequency];
+    if (expectedCount !== undefined && scheduleTimes.length !== expectedCount) {
+      Alert.alert('Jumlah waktu tidak sesuai', `Frekuensi yang dipilih memerlukan tepat ${expectedCount} waktu, pisahkan dengan koma.`);
+      return;
+    }
     if (frequency === 'weekly' && daysOfWeek.length === 0) {
       Alert.alert('Hari belum dipilih', 'Pilih minimal satu hari untuk jadwal mingguan.');
       return;
@@ -265,6 +271,28 @@ export default function MedicationManagementScreen() {
         </>}
         <Text style={styles.label}>Waktu (format HH:MM, pisahkan koma)</Text>
         <TextInput value={times} onChangeText={setTimes} placeholder="08:00, 20:00" style={styles.input} placeholderTextColor={colors.textMuted} />
+        {frequency !== 'as_needed' && <View style={styles.previewBox}>
+          <Text style={styles.previewTitle}>Pratinjau jadwal berikutnya</Text>
+          {(() => {
+            const previewTimes = times.split(',').map(value => value.trim()).filter(value => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value));
+            const preview: string[] = [];
+            const now = new Date();
+            for (let offset = 0; offset < 14 && preview.length < 3; offset += 1) {
+              const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+              const isoDay = day.getDay() === 0 ? 7 : day.getDay();
+              if (frequency === 'weekly' && !daysOfWeek.includes(isoDay)) continue;
+              for (const time of previewTimes) {
+                const [hour, minute] = time.split(':').map(Number);
+                const occurrence = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute);
+                if (occurrence <= now) continue;
+                preview.push(occurrence.toLocaleString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }));
+                if (preview.length === 3) break;
+              }
+            }
+            return preview.length ? preview.map((value, index) => <Text key={index} style={styles.previewItem}>{value}</Text>) : <Text style={styles.smallText}>Lengkapi waktu dan hari untuk melihat jadwal.</Text>;
+          })()}
+          <Text style={styles.previewHint}>Waktu mengikuti zona waktu perangkat. Pratinjau bukan instruksi dosis.</Text>
+        </View>}
         <Text style={styles.label}>Tanggal mulai (YYYY-MM-DD)</Text>
         <TextInput value={startDate} onChangeText={setStartDate} style={styles.input} placeholder="2026-11-30" placeholderTextColor={colors.textMuted} />
         <Text style={styles.label}>Instruksi tambahan</Text>
@@ -326,6 +354,10 @@ const styles = StyleSheet.create({
   card: { backgroundColor: colors.surface, borderRadius: 19, borderWidth: 1, borderColor: colors.border, padding: 15, marginBottom: 23 },
   cardTitle: { color: colors.text, fontSize: 17, fontWeight: '800' },
   label: { color: colors.text, fontSize: 11, fontWeight: '700', marginTop: 14, marginBottom: 7 },
+  previewBox: { backgroundColor: colors.primarySoft, borderRadius: 12, padding: 11, marginTop: 10 },
+  previewTitle: { color: colors.text, fontSize: 11, fontWeight: '800', marginBottom: 5 },
+  previewItem: { color: colors.text, fontSize: 11, marginTop: 4 },
+  previewHint: { color: colors.textMuted, fontSize: 9, lineHeight: 14, marginTop: 7 },
   input: { borderWidth: 1, borderColor: colors.border, backgroundColor: '#FAFCFB', borderRadius: 11, paddingHorizontal: 12, paddingVertical: 11, color: colors.text, fontSize: 13 },
   multiline: { minHeight: 65, textAlignVertical: 'top' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
