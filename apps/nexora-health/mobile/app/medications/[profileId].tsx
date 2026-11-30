@@ -67,10 +67,13 @@ export default function MedicationManagementScreen() {
       if (enabled) {
         try {
           const result = await syncMedicationReminders(medications);
+          setReminderEnabled(result.enabled);
           setReminderSummary(
-            result.scheduled > 0
-              ? `${result.scheduled} pengingat dijadwalkan untuk 14 hari ke depan.${result.truncated ? ' Sebagian jadwal menunggu sinkronisasi berikutnya.' : ''}`
-              : 'Belum ada jadwal aktif yang dapat diingatkan.',
+            !result.enabled
+              ? 'Izin notifikasi tidak aktif. Periksa pengaturan notifikasi perangkat.'
+              : result.scheduled > 0
+                ? `${result.scheduled} pengingat dijadwalkan untuk 14 hari ke depan.${result.truncated ? ' Sebagian jadwal menunggu sinkronisasi berikutnya.' : ''}`
+                : 'Belum ada jadwal aktif yang dapat diingatkan.',
           );
         } catch {
           setReminderSummary('Sinkronisasi pengingat gagal. Coba muat ulang daftar obat.');
