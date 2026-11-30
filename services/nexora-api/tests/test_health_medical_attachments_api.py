@@ -170,3 +170,33 @@ def test_clean_scanned_attachment_can_be_downloaded_and_access_is_audited(monkey
     assert HealthAccessAuditEvent.objects.filter(
         profile=profile, action=HealthAccessAuditEvent.Action.ATTACHMENT_READ,
     ).count() == 1
+
+
+@pytest.mark.django_db
+def test_listing_attachment_metadata_is_audited_and_never_exposes_storage_key():
+    owner = make_user("attachment-list-owner@example.com")
+    profile, record = make_record(owner)
+    attachment = MedicalRecordAttachment.objects.create(
+        record=record,
+        profile=profile,
+        uploaded_by=owner,
+        original_filename="private.pdf",
+        content_type="application/pdf",
+        size_bytes=8,
+        checksum_sha256="b" * 64,
+        storage_key=f"profiles/{profile.pk}/records/{record.pk}/private-object",
+    )
+    client = APIClient()
+    client.force_authenticate(user=owner)
+
+    response = client.get(
+        f"/api/v1/health/profiles/{profile.pk}/records/{record.pk}/attachments/",
+    )
+
+    assert response.status_code == 200
+    assert response.data["data"][0]["id"] == str(attachment.pk)
+    assert "storageKey" not in response.data["data"][0]
+    assert attachment.storage_key not in str(response.data)
+    assert HealthAccessAuditEvent.objects.filter(
+        profile=profile, action=HealthAccessAuditEvent.Action.ATTACHMENT_LISTED,
+    ).count() == 1
