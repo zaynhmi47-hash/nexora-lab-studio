@@ -6,6 +6,8 @@ from decimal import Decimal, InvalidOperation
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
+from apps.finance.services.currency_service import decimal_to_minor, normalize_currency
+
 
 MAX_CSV_BYTES = 2 * 1024 * 1024
 MAX_CSV_ROWS = 5000
@@ -45,7 +47,7 @@ class FinanceStatementCSVService:
         return parsed
 
     @staticmethod
-    def _parse_amount(value, decimal_separator="", thousands_separator="", *, allow_zero=False):
+    def _parse_amount(value, decimal_separator="", thousands_separator="", *, allow_zero=False, currency="IDR"):
         raw = (str(value) if value is not None else "").strip().replace(" ", "")
         if not raw:
             if allow_zero:
@@ -78,12 +80,17 @@ class FinanceStatementCSVService:
             amount = -amount
         if amount < 0 or (amount == 0 and not allow_zero):
             raise ValueError("Amount must be greater than zero.")
-        if amount != amount.to_integral_value():
-            raise ValueError("IDR amounts must be whole rupiah values.")
-        return int(amount)
+        try:
+            return decimal_to_minor(amount, currency)
+        except ValueError as exc:
+            raise ValueError(str(exc)) from exc
 
     @classmethod
-    def preview(cls, *, csv_text, mapping):
+    def preview(cls, *, csv_text, mapping, currency="IDR"):
+        try:
+            currency = normalize_currency(currency)
+        except ValueError as exc:
+            raise ValidationError({"currency": str(exc)}) from exc
         if not isinstance(csv_text, str) or not csv_text.strip():
             raise ValidationError({"csv_text": "CSV content is required."})
         if len(csv_text.encode("utf-8")) > MAX_CSV_BYTES:
@@ -135,7 +142,7 @@ class FinanceStatementCSVService:
                     if has_split_amounts:
                         debit = cls._parse_amount(
                             raw.get(mapping["debit_amount"]), mapping.get("decimal_separator", ""),
-                            mapping.get("thousands_separator", ""), allow_zero=True,
+                            mapping.get("thousands_separator", ""), allow_zero=True, currency=currency,
                         )
                         credit = cls._parse_amount(
                             raw.get(mapping["credit_amount"]), mapping.get("decimal_separator", ""),
@@ -152,7 +159,7 @@ class FinanceStatementCSVService:
                         amount = cls._parse_amount(
                             raw.get(mapping["amount"]),
                             decimal_separator=mapping.get("decimal_separator", ""),
-                            thousands_separator=mapping.get("thousands_separator", ""),
+                            thousands_separator=mapping.get("thousands_separator", ""), currency=currency,
                         )
                     debit_total += amount if direction == "expense" else 0
                     credit_total += amount if direction == "income" else 0
@@ -162,7 +169,7 @@ class FinanceStatementCSVService:
                         ).isoformat(),
                         "direction": direction,
                         "amount_minor": amount,
-                        "currency": "IDR",
+                        "currency": currency,
                         "description": (raw.get(mapping.get("description", "")) or "")[:500],
                         "reference": (raw.get(mapping.get("reference", "")) or "")[:150],
                         "external_id": (raw.get(mapping.get("external_id", "")) or "")[:150],
@@ -184,11 +191,11 @@ class FinanceStatementCSVService:
                     })
                 opening = cls._parse_amount(
                     opening_balance, mapping.get("decimal_separator", ""),
-                    mapping.get("thousands_separator", ""), allow_zero=True,
+                    mapping.get("thousands_separator", ""), allow_zero=True, currency=currency,
                 )
                 closing = cls._parse_amount(
                     closing_balance, mapping.get("decimal_separator", ""),
-                    mapping.get("thousands_separator", ""), allow_zero=True,
+                    mapping.get("thousands_separator", ""), allow_zero=True, currency=currency,
                 )
                 expected = opening + net_movement
                 balance_check = {
@@ -201,6 +208,7 @@ class FinanceStatementCSVService:
 
             return {
                 "headers": headers,
+                "currency": currency,
                 "preview": rows[:20],
                 "rows": rows,
                 "row_count": len(rows) + len(errors),
