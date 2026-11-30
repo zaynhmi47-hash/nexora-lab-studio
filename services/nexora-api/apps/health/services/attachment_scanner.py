@@ -72,25 +72,27 @@ def process_pending_health_attachment_scans(*, limit=20, stale_after_minutes=15)
                 len(content) != attachment.size_bytes
                 or hashlib.sha256(content).hexdigest() != attachment.checksum_sha256
             ):
-                complete_attachment_scan(
+                scanned = complete_attachment_scan(
                     attachment_id=attachment.pk,
                     claim_token=claim_token,
                     scanner_name="integrity-check",
                     clean=False,
                     result_code="OBJECT_INTEGRITY_MISMATCH",
                 )
-                quarantined += 1
+                if scanned is not None:
+                    quarantined += 1
                 continue
             scan_upload_bytes(content)
         except MalwareDetected:
-            complete_attachment_scan(
+            scanned = complete_attachment_scan(
                 attachment_id=attachment.pk,
                 claim_token=claim_token,
                 scanner_name="clamav",
                 clean=False,
                 result_code="MALWARE_DETECTED",
             )
-            quarantined += 1
+            if scanned is not None:
+                quarantined += 1
         except (MalwareScannerUnavailable, InfrastructureError) as exc:
             # Fail closed and retry later. Scanner/storage outages never mean clean.
             MedicalRecordAttachment.objects.filter(
