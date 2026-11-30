@@ -27,6 +27,7 @@ class MedicationSerializer(serializers.Serializer):
     route = serializers.ChoiceField(choices=Medication.Route.choices, required=False)
     frequency = serializers.ChoiceField(choices=Medication.Frequency.choices)
     schedule_times = serializers.ListField(child=serializers.RegexField(r"^(?:[01]\d|2[0-3]):[0-5]\d$"), required=False, allow_empty=True, max_length=8)
+    days_of_week = serializers.ListField(child=serializers.IntegerField(min_value=1, max_value=7), required=False, allow_empty=True, max_length=7)
     instructions = serializers.CharField(required=False, allow_blank=True, max_length=500)
     prescriber_name = serializers.CharField(required=False, allow_blank=True, max_length=160)
     start_date = serializers.DateField()
@@ -42,6 +43,13 @@ class MedicationSerializer(serializers.Serializer):
         schedule_times = attrs.get("schedule_times", getattr(self.instance, "schedule_times", []))
         if frequency == Medication.Frequency.CUSTOM and not schedule_times:
             raise serializers.ValidationError({"schedule_times": "Jadwal wajib untuk frekuensi khusus."})
+        days_of_week = attrs.get("days_of_week", getattr(self.instance, "days_of_week", []))
+        if len(set(days_of_week)) != len(days_of_week):
+            raise serializers.ValidationError({"days_of_week": "Hari jadwal tidak boleh duplikat."})
+        if frequency == Medication.Frequency.WEEKLY and not days_of_week:
+            raise serializers.ValidationError({"days_of_week": "Pilih minimal satu hari untuk jadwal mingguan."})
+        if frequency != Medication.Frequency.WEEKLY and days_of_week:
+            raise serializers.ValidationError({"days_of_week": "Hari khusus hanya berlaku untuk frekuensi mingguan."})
         return attrs
 
 
@@ -74,6 +82,7 @@ class HealthMedicationAPIView(APIView):
             "route": item.route,
             "frequency": item.frequency,
             "scheduleTimes": item.schedule_times,
+            "daysOfWeek": item.days_of_week,
             "instructions": item.instructions,
             "prescriberName": item.prescriber_name,
             "startDate": item.start_date.isoformat(),
