@@ -94,3 +94,11 @@ This stage stores structured record metadata and text only. It does not expose p
 
 - Reminder reconciliation is failure-safe: new OS notifications are scheduled before old profile-owned requests are cancelled. If scheduling fails, newly created requests are rolled back and the previous schedule remains active.
 - A wall-clock time that does not exist during a spring-forward DST transition is skipped rather than silently shifted to another local time. Reopening the app recalculates future dates using the current device timezone. Fall-back repeated-hour behavior follows the device runtime's local `Date` resolution and requires device validation.
+
+
+### Medical record corrections and history
+
+- `PATCH /api/v1/health/profiles/{profile_id}/records/{record_id}/` stores an immutable snapshot of the previous record before applying corrections. Clients may provide an optional `change_reason` (maximum 500 characters).
+- `GET /api/v1/health/profiles/{profile_id}/records/{record_id}/revisions/` returns prior snapshots to actors with `records.read`; it is profile-scoped and uses the same delegated-access checks as the record itself.
+- Revision snapshots preserve prior clinical content, provenance, verification status, recorder and update timestamp. They are append-only: model saves, queryset updates and deletes are rejected.
+- Every correction remains covered by the existing `record.updated` audit event; revision-history reads are also recorded as `record.read`. Correction history does not change verification state automatically.
