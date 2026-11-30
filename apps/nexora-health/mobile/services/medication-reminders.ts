@@ -61,7 +61,7 @@ function buildReminderCandidates(
     ) continue;
 
     const times = [...new Set(medication.scheduleTimes)].filter(value =>
-      /^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(value),
+      /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value),
     );
     if (
       times.length === 0 ||
