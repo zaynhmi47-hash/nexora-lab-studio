@@ -3,7 +3,7 @@ from django.db import models
 from django.db.models import Q
 
 from apps.core.models import AuditableBaseModel
-from apps.finance.services.currency_service import normalize_currency
+from apps.finance.currency import normalize_currency
 
 
 class FinanceStatementImport(AuditableBaseModel):
