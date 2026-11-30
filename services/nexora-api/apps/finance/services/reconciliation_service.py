@@ -156,6 +156,10 @@ class FinanceReconciliationService:
                 for line in existing_batch.lines.order_by("created_at")
             ]
             if actual == expected:
+                if idempotency_key and not existing_batch.idempotency_key:
+                    existing_batch.idempotency_key = idempotency_key
+                    existing_batch.request_fingerprint = request_fingerprint
+                    existing_batch.save(update_fields=["idempotency_key", "request_fingerprint", "updated_at"])
                 return {
                     "batch": existing_batch,
                     "imported_count": existing_batch.imported_count,
