@@ -156,6 +156,45 @@ class FinanceReconciliationService:
         batch.save(update_fields=["imported_count", "status", "updated_at"])
         return {"batch": batch, "imported_count": imported, "duplicate_count": duplicates, "replayed": False}
 
+    @classmethod
+    @transaction.atomic
+    def cancel_import_batch(cls, *, account, batch_id, actor, reason):
+        if not reason or not reason.strip():
+            raise ValidationError({"reason": "A cancellation reason is required."})
+        batch = FinanceStatementImport.objects.select_for_update().filter(
+            pk=batch_id, account=account,
+        ).first()
+        if batch is None:
+            raise ValidationError("Statement import batch was not found in this finance account.")
+        if batch.status == FinanceStatementImport.Status.CANCELLED:
+            return {"batch": batch, "cancelled_count": 0, "already_cancelled": True}
+        if batch.status not in (
+            FinanceStatementImport.Status.IMPORTED,
+            FinanceStatementImport.Status.RECONCILING,
+        ):
+            raise ValidationError("Only imported or reconciling batches can be cancelled.")
+        lines = list(batch.lines.select_for_update().order_by("created_at"))
+        if any(line.status == FinanceStatementLine.Status.MATCHED for line in lines):
+            raise ValidationError("A batch containing reconciled statement lines cannot be cancelled.")
+        cancelled_count = 0
+        for line in lines:
+            if line.status != FinanceStatementLine.Status.IGNORED:
+                line.status = FinanceStatementLine.Status.IGNORED
+                line.save(update_fields=["status", "updated_at"])
+                cancelled_count += 1
+            FinanceReconciliationEvent.objects.create(
+                statement_line=line,
+                event_type=FinanceReconciliationEvent.EventType.BATCH_CANCELLED,
+                actor=actor,
+                details={
+                    "batch_id": str(batch.pk),
+                    "reason": reason.strip(),
+                },
+            )
+        batch.status = FinanceStatementImport.Status.CANCELLED
+        batch.save(update_fields=["status", "updated_at"])
+        return {"batch": batch, "cancelled_count": cancelled_count, "already_cancelled": False}
+
     @staticmethod
     def _candidate_transactions(*, line):
         start = line.transaction_date - timedelta(days=1)
