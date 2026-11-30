@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from apps.finance.models import FinanceAccount
-from apps.finance.services.currency_service import CURRENCY_EXPONENTS
+from apps.finance.currency import CURRENCY_EXPONENTS
 
 class FinanceAccountSerializer(serializers.ModelSerializer):
     id = serializers.UUIDField(read_only=True)
