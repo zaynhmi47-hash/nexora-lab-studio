@@ -117,7 +117,7 @@ export default function FinanceReconciliationScreen() {
       }
       setCsvText(content);
       setCsvSource(asset.name.replace(/\\.csv$/i, '') || 'Bank CSV');
-      setCsvPreview(null);
+      setCsvPreview(null); setCsvImportKey(createImportAttemptKey());
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to read the selected CSV file.');
     }
@@ -134,7 +134,7 @@ export default function FinanceReconciliationScreen() {
       const result = await previewCsv(csvText, csvMapping());
       setCsvPreview(result);
     } catch (cause) {
-      setCsvPreview(null);
+      setCsvPreview(null); setCsvImportKey(createImportAttemptKey());
       setError(cause instanceof Error ? cause.message : 'CSV preview failed.');
     } finally {
       setCsvBusy(false);
@@ -154,7 +154,7 @@ export default function FinanceReconciliationScreen() {
       });
       setError((result.replayed ? 'Recovered previous import: ' : 'CSV imported: ')
         + result.imported_count + ' rows; ' + result.duplicate_count + ' duplicates detected.');
-      setCsvPreview(null);
+      setCsvPreview(null); setCsvImportKey(createImportAttemptKey());
       setCsvText('');
       setCsvImportKey(createImportAttemptKey());
       await refresh();
@@ -272,16 +272,16 @@ export default function FinanceReconciliationScreen() {
             </Pressable>
             <Text style={styles.muted}>CSV file is read locally for preview; it is sent to the API only when preview/import is requested.</Text>
             <Text style={styles.label}>CSV content</Text>
-            <TextInput multiline value={csvText} onChangeText={(value) => { setCsvText(value); setCsvPreview(null); setCsvImportKey(createImportAttemptKey()); }} placeholder="Tanggal,Nominal,Jenis,Keterangan,Referensi\n29/11/2026,125000,Debit,Pembelian,REF-01" textAlignVertical="top" style={styles.csvInput} />
+            <TextInput multiline value={csvText} onChangeText={(value) => { setCsvText(value); setCsvPreview(null); setCsvImportKey(createImportAttemptKey()); setCsvImportKey(createImportAttemptKey()); }} placeholder="Tanggal,Nominal,Jenis,Keterangan,Referensi\n29/11/2026,125000,Debit,Pembelian,REF-01" textAlignVertical="top" style={styles.csvInput} />
             <Text style={styles.heading}>Import format</Text>
             <View style={styles.row}>
-              <Choice active={csvMode === 'single'} label="Amount + direction" onPress={() => { setCsvMode('single'); setCsvPreview(null); }} styles={styles} />
-              <Choice active={csvMode === 'split'} label="Separate debit / credit" onPress={() => { setCsvMode('split'); setCsvPreview(null); }} styles={styles} />
+              <Choice active={csvMode === 'single'} label="Amount + direction" onPress={() => { setCsvMode('single'); setCsvPreview(null); setCsvImportKey(createImportAttemptKey()); }} styles={styles} />
+              <Choice active={csvMode === 'split'} label="Separate debit / credit" onPress={() => { setCsvMode('split'); setCsvPreview(null); setCsvImportKey(createImportAttemptKey()); }} styles={styles} />
             </View>
             <Text style={styles.muted}>Choose a generic column layout. These are editable mappings, not verified bank-specific formats.</Text>
             <View style={styles.row}>
-              <Pressable onPress={() => { setCsvMode('single'); setDateColumn('Tanggal'); setAmountColumn('Nominal'); setDirectionColumn('Jenis'); setDescriptionColumn('Keterangan'); setReferenceColumn('Referensi'); setCsvPreview(null); }} style={styles.secondary}><Text style={styles.action}>Generic amount / type</Text></Pressable>
-              <Pressable onPress={() => { setCsvMode('split'); setDateColumn('Tanggal'); setDebitColumn('Debit'); setCreditColumn('Kredit'); setDescriptionColumn('Keterangan'); setReferenceColumn('Referensi'); setCsvPreview(null); }} style={styles.secondary}><Text style={styles.action}>Generic debit / credit</Text></Pressable>
+              <Pressable onPress={() => { setCsvMode('single'); setDateColumn('Tanggal'); setAmountColumn('Nominal'); setDirectionColumn('Jenis'); setDescriptionColumn('Keterangan'); setReferenceColumn('Referensi'); setCsvPreview(null); setCsvImportKey(createImportAttemptKey()); }} style={styles.secondary}><Text style={styles.action}>Generic amount / type</Text></Pressable>
+              <Pressable onPress={() => { setCsvMode('split'); setDateColumn('Tanggal'); setDebitColumn('Debit'); setCreditColumn('Kredit'); setDescriptionColumn('Keterangan'); setReferenceColumn('Referensi'); setCsvPreview(null); setCsvImportKey(createImportAttemptKey()); }} style={styles.secondary}><Text style={styles.action}>Generic debit / credit</Text></Pressable>
             </View>
             <Text style={styles.heading}>Column mapping</Text>
             <Field label="Date column (required)" value={dateColumn} onChangeText={setDateColumn} placeholder="Tanggal" styles={styles} />
@@ -300,8 +300,8 @@ export default function FinanceReconciliationScreen() {
             <Field label="Thousands separator (optional)" value={thousandsSeparator} onChangeText={setThousandsSeparator} placeholder=". or ," styles={styles} />
             <Text style={styles.heading}>Statement balance validation (optional)</Text>
             <Text style={styles.muted}>Enter both balances to check: opening balance + credits − debits = closing balance. A mismatch blocks import.</Text>
-            <Field label="Opening balance (IDR)" value={openingBalance} onChangeText={(value) => { setOpeningBalance(value); setCsvPreview(null); }} placeholder="1000000" keyboardType="numeric" styles={styles} />
-            <Field label="Closing balance (IDR)" value={closingBalance} onChangeText={(value) => { setClosingBalance(value); setCsvPreview(null); }} placeholder="925000" keyboardType="numeric" styles={styles} />
+            <Field label="Opening balance (IDR)" value={openingBalance} onChangeText={(value) => { setOpeningBalance(value); setCsvPreview(null); setCsvImportKey(createImportAttemptKey()); }} placeholder="1000000" keyboardType="numeric" styles={styles} />
+            <Field label="Closing balance (IDR)" value={closingBalance} onChangeText={(value) => { setClosingBalance(value); setCsvPreview(null); setCsvImportKey(createImportAttemptKey()); }} placeholder="925000" keyboardType="numeric" styles={styles} />
             <Pressable disabled={csvBusy} onPress={() => void runCsvPreview()} style={styles.secondary}>{csvBusy ? <ActivityIndicator color={theme.colors.primary} /> : <Text style={styles.action}>Preview CSV</Text>}</Pressable>
             {csvPreview ? (
               <View style={styles.candidates}>
