@@ -1,6 +1,11 @@
 import { StatusBar } from 'react-native';
 import { Stack } from 'expo-router';
 import { colors } from '@/constants/theme';
+import { getNexoraHealthAccessToken } from '@/services/firebaseAuth';
+import { configureHealthSession } from '@/lib/health-api';
+
+// Resolve the live shared Nexora Core session for every protected Health request.
+configureHealthSession(getNexoraHealthAccessToken);
 
 export default function RootLayout() {
   return (
