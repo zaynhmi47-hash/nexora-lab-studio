@@ -16,6 +16,7 @@ class HealthAccessAuditEvent(UUIDModel, TimestampedModel):
 
     class Action(models.TextChoices):
         ACCESS_GRANTED = "access.granted", "Access granted"
+        ACCESS_LISTED = "access.listed", "Access grants listed"
         ACCESS_REVOKED = "access.revoked", "Access revoked"
         PROFILE_READ = "profile.read", "Profile read"
         PROFILE_CREATED = "profile.created", "Profile created"
