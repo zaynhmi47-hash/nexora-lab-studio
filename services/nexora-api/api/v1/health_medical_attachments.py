@@ -17,7 +17,7 @@ from apps.health.services.attachments import (
 )
 from apps.health.services.medical_records import get_accessible_record
 from apps.identity.authentication import FirebaseIdentityAuthentication
-from infrastructure.common.exceptions import ObjectStorageError, ProviderUnavailableError
+from infrastructure.common.exceptions import InfrastructureError
 
 
 def serialize_attachment(attachment):
@@ -60,7 +60,7 @@ class HealthMedicalRecordAttachmentListCreateView(APIView):
         except DjangoValidationError as exc:
             detail = exc.message_dict if hasattr(exc, "message_dict") else exc.messages
             raise ValidationError(detail) from exc
-        except (ObjectStorageError, ProviderUnavailableError):
+        except InfrastructureError:
             return Response(
                 {"detail": "Private document storage is not available.", "code": "HEALTH_STORAGE_UNAVAILABLE"},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -85,7 +85,7 @@ class HealthMedicalAttachmentDownloadView(APIView):
             raise PermissionDenied("Quarantined documents cannot be downloaded.")
         try:
             content = download_medical_attachment(actor=request.user, attachment=attachment)
-        except (ObjectStorageError, ProviderUnavailableError):
+        except InfrastructureError:
             return Response(
                 {"detail": "Private document storage is not available.", "code": "HEALTH_STORAGE_UNAVAILABLE"},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
