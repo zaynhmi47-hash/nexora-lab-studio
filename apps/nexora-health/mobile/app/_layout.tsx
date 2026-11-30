@@ -3,6 +3,7 @@ import { Stack } from 'expo-router';
 import { colors } from '@/constants/theme';
 import { getNexoraHealthAccessToken } from '@/services/firebaseAuth';
 import { configureHealthSession } from '@/lib/health-api';
+import '@/services/medication-reminders';
 
 // Resolve the live shared Nexora Core session for every protected Health request.
 configureHealthSession(getNexoraHealthAccessToken);
