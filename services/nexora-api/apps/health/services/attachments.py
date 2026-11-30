@@ -12,7 +12,6 @@ from django.utils import timezone
 from apps.core.context import get_request_context
 from apps.health.models import HealthAccessAuditEvent, HealthProfile, MedicalRecord, MedicalRecordAttachment
 from apps.health.services.access import can_access_profile
-from infrastructure.common.exceptions import InfrastructureError
 from infrastructure.common.types import ObjectReference
 from infrastructure.firebase.registry import FirebaseProviderRegistry
 from infrastructure.storage.ports.object_storage import UploadRequest
