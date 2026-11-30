@@ -107,6 +107,28 @@ export default function MedicalRecordsScreen() {
     await loadAttachments(recordId);
   };
 
+  const removeAttachment = (attachmentId: string, recordId: string) => {
+    if (!profileId) return;
+    Alert.alert(
+      'Hapus dokumen?',
+      'Dokumen akan langsung disembunyikan dari rekam medis. Penghapusan objek penyimpanan akan dicoba dan diulang otomatis bila layanan penyimpanan sedang bermasalah.',
+      [
+        { text: 'Batal', style: 'cancel' },
+        { text: 'Hapus', style: 'destructive', onPress: () => {
+          void (async () => {
+            try {
+              await healthApi.deleteMedicalAttachment(profileId, attachmentId);
+              await loadAttachments(recordId);
+              Alert.alert('Penghapusan diproses', 'Dokumen tidak lagi terlihat pada rekam medis. Pembersihan penyimpanan dapat dilanjutkan oleh worker bila diperlukan.');
+            } catch (cause) {
+              Alert.alert('Penghapusan gagal', cause instanceof Error ? cause.message : 'Coba lagi.');
+            }
+          })();
+        } },
+      ],
+    );
+  };
+
   const pickAndUploadAttachment = async (recordId: string) => {
     if (!profileId) return;
     try {
