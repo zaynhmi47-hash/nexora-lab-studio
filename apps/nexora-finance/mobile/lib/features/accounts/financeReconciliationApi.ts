@@ -57,8 +57,16 @@ export interface FinanceReconciliationCandidate {
   reference: string;
 }
 
+export interface FinanceStatementImport {
+  id: string;
+  source_name: string;
+  imported_count: number;
+  status: 'imported' | 'reconciling' | 'completed' | 'cancelled';
+  created_at: string;
+}
+
 interface ReconciliationResponse {
-  imports: Array<{ id: string; source_name: string; imported_count: number; status: string; created_at: string }>;
+  imports: FinanceStatementImport[];
   lines: FinanceStatementLine[];
   candidate_transactions: FinanceReconciliationCandidate[];
 }
@@ -121,6 +129,18 @@ export function useFinanceReconciliationApi(accountId: string) {
     return response.data;
   }, [api, base]);
 
+  const cancelImport = useCallback(async (importId: string, reason: string) => {
+    const response = await api.request<{
+      import: FinanceStatementImport;
+      cancelled_count: number;
+      already_cancelled: boolean;
+    }>(
+      base + 'statement-imports/' + encodeURIComponent(importId) + '/cancel/',
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason }) },
+    );
+    return response.data;
+  }, [api, base]);
+
   const autoMatch = useCallback(async () => {
     const response = await api.request<{ matched: number; unmatched: number; ambiguous: number; duplicates: number }>(
       base + 'reconcile/auto/',
@@ -137,5 +157,5 @@ export function useFinanceReconciliationApi(accountId: string) {
     return response.data;
   }, [api, base]);
 
-  return { getReconciliation, importStatement, previewCsv, importCsv, autoMatch, manualMatch };
+  return { getReconciliation, importStatement, previewCsv, importCsv, cancelImport, autoMatch, manualMatch };
 }
