@@ -91,3 +91,6 @@ This stage stores structured record metadata and text only. It does not expose p
 - The mobile app displays a local-time preview of the next occurrences and rebuilds local notifications from active profiles when the app process starts.
 - Reminder synchronization for an individual profile only replaces that profile's reminders. Device-local schedules are recalculated when the app is reopened or the medication screen is refreshed, including after timezone changes.
 - Local notifications are best-effort OS reminders, not guaranteed medication delivery or a substitute for clinician instructions. Android/iOS reboot and timezone behavior still requires physical-device validation.
+
+- Reminder reconciliation is failure-safe: new OS notifications are scheduled before old profile-owned requests are cancelled. If scheduling fails, newly created requests are rolled back and the previous schedule remains active.
+- A wall-clock time that does not exist during a spring-forward DST transition is skipped rather than silently shifted to another local time. Reopening the app recalculates future dates using the current device timezone. Fall-back repeated-hour behavior follows the device runtime's local `Date` resolution and requires device validation.
