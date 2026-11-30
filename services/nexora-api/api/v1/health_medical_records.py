@@ -10,6 +10,7 @@ from apps.health.services.medical_records import (
     create_medical_record,
     get_accessible_record,
     get_accessible_records,
+    get_medical_record_revisions,
     record_medical_record_read,
     update_medical_record,
 )
@@ -29,6 +30,7 @@ class MedicalRecordSerializer(serializers.Serializer):
     verification_status = serializers.ChoiceField(
         choices=MedicalRecord.VerificationStatus.choices, required=False,
     )
+    change_reason = serializers.CharField(required=False, allow_blank=True, max_length=500)
 
 
 class HealthMedicalRecordAPIView(APIView):
@@ -117,3 +119,22 @@ class MedicalRecordDetailView(HealthMedicalRecordAPIView):
                 raise PermissionDenied(str(exc)) from exc
             raise
         return Response({"data": self.serialize(updated)})
+
+
+class MedicalRecordRevisionListView(HealthMedicalRecordAPIView):
+    def get(self, request, profile_id, record_id):
+        record = get_accessible_record(
+            actor=request.user, profile_id=profile_id, record_id=record_id, scope="records.read",
+        )
+        revisions = get_medical_record_revisions(actor=request.user, record=record)
+        return Response({"data": [
+            {
+                "id": str(item.pk),
+                "revisionNumber": item.revision_number,
+                "snapshot": item.snapshot,
+                "changeReason": item.change_reason,
+                "changedById": str(item.changed_by_id),
+                "createdAt": item.created_at.isoformat(),
+            }
+            for item in revisions
+        ]})
