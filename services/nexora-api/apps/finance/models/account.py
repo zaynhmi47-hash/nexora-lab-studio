@@ -2,6 +2,7 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
 from apps.core.models import AuditableBaseModel
+from apps.finance.services.currency_service import normalize_currency
 
 class FinanceAccount(AuditableBaseModel):
     class OwnershipType(models.TextChoices):
@@ -50,8 +51,10 @@ class FinanceAccount(AuditableBaseModel):
                 raise ValidationError("Business accounts must belong to one organization only.")
         else:
             raise ValidationError({"ownership_type": "Unsupported account ownership type."})
-        if self.currency != "IDR":
-            raise ValidationError({"currency": "Only IDR is supported by the initial finance domain contract."})
+        try:
+            self.currency = normalize_currency(self.currency)
+        except ValueError as exc:
+            raise ValidationError({"currency": str(exc)}) from exc
         if not isinstance(self.metadata, dict):
             raise ValidationError({"metadata": "Metadata must be a JSON object."})
 
