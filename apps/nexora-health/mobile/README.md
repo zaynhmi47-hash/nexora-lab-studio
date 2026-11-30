@@ -22,4 +22,4 @@ pnpm --filter nexora-health-mobile start
 - Medical records: patient-reported notes, event dates, provenance, private PDF/JPEG/PNG uploads, scan status and server-mediated access.
 - Medication: medication list, dosage/schedule metadata, pause/resume, taken/skipped dose logs and dose history.
 
-Medical attachments remain inaccessible until the deployed ClamAV worker records a clean scan. Scanner/storage outages use exponential retry scheduling. Medication schedules are persisted as profile data. Push/local notifications and timezone-aware reminder delivery are not implemented yet.
+Medical attachment scan states refresh automatically every 8 seconds while the record panel is open. Medical attachments remain inaccessible until the deployed ClamAV worker records a clean scan. Scanner/storage outages use exponential retry scheduling. Medication schedules are persisted as profile data. Push/local notifications and timezone-aware reminder delivery are not implemented yet.
