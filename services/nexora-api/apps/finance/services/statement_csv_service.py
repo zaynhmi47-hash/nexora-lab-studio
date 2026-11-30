@@ -103,7 +103,7 @@ class FinanceStatementCSVService:
                 dialect = csv.Sniffer().sniff(sample, delimiters=",;\t")
             except csv.Error:
                 dialect = csv.excel
-            reader = csv.DictReader(io.StringIO(csv_text.lstrip("\ufeff")), dialect=dialect)
+            reader = csv.DictReader(\n                io.StringIO(csv_text.lstrip("\ufeff")), dialect=dialect, restkey="__nexora_extra_columns__",\n            )
             headers = reader.fieldnames or []
             if not headers:
                 raise ValidationError({"csv_text": "CSV header row is missing."})
