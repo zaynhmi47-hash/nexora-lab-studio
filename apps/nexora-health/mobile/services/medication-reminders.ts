@@ -90,13 +90,13 @@ export async function syncMedicationReminders(
   let truncated = false;
 
   for (const medication of medications) {
-    if (medication.status !== 'active' || !['daily', 'twice_daily', 'three_times_daily', 'custom'].includes(medication.frequency)) {
+    if (medication.status !== 'active' || !['daily', 'twice_daily', 'three_times_daily', 'weekly', 'custom'].includes(medication.frequency)) {
       skipped += 1;
       continue;
     }
 
     const times = [...new Set(medication.scheduleTimes)].filter(value => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value));
-    if (times.length === 0 || (medication.endDate && medication.endDate < today)) {
+    if (times.length === 0 || (medication.endDate && medication.endDate < today) || (medication.frequency === 'weekly' && (!medication.daysOfWeek?.length || medication.daysOfWeek.some(day => !Number.isInteger(day) || day < 1 || day > 7)))) {
       skipped += 1;
       continue;
     }
@@ -104,7 +104,9 @@ export async function syncMedicationReminders(
     for (let offset = 0; offset < LOOKAHEAD_DAYS; offset += 1) {
       const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
       const dayKey = localDateKey(day);
+      const isoWeekday = day.getDay() === 0 ? 7 : day.getDay();
       if (dayKey < medication.startDate || (medication.endDate && dayKey > medication.endDate)) continue;
+      if (medication.frequency === 'weekly' && !medication.daysOfWeek.includes(isoWeekday)) continue;
 
       for (const time of times) {
         if (scheduled >= MAX_PENDING_REMINDERS) {
