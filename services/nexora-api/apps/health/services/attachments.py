@@ -199,10 +199,11 @@ def complete_attachment_scan(*, attachment_id, claim_token, scanner_name, clean,
     attachment.scan_started_at = None
     attachment.scan_claim_token = None
     attachment.scan_last_error = ""
+    attachment.scan_next_attempt_at = None
     attachment.scanner_name = scanner_name[:80]
     attachment.scan_result_code = result_code[:80]
     attachment.save(update_fields=(
-        "scan_status", "scanned_at", "scan_started_at", "scan_claim_token", "scan_last_error", "scanner_name", "scan_result_code", "updated_at",
+        "scan_status", "scanned_at", "scan_started_at", "scan_claim_token", "scan_last_error", "scan_next_attempt_at", "scanner_name", "scan_result_code", "updated_at",
     ))
     _audit(
         actor=None,
