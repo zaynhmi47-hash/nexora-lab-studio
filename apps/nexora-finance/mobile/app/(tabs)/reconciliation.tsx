@@ -19,7 +19,7 @@ export default function FinanceReconciliationScreen() {
   const router = useRouter();
   const { theme } = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
-  const { getReconciliation, importStatement, previewCsv, importCsv, cancelImport, autoMatch, manualMatch } = useFinanceReconciliationApi(accountId ?? '');
+  const { getReconciliation, importStatement, previewCsv, importCsv, previewOfx, importOfx, cancelImport, autoMatch, manualMatch } = useFinanceReconciliationApi(accountId ?? '');
   const [lines, setLines] = useState<FinanceStatementLine[]>([]);
   const [imports, setImports] = useState<FinanceStatementImport[]>([]);
   const [cancelReason, setCancelReason] = useState('Imported in error; cancelling before reconciliation.');
@@ -57,6 +57,11 @@ export default function FinanceReconciliationScreen() {
   const [thousandsSeparator, setThousandsSeparator] = useState('');
   const [csvPreview, setCsvPreview] = useState<FinanceCSVPreview | null>(null);
   const [csvBusy, setCsvBusy] = useState(false);
+  const [ofxText, setOfxText] = useState('');
+  const [ofxSource, setOfxSource] = useState('Bank OFX');
+  const [ofxImportKey, setOfxImportKey] = useState(createImportAttemptKey);
+  const [ofxPreview, setOfxPreview] = useState<FinanceCSVPreview | null>(null);
+  const [ofxBusy, setOfxBusy] = useState(false);
 
   const refresh = useCallback(async () => {
     if (!accountId) return;
@@ -123,6 +128,82 @@ export default function FinanceReconciliationScreen() {
     }
   };
 
+  const pickOfxFile = async () => {
+    setError(null);
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: '*/*',
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+      if (result.canceled || !result.assets.length) return;
+      const asset = result.assets[0];
+      if (!/\\.(ofx|qfx)$/i.test(asset.name)) {
+        setError('Choose a bank statement file with an .ofx or .qfx extension.');
+        return;
+      }
+      const info = await FileSystem.getInfoAsync(asset.uri);
+      const size = asset.size ?? (info.exists && 'size' in info ? info.size : undefined);
+      if (typeof size === 'number' && size > 2 * 1024 * 1024) {
+        setError('OFX/QFX file exceeds the 2 MB limit.');
+        return;
+      }
+      const content = await FileSystem.readAsStringAsync(asset.uri, {
+        encoding: FileSystem.EncodingType.UTF8,
+      });
+      if (!content.trim()) {
+        setError('The selected OFX/QFX file is empty.');
+        return;
+      }
+      setOfxText(content);
+      setOfxSource(asset.name.replace(/\\.(ofx|qfx)$/i, '') || 'Bank OFX');
+      setOfxPreview(null);
+      setOfxImportKey(createImportAttemptKey());
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to read the OFX/QFX file.');
+    }
+  };
+
+  const runOfxPreview = async () => {
+    if (!ofxText.trim()) {
+      setError('Choose an OFX/QFX file first.');
+      return;
+    }
+    setOfxBusy(true);
+    setError(null);
+    try {
+      setOfxPreview(await previewOfx(ofxText));
+    } catch (cause) {
+      setOfxPreview(null);
+      setError(cause instanceof Error ? cause.message : 'OFX/QFX preview failed.');
+    } finally {
+      setOfxBusy(false);
+    }
+  };
+
+  const confirmOfxImport = async () => {
+    if (!ofxPreview?.can_import) return;
+    setOfxBusy(true);
+    setError(null);
+    try {
+      const result = await importOfx({
+        source_name: ofxSource.trim() || 'Bank OFX',
+        ofx_text: ofxText,
+        idempotency_key: ofxImportKey,
+      });
+      setError((result.replayed ? 'Recovered previous OFX import: ' : 'OFX imported: ')
+        + result.imported_count + ' rows; ' + result.duplicate_count + ' duplicates detected.');
+      setOfxPreview(null);
+      setOfxText('');
+      setOfxImportKey(createImportAttemptKey());
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'OFX/QFX import failed.');
+    } finally {
+      setOfxBusy(false);
+    }
+  };
+
   const runCsvPreview = async () => {
     if (!csvText.trim()) {
       setError('Paste CSV content including its header row.');
@@ -156,7 +237,6 @@ export default function FinanceReconciliationScreen() {
         + result.imported_count + ' rows; ' + result.duplicate_count + ' duplicates detected.');
       setCsvPreview(null); setCsvImportKey(createImportAttemptKey());
       setCsvText('');
-      setCsvImportKey(createImportAttemptKey());
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'CSV import failed.');
@@ -312,6 +392,30 @@ export default function FinanceReconciliationScreen() {
                 {csvPreview.preview.map((row, index) => <View key={index} style={styles.candidate}><Text style={styles.lineTitle}>{row.description || row.reference || row.direction}</Text><Text style={styles.muted}>{new Date(row.transaction_date).toLocaleString('id-ID')} · {row.direction} · {money(row.amount_minor)}</Text></View>)}
                 {csvPreview.errors.map((item) => <Text key={item.row} style={styles.bad}>Row {item.row}: {item.message}</Text>)}
                 <Pressable disabled={csvBusy || !csvPreview.can_import} onPress={() => void confirmCsvImport()} style={[styles.primary, !csvPreview.can_import && { opacity: 0.45 }]}>{csvBusy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Confirm and import {csvPreview.valid_count} rows</Text>}</Pressable>
+              </View>
+            ) : null}
+          </View>
+          <View style={styles.section}>
+            <Text style={styles.heading}>Import OFX / QFX bank statement</Text>
+            <Text style={styles.muted}>Import a downloaded OFX/QFX statement. The file is read locally and sent only for preview/import. Current adapter accepts IDR statements, up to 2 MB and 5,000 transactions.</Text>
+            <Field label="Bank / source name" value={ofxSource} onChangeText={setOfxSource} placeholder="Bank OFX" styles={styles} />
+            <Pressable disabled={ofxBusy} onPress={() => void pickOfxFile()} style={styles.secondary}>
+              <Text style={styles.action}>Choose .ofx / .qfx file</Text>
+            </Pressable>
+            <Text style={styles.muted}>{ofxText ? 'Statement file loaded. Preview before importing.' : 'No OFX/QFX file selected.'}</Text>
+            <Pressable disabled={ofxBusy || !ofxText} onPress={() => void runOfxPreview()} style={styles.secondary}>
+              {ofxBusy ? <ActivityIndicator color={theme.colors.primary} /> : <Text style={styles.action}>Preview OFX / QFX</Text>}
+            </Pressable>
+            {ofxPreview ? (
+              <View style={styles.candidates}>
+                <Text style={styles.heading}>OFX / QFX preview</Text>
+                <Text style={styles.muted}>{ofxPreview.valid_count} valid · {ofxPreview.error_count} invalid · {ofxPreview.row_count} total transactions</Text>
+                <Text style={styles.muted}>Debit: {money(ofxPreview.debit_total_minor)} · Credit: {money(ofxPreview.credit_total_minor)} · Net: {money(ofxPreview.net_movement_minor)}</Text>
+                {ofxPreview.preview.map((row, index) => <View key={index} style={styles.candidate}><Text style={styles.lineTitle}>{row.description || row.reference || row.direction}</Text><Text style={styles.muted}>{new Date(row.transaction_date).toLocaleString('id-ID')} · {row.direction} · {money(row.amount_minor)}</Text></View>)}
+                {ofxPreview.errors.map((item) => <Text key={item.row} style={styles.bad}>Transaction {item.row}: {item.message}</Text>)}
+                <Pressable disabled={ofxBusy || !ofxPreview.can_import} onPress={() => void confirmOfxImport()} style={[styles.primary, !ofxPreview.can_import && { opacity: 0.45 }]}>
+                  {ofxBusy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Confirm and import {ofxPreview.valid_count} transactions</Text>}
+                </Pressable>
               </View>
             ) : null}
           </View>
