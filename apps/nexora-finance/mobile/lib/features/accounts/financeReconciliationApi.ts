@@ -131,6 +131,34 @@ export function useFinanceReconciliationApi(accountId: string) {
     return response.data;
   }, [api, base]);
 
+  const previewOfx = useCallback(async (ofxText: string) => {
+    const response = await api.request<FinanceCSVPreview>(base + 'statement-imports/ofx-preview/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ofx_text: ofxText }),
+    });
+    return response.data;
+  }, [api, base]);
+
+  const importOfx = useCallback(async (payload: {
+    source_name: string;
+    ofx_text: string;
+    idempotency_key: string;
+    external_account_ref?: string;
+  }) => {
+    const response = await api.request<{
+      import: FinanceStatementImport;
+      imported_count: number;
+      duplicate_count: number;
+      replayed: boolean;
+    }>(base + 'statement-imports/ofx/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return response.data;
+  }, [api, base]);
+
   const cancelImport = useCallback(async (importId: string, reason: string) => {
     const response = await api.request<{
       import: FinanceStatementImport;
@@ -159,5 +187,5 @@ export function useFinanceReconciliationApi(accountId: string) {
     return response.data;
   }, [api, base]);
 
-  return { getReconciliation, importStatement, previewCsv, importCsv, cancelImport, autoMatch, manualMatch };
+  return { getReconciliation, importStatement, previewCsv, importCsv, previewOfx, importOfx, cancelImport, autoMatch, manualMatch };
 }
