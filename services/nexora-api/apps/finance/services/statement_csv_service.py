@@ -6,7 +6,7 @@ from decimal import Decimal, InvalidOperation
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
-from apps.finance.services.currency_service import currency_exponent, decimal_to_minor, normalize_currency
+from apps.finance.currency import currency_exponent, decimal_to_minor, normalize_currency
 
 
 MAX_CSV_BYTES = 2 * 1024 * 1024
