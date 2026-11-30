@@ -15,6 +15,8 @@ const frequencies: { value: Medication['frequency']; label: string }[] = [
   { value: 'custom', label: 'Khusus' },
 ];
 
+const weekdays = [{ value: 1, label: 'Sen' }, { value: 2, label: 'Sel' }, { value: 3, label: 'Rab' }, { value: 4, label: 'Kam' }, { value: 5, label: 'Jum' }, { value: 6, label: 'Sab' }, { value: 7, label: 'Min' }];
+
 const routes: { value: Medication['route']; label: string }[] = [
   { value: 'oral', label: 'Oral' },
   { value: 'topical', label: 'Topikal' },
@@ -47,6 +49,7 @@ export default function MedicationManagementScreen() {
   const [frequency, setFrequency] = useState<Medication['frequency']>('daily');
   const [route, setRoute] = useState<Medication['route']>('oral');
   const [times, setTimes] = useState('08:00');
+  const [daysOfWeek, setDaysOfWeek] = useState<number[]>([1, 3, 5]);
   const [startDate, setStartDate] = useState(localDate());
   const [instructions, setInstructions] = useState('');
   const [historyId, setHistoryId] = useState<string | null>(null);
@@ -103,6 +106,14 @@ export default function MedicationManagementScreen() {
       return;
     }
     const scheduleTimes = times.split(',').map(value => value.trim()).filter(Boolean);
+    if (frequency === 'weekly' && daysOfWeek.length === 0) {
+      Alert.alert('Hari belum dipilih', 'Pilih minimal satu hari untuk jadwal mingguan.');
+      return;
+    }
+    if (frequency === 'weekly' && scheduleTimes.length === 0) {
+      Alert.alert('Waktu belum diisi', 'Masukkan minimal satu waktu untuk jadwal mingguan.');
+      return;
+    }
     if (frequency === 'custom' && scheduleTimes.length === 0) {
       Alert.alert('Jadwal diperlukan', 'Tambahkan minimal satu waktu untuk jadwal khusus.');
       return;
@@ -116,6 +127,7 @@ export default function MedicationManagementScreen() {
         route,
         frequency,
         schedule_times: scheduleTimes,
+        days_of_week: frequency === 'weekly' ? daysOfWeek : [],
         start_date: startDate,
         instructions: instructions.trim(),
         source_type: 'self_reported',
@@ -239,6 +251,18 @@ export default function MedicationManagementScreen() {
         <View style={styles.chips}>
           {frequencies.map(item => <Pressable key={item.value} onPress={() => setFrequency(item.value)} style={[styles.chip, frequency === item.value && styles.chipActive]}><Text style={[styles.chipText, frequency === item.value && styles.chipTextActive]}>{item.label}</Text></Pressable>)}
         </View>
+        {frequency === 'weekly' && <>
+          <Text style={styles.label}>Hari pengulangan</Text>
+          <View style={styles.chips}>
+            {weekdays.map(day => {
+              const selected = daysOfWeek.includes(day.value);
+              return <Pressable key={day.value} onPress={() => setDaysOfWeek(current => selected ? current.filter(value => value !== day.value) : [...current, day.value].sort())} style={[styles.chip, selected && styles.chipActive]}>
+                <Text style={[styles.chipText, selected && styles.chipTextActive]}>{day.label}</Text>
+              </Pressable>;
+            })}
+          </View>
+          <Text style={styles.smallText}>Hari menggunakan standar Senin sampai Minggu.</Text>
+        </>}
         <Text style={styles.label}>Waktu (format HH:MM, pisahkan koma)</Text>
         <TextInput value={times} onChangeText={setTimes} placeholder="08:00, 20:00" style={styles.input} placeholderTextColor={colors.textMuted} />
         <Text style={styles.label}>Tanggal mulai (YYYY-MM-DD)</Text>
@@ -266,7 +290,7 @@ export default function MedicationManagementScreen() {
               </View>
               <Text style={[styles.status, item.status === 'active' ? styles.statusActive : styles.statusMuted]}>{item.status}</Text>
             </View>
-            <Text style={styles.medicationSchedule}>{frequencies.find(value => value.value === item.frequency)?.label ?? item.frequency}{item.scheduleTimes.length ? ` · ${item.scheduleTimes.join(', ')}` : ''}</Text>
+            <Text style={styles.medicationSchedule}>{frequencies.find(value => value.value === item.frequency)?.label ?? item.frequency}{item.scheduleTimes.length ? ` · ${item.scheduleTimes.join(', ')}` : ''}{item.frequency === 'weekly' && item.daysOfWeek.length ? ` · ${item.daysOfWeek.map(day => weekdays.find(value => value.value === day)?.label ?? day).join(', ')}` : ''}</Text>
             {item.instructions ? <Text style={styles.smallText}>{item.instructions}</Text> : null}
             {item.status === 'active' && <View style={styles.actions}>
               <Pressable onPress={() => void logDose(item, 'taken')} style={styles.actionPrimary}><Ionicons name="checkmark" size={15} color="#FFFFFF" /><Text style={styles.actionPrimaryText}>Diminum sekarang</Text></Pressable>
