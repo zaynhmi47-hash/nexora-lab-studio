@@ -287,7 +287,7 @@ def delete_medical_attachment(*, actor, attachment: MedicalRecordAttachment) -> 
             deleted_at__isnull=True,
         ).select_related("profile", "record").first()
         if locked is None:
-            return locked is not None
+            return False
         locked.deleted_at = timezone.now()
         locked.save(update_fields=("deleted_at", "updated_at"))
         _audit(
