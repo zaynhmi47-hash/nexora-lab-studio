@@ -6,7 +6,7 @@ from pathlib import PurePath
 from uuid import uuid4
 
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import transaction
+from django.db import models, transaction
 from django.utils import timezone
 
 from apps.core.context import get_request_context
@@ -38,7 +38,10 @@ def _audit(*, actor, profile, action, attachment, actor_kind="user", actor_label
         action=action,
         purpose="medical_record_attachment_management",
         scopes=(
-            ["records.write"] if action == HealthAccessAuditEvent.Action.ATTACHMENT_UPLOADED
+            ["records.write"] if action in {
+                HealthAccessAuditEvent.Action.ATTACHMENT_UPLOADED,
+                HealthAccessAuditEvent.Action.ATTACHMENT_DELETED,
+            }
             else ["records.security_scan"] if action in {
                 HealthAccessAuditEvent.Action.ATTACHMENT_SCAN_CLEAN,
                 HealthAccessAuditEvent.Action.ATTACHMENT_QUARANTINED,
@@ -248,3 +251,82 @@ def complete_attachment_scan(*, attachment_id, claim_token, scanner_name, clean,
         attachment=attachment,
     )
     return attachment
+
+
+def _record_storage_delete_failure(*, attachment, error):
+    MedicalRecordAttachment.objects.filter(
+        pk=attachment.pk,
+        deleted_at__isnull=False,
+        storage_deleted_at__isnull=True,
+    ).update(
+        storage_delete_attempts=models.F("storage_delete_attempts") + 1,
+        storage_delete_last_error=(str(error) or "Private storage deletion failed.")[:240],
+        updated_at=timezone.now(),
+    )
+
+
+def _mark_storage_deleted(*, attachment):
+    MedicalRecordAttachment.objects.filter(
+        pk=attachment.pk,
+        deleted_at__isnull=False,
+        storage_deleted_at__isnull=True,
+    ).update(
+        storage_deleted_at=timezone.now(),
+        storage_delete_last_error="",
+        updated_at=timezone.now(),
+    )
+
+
+def delete_medical_attachment(*, actor, attachment: MedicalRecordAttachment) -> bool:
+    """Hide the attachment immediately; return whether its private object was purged."""
+    if not can_access_profile(actor=actor, profile=attachment.profile, scope="records.write"):
+        raise PermissionDenied("Explicit records.write access is required.")
+    with transaction.atomic():
+        locked = MedicalRecordAttachment.objects.select_for_update().filter(
+            pk=attachment.pk,
+            deleted_at__isnull=True,
+        ).select_related("profile", "record").first()
+        if locked is None:
+            return locked is not None
+        locked.deleted_at = timezone.now()
+        locked.save(update_fields=("deleted_at", "updated_at"))
+        _audit(
+            actor=actor,
+            profile=locked.profile,
+            action=HealthAccessAuditEvent.Action.ATTACHMENT_DELETED,
+            attachment=locked,
+        )
+    try:
+        FirebaseProviderRegistry().storage().delete(ObjectReference(
+            namespace=locked.storage_namespace,
+            key=locked.storage_key,
+        ))
+    except Exception as exc:
+        _record_storage_delete_failure(attachment=locked, error=exc)
+        return False
+    _mark_storage_deleted(attachment=locked)
+    return True
+
+
+def purge_deleted_health_attachments(*, limit=50):
+    """Retry storage deletion for tombstoned attachments; safe to run repeatedly."""
+    limit = max(1, min(int(limit), 200))
+    purged = 0
+    retried = 0
+    pending = MedicalRecordAttachment.objects.filter(
+        deleted_at__isnull=False,
+        storage_deleted_at__isnull=True,
+    ).order_by("deleted_at")[:limit]
+    for attachment in pending:
+        try:
+            FirebaseProviderRegistry().storage().delete(ObjectReference(
+                namespace=attachment.storage_namespace,
+                key=attachment.storage_key,
+            ))
+        except Exception as exc:
+            _record_storage_delete_failure(attachment=attachment, error=exc)
+            retried += 1
+            continue
+        _mark_storage_deleted(attachment=attachment)
+        purged += 1
+    return {"purged": purged, "retried": retried}
