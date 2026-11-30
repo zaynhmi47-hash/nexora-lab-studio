@@ -76,6 +76,12 @@ export async function syncMedicationReminders(
     return { enabled: false, scheduled: 0, skipped: medications.length, truncated: false };
   }
 
+  const permission = await Notifications.getPermissionsAsync();
+  if (!permission.granted) {
+    await cancelExistingMedicationReminders();
+    return { enabled: false, scheduled: 0, skipped: medications.length, truncated: false };
+  }
+
   await cancelExistingMedicationReminders();
   const now = new Date();
   const today = localDateKey(now);
