@@ -13,8 +13,8 @@ class Migration(migrations.Migration):
             field=models.CharField(
                 choices=[
                     ("access.granted", "Access granted"),
-                    ("access.revoked", "Access revoked"),
                     ("access.listed", "Access grants listed"),
+                    ("access.revoked", "Access revoked"),
                     ("profile.read", "Profile read"),
                     ("profile.created", "Profile created"),
                     ("record.read", "Medical record read"),
