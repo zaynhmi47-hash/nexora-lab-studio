@@ -146,7 +146,7 @@ class FinanceStatementCSVService:
                         )
                         credit = cls._parse_amount(
                             raw.get(mapping["credit_amount"]), mapping.get("decimal_separator", ""),
-                            mapping.get("thousands_separator", ""), allow_zero=True,
+                            mapping.get("thousands_separator", ""), allow_zero=True, currency=currency,
                         )
                         if (debit > 0) == (credit > 0):
                             raise ValueError("Exactly one of debit or credit must contain a positive amount.")
