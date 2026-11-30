@@ -80,6 +80,8 @@ class Medication(AuditableBaseModel):
             raise ValidationError({"days_of_week": "Hari jadwal tidak boleh duplikat."})
         if self.frequency == self.Frequency.WEEKLY and not self.days_of_week:
             raise ValidationError({"days_of_week": "Pilih minimal satu hari untuk jadwal mingguan."})
+        if self.frequency == self.Frequency.WEEKLY and not self.schedule_times:
+            raise ValidationError({"schedule_times": "Pilih minimal satu waktu untuk jadwal mingguan."})
         if self.frequency != self.Frequency.WEEKLY and self.days_of_week:
             raise ValidationError({"days_of_week": "Hari khusus hanya berlaku untuk frekuensi mingguan."})
 
