@@ -70,7 +70,7 @@ export default function FinanceReconciliationScreen() {
 
   const csvMapping = () => ({
     date: dateColumn.trim(),
-    amount: amountColumn.trim(),
+    amount: csvMode === 'single' ? amountColumn.trim() : '',
     direction: csvMode === 'single' ? directionColumn.trim() : '',
     debit_amount: csvMode === 'split' ? debitColumn.trim() : '',
     credit_amount: csvMode === 'split' ? creditColumn.trim() : '',
