@@ -1,7 +1,7 @@
 # Nexora Health
 
 **Product status:** Approved in the Nexora ecosystem.  
-**Implementation status:** Health profiles, consent/access grants, audited medical-record APIs, private attachment metadata/upload/download endpoints, vital measurements, medication management, and initial mobile workflows for medical records, vitals and medication are implemented. The shared ClamAV adapter, bounded Health scan worker and mobile document picker/upload workflow are implemented; shared mobile authentication wiring, ClamAV deployment/scheduling and production privacy controls remain in progress.
+**Implementation status:** Health profiles, consent/access grants, audited medical-record APIs, private attachment metadata/upload/download endpoints, vital measurements, medication management, and initial mobile workflows for medical records, vitals and medication are implemented. The shared ClamAV adapter, bounded Health scan worker and mobile document picker/upload workflow are implemented; shared mobile authentication wiring, ClamAV deployment/scheduling, deleted-object purge scheduling and production privacy controls remain in progress.
 
 Nexora Health is the integrated personal and family health platform within Nexora. It brings health profiles, medical records, vital monitoring, medication support, fitness, nutrition, connected devices and carefully bounded AI assistance into one parent application.
 
