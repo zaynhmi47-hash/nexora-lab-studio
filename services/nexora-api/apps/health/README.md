@@ -84,3 +84,10 @@ This stage stores structured record metadata and text only. It does not expose p
 - Paused, completed, discontinued and as-needed medications are not scheduled. Weekly schedules require one or more ISO weekdays (Monday=1 through Sunday=7) and at least one valid time; invalid or empty schedules are rejected by the API and model validation.
 - Pausing a medication or disabling reminders cancels its pending local notifications on the next synchronization. Device-local reminders are not a substitute for clinical instructions and are not guaranteed delivery by the operating system.
 - These are local notifications only; remote push delivery, cross-device reminder preferences, and server-side reminder orchestration are not implemented.
+
+
+### Medication schedule reliability
+- Fixed frequencies require exactly one time for daily, two for twice-daily, and three for three-times-daily schedules. Weekly schedules require one or more ISO weekdays and at least one time. Custom schedules require at least one time; as-needed medications do not create automatic reminders.
+- The mobile app displays a local-time preview of the next occurrences and rebuilds local notifications from active profiles when the app process starts.
+- Reminder synchronization for an individual profile only replaces that profile's reminders. Device-local schedules are recalculated when the app is reopened or the medication screen is refreshed, including after timezone changes.
+- Local notifications are best-effort OS reminders, not guaranteed medication delivery or a substitute for clinician instructions. Android/iOS reboot and timezone behavior still requires physical-device validation.
