@@ -187,7 +187,7 @@ export async function restoreMedicationReminders(): Promise<void> {
   if (!(await areMedicationRemindersEnabled())) return;
   const permission = await Notifications.getPermissionsAsync();
   if (!permission.granted) {
-    await cancelExistingMedicationReminders();
+    await cancelMedicationReminders(await getExistingMedicationReminders());
     return;
   }
   const profiles = await healthApi.listProfiles();
