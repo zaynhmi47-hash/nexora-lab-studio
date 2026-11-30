@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -61,9 +61,15 @@ class FinanceReconciliationService:
         imported = 0
         duplicates = 0
         for row in lines:
+            transaction_date = row["transaction_date"]
+            if isinstance(transaction_date, str):
+                try:
+                    transaction_date = datetime.fromisoformat(transaction_date.replace("Z", "+00:00"))
+                except ValueError as exc:
+                    raise ValidationError({"transaction_date": "Statement transaction date must be a valid ISO-8601 datetime."}) from exc
             values = {
                 "external_id": (row.get("external_id") or "").strip(),
-                "transaction_date": row["transaction_date"],
+                "transaction_date": transaction_date,
                 "direction": row["direction"],
                 "amount_minor": row["amount_minor"],
                 "currency": row.get("currency", "IDR"),
