@@ -72,15 +72,15 @@ export default function FinanceReportsScreen() {
               <View style={styles.section}>
                 <View style={styles.headerRow}><Text style={styles.heading}>Balance sheet</Text><Text style={balance?.is_balanced ? styles.good : styles.bad}>{balance?.is_balanced ? 'Balanced' : 'Review'}</Text></View>
                 <Text style={styles.subheading}>Assets</Text>
-                {balance?.assets.map((line) => <Metric key={line.code} label={line.name} value={money(line.balance_minor)} />)}
-                <Metric label="Total assets" value={money(balance?.total_assets_minor ?? 0)} strong />
+                {balance?.assets.map((line) => <Metric key={line.code} label={line.name} value={money(line.balance_minor, balance?.currency)} />)}
+                <Metric label="Total assets" value={money(balance?.total_assets_minor ?? 0, balance?.currency)} strong />
                 <Text style={styles.subheading}>Liabilities</Text>
-                {balance?.liabilities.map((line) => <Metric key={line.code} label={line.name} value={money(line.balance_minor)} />)}
-                <Metric label="Total liabilities" value={money(balance?.total_liabilities_minor ?? 0)} strong />
+                {balance?.liabilities.map((line) => <Metric key={line.code} label={line.name} value={money(line.balance_minor, balance?.currency)} />)}
+                <Metric label="Total liabilities" value={money(balance?.total_liabilities_minor ?? 0, balance?.currency)} strong />
                 <Text style={styles.subheading}>Equity</Text>
-                {balance?.equity.map((line) => <Metric key={line.code} label={line.name} value={money(line.balance_minor)} />)}
-                <Metric label="Retained earnings" value={money(balance?.retained_earnings_minor ?? 0)} />
-                <Metric label="Total equity" value={money(balance?.total_equity_minor ?? 0)} strong />
+                {balance?.equity.map((line) => <Metric key={line.code} label={line.name} value={money(line.balance_minor, balance?.currency)} />)}
+                <Metric label="Retained earnings" value={money(balance?.retained_earnings_minor ?? 0, balance?.currency)} />
+                <Metric label="Total equity" value={money(balance?.total_equity_minor ?? 0, balance?.currency)} strong />
               </View>
               <View style={styles.section}>
                 <Text style={styles.heading}>Cash flow</Text>
