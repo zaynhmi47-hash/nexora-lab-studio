@@ -46,7 +46,7 @@ class FinanceFinancialReportsService:
         return {
             "period_start": start_date.isoformat(),
             "period_end": end_date.isoformat(),
-            "currency": "IDR",
+            "currency": account.currency,
             "income_minor": income,
             "expense_minor": expense,
             "net_profit_minor": income - expense,
