@@ -70,6 +70,13 @@ class Medication(AuditableBaseModel):
             raise ValidationError({"schedule_times": "Gunakan format waktu 24 jam HH:MM."})
         if len(self.schedule_times) > 8 or len(set(self.schedule_times)) != len(self.schedule_times):
             raise ValidationError({"schedule_times": "Jadwal maksimal 8 waktu unik."})
+        expected_times = {
+            self.Frequency.DAILY: 1,
+            self.Frequency.TWICE_DAILY: 2,
+            self.Frequency.THREE_TIMES_DAILY: 3,
+        }.get(self.frequency)
+        if expected_times is not None and len(self.schedule_times) != expected_times:
+            raise ValidationError({"schedule_times": f"Frekuensi ini memerlukan tepat {expected_times} waktu."})
         if self.frequency == self.Frequency.CUSTOM and not self.schedule_times:
             raise ValidationError({"schedule_times": "Jadwal waktu wajib untuk frekuensi khusus."})
         if not isinstance(self.days_of_week, list):
