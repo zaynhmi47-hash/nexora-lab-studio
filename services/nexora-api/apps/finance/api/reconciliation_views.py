@@ -8,6 +8,7 @@ from apps.finance.api.ledger_views import FinanceAccountLedgerAPIView
 from apps.finance.models import FinanceReconciliationEvent, FinanceStatementImport, FinanceStatementLine, FinanceTransaction
 from apps.finance.services.reconciliation_service import FinanceReconciliationService
 from apps.finance.services.statement_csv_service import FinanceStatementCSVService
+from apps.finance.services.statement_ofx_service import FinanceStatementOFXService
 
 
 class FinanceStatementLineInputSerializer(serializers.Serializer):
@@ -118,6 +119,64 @@ class FinanceStatementCSVImportAPIView(FinanceAccountLedgerAPIView):
             if not parsed["can_import"]:
                 raise serializers.ValidationError({
                     "csv_rows": "Correct all invalid rows before importing.",
+                    "errors": parsed["errors"],
+                })
+            result = FinanceReconciliationService.import_statement(
+                account=account,
+                actor=request.user,
+                source_name=values["source_name"],
+                external_account_ref=values["external_account_ref"],
+                statement_start=values.get("statement_start"),
+                statement_end=values.get("statement_end"),
+                idempotency_key=values["idempotency_key"],
+                lines=parsed["rows"],
+            )
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(getattr(exc, "message_dict", exc.messages)) from exc
+        return success_response({
+            "import": FinanceStatementImportSerializer(result["batch"]).data,
+            "imported_count": result["imported_count"],
+            "duplicate_count": result["duplicate_count"],
+            "replayed": result.get("replayed", False),
+        }, status=201)
+
+
+class FinanceStatementOFXPreviewInputSerializer(serializers.Serializer):
+    ofx_text = serializers.CharField(max_length=2 * 1024 * 1024)
+
+
+class FinanceStatementOFXImportInputSerializer(FinanceStatementOFXPreviewInputSerializer):
+    source_name = serializers.CharField(max_length=120)
+    idempotency_key = serializers.CharField(max_length=128, required=False, allow_blank=True, default="")
+    external_account_ref = serializers.CharField(max_length=120, required=False, allow_blank=True, default="")
+    statement_start = serializers.DateField(required=False, allow_null=True)
+    statement_end = serializers.DateField(required=False, allow_null=True)
+
+
+class FinanceStatementOFXPreviewAPIView(FinanceAccountLedgerAPIView):
+    def post(self, request, account_id):
+        FinanceReconciliationAPIView()._write_account(request, account_id)
+        payload = FinanceStatementOFXPreviewInputSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        try:
+            result = FinanceStatementOFXService.preview(**payload.validated_data)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(getattr(exc, "message_dict", exc.messages)) from exc
+        result.pop("rows", None)
+        return success_response(result)
+
+
+class FinanceStatementOFXImportAPIView(FinanceAccountLedgerAPIView):
+    def post(self, request, account_id):
+        account = FinanceReconciliationAPIView()._write_account(request, account_id)
+        payload = FinanceStatementOFXImportInputSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        values = payload.validated_data
+        try:
+            parsed = FinanceStatementOFXService.preview(ofx_text=values["ofx_text"])
+            if not parsed["can_import"]:
+                raise serializers.ValidationError({
+                    "ofx_transactions": "Correct all invalid OFX transactions before importing.",
                     "errors": parsed["errors"],
                 })
             result = FinanceReconciliationService.import_statement(
