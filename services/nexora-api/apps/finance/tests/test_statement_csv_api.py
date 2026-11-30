@@ -108,6 +108,58 @@ class FinanceStatementCSVAPITests(APITestCase):
         self.assertEqual(FinanceStatementImport.objects.count(), 0)
         self.assertEqual(FinanceStatementLine.objects.count(), 0)
 
+    def test_owner_can_cancel_unmatched_import_batch_and_audit_rows(self):
+        imported = self.client.post(
+            self.import_url,
+            {
+                "csv_text": self.csv_text,
+                "mapping": self.mapping,
+                "source_name": "Bank CSV",
+            },
+            format="json",
+        )
+        self.assertEqual(imported.status_code, 201, imported.data)
+        import_id = imported.data["data"]["import"]["id"]
+        cancel_url = f"/api/v1/finance/accounts/{self.account.pk}/statement-imports/{import_id}/cancel/"
+        response = self.client.post(
+            cancel_url,
+            {"reason": "Wrong statement file selected."},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["data"]["import"]["status"], "cancelled")
+        self.assertEqual(response.data["data"]["cancelled_count"], 2)
+        self.assertEqual(
+            FinanceStatementLine.objects.filter(status=FinanceStatementLine.Status.IGNORED).count(),
+            2,
+        )
+        self.assertEqual(
+            FinanceStatementLine.objects.filter(events__event_type="batch_cancelled").distinct().count(),
+            2,
+        )
+
+    def test_other_user_cannot_cancel_an_import_batch(self):
+        imported = self.client.post(
+            self.import_url,
+            {
+                "csv_text": self.csv_text,
+                "mapping": self.mapping,
+                "source_name": "Bank CSV",
+            },
+            format="json",
+        )
+        self.assertEqual(imported.status_code, 201, imported.data)
+        import_id = imported.data["data"]["import"]["id"]
+        self.client.force_authenticate(user=self.other_user)
+        cancel_url = f"/api/v1/finance/accounts/{self.account.pk}/statement-imports/{import_id}/cancel/"
+        response = self.client.post(
+            cancel_url,
+            {"reason": "Unauthorized attempt."},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(FinanceStatementImport.objects.get(pk=import_id).status, "reconciling")
+
     def test_user_cannot_preview_or_import_another_users_account(self):
         self.client.force_authenticate(user=self.other_user)
         response = self.client.post(
