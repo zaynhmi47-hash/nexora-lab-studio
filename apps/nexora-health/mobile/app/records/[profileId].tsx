@@ -62,6 +62,29 @@ export default function MedicalRecordsScreen() {
 
   useEffect(() => { void load(); }, [load]);
 
+  useEffect(() => {
+    if (!expandedRecordId || !profileId) return;
+    const current = attachmentsByRecord[expandedRecordId] ?? [];
+    if (!current.some(item => item.scanStatus === 'pending' || item.scanStatus === 'scanning')) return;
+
+    let active = true;
+    const timer = setInterval(async () => {
+      try {
+        const latest = await healthApi.listMedicalAttachments(profileId, expandedRecordId);
+        if (active) {
+          setAttachmentsByRecord(previous => ({ ...previous, [expandedRecordId]: latest }));
+        }
+      } catch {
+        // Keep the last known scan state visible; the user can retry by reopening the panel.
+      }
+    }, 8000);
+
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [expandedRecordId, profileId, attachmentsByRecord]);
+
   const loadAttachments = async (recordId: string) => {
     if (!profileId) return;
     setAttachmentLoadingId(recordId);
