@@ -3,6 +3,7 @@ from django.db import models
 from django.db.models import Q
 
 from apps.core.models import AuditableBaseModel
+from apps.finance.services.currency_service import normalize_currency
 
 
 class FinanceStatementImport(AuditableBaseModel):
@@ -91,7 +92,6 @@ class FinanceStatementLine(AuditableBaseModel):
         ordering = ("transaction_date", "created_at")
         constraints = [
             models.CheckConstraint(condition=Q(amount_minor__gt=0), name="finance_statement_amount_positive"),
-            models.CheckConstraint(condition=Q(currency="IDR"), name="finance_statement_currency_idr"),
         ]
         indexes = [
             models.Index(fields=("account", "status", "transaction_date"), name="finance_stmt_status_date_idx"),
@@ -103,8 +103,12 @@ class FinanceStatementLine(AuditableBaseModel):
             raise ValidationError("Statement line and import must belong to the same finance account.")
         if self.amount_minor <= 0:
             raise ValidationError({"amount_minor": "Statement amount must be greater than zero."})
-        if self.currency != "IDR":
-            raise ValidationError({"currency": "Only IDR is supported by the initial finance domain contract."})
+        try:
+            self.currency = normalize_currency(self.currency)
+        except ValueError as exc:
+            raise ValidationError({"currency": str(exc)}) from exc
+        if self.currency != self.account.currency:
+            raise ValidationError({"currency": "Statement currency must match the selected finance account currency."})
         if self.status == self.Status.MATCHED and (not self.matched_transaction_id or not self.matched_at):
             raise ValidationError("Matched statement lines require a transaction and match timestamp.")
         if self.status != self.Status.MATCHED and self.matched_transaction_id:
