@@ -10,6 +10,7 @@ from rest_framework.views import APIView
 
 from apps.health.models import MedicalRecordAttachment
 from apps.health.services.attachments import (
+    AttachmentIntegrityError,
     create_medical_attachment,
     download_medical_attachment,
     get_accessible_attachment,
@@ -60,6 +61,11 @@ class HealthMedicalRecordAttachmentListCreateView(APIView):
         except DjangoValidationError as exc:
             detail = exc.message_dict if hasattr(exc, "message_dict") else exc.messages
             raise ValidationError(detail) from exc
+        except AttachmentIntegrityError:
+            return Response(
+                {"detail": "Document integrity verification failed; the attachment was quarantined.", "code": "ATTACHMENT_INTEGRITY_FAILED"},
+                status=status.HTTP_409_CONFLICT,
+            )
         except InfrastructureError:
             return Response(
                 {"detail": "Private document storage is not available.", "code": "HEALTH_STORAGE_UNAVAILABLE"},
