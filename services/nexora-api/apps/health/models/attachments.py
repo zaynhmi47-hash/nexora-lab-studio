@@ -8,6 +8,7 @@ class MedicalRecordAttachment(AuditableBaseModel):
 
     class ScanStatus(models.TextChoices):
         PENDING = "pending", "Pending scan"
+        SCANNING = "scanning", "Scanning"
         CLEAN = "clean", "Clean"
         QUARANTINED = "quarantined", "Quarantined"
 
@@ -38,6 +39,9 @@ class MedicalRecordAttachment(AuditableBaseModel):
         default=ScanStatus.PENDING,
         db_index=True,
     )
+    scan_started_at = models.DateTimeField(null=True, blank=True)
+    scan_attempts = models.PositiveSmallIntegerField(default=0)
+    scan_last_error = models.CharField(max_length=240, blank=True)
     scanned_at = models.DateTimeField(null=True, blank=True)
     scanner_name = models.CharField(max_length=80, blank=True)
     scan_result_code = models.CharField(max_length=80, blank=True)
