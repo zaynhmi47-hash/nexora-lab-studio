@@ -35,11 +35,62 @@ function localDateKey(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
-async function cancelExistingMedicationReminders(profileId?: string) {
+async function getExistingMedicationReminders(profileId?: string) {
   const scheduled = await Notifications.getAllScheduledNotificationsAsync();
-  const owned = scheduled.filter(item => item.content.data?.kind === REMINDER_KIND && (!profileId || item.content.data?.profileId === profileId));
-  await Promise.all(owned.map(item => Notifications.cancelScheduledNotificationAsync(item.identifier)));
+  return scheduled.filter(item =>
+    item.content.data?.kind === REMINDER_KIND &&
+    (!profileId || item.content.data?.profileId === profileId),
+  );
 }
+
+async function cancelMedicationReminders(items: Notifications.NotificationRequest[]) {
+  await Promise.all(items.map(item => Notifications.cancelScheduledNotificationAsync(item.identifier)));
+}
+
+function buildReminderCandidates(
+  medications: Medication[],
+  now: Date,
+): { medication: Medication; triggerDate: Date }[] {
+  const candidates: { medication: Medication; triggerDate: Date }[] = [];
+  const today = localDateKey(now);
+
+  for (const medication of medications) {
+    if (
+      medication.status !== 'active' ||
+      !['daily', 'twice_daily', 'three_times_daily', 'weekly', 'custom'].includes(medication.frequency)
+    ) continue;
+
+    const times = [...new Set(medication.scheduleTimes)].filter(value =>
+      /^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(value),
+    );
+    if (
+      times.length === 0 ||
+      (medication.endDate && medication.endDate < today) ||
+      (medication.frequency === 'weekly' &&
+        (!medication.daysOfWeek?.length ||
+          medication.daysOfWeek.some(day => !Number.isInteger(day) || day < 1 || day > 7)))
+    ) continue;
+
+    for (let offset = 0; offset < LOOKAHEAD_DAYS; offset += 1) {
+      const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+      const dayKey = localDateKey(day);
+      const isoWeekday = day.getDay() === 0 ? 7 : day.getDay();
+      if (dayKey < medication.startDate || (medication.endDate && dayKey > medication.endDate)) continue;
+      if (medication.frequency === 'weekly' && !medication.daysOfWeek.includes(isoWeekday)) continue;
+
+      for (const time of times) {
+        const [hour, minute] = time.split(':').map(Number);
+        const triggerDate = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute, 0, 0);
+        // During a spring-forward DST gap, do not silently move a dose to another wall-clock time.
+        if (triggerDate.getHours() !== hour || triggerDate.getMinutes() !== minute) continue;
+        if (triggerDate <= now) continue;
+        candidates.push({ medication, triggerDate });
+      }
+    }
+  }
+  return candidates.slice(0, MAX_PENDING_REMINDERS);
+}
+
 
 export async function disableMedicationReminders(): Promise<void> {
   await AsyncStorage.setItem(ENABLED_KEY, 'false');
@@ -80,70 +131,54 @@ export async function syncMedicationReminders(
 
   const permission = await Notifications.getPermissionsAsync();
   if (!permission.granted) {
-    await cancelExistingMedicationReminders(profileId);
+    await cancelMedicationReminders(await getExistingMedicationReminders(profileId));
     return { enabled: false, scheduled: 0, skipped: medications.length, truncated: false };
   }
 
-  await cancelExistingMedicationReminders(profileId);
-  const now = new Date();
-  const today = localDateKey(now);
-  let scheduled = 0;
-  let skipped = 0;
-  let truncated = false;
-
-  for (const medication of medications) {
-    if (medication.status !== 'active' || !['daily', 'twice_daily', 'three_times_daily', 'weekly', 'custom'].includes(medication.frequency)) {
-      skipped += 1;
-      continue;
-    }
-
-    const times = [...new Set(medication.scheduleTimes)].filter(value => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value));
-    if (times.length === 0 || (medication.endDate && medication.endDate < today) || (medication.frequency === 'weekly' && (!medication.daysOfWeek?.length || medication.daysOfWeek.some(day => !Number.isInteger(day) || day < 1 || day > 7)))) {
-      skipped += 1;
-      continue;
-    }
-
-    for (let offset = 0; offset < LOOKAHEAD_DAYS; offset += 1) {
-      const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
-      const dayKey = localDateKey(day);
-      const isoWeekday = day.getDay() === 0 ? 7 : day.getDay();
-      if (dayKey < medication.startDate || (medication.endDate && dayKey > medication.endDate)) continue;
-      if (medication.frequency === 'weekly' && !medication.daysOfWeek.includes(isoWeekday)) continue;
-
-      for (const time of times) {
-        if (scheduled >= MAX_PENDING_REMINDERS) {
-          truncated = true;
-          break;
-        }
-        const [hour, minute] = time.split(':').map(Number);
-        const triggerDate = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute, 0, 0);
-        if (triggerDate <= now) continue;
-
-        await Notifications.scheduleNotificationAsync({
-          content: {
-            title: 'Pengingat obat',
-            body: 'Jadwal obat Anda telah tiba. Buka Nexora Health untuk melihat detail.',
-            sound: false,
-            data: {
-              kind: REMINDER_KIND,
-              profileId: medication.profileId,
-              medicationId: medication.id,
-            },
+  const candidates = buildReminderCandidates(medications, new Date());
+  const existing = await getExistingMedicationReminders(profileId);
+  const createdIdentifiers: string[] = [];
+  try {
+    // Schedule replacements first. If the OS rejects a request, retain the old schedule.
+    for (const candidate of candidates) {
+      const request = await Notifications.scheduleNotificationAsync({
+        content: {
+          title: 'Pengingat obat',
+          body: 'Jadwal obat Anda telah tiba. Buka Nexora Health untuk melihat detail.',
+          sound: false,
+          data: {
+            kind: REMINDER_KIND,
+            profileId: candidate.medication.profileId,
+            medicationId: candidate.medication.id,
           },
-          trigger: {
-            type: Notifications.SchedulableTriggerInputTypes.DATE,
-            date: triggerDate,
-            ...(Platform.OS === 'android' ? { channelId: 'health-medication-reminders' } : {}),
-          },
-        });
-        scheduled += 1;
-      }
-      if (truncated) break;
+        },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DATE,
+          date: candidate.triggerDate,
+          ...(Platform.OS === 'android' ? { channelId: 'health-medication-reminders' } : {}),
+        },
+      });
+      createdIdentifiers.push(request);
     }
-    if (truncated) break;
+  } catch (error) {
+    await Promise.all(createdIdentifiers.map(identifier =>
+      Notifications.cancelScheduledNotificationAsync(identifier),
+    ));
+    throw error;
   }
 
-  return { enabled: true, scheduled, skipped, truncated };
+  const retained = new Set(createdIdentifiers);
+  await Promise.all(existing
+    .filter(item => !retained.has(item.identifier))
+    .map(item => Notifications.cancelScheduledNotificationAsync(item.identifier)));
+
+  const skipped = Math.max(0, medications.length - new Set(candidates.map(item => item.medication.id)).size);
+  return {
+    enabled: true,
+    scheduled: candidates.length,
+    skipped,
+    truncated: candidates.length >= MAX_PENDING_REMINDERS,
+  };
 }
 
 
