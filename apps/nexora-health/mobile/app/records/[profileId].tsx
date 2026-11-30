@@ -4,7 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
 import { colors } from '@/constants/theme';
-import { healthApi, type CreateMedicalRecord, type MedicalRecord, type MedicalRecordAttachment } from '@/lib/health-api';
+import { healthApi, type CreateMedicalRecord, type MedicalRecord, type MedicalRecordAttachment, type MedicalRecordRevision } from '@/lib/health-api';
 
 const recordTypes: { value: CreateMedicalRecord['record_type']; label: string }[] = [
   { value: 'clinical_note', label: 'Catatan klinis' },
@@ -47,6 +47,9 @@ export default function MedicalRecordsScreen() {
   const [attachmentsByRecord, setAttachmentsByRecord] = useState<Record<string, MedicalRecordAttachment[]>>({});
   const [attachmentLoadingId, setAttachmentLoadingId] = useState<string | null>(null);
   const [uploadingRecordId, setUploadingRecordId] = useState<string | null>(null);
+  const [revisionsByRecord, setRevisionsByRecord] = useState<Record<string, MedicalRecordRevision[]>>({});
+  const [revisionLoadingId, setRevisionLoadingId] = useState<string | null>(null);
+  const [expandedRevisionId, setExpandedRevisionId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!profileId) return;
@@ -84,6 +87,20 @@ export default function MedicalRecordsScreen() {
       clearInterval(timer);
     };
   }, [expandedRecordId, profileId, attachmentsByRecord]);
+
+  const loadRevisions = async (recordId: string) => {
+    if (!profileId) return;
+    setRevisionLoadingId(recordId);
+    try {
+      const revisions = await healthApi.listMedicalRecordRevisions(profileId, recordId);
+      setRevisionsByRecord(current => ({ ...current, [recordId]: revisions }));
+      setExpandedRevisionId(recordId);
+    } catch (cause) {
+      Alert.alert('Riwayat koreksi gagal dimuat', cause instanceof Error ? cause.message : 'Coba lagi.');
+    } finally {
+      setRevisionLoadingId(null);
+    }
+  };
 
   const loadAttachments = async (recordId: string) => {
     if (!profileId) return;
@@ -256,6 +273,19 @@ export default function MedicalRecordsScreen() {
             {item.description ? <Text style={styles.description}>{item.description}</Text> : null}
             <Text style={styles.meta}>{dateLabel(item.occurredAt)}</Text>
             <Text style={styles.meta}>{item.sourceType === 'patient_reported' ? 'Laporan pribadi' : item.sourceType === 'clinician_document' ? 'Dokumen tenaga medis' : item.sourceType}</Text>
+            <Pressable onPress={() => expandedRevisionId === item.id ? setExpandedRevisionId(null) : void loadRevisions(item.id)} style={styles.attachmentToggle}>
+              <Ionicons name="time-outline" size={15} color={colors.primary} />
+              <Text style={styles.attachmentToggleText}>Riwayat koreksi {revisionsByRecord[item.id] ? `(${revisionsByRecord[item.id].length})` : ''}</Text>
+              {revisionLoadingId === item.id ? <ActivityIndicator size="small" color={colors.primary} /> : <Ionicons name={expandedRevisionId === item.id ? 'chevron-up' : 'chevron-down'} size={14} color={colors.primary} />}
+            </Pressable>
+            {expandedRevisionId === item.id ? <View style={styles.attachmentPanel}>
+              {(revisionsByRecord[item.id] ?? []).length === 0 ? <Text style={styles.attachmentEmpty}>Belum ada koreksi pada catatan ini.</Text> :
+                (revisionsByRecord[item.id] ?? []).map(revision => <View key={revision.id} style={styles.revisionRow}>
+                  <Text style={styles.attachmentName}>Versi {revision.revisionNumber} · {dateLabel(revision.createdAt)}</Text>
+                  <Text style={styles.attachmentStatus}>Judul sebelumnya: {revision.snapshot.title ?? '—'}</Text>
+                  {revision.changeReason ? <Text style={styles.attachmentStatus}>Alasan: {revision.changeReason}</Text> : null}
+                </View>)}
+            </View> : null}
             <Pressable onPress={() => void toggleAttachments(item.id)} style={styles.attachmentToggle}>
               <Ionicons name="attach-outline" size={15} color={colors.primary} />
               <Text style={styles.attachmentToggleText}>Lampiran {attachmentsByRecord[item.id] ? `(${attachmentsByRecord[item.id].length})` : ''}</Text>
@@ -328,6 +358,7 @@ const styles = StyleSheet.create({
   description: { color: colors.textMuted, fontSize: 11, lineHeight: 16, marginTop: 5 },
   meta: { color: colors.textMuted, fontSize: 9, marginTop: 5 },
   attachmentToggle: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 10, paddingVertical: 5 },
+  revisionRow: { paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: colors.border },
   attachmentToggleText: { color: colors.primary, fontSize: 10, fontWeight: '800', flex: 1 },
   attachmentPanel: { backgroundColor: '#F7FAF8', borderRadius: 10, padding: 9, marginTop: 4 },
   attachmentEmpty: { color: colors.textMuted, fontSize: 10, paddingVertical: 6 },
