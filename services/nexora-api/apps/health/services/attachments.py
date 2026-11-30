@@ -139,11 +139,25 @@ def list_record_attachments(*, actor, record: MedicalRecord):
     if not can_access_profile(actor=actor, profile=record.profile, scope="records.read"):
         from rest_framework.exceptions import NotFound
         raise NotFound("Medical record is not available.")
-    return MedicalRecordAttachment.objects.filter(
+    attachments = MedicalRecordAttachment.objects.filter(
         record=record,
         profile=record.profile,
         deleted_at__isnull=True,
     ).order_by("-created_at")
+    context = get_request_context()
+    HealthAccessAuditEvent.objects.create(
+        profile=record.profile,
+        actor=actor,
+        subject=record.profile.owner,
+        grantee=actor,
+        action=HealthAccessAuditEvent.Action.ATTACHMENT_LISTED,
+        purpose="medical_record_attachment_management",
+        scopes=["records.read"],
+        policy_version="health-attachment-policy-v1",
+        correlation_id=context.correlation_id or "",
+        details={"resource": "medical_record_attachment_collection", "record_id": str(record.pk), "count": attachments.count()},
+    )
+    return attachments
 
 
 def download_medical_attachment(*, actor, attachment: MedicalRecordAttachment) -> bytes:
