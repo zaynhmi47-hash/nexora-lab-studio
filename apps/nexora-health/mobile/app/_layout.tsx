@@ -19,6 +19,7 @@ export default function RootLayout() {
       }}>
         <Stack.Screen name="index" options={{ title: 'Nexora Health' }} />
         <Stack.Screen name="vitals/[profileId]" options={{ title: 'Pemantauan Vital' }} />
+        <Stack.Screen name="access/[profileId]" options={{ title: 'Akses Keluarga' }} />
       </Stack>
     </>
   );
