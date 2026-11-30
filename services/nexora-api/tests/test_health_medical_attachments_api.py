@@ -132,3 +132,41 @@ def test_upload_rejects_extension_mime_or_signature_mismatch(monkeypatch):
 
     assert response.status_code == 400
     assert MedicalRecordAttachment.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_clean_scanned_attachment_can_be_downloaded_and_access_is_audited(monkeypatch):
+    from apps.health.services import attachments
+
+    registry = FakeRegistry()
+    monkeypatch.setattr(attachments, "FirebaseProviderRegistry", lambda: registry)
+    owner = make_user("attachment-clean-owner@example.com")
+    profile, record = make_record(owner)
+    client = APIClient()
+    client.force_authenticate(user=owner)
+    upload = SimpleUploadedFile("lab-result.pdf", b"%PDF-1.7\\nprivate", content_type="application/pdf")
+    created = client.post(
+        f"/api/v1/health/profiles/{profile.pk}/records/{record.pk}/attachments/",
+        {"file": upload},
+        format="multipart",
+    )
+    attachment = MedicalRecordAttachment.objects.get(pk=created.data["data"]["id"])
+
+    attachments.complete_attachment_scan(
+        attachment_id=attachment.pk,
+        scanner_actor=owner,
+        scanner_name="test-scanner",
+        clean=True,
+        result_code="CLEAN",
+    )
+    downloaded = client.get(
+        f"/api/v1/health/profiles/{profile.pk}/attachments/{attachment.pk}/download/",
+    )
+
+    assert downloaded.status_code == 200
+    assert downloaded.content == b"%PDF-1.7\\nprivate"
+    assert downloaded["Cache-Control"] == "private, no-store, max-age=0"
+    assert downloaded["X-Content-Type-Options"] == "nosniff"
+    assert HealthAccessAuditEvent.objects.filter(
+        profile=profile, action=HealthAccessAuditEvent.Action.ATTACHMENT_READ,
+    ).count() == 1
