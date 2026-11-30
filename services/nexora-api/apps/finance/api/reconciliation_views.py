@@ -20,10 +20,6 @@ class FinanceStatementLineInputSerializer(serializers.Serializer):
     description = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
     reference = serializers.CharField(max_length=150, required=False, allow_blank=True, default="")
 
-    def validate_currency(self, value):
-        if value != "IDR":
-            raise serializers.ValidationError("Only IDR is supported by the initial finance domain contract.")
-        return value
 
 
 class FinanceStatementImportInputSerializer(serializers.Serializer):
@@ -159,7 +155,7 @@ class FinanceStatementOFXPreviewAPIView(FinanceAccountLedgerAPIView):
         payload = FinanceStatementOFXPreviewInputSerializer(data=request.data)
         payload.is_valid(raise_exception=True)
         try:
-            result = FinanceStatementOFXService.preview(**payload.validated_data)
+            result = FinanceStatementOFXService.preview(**payload.validated_data, expected_currency=FinanceReconciliationAPIView()._account(request, account_id).currency)
         except DjangoValidationError as exc:
             raise serializers.ValidationError(getattr(exc, "message_dict", exc.messages)) from exc
         result.pop("rows", None)
@@ -173,7 +169,7 @@ class FinanceStatementOFXImportAPIView(FinanceAccountLedgerAPIView):
         payload.is_valid(raise_exception=True)
         values = payload.validated_data
         try:
-            parsed = FinanceStatementOFXService.preview(ofx_text=values["ofx_text"])
+            parsed = FinanceStatementOFXService.preview(ofx_text=values["ofx_text"], expected_currency=account.currency)
             if not parsed["can_import"]:
                 raise serializers.ValidationError({
                     "ofx_transactions": "Correct all invalid OFX transactions before importing.",
