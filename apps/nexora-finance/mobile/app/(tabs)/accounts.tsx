@@ -3,9 +3,11 @@ import { useRouter } from 'expo-router';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { AdaptiveHeader, ResponsiveContainer, ResponsiveScaffold } from '@/components/layout';
-import { useFinanceAccountsApi, type FinanceAccount, type FinanceAccountOwnership } from '@/lib/features/accounts/accountApi';
+import { useFinanceAccountsApi, type FinanceAccount, type FinanceAccountOwnership, type FinanceCurrency } from '@/lib/features/accounts/accountApi';
 import { useOrganization } from '@/lib/organization';
 import { useTheme } from '@/lib/theme';
+
+const currencies: FinanceCurrency[] = ['IDR', 'USD', 'EUR', 'GBP', 'JPY', 'SGD', 'AUD', 'CAD', 'CNY', 'INR', 'KRW', 'THB', 'MYR', 'PHP', 'VND'];
 
 const accountTypes = [
   { value: 'cash', label: 'Cash' }, { value: 'bank', label: 'Bank' },
@@ -28,6 +30,7 @@ export default function AccountsScreen() {
   const [name, setName] = useState('');
   const [kind, setKind] = useState<FinanceAccountOwnership>('personal');
   const [accountType, setAccountType] = useState<(typeof accountTypes)[number]['value']>('cash');
+  const [currency, setCurrency] = useState<FinanceCurrency>('IDR');
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -45,11 +48,11 @@ export default function AccountsScreen() {
     setSaving(true); setError(null);
     try {
       const created = await createAccount({
-        ownershipType: kind, name: name.trim(), accountType,
+        ownershipType: kind, name: name.trim(), accountType, currency,
         ...(kind === 'business' && activeOrganization ? { organizationId: activeOrganization.id } : {}),
       });
       setAccounts((current) => [...current, created].sort((a, b) => a.name.localeCompare(b.name)));
-      setName(''); setModalOpen(false);
+      setName(''); setCurrency('IDR'); setModalOpen(false);
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to create account.'); }
     finally { setSaving(false); }
   };
@@ -96,6 +99,9 @@ export default function AccountsScreen() {
           {kind === 'business' ? <Text style={styles.muted}>Workspace: {activeOrganization?.name ?? 'No active workspace selected'}</Text> : null}
           <Text style={styles.label}>Account name</Text>
           <TextInput value={name} onChangeText={setName} placeholder="e.g. Main cash wallet" placeholderTextColor={theme.colors.muted} style={styles.input} />
+          <Text style={styles.label}>Account currency</Text>
+          <Text style={styles.muted}>This account records and reports in one currency. Cross-currency conversion is not enabled yet.</Text>
+          <View style={styles.typeGrid}>{currencies.map((item) => <Pressable key={item} onPress={() => setCurrency(item)} style={[styles.filter, currency === item && styles.filterActive]}><Text style={[styles.filterText, currency === item && styles.filterTextActive]}>{item}</Text></Pressable>)}</View>
           <Text style={styles.label}>Account type</Text>
           <View style={styles.typeGrid}>{accountTypes.map((item) => <Pressable key={item.value} onPress={() => setAccountType(item.value)} style={[styles.filter, accountType === item.value && styles.filterActive]}><Text style={[styles.filterText, accountType === item.value && styles.filterTextActive]}>{item.label}</Text></Pressable>)}</View>
           <View style={styles.actions}>
