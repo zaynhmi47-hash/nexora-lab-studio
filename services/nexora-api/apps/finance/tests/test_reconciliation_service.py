@@ -73,6 +73,12 @@ class FinanceReconciliationServiceTests(TestCase):
         self.assertEqual(lines[1].status, FinanceStatementLine.Status.DUPLICATE)
         self.assertEqual(lines[1].duplicate_of_id, lines[0].pk)
 
+    def test_reused_external_id_with_changed_transaction_details_is_rejected(self):
+        self.import_rows([self.row(external_id="bank-duplicate-id")])
+        with self.assertRaises(ValidationError):
+            self.import_rows([self.row(external_id="bank-duplicate-id", amount=999000)])
+        self.assertEqual(FinanceStatementLine.objects.count(), 1)
+
     def test_auto_match_requires_unique_exact_amount_direction_and_reference(self):
         record = self.create_transaction()
         self.import_rows([self.row()])
