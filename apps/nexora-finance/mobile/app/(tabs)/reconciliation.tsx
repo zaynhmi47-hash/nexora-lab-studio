@@ -6,7 +6,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 
 import { AdaptiveHeader, ResponsiveContainer, ResponsiveScaffold } from '@/components/layout';
 import { useFinanceReconciliationApi } from '@/lib/features/accounts/financeReconciliationApi';
-import type { FinanceCSVPreview, FinanceReconciliationCandidate, FinanceStatementLine } from '@/lib/features/accounts/financeReconciliationApi';
+import type { FinanceCSVPreview, FinanceReconciliationCandidate, FinanceStatementImport, FinanceStatementLine } from '@/lib/features/accounts/financeReconciliationApi';
 import { useTheme } from '@/lib/theme';
 
 const money = (amount: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(amount);
@@ -18,8 +18,11 @@ export default function FinanceReconciliationScreen() {
   const router = useRouter();
   const { theme } = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
-  const { getReconciliation, importStatement, previewCsv, importCsv, autoMatch, manualMatch } = useFinanceReconciliationApi(accountId ?? '');
+  const { getReconciliation, importStatement, previewCsv, importCsv, cancelImport, autoMatch, manualMatch } = useFinanceReconciliationApi(accountId ?? '');
   const [lines, setLines] = useState<FinanceStatementLine[]>([]);
+  const [imports, setImports] = useState<FinanceStatementImport[]>([]);
+  const [cancelReason, setCancelReason] = useState('Imported in error; cancelling before reconciliation.');
+  const [cancellingImportId, setCancellingImportId] = useState<string | null>(null);
   const [candidates, setCandidates] = useState<FinanceReconciliationCandidate[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -59,6 +62,7 @@ export default function FinanceReconciliationScreen() {
     setError(null);
     try {
       const result = await getReconciliation();
+      setImports(result.imports);
       setLines(result.lines);
       setCandidates(result.candidate_transactions);
     } catch (cause) {
@@ -185,6 +189,26 @@ export default function FinanceReconciliationScreen() {
     }
   };
 
+  const cancelBatch = async (batch: FinanceStatementImport) => {
+    if (!cancelReason.trim()) {
+      setError('Enter a reason before cancelling an import batch.');
+      return;
+    }
+    setCancellingImportId(batch.id);
+    setError(null);
+    try {
+      const result = await cancelImport(batch.id, cancelReason.trim());
+      setError(result.already_cancelled
+        ? 'This import batch was already cancelled.'
+        : 'Import batch cancelled. ' + result.cancelled_count + ' statement rows moved to ignored with audit events.');
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to cancel this import batch.');
+    } finally {
+      setCancellingImportId(null);
+    }
+  };
+
   const runAutoMatch = async () => {
     setMatching(true);
     setError(null);
@@ -297,6 +321,25 @@ export default function FinanceReconciliationScreen() {
             <Field label="Bank reference" value={reference} onChangeText={setReference} placeholder="Optional reference" styles={styles} />
             <Field label="Description" value={description} onChangeText={setDescription} placeholder="Statement description" styles={styles} />
             <Pressable disabled={saving} onPress={() => void submitImport()} style={styles.primary}>{saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Import statement row</Text>}</Pressable>
+          </View>
+          <View style={styles.section}>
+            <Text style={styles.heading}>Import history</Text>
+            <Text style={styles.muted}>Review recent statement batches. Only imported or reconciling batches without matched rows can be cancelled.</Text>
+            <Field label="Cancellation reason (required)" value={cancelReason} onChangeText={setCancelReason} placeholder="Explain why this batch is being cancelled" styles={styles} />
+            {imports.length === 0 ? <Text style={styles.muted}>No import batches yet.</Text> : imports.map((batch) => (
+              <View key={batch.id} style={styles.lineCard}>
+                <View style={styles.headerRow}>
+                  <Text style={styles.lineTitle}>{batch.source_name}</Text>
+                  <Text style={batch.status === 'cancelled' ? styles.bad : batch.status === 'completed' ? styles.good : styles.pending}>{batch.status}</Text>
+                </View>
+                <Text style={styles.muted}>{batch.imported_count} rows · {new Date(batch.created_at).toLocaleString('id-ID')}</Text>
+                {batch.status === 'imported' || batch.status === 'reconciling' ? (
+                  <Pressable disabled={cancellingImportId !== null || !cancelReason.trim()} onPress={() => void cancelBatch(batch)} style={styles.secondary}>
+                    {cancellingImportId === batch.id ? <ActivityIndicator color={theme.colors.primary} /> : <Text style={styles.action}>Cancel import batch</Text>}
+                  </Pressable>
+                ) : null}
+              </View>
+            ))}
           </View>
           <View style={styles.section}>
             <View style={styles.headerRow}><Text style={styles.heading}>Reconciliation queue</Text><Pressable disabled={matching || pending.length === 0} onPress={() => void runAutoMatch()} style={styles.secondary}>{matching ? <ActivityIndicator color={theme.colors.primary} /> : <Text style={styles.action}>Auto-match</Text>}</Pressable></View>
