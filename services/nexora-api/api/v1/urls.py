@@ -4,7 +4,7 @@ from api.v1.app_state import CurrentAppStateView
 from api.v1.health import HealthView, LivenessView, ReadinessView
 from api.v1.identity import CurrentIdentityView
 from api.v1.health_profiles import HealthProfileAccessGrantView, HealthProfileDetailView, HealthProfileListCreateView
-from api.v1.health_medical_records import MedicalRecordDetailView, MedicalRecordListCreateView
+from api.v1.health_medical_records import MedicalRecordDetailView, MedicalRecordListCreateView, MedicalRecordRevisionListView
 from api.v1.health_medical_attachments import HealthMedicalRecordAttachmentListCreateView, HealthMedicalAttachmentDownloadView, HealthMedicalAttachmentDetailView
 from api.v1.health_vital_measurements import HealthVitalMeasurementAPIView
 from api.v1.health_medications import HealthMedicationAPIView, HealthMedicationDetailAPIView, HealthMedicationDoseAPIView
@@ -35,6 +35,7 @@ urlpatterns = [
     path("health/profiles/<uuid:profile_id>/access-grants/", HealthProfileAccessGrantView.as_view(), name="health-profile-access-grants"),
     path("health/profiles/<uuid:profile_id>/records/", MedicalRecordListCreateView.as_view(), name="health-medical-record-list-create"),
     path("health/profiles/<uuid:profile_id>/records/<uuid:record_id>/", MedicalRecordDetailView.as_view(), name="health-medical-record-detail"),
+    path("health/profiles/<uuid:profile_id>/records/<uuid:record_id>/revisions/", MedicalRecordRevisionListView.as_view(), name="health-medical-record-revisions"),
     path("health/profiles/<uuid:profile_id>/records/<uuid:record_id>/attachments/", HealthMedicalRecordAttachmentListCreateView.as_view(), name="health-medical-record-attachments"),
     path("health/profiles/<uuid:profile_id>/attachments/<uuid:attachment_id>/", HealthMedicalAttachmentDetailView.as_view(), name="health-medical-attachment-detail"),
     path("health/profiles/<uuid:profile_id>/attachments/<uuid:attachment_id>/download/", HealthMedicalAttachmentDownloadView.as_view(), name="health-medical-attachment-download"),
