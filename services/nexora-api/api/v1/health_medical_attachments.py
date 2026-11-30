@@ -61,11 +61,6 @@ class HealthMedicalRecordAttachmentListCreateView(APIView):
         except DjangoValidationError as exc:
             detail = exc.message_dict if hasattr(exc, "message_dict") else exc.messages
             raise ValidationError(detail) from exc
-        except AttachmentIntegrityError:
-            return Response(
-                {"detail": "Document integrity verification failed; the attachment was quarantined.", "code": "ATTACHMENT_INTEGRITY_FAILED"},
-                status=status.HTTP_409_CONFLICT,
-            )
         except InfrastructureError:
             return Response(
                 {"detail": "Private document storage is not available.", "code": "HEALTH_STORAGE_UNAVAILABLE"},
@@ -91,6 +86,11 @@ class HealthMedicalAttachmentDownloadView(APIView):
             raise PermissionDenied("Quarantined documents cannot be downloaded.")
         try:
             content = download_medical_attachment(actor=request.user, attachment=attachment)
+        except AttachmentIntegrityError:
+            return Response(
+                {"detail": "Document integrity verification failed; the attachment was quarantined.", "code": "ATTACHMENT_INTEGRITY_FAILED"},
+                status=status.HTTP_409_CONFLICT,
+            )
         except InfrastructureError:
             return Response(
                 {"detail": "Private document storage is not available.", "code": "HEALTH_STORAGE_UNAVAILABLE"},
