@@ -48,6 +48,8 @@ class MedicationSerializer(serializers.Serializer):
             raise serializers.ValidationError({"days_of_week": "Hari jadwal tidak boleh duplikat."})
         if frequency == Medication.Frequency.WEEKLY and not days_of_week:
             raise serializers.ValidationError({"days_of_week": "Pilih minimal satu hari untuk jadwal mingguan."})
+        if frequency == Medication.Frequency.WEEKLY and not schedule_times:
+            raise serializers.ValidationError({"schedule_times": "Pilih minimal satu waktu untuk jadwal mingguan."})
         if frequency != Medication.Frequency.WEEKLY and days_of_week:
             raise serializers.ValidationError({"days_of_week": "Hari khusus hanya berlaku untuk frekuensi mingguan."})
         return attrs
