@@ -82,7 +82,9 @@ class MedicalRecordListCreateView(HealthMedicalRecordAPIView):
         serializer = MedicalRecordSerializer(data=request.data, context={"request": request, "profile": profile})
         serializer.is_valid(raise_exception=True)
         try:
-            record = create_medical_record(actor=request.user, profile=profile, **serializer.validated_data)
+            validated_data = dict(serializer.validated_data)
+            validated_data.pop("change_reason", None)
+            record = create_medical_record(actor=request.user, profile=profile, **validated_data)
         except DjangoValidationError as exc:
             self.translate_error(exc)
         except Exception as exc:
