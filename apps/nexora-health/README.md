@@ -91,3 +91,15 @@ The current implementation is a development foundation, not a clinically validat
 4. Deploy and monitor the shared ClamAV worker, validate the mobile document picker/upload on Android and iOS, then implement retention/export/deletion workflows for private medical attachments.
 5. Add family/delegate UX for consent grant, expiry and revocation.
 6. Add AI Health only after safety policy, consent boundaries and source citations are established.
+
+
+### Private attachment worker operations
+
+Run these commands from `services/nexora-api` in separate scheduled worker processes:
+
+```bash
+python manage.py scan_pending_health_attachments --limit 20
+python manage.py purge_deleted_health_attachments --limit 50
+```
+
+The scan worker fails closed: unavailable ClamAV or private storage never marks an attachment clean. The purge worker retries storage deletion for tombstoned attachments; deleted items are excluded from all user-facing list/download lookups immediately. Schedule both commands with operational monitoring and alert on repeated retries before enabling production uploads.
