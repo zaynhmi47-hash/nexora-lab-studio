@@ -91,7 +91,7 @@ class FinanceStatementCSVServiceTests(SimpleTestCase):
         self.assertEqual(result["errors"][0]["row"], 2)
 
     def test_preview_reports_extra_csv_columns_as_row_errors(self):
-        csv_text = "Tanggal,Nominal,Jenis\\n29/11/2026,1000,Debit,unexpected-value\\n"
+        csv_text = "Tanggal,Nominal,Jenis\n29/11/2026,1000,Debit,unexpected-value\n"
         result = FinanceStatementCSVService.preview(
             csv_text=csv_text,
             mapping={"date": "Tanggal", "amount": "Nominal", "direction": "Jenis"},
