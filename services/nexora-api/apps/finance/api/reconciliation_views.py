@@ -133,6 +133,7 @@ class FinanceStatementCSVImportAPIView(FinanceAccountLedgerAPIView):
             "import": FinanceStatementImportSerializer(result["batch"]).data,
             "imported_count": result["imported_count"],
             "duplicate_count": result["duplicate_count"],
+            "replayed": result.get("replayed", False),
         }, status=201)
 
 
@@ -194,6 +195,7 @@ class FinanceReconciliationAPIView(FinanceAccountLedgerAPIView):
             "import": FinanceStatementImportSerializer(result["batch"]).data,
             "imported_count": result["imported_count"],
             "duplicate_count": result["duplicate_count"],
+            "replayed": result.get("replayed", False),
         }, status=201)
 
 
