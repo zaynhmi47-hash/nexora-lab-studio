@@ -5,6 +5,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.finance.models import (
+    FinanceAccount,
     FinanceReconciliationEvent,
     FinanceStatementImport,
     FinanceStatementLine,
@@ -51,15 +52,11 @@ class FinanceReconciliationService:
             raise ValidationError("At least one statement line is required.")
         if len(lines) > 5000:
             raise ValidationError("A single import is limited to 5,000 statement lines.")
-        batch = FinanceStatementImport.objects.create(
-            account=account,
-            source_name=source_name,
-            external_account_ref=external_account_ref,
-            statement_start=statement_start,
-            statement_end=statement_end,
-        )
-        imported = 0
-        duplicates = 0
+
+        # Serialize imports for the same account so retries cannot create a
+        # second batch while the first request is being committed.
+        locked_account = FinanceAccount.objects.select_for_update().get(pk=account.pk)
+        normalized_rows = []
         for row in lines:
             transaction_date = row["transaction_date"]
             if isinstance(transaction_date, str):
@@ -67,7 +64,7 @@ class FinanceReconciliationService:
                     transaction_date = datetime.fromisoformat(transaction_date.replace("Z", "+00:00"))
                 except ValueError as exc:
                     raise ValidationError({"transaction_date": "Statement transaction date must be a valid ISO-8601 datetime."}) from exc
-            values = {
+            normalized_rows.append({
                 "external_id": (row.get("external_id") or "").strip(),
                 "transaction_date": transaction_date,
                 "direction": row["direction"],
@@ -75,10 +72,46 @@ class FinanceReconciliationService:
                 "currency": row.get("currency", "IDR"),
                 "description": row.get("description", ""),
                 "reference": row.get("reference", ""),
-            }
-            duplicate = cls._same_statement_fingerprint(account=account, row=values)
+            })
+
+        candidates = FinanceStatementImport.objects.select_for_update().filter(
+            account=locked_account,
+            source_name=source_name,
+            external_account_ref=external_account_ref,
+            statement_start=statement_start,
+            statement_end=statement_end,
+            imported_count=len(normalized_rows),
+        ).order_by("-created_at")
+        keys = ("external_id", "transaction_date", "direction", "amount_minor", "currency", "description", "reference")
+        expected = [tuple(row[key] for key in keys) for row in normalized_rows]
+        for existing_batch in candidates:
+            actual = [
+                tuple(getattr(line, key) for key in keys)
+                for line in existing_batch.lines.order_by("created_at")
+            ]
+            if actual == expected:
+                return {
+                    "batch": existing_batch,
+                    "imported_count": existing_batch.imported_count,
+                    "duplicate_count": existing_batch.lines.filter(
+                        status=FinanceStatementLine.Status.DUPLICATE,
+                    ).count(),
+                    "replayed": True,
+                }
+
+        batch = FinanceStatementImport.objects.create(
+            account=locked_account,
+            source_name=source_name,
+            external_account_ref=external_account_ref,
+            statement_start=statement_start,
+            statement_end=statement_end,
+        )
+        imported = 0
+        duplicates = 0
+        for values in normalized_rows:
+            duplicate = cls._same_statement_fingerprint(account=locked_account, row=values)
             line = FinanceStatementLine.objects.create(
-                account=account,
+                account=locked_account,
                 statement_import=batch,
                 **values,
                 status=FinanceStatementLine.Status.DUPLICATE if duplicate else FinanceStatementLine.Status.PENDING,
@@ -103,7 +136,7 @@ class FinanceReconciliationService:
             else FinanceStatementImport.Status.COMPLETED
         )
         batch.save(update_fields=["imported_count", "status", "updated_at"])
-        return {"batch": batch, "imported_count": imported, "duplicate_count": duplicates}
+        return {"batch": batch, "imported_count": imported, "duplicate_count": duplicates, "replayed": False}
 
     @staticmethod
     def _candidate_transactions(*, line):
