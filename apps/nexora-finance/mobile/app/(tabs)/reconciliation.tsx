@@ -272,7 +272,7 @@ export default function FinanceReconciliationScreen() {
             </Pressable>
             <Text style={styles.muted}>CSV file is read locally for preview; it is sent to the API only when preview/import is requested.</Text>
             <Text style={styles.label}>CSV content</Text>
-            <TextInput multiline value={csvText} onChangeText={(value) => { setCsvText(value); setCsvPreview(null); setCsvImportKey(createImportAttemptKey()); setCsvImportKey(createImportAttemptKey()); }} placeholder="Tanggal,Nominal,Jenis,Keterangan,Referensi\n29/11/2026,125000,Debit,Pembelian,REF-01" textAlignVertical="top" style={styles.csvInput} />
+            <TextInput multiline value={csvText} onChangeText={(value) => { setCsvText(value); setCsvPreview(null); setCsvImportKey(createImportAttemptKey()); }} placeholder="Tanggal,Nominal,Jenis,Keterangan,Referensi\n29/11/2026,125000,Debit,Pembelian,REF-01" textAlignVertical="top" style={styles.csvInput} />
             <Text style={styles.heading}>Import format</Text>
             <View style={styles.row}>
               <Choice active={csvMode === 'single'} label="Amount + direction" onPress={() => { setCsvMode('single'); setCsvPreview(null); setCsvImportKey(createImportAttemptKey()); }} styles={styles} />
