@@ -35,16 +35,17 @@ The API derives the actor from Firebase-backed Nexora authentication. It does no
 - Audit events reject instance updates/deletes and queryset update/delete operations at the application layer. Production still requires restricted database roles and tamper-evident external retention.
 - Health data is not used for AI training by default.
 
-## Deliberate limitations before clinical data
+## Clinical-data boundaries and remaining work
 
-No medical records, attachments, measurements, medication data or clinical API are included yet. The audit pipeline currently covers profile reads and access delegation changes; each future sensitive resource read/write must add equivalent audit coverage. Before production launch, complete consent UX/legal review, private attachment storage, retention/export/deletion, monitoring, rate limits and threat modeling.
+The repository now includes medical-record, private-attachment, vital-measurement and medication APIs with profile-scoped authorization and sensitive-access auditing. These are foundational data-management workflows, not a certified electronic health record or clinical decision-support system. Clinical coding dictionaries, encounter grouping, clinician credential verification, interoperability standards, consent/legal review, retention/export/correction/deletion controls, monitoring, rate limits and threat modeling remain required before production use.
 
 ## Next backend stages
 
-1. Harden profile API validation, pagination, rate limits and operational audit monitoring.
-2. Add medical-record domain models and access-scoped APIs with read/write audit.
-3. Add private document storage, malware scanning, signed download flow and retention/export controls.
-4. Add vital measurements with provenance, units, measurement time, received time and validation state.
+1. Harden all Health API validation, pagination, rate limits and operational audit monitoring.
+2. Complete retention, export, correction and deletion workflows across records, attachments, vitals and medications.
+3. Add clinician credential verification, encounter grouping and standards-based interoperability.
+4. Add device ingestion with provenance, source verification and reconciliation.
+5. Review delegated-consent UX, threat model, privacy/legal requirements and clinical safety before production.
 
 
 ## Medical records foundation
