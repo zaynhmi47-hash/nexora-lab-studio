@@ -4,7 +4,7 @@ from apps.finance.api.account_transaction_views import FinanceAccountTransaction
 from apps.finance.api.ledger_views import FinanceAccountJournalAPIView, FinanceAccountLedgerAPIView, FinanceAccountTrialBalanceAPIView
 from apps.finance.api.financial_report_views import FinanceBalanceSheetAPIView, FinanceCashFlowAPIView, FinanceIncomeStatementAPIView
 from apps.finance.api.reversal_views import FinanceTransactionReversalAPIView
-from apps.finance.api.reconciliation_views import FinanceAutoReconcileAPIView, FinanceManualReconcileAPIView, FinanceReconciliationAPIView, FinanceReconciliationEventsAPIView, FinanceStatementCSVImportAPIView, FinanceStatementCSVPreviewAPIView
+from apps.finance.api.reconciliation_views import FinanceAutoReconcileAPIView, FinanceManualReconcileAPIView, FinanceReconciliationAPIView, FinanceReconciliationEventsAPIView, FinanceStatementCSVImportAPIView, FinanceStatementCSVPreviewAPIView, FinanceStatementImportCancelAPIView
 
 urlpatterns = [
     path("<uuid:account_id>/transactions/", FinanceAccountTransactionAPIView.as_view(), name="finance-account-transactions"),
@@ -18,6 +18,7 @@ urlpatterns = [
     path("<uuid:account_id>/statement-imports/", FinanceReconciliationAPIView.as_view(), name="finance-statement-imports"),
     path("<uuid:account_id>/statement-imports/csv-preview/", FinanceStatementCSVPreviewAPIView.as_view(), name="finance-statement-csv-preview"),
     path("<uuid:account_id>/statement-imports/csv/", FinanceStatementCSVImportAPIView.as_view(), name="finance-statement-csv-import"),
+    path("<uuid:account_id>/statement-imports/<uuid:import_id>/cancel/", FinanceStatementImportCancelAPIView.as_view(), name="finance-statement-import-cancel"),
     path("<uuid:account_id>/reconcile/auto/", FinanceAutoReconcileAPIView.as_view(), name="finance-auto-reconcile"),
     path("<uuid:account_id>/statement-lines/<uuid:statement_line_id>/match/", FinanceManualReconcileAPIView.as_view(), name="finance-manual-reconcile"),
     path("<uuid:account_id>/statement-lines/<uuid:statement_line_id>/events/", FinanceReconciliationEventsAPIView.as_view(), name="finance-reconciliation-events"),
