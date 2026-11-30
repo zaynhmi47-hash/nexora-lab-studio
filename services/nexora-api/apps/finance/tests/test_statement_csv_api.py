@@ -92,6 +92,41 @@ class FinanceStatementCSVAPITests(APITestCase):
         self.assertEqual(FinanceStatementImport.objects.count(), 1)
         self.assertEqual(FinanceStatementLine.objects.count(), 2)
 
+    def test_csv_import_idempotency_key_replays_the_same_batch(self):
+        payload = {
+            "csv_text": self.csv_text,
+            "mapping": self.mapping,
+            "source_name": "Bank CSV",
+            "external_account_ref": "BANK-123",
+            "idempotency_key": "mobile-import-attempt-001",
+        }
+        first = self.client.post(self.import_url, payload, format="json")
+        second = self.client.post(self.import_url, payload, format="json")
+
+        self.assertEqual(first.status_code, 201, first.data)
+        self.assertEqual(second.status_code, 201, second.data)
+        self.assertFalse(first.data["data"]["replayed"])
+        self.assertTrue(second.data["data"]["replayed"])
+        self.assertEqual(first.data["data"]["import"]["id"], second.data["data"]["import"]["id"])
+        self.assertEqual(FinanceStatementImport.objects.count(), 1)
+        self.assertEqual(FinanceStatementLine.objects.count(), 2)
+
+    def test_csv_import_idempotency_key_rejects_different_payload(self):
+        payload = {
+            "csv_text": self.csv_text,
+            "mapping": self.mapping,
+            "source_name": "Bank CSV",
+            "idempotency_key": "mobile-import-attempt-002",
+        }
+        first = self.client.post(self.import_url, payload, format="json")
+        changed = dict(payload, csv_text=self.csv_text.replace("125000", "126000"))
+        second = self.client.post(self.import_url, changed, format="json")
+
+        self.assertEqual(first.status_code, 201, first.data)
+        self.assertEqual(second.status_code, 400)
+        self.assertEqual(FinanceStatementImport.objects.count(), 1)
+        self.assertEqual(FinanceStatementLine.objects.count(), 2)
+
     def test_import_rejects_invalid_rows_without_creating_a_batch(self):
         invalid_csv = "Date,Debit,Credit\n2026-11-29,1000,2000\n"
         response = self.client.post(
