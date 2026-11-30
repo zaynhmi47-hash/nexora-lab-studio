@@ -35,7 +35,14 @@ def _audit(*, actor, profile, action, attachment):
         grantee=actor,
         action=action,
         purpose="medical_record_attachment_management",
-        scopes=["records.write" if action == HealthAccessAuditEvent.Action.ATTACHMENT_UPLOADED else "records.read"],
+        scopes=(
+            ["records.write"] if action == HealthAccessAuditEvent.Action.ATTACHMENT_UPLOADED
+            else ["records.security_scan"] if action in {
+                HealthAccessAuditEvent.Action.ATTACHMENT_SCAN_CLEAN,
+                HealthAccessAuditEvent.Action.ATTACHMENT_QUARANTINED,
+            }
+            else ["records.read"]
+        ),
         policy_version="health-attachment-policy-v1",
         correlation_id=context.correlation_id or "",
         details={
