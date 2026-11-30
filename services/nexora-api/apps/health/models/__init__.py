@@ -3,6 +3,7 @@ from apps.health.models.profile import HealthConsent, HealthProfile, HealthProfi
 from apps.health.models.records import MedicalRecord
 from apps.health.models.medications import Medication, MedicationDoseLog
 from apps.health.models.vitals import VitalMeasurement
+from apps.health.models.attachments import MedicalRecordAttachment
 
 __all__ = [
     "HealthAccessAuditEvent",
@@ -13,4 +14,5 @@ __all__ = [
     "Medication",
     "MedicationDoseLog",
     "VitalMeasurement",
+    "MedicalRecordAttachment",
 ]
