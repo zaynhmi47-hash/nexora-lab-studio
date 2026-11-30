@@ -128,6 +128,7 @@ class MedicalRecordRevisionListView(HealthMedicalRecordAPIView):
         record = get_accessible_record(
             actor=request.user, profile_id=profile_id, record_id=record_id, scope="records.read",
         )
+        record_medical_record_read(actor=request.user, record=record)
         revisions = get_medical_record_revisions(actor=request.user, record=record)
         return Response({"data": [
             {
