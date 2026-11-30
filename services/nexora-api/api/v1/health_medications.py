@@ -41,6 +41,13 @@ class MedicationSerializer(serializers.Serializer):
             raise serializers.ValidationError({"end_date": "Tanggal akhir tidak boleh sebelum tanggal mulai."})
         frequency = attrs.get("frequency", getattr(self.instance, "frequency", None))
         schedule_times = attrs.get("schedule_times", getattr(self.instance, "schedule_times", []))
+        expected_times = {
+            Medication.Frequency.DAILY: 1,
+            Medication.Frequency.TWICE_DAILY: 2,
+            Medication.Frequency.THREE_TIMES_DAILY: 3,
+        }.get(frequency)
+        if expected_times is not None and len(schedule_times) != expected_times:
+            raise serializers.ValidationError({"schedule_times": f"Frekuensi ini memerlukan tepat {expected_times} waktu."})
         if frequency == Medication.Frequency.CUSTOM and not schedule_times:
             raise serializers.ValidationError({"schedule_times": "Jadwal wajib untuk frekuensi khusus."})
         days_of_week = attrs.get("days_of_week", getattr(self.instance, "days_of_week", []))
