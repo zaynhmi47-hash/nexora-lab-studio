@@ -1,7 +1,7 @@
 # Nexora Health
 
 **Product status:** Approved in the Nexora ecosystem.  
-**Implementation status:** Health profiles, consent/access grants, audited medical-record APIs, private attachment metadata/upload/download endpoints, vital measurements, medication management, and initial mobile workflows for medical records, vitals and medication are implemented. The shared ClamAV adapter and bounded Health scan worker are implemented; mobile document picker, shared mobile authentication wiring, deployment configuration and production privacy controls remain in progress.
+**Implementation status:** Health profiles, consent/access grants, audited medical-record APIs, private attachment metadata/upload/download endpoints, vital measurements, medication management, and initial mobile workflows for medical records, vitals and medication are implemented. The shared ClamAV adapter, bounded Health scan worker and mobile document picker/upload workflow are implemented; shared mobile authentication wiring, deployment configuration and production privacy controls remain in progress.
 
 Nexora Health is the integrated personal and family health platform within Nexora. It brings health profiles, medical records, vital monitoring, medication support, fitness, nutrition, connected devices and carefully bounded AI assistance into one parent application.
 
@@ -58,7 +58,7 @@ Backend lives in `services/nexora-api` and reuses Nexora Core identity and authe
 Workspace: `apps/nexora-health/mobile` (Expo SDK 57 / Expo Router 57).
 
 - Health dashboard with profile creation, loading, empty/error states and pull-to-refresh.
-- Medical records screen supports private profile-scoped history and self-reported text records with event dates, source metadata and explicit unverified status. Mobile file-picker/upload UI remains disabled until the scanner worker is deployed and verified.
+- Medical records screen supports private profile-scoped history and self-reported text records with event dates, source metadata and explicit unverified status. Mobile file-picker/upload UI supports PDF/JPEG/PNG selection, 15 MB client-side precheck, upload progress and per-record scan status. Server-side validation remains authoritative; uploaded files stay inaccessible until the deployed scanner returns a clean verdict.
 - Vital monitoring screen supports manual capture and history for blood pressure, heart rate, temperature, weight, height, blood glucose and oxygen saturation.
 - Medication screen supports medication entry, schedule metadata, pause/resume, taken/skipped dose logging and dose history.
 - API base URL is configured with `EXPO_PUBLIC_NEXORA_API_URL`.
@@ -88,6 +88,6 @@ The current implementation is a development foundation, not a clinically validat
 1. Wire mobile to the canonical Nexora session provider without duplicating identity.
 2. Add reminder scheduling and notification preferences with timezone-aware delivery and consent.
 3. Extend vitals with device ingestion, received timestamps, quality flags, trend visualizations and clinically reviewed reference guidance.
-4. Deploy and monitor the shared ClamAV worker, add the mobile document picker, then implement retention/export/deletion workflows for private medical attachments.
+4. Deploy and monitor the shared ClamAV worker, validate the mobile document picker/upload on Android and iOS, then implement retention/export/deletion workflows for private medical attachments.
 5. Add family/delegate UX for consent grant, expiry and revocation.
 6. Add AI Health only after safety policy, consent boundaries and source citations are established.
