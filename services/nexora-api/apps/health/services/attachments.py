@@ -162,6 +162,34 @@ def list_record_attachments(*, actor, record: MedicalRecord):
     return attachments
 
 
+class AttachmentIntegrityError(Exception):
+    """Stored object no longer matches the immutable upload metadata."""
+
+
+def _quarantine_integrity_failure(*, attachment):
+    with transaction.atomic():
+        locked = MedicalRecordAttachment.objects.select_for_update().filter(
+            pk=attachment.pk,
+            scan_status=MedicalRecordAttachment.ScanStatus.CLEAN,
+            deleted_at__isnull=True,
+        ).select_related("profile").first()
+        if locked is None:
+            return
+        locked.scan_status = MedicalRecordAttachment.ScanStatus.QUARANTINED
+        locked.scanned_at = timezone.now()
+        locked.scanner_name = "integrity-check"
+        locked.scan_result_code = "DOWNLOAD_INTEGRITY_MISMATCH"
+        locked.save(update_fields=("scan_status", "scanned_at", "scanner_name", "scan_result_code", "updated_at"))
+        _audit(
+            actor=None,
+            actor_kind="system",
+            actor_label="integrity-check",
+            profile=locked.profile,
+            action=HealthAccessAuditEvent.Action.ATTACHMENT_QUARANTINED,
+            attachment=locked,
+        )
+
+
 def download_medical_attachment(*, actor, attachment: MedicalRecordAttachment) -> bytes:
     if attachment.scan_status != MedicalRecordAttachment.ScanStatus.CLEAN:
         from rest_framework.exceptions import PermissionDenied
@@ -171,6 +199,9 @@ def download_medical_attachment(*, actor, attachment: MedicalRecordAttachment) -
         namespace=attachment.storage_namespace,
         key=attachment.storage_key,
     ))
+    if len(content) != attachment.size_bytes or hashlib.sha256(content).hexdigest() != attachment.checksum_sha256:
+        _quarantine_integrity_failure(attachment=attachment)
+        raise AttachmentIntegrityError("Stored document failed integrity verification and was quarantined.")
     _audit(
         actor=actor,
         profile=attachment.profile,
