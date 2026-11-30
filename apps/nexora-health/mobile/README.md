@@ -19,6 +19,7 @@ pnpm --filter nexora-health-mobile start
 ## Current screens
 - Dashboard: profile creation and authorized profile listing.
 - Vital monitoring: manual measurements and history.
+- Medical records: patient-reported notes, event dates, provenance, private PDF/JPEG/PNG uploads, scan status and server-mediated access.
 - Medication: medication list, dosage/schedule metadata, pause/resume, taken/skipped dose logs and dose history.
 
-Medication schedules are persisted as profile data. Push/local notifications and timezone-aware reminder delivery are not implemented yet.
+Medical attachments remain inaccessible until the deployed ClamAV worker records a clean scan. Scanner/storage outages use exponential retry scheduling. Medication schedules are persisted as profile data. Push/local notifications and timezone-aware reminder delivery are not implemented yet.
