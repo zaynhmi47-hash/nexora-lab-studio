@@ -35,6 +35,16 @@ export interface FinanceCSVPreview {
   error_count: number;
   errors: Array<{ row: number; message: string }>;
   can_import: boolean;
+  debit_total_minor: number;
+  credit_total_minor: number;
+  net_movement_minor: number;
+  balance_check: null | {
+    opening_balance_minor: number;
+    closing_balance_minor: number;
+    expected_closing_balance_minor: number;
+    difference_minor: number;
+    is_balanced: boolean;
+  };
 }
 
 export interface FinanceReconciliationCandidate {
