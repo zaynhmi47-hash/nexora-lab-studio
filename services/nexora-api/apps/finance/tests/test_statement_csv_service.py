@@ -90,6 +90,18 @@ class FinanceStatementCSVServiceTests(SimpleTestCase):
         self.assertEqual(result["error_count"], 1)
         self.assertEqual(result["errors"][0]["row"], 2)
 
+    def test_preview_reports_extra_csv_columns_as_row_errors(self):
+        csv_text = "Tanggal,Nominal,Jenis\\n29/11/2026,1000,Debit,unexpected-value\\n"
+        result = FinanceStatementCSVService.preview(
+            csv_text=csv_text,
+            mapping={"date": "Tanggal", "amount": "Nominal", "direction": "Jenis"},
+        )
+        self.assertFalse(result["can_import"])
+        self.assertEqual(result["valid_count"], 0)
+        self.assertEqual(result["error_count"], 1)
+        self.assertEqual(result["errors"][0]["row"], 2)
+        self.assertIn("more values", result["errors"][0]["message"])
+
     def test_preview_rejects_missing_required_mapping(self):
         with self.assertRaises(ValidationError):
             FinanceStatementCSVService.preview(
