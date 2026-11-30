@@ -164,6 +164,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     }
     throw new Error(`Permintaan gagal (HTTP ${response.status}).`);
   }
+  if (response.status === 204 || response.status === 202) return undefined as T;
   const body = (await response.json()) as ApiEnvelope<T>;
   return body.data;
 }
