@@ -5,7 +5,7 @@ import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, T
 import type { WorkDetail } from '@/services/catalog';
 import { getNexverseApiErrorMessage, getPublishedDocument, getWorkDetail } from '@/services/catalog';
 import { palette } from '@/constants/theme';
-import { addBookmark, listBookmarkedWorks, removeBookmark } from '@/services/reading';
+import { addBookmark, getDocumentReadingProgress, listBookmarkedWorks, removeBookmark } from '@/services/reading';
 
 export default function WorkDetailScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
@@ -17,7 +17,7 @@ export default function WorkDetailScreen() {
   const [bookmarkMessage, setBookmarkMessage] = useState<string | null>(null);
   const [documentBusy, setDocumentBusy] = useState(false);
   const [documentMessage, setDocumentMessage] = useState<string | null>(null);
-  const [documentInfo, setDocumentInfo] = useState<{ format: 'PDF' | 'EPUB'; title: string; pageCount: number | null; sizeBytes: number } | null>(null);
+  const [documentInfo, setDocumentInfo] = useState<{ format: 'PDF' | 'EPUB'; title: string; pageCount: number | null; sizeBytes: number; resumePage: number | null } | null>(null);
 
   const load = useCallback(async () => {
     if (!slug) return;
@@ -73,12 +73,22 @@ export default function WorkDetailScreen() {
       if (!access.url || (access.format !== 'PDF' && access.format !== 'EPUB')) {
         throw new Error('Metadata atau tautan dokumen tidak valid.');
       }
+      let resumePage: number | null = null;
+      if (access.format === 'PDF' && access.documentId) {
+        try {
+          const progress = await getDocumentReadingProgress(access.documentId);
+          resumePage = progress.item?.currentPage ?? null;
+        } catch {
+          // Anonymous readers and accounts without a valid session can still open public documents.
+        }
+      }
       await Linking.openURL(access.url);
       setDocumentInfo({
         format: access.format,
         title: access.title || access.filename,
         pageCount: access.pageCount,
         sizeBytes: access.sizeBytes,
+        resumePage,
       });
       setDocumentMessage('Tautan akses berlaku 5 menit. Jika viewer gagal memuat dokumen setelah kedaluwarsa, buka kembali dari halaman cerita untuk meminta tautan baru.');
     } catch (cause) {
@@ -143,6 +153,7 @@ export default function WorkDetailScreen() {
             <Text style={styles.documentMessage}>
               {documentInfo.format} · {documentInfo.title}
               {documentInfo.pageCount ? ` · ${documentInfo.pageCount} halaman` : ''}
+              {documentInfo.resumePage ? ` · Terakhir halaman ${documentInfo.resumePage}` : ''}
               {documentInfo.sizeBytes > 0 ? ` · ${(documentInfo.sizeBytes / (1024 * 1024)).toFixed(1)} MB` : ''}
             </Text>
           ) : null}
