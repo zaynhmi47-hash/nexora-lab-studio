@@ -274,3 +274,11 @@ The OCR readiness check is an operational preflight, not a live end-to-end PDF t
 - Page bookmarks are reference markers only. Because PDF rendering still occurs in an external viewer, Nexverse cannot observe the viewer's current page, automatically update page progress, or navigate the viewer to a saved bookmark. The reader must select the saved page manually in that viewer.
 - EPUB bookmarks remain out of scope for this page-number model; EPUB requires a stable spine/CFI location contract.
 - Verification pending: run the focused Django parser tests, migration checks, mobile typecheck and Expo native build in the Codespace.
+
+
+## Idempotent PDF page bookmarks
+
+- A page bookmark is unique per account, published PDF document and page number. Repeated save requests do not create duplicate rows.
+- Saving an existing page can update its optional label; omitting the label preserves the existing label.
+- The mobile screen supports an optional 100-character label so readers can identify a saved passage without depending on viewer navigation.
+- Migration `0019` adds the database uniqueness constraint. Existing duplicate rows, if any, must be deduplicated before applying this migration; the current feature was introduced in migration `0018`, so production rollout must confirm the database has no duplicate tuples first.
