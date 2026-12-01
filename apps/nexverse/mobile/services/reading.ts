@@ -150,7 +150,11 @@ export type DocumentPageBookmark = {
 };
 
 export function getDocumentReadingProgress(documentId: string) {
-  return nexverseApiRequest<{ item: DocumentReadingProgress | null; totalPages: number }>(
+  return nexverseApiRequest<{
+    item: DocumentReadingProgress | null;
+    totalPages: number;
+    staleProgress: boolean;
+  }>(
     '/nexverse/reader/documents/' + encodeURIComponent(documentId) + '/progress/',
   );
 }
