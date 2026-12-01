@@ -51,7 +51,7 @@ class FinanceReconciliationService:
             account=account,
             amount_minor=row["amount_minor"],
             direction=row["direction"],
-            currency=row.get("currency", "IDR"),
+            currency=row.get("currency", account.currency),
             transaction_date__date=row["transaction_date"].date(),
         ).exclude(
             status=FinanceStatementLine.Status.DUPLICATE,
@@ -97,7 +97,7 @@ class FinanceReconciliationService:
                 "transaction_date": transaction_date,
                 "direction": row["direction"],
                 "amount_minor": row["amount_minor"],
-                "currency": row.get("currency", "IDR"),
+                "currency": row.get("currency", locked_account.currency),
                 "description": row.get("description", ""),
                 "reference": row.get("reference", ""),
             })
