@@ -369,3 +369,77 @@ class NexverseReadingBookmark(AuditableBaseModel):
 
     def __str__(self) -> str:
         return f"{self.user_id}:{self.chapter_id}:{self.position_chars}"
+
+
+class NexverseDocumentReadingProgress(AuditableBaseModel):
+    user = models.ForeignKey(
+        NexoraUser, on_delete=models.CASCADE, related_name="nexverse_document_progress"
+    )
+    work = models.ForeignKey(
+        NexverseWork, on_delete=models.CASCADE, related_name="document_reading_progress"
+    )
+    document = models.ForeignKey(
+        NexverseUploadSession, on_delete=models.CASCADE, related_name="document_reading_progress"
+    )
+    current_page = models.PositiveSmallIntegerField(default=1)
+    total_pages = models.PositiveSmallIntegerField()
+    progress_percent = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        db_table = "nexverse_document_reading_progress"
+        constraints = [
+            models.UniqueConstraint(
+                fields=("user", "document"), name="nex_doc_progress_user_doc_uniq"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(current_page__gte=1),
+                name="nex_doc_progress_page_positive",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(total_pages__gte=1),
+                name="nex_doc_progress_total_positive",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(current_page__lte=models.F("total_pages")),
+                name="nex_doc_progress_page_lte_total",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(progress_percent__gte=0, progress_percent__lte=100),
+                name="nex_doc_progress_percent_range",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=("user", "updated_at"), name="nex_doc_progress_user_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.user_id}:{self.document_id}:{self.current_page}"
+
+
+class NexverseDocumentPageBookmark(AuditableBaseModel):
+    user = models.ForeignKey(
+        NexoraUser, on_delete=models.CASCADE, related_name="nexverse_document_page_bookmarks"
+    )
+    work = models.ForeignKey(
+        NexverseWork, on_delete=models.CASCADE, related_name="document_page_bookmarks"
+    )
+    document = models.ForeignKey(
+        NexverseUploadSession, on_delete=models.CASCADE, related_name="page_bookmarks"
+    )
+    page_number = models.PositiveSmallIntegerField()
+    label = models.CharField(max_length=100, blank=True)
+
+    class Meta:
+        db_table = "nexverse_document_page_bookmarks"
+        indexes = [
+            models.Index(fields=("user", "document", "page_number"), name="nex_doc_bm_user_doc_page_idx"),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(page_number__gte=1),
+                name="nex_doc_bm_page_positive",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.user_id}:{self.document_id}:{self.page_number}"
