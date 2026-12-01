@@ -20,6 +20,7 @@ export default function WorkDetailScreen() {
   const [documentInfo, setDocumentInfo] = useState<{ documentId: string | null; format: 'PDF' | 'EPUB'; title: string; pageCount: number | null; sizeBytes: number; resumePage: number | null } | null>(null);
   const [pageBookmarks, setPageBookmarks] = useState<DocumentPageBookmark[]>([]);
   const [pageBookmarkInput, setPageBookmarkInput] = useState('');
+  const [pageBookmarkLabel, setPageBookmarkLabel] = useState('');
   const [pageBookmarkBusy, setPageBookmarkBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -120,10 +121,11 @@ export default function WorkDetailScreen() {
     setPageBookmarkBusy(true);
     setDocumentMessage(null);
     try {
-      await createDocumentPageBookmark(documentInfo.documentId, { pageNumber });
+      await createDocumentPageBookmark(documentInfo.documentId, { pageNumber, label: pageBookmarkLabel.trim() });
       const refreshed = await listDocumentPageBookmarks(documentInfo.documentId);
       setPageBookmarks(refreshed.items);
       setPageBookmarkInput('');
+      setPageBookmarkLabel('');
       setDocumentMessage('Penanda halaman tersimpan di akun Nexora. Buka viewer dan pilih halaman tersebut secara manual.');
     } catch (cause) {
       setDocumentMessage(cause instanceof Error ? cause.message : 'Penanda halaman gagal disimpan.');
@@ -218,6 +220,15 @@ export default function WorkDetailScreen() {
                   placeholderTextColor={palette.muted}
                   style={styles.pageBookmarkInput}
                   accessibilityLabel="Nomor halaman PDF"
+                />
+                <TextInput
+                  value={pageBookmarkLabel}
+                  onChangeText={setPageBookmarkLabel}
+                  maxLength={100}
+                  placeholder="Label (opsional)"
+                  placeholderTextColor={palette.muted}
+                  style={styles.pageBookmarkInput}
+                  accessibilityLabel="Label penanda halaman PDF"
                 />
                 <Pressable onPress={() => void savePageBookmark()} disabled={pageBookmarkBusy} style={styles.pageBookmarkSave}>
                   <Text style={styles.pageBookmarkSaveText}>{pageBookmarkBusy ? 'Menyimpan…' : 'Simpan'}</Text>
