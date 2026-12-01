@@ -4,9 +4,11 @@ from apps.finance.api.account_transaction_views import FinanceAccountTransaction
 from apps.finance.api.ledger_views import FinanceAccountJournalAPIView, FinanceAccountLedgerAPIView, FinanceAccountTrialBalanceAPIView
 from apps.finance.api.financial_report_views import FinanceBalanceSheetAPIView, FinanceCashFlowAPIView, FinanceIncomeStatementAPIView
 from apps.finance.api.reversal_views import FinanceTransactionReversalAPIView
+from apps.finance.api.exchange_rate_views import FinanceAccountExchangeRateAPIView
 from apps.finance.api.reconciliation_views import FinanceAutoReconcileAPIView, FinanceManualReconcileAPIView, FinanceReconciliationAPIView, FinanceReconciliationEventsAPIView, FinanceStatementCSVImportAPIView, FinanceStatementCSVPreviewAPIView, FinanceStatementImportCancelAPIView, FinanceStatementOFXPreviewAPIView, FinanceStatementOFXImportAPIView
 
 urlpatterns = [
+    path("<uuid:account_id>/exchange-rates/", FinanceAccountExchangeRateAPIView.as_view(), name="finance-account-exchange-rates"),
     path("<uuid:account_id>/transactions/", FinanceAccountTransactionAPIView.as_view(), name="finance-account-transactions"),
     path("<uuid:account_id>/transactions/<uuid:transaction_id>/reverse/", FinanceTransactionReversalAPIView.as_view(), name="finance-transaction-reversal"),
     path("<uuid:account_id>/ledger-accounts/", FinanceAccountLedgerAPIView.as_view(), name="finance-account-ledger-accounts"),
