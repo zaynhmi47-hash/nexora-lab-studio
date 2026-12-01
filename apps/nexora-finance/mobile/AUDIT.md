@@ -65,3 +65,15 @@
 - Frontend isolated workspace passed. Nexverse mobile typecheck failed separately; Dignity, Dating, Nexora Core, and Nexora Muslim typechecks passed in the same run. Nexora Office web was still running at the last status check.
 - The complete monorepo CI is therefore not green. Finance-specific checks observed in this run passed, but a fresh full run is still needed after the final backend reconciliation-default and CSV non-finite hardening commits.
 - FX-rate snapshots, base/reporting-currency consolidation, and cross-currency transfers remain explicitly out of scope for this foundation increment.
+
+
+### Stage 13 — Multi-currency foundation and FX snapshots (in progress)
+- Supports 23 currencies with explicit minor-unit exponents, including zero-, two-, and three-decimal currencies.
+- Finance accounts select one currency; account-linked transactions and statement lines are validated against that account currency.
+- CSV and OFX/QFX statement imports normalize major-unit decimal amounts to integer minor units using the selected account currency. OFX currency is checked against the account before import.
+- Account activity, manual statement entry, and financial reports use shared currency formatting/parsing. Reports are calculated within one account currency; no cross-account currency aggregation is performed.
+- Internal transfers remain same-currency only. Cross-currency transfers are rejected until FX conversion legs and balanced journals are implemented.
+- Added immutable, timestamped FinanceExchangeRate snapshots with source/reference metadata, positive-rate and distinct-currency constraints, and migration 0012_finance_exchange_rate.py.
+- Added FinanceExchangeRateService to record quotes and resolve the latest quote at or before a requested time. It does not fetch market rates, infer inverse rates, or silently use stale quotes when a max-age bound is supplied.
+- Added tests for historical rate resolution, same-currency identity rates, missing inverse pairs, stale-rate rejection, invalid/non-finite rates, timezone-aware observations, and immutable snapshots.
+- Pending: run backend tests, Django checks, migration consistency/application, Ruff, and Finance mobile typecheck on the latest head. FX snapshots are not yet attached to transactions or used to post converted amounts; consolidated base-currency reporting and cross-currency transfers remain disabled.
