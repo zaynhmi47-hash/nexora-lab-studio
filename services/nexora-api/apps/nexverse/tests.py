@@ -14,7 +14,7 @@ from .assets import NexverseUploadSession
 from .asset_processing import AssetValidationError, inspect_asset
 from .manuscript_pipeline import extract_chapter_proposals
 from .malware_scanner import MalwareDetected, MalwareScannerUnavailable, scan_upload_bytes
-from .models import NexverseAssetProcessingJob, NexverseAuthor, NexverseChapter, NexverseModerator, NexverseWork
+from .models import NexverseAssetProcessingJob, NexverseAuthor, NexverseChapter, NexverseModerator, NexverseReadingBookmark, NexverseWork
 from .processing_worker import process_pending_nexverse_asset_jobs, refresh_nexverse_job_lease
 from .manuscript_extraction_worker import process_pending_nexverse_manuscript_extractions, refresh_nexverse_extraction_lease
 from .processing_jobs import NexverseManuscriptExtractionJob
@@ -1355,3 +1355,96 @@ class NexverseOCRReadinessCommandTests(SimpleTestCase):
         report = json.loads(output.getvalue())
         self.assertFalse(report["ready"])
         self.assertFalse(report["tesseractAvailable"])
+
+
+class NexverseReaderPositionBookmarkTests(APITestCase):
+    def setUp(self):
+        self.user = NexoraUser.objects.create(
+            email="reader-bookmark@example.test",
+            status=NexoraUser.Status.ACTIVE,
+        )
+        author = NexverseAuthor.objects.create(
+            user=self.user,
+            slug="reader-bookmark-author",
+            pen_name="Reader Bookmark Author",
+        )
+        self.work = NexverseWork.objects.create(
+            author=author,
+            slug="reader-bookmark-work",
+            title="Reader Bookmark Work",
+            status=NexverseWork.Status.PUBLISHED,
+            review_status=NexverseWork.ReviewStatus.APPROVED,
+            visibility=NexverseWork.Visibility.PUBLIC,
+        )
+        self.free_chapter = NexverseChapter.objects.create(
+            work=self.work,
+            chapter_number=1,
+            slug="free-chapter",
+            title="Free Chapter",
+            content="0123456789" * 20,
+            is_free_preview=True,
+            status=NexverseChapter.Status.PUBLISHED,
+        )
+        self.paid_chapter = NexverseChapter.objects.create(
+            work=self.work,
+            chapter_number=2,
+            slug="paid-chapter",
+            title="Paid Chapter",
+            content="Private premium chapter body.",
+            is_free_preview=False,
+            status=NexverseChapter.Status.PUBLISHED,
+        )
+        self.client.force_authenticate(user=self.user)
+        self.endpoint = "/api/v1/nexverse/reader/position-bookmarks/"
+
+    def test_reader_can_save_list_and_delete_a_position_bookmark(self):
+        created = self.client.post(
+            self.endpoint,
+            {"chapterId": str(self.free_chapter.id), "positionChars": 42, "label": "Kutipan penting"},
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201)
+        item_id = created.data["id"]
+
+        listed = self.client.get(self.endpoint)
+        self.assertEqual(listed.status_code, 200)
+        self.assertEqual(len(listed.data["items"]), 1)
+        self.assertEqual(listed.data["items"][0]["positionChars"], 42)
+        self.assertEqual(listed.data["items"][0]["label"], "Kutipan penting")
+
+        deleted = self.client.delete(self.endpoint + item_id + "/")
+        self.assertEqual(deleted.status_code, 200)
+        self.assertFalse(NexverseReadingBookmark.objects.filter(pk=item_id).exists())
+
+    def test_reader_cannot_bookmark_unentitled_paid_chapter(self):
+        response = self.client.post(
+            self.endpoint,
+            {"chapterId": str(self.paid_chapter.id), "positionChars": 4},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(NexverseReadingBookmark.objects.exists())
+
+    def test_reader_bookmark_rejects_position_beyond_chapter_length(self):
+        response = self.client.post(
+            self.endpoint,
+            {"chapterId": str(self.free_chapter.id), "positionChars": 9999},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_reader_cannot_delete_another_accounts_bookmark(self):
+        bookmark = NexverseReadingBookmark.objects.create(
+            user=self.user,
+            work=self.work,
+            chapter=self.free_chapter,
+            position_chars=8,
+        )
+        other = NexoraUser.objects.create(
+            email="reader-bookmark-other@example.test",
+            status=NexoraUser.Status.ACTIVE,
+        )
+        self.client.force_authenticate(user=other)
+        response = self.client.delete(self.endpoint + str(bookmark.id) + "/")
+        self.assertEqual(response.status_code, 404)
+        self.assertTrue(NexverseReadingBookmark.objects.filter(pk=bookmark.id).exists())
