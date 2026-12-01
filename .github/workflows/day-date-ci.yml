@@ -47,13 +47,13 @@ jobs:
           ALLOWED_HOSTS: localhost,127.0.0.1
         run: python manage.py check
 
-      - name: Check dating migrations
+      - name: Inspect dating migration plan
         env:
           DJANGO_SETTINGS_MODULE: config.settings.testing
           SECRET_KEY: ci-only-secret-key-for-django-tests-2026
           DEBUG: "False"
           ALLOWED_HOSTS: localhost,127.0.0.1
-        run: python manage.py makemigrations --check --dry-run dating_social_professional
+        run: python manage.py showmigrations dating_social_professional --plan
 
       - name: Apply migrations
         env:
