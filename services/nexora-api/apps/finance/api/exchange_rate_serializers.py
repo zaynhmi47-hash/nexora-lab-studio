@@ -5,6 +5,9 @@ from apps.finance.models import FinanceExchangeRate
 
 
 class FinanceExchangeRateSerializer(serializers.ModelSerializer):
+    account_id = serializers.UUIDField(read_only=True)
+    recorded_by_id = serializers.UUIDField(read_only=True, allow_null=True)
+
     class Meta:
         model = FinanceExchangeRate
         fields = (
