@@ -550,3 +550,15 @@ Approved PDF/EPUB editions are delivered through short-lived signed URLs after p
 - Added backend tests for create/list/delete, premium chapter denial, out-of-range offsets and cross-account deletion denial.
 - Character offsets are proportional reading positions, not PDF page coordinates. PDF/EPUB viewer page synchronization is still not implemented.
 - Django tests, migration checks, mobile typecheck, Expo diagnostics and Android build have not been executed in this environment. Overall Nexverse estimate remains **34%** pending runtime verification.
+
+
+## Engineering Update — Published document metadata contract
+
+**Date:** 1 December 2026  
+**Branch:** `main`
+
+- Published PDF/EPUB access now returns the server-inspected format, sanitized document title, validated PDF page count (when available), and uploaded byte size alongside the five-minute signed URL.
+- Page count is accepted only from the backend's asset inspection metadata and only when it is an integer between 1 and 500. EPUB page count is reported as unavailable rather than guessed.
+- Mobile validates the returned URL/format before handing off to the installed document viewer and displays the document metadata plus a clear expiry/reopen instruction.
+- This is a delivery/metadata foundation, not an embedded reader. Native PDF/EPUB rendering, page-level progress/bookmarks and offline document access remain outstanding.
+- Added/updated a focused API regression assertion for PDF metadata. Django tests, migration checks, mobile typecheck, Expo diagnostics and Android build were not executed in this environment. Overall progress remains **34%** pending runtime verification.
