@@ -106,3 +106,45 @@ class FinanceExchangeRateServiceTests(TestCase):
                 observed_at=timezone.now().replace(tzinfo=None),
                 source="manual",
             )
+
+    def test_converts_minor_units_using_source_and_target_currency_exponents(self):
+        FinanceExchangeRateService.record_rate(
+            base_currency="USD",
+            quote_currency="IDR",
+            rate="15800",
+            observed_at=timezone.now(),
+            source="manual treasury quote",
+        )
+        result = FinanceExchangeRateService.convert_minor_amount(
+            amount_minor=1250,
+            base_currency="USD",
+            quote_currency="IDR",
+        )
+        self.assertEqual(result["base_amount_minor"], 1250)
+        self.assertEqual(result["quote_amount_minor"], 197500)
+        self.assertEqual(result["rounding_difference_minor"], "0")
+
+    def test_conversion_rounds_target_minor_units_half_up_and_reports_rounding(self):
+        FinanceExchangeRateService.record_rate(
+            base_currency="USD",
+            quote_currency="JPY",
+            rate="150.5",
+            observed_at=timezone.now(),
+            source="manual",
+        )
+        result = FinanceExchangeRateService.convert_minor_amount(
+            amount_minor=1,
+            base_currency="USD",
+            quote_currency="JPY",
+        )
+        self.assertEqual(result["quote_amount_minor"], 2)
+        self.assertEqual(result["rounding_difference_minor"], "0.495")
+
+    def test_conversion_rejects_zero_or_non_integer_minor_units(self):
+        for amount in (0, -1, 1.5, True):
+            with self.subTest(amount=amount), self.assertRaises(ValidationError):
+                FinanceExchangeRateService.convert_minor_amount(
+                    amount_minor=amount,
+                    base_currency="USD",
+                    quote_currency="IDR",
+                )
