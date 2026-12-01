@@ -76,3 +76,24 @@ class AccountTransactionTests(TestCase):
                 owner_user=self.user, direction="expense", amount_minor=1000,
                 category="Food", occurred_at=self.occurred_at,
             )
+
+    def test_account_transaction_must_use_the_accounts_currency(self):
+        usd_account = FinanceAccount.objects.create(
+            ownership_type="personal", owner_user=self.user, name="USD Wallet", currency="USD",
+        )
+        with self.assertRaises(ValidationException):
+            FinanceTransactionService.create_transaction(
+                owner_user=self.user, account=usd_account, direction="expense",
+                amount_minor=1250, currency="IDR", category="Food", occurred_at=self.occurred_at,
+            )
+
+    def test_account_transaction_accepts_matching_non_idr_currency(self):
+        usd_account = FinanceAccount.objects.create(
+            ownership_type="personal", owner_user=self.user, name="USD Wallet", currency="USD",
+        )
+        record = FinanceTransactionService.create_transaction(
+            owner_user=self.user, account=usd_account, direction="expense",
+            amount_minor=1250, currency="USD", category="Food", occurred_at=self.occurred_at,
+        )
+        self.assertEqual(record.currency, "USD")
+        self.assertEqual(record.amount_minor, 1250)
