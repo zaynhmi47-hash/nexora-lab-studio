@@ -580,3 +580,6 @@ Approved PDF/EPUB editions are delivered through short-lived signed URLs after p
 ### PDF page bookmark controls
 
 The mobile work detail now exposes account-scoped PDF page bookmarks: readers can save a manually entered page number, list saved markers and remove them. The API accepts integer page numbers only and validates the range against inspected server metadata. These markers do not synchronize with the external PDF viewer; page-change events and direct resume navigation remain blocked on selecting and integrating an embedded renderer.
+
+
+PDF page bookmarks are unique per account/document/page. Re-saving a page is idempotent and can update its optional label. The mobile detail screen supports a short optional label for each saved page.
