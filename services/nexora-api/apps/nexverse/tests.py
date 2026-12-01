@@ -1091,6 +1091,7 @@ class NexversePublishedDocumentDeliveryTests(APITestCase):
             status=NexverseUploadSession.Status.READY,
             malware_scan_status=NexverseUploadSession.MalwareScanStatus.CLEAN,
             is_published_source=True,
+            processing_metadata={"format": "PDF", "title": "Published edition", "pageCount": 12},
             expires_at=timezone.now() + timedelta(days=30),
         )
 
@@ -1105,6 +1106,10 @@ class NexversePublishedDocumentDeliveryTests(APITestCase):
         response = self.client.get("/api/v1/nexverse/works/document-work/document/")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["contentType"], "application/pdf")
+        self.assertEqual(response.data["format"], "PDF")
+        self.assertEqual(response.data["title"], "Published edition")
+        self.assertEqual(response.data["pageCount"], 12)
+        self.assertEqual(response.data["sizeBytes"], 4096)
         self.assertEqual(response.data["expiresInSeconds"], 300)
         self.assertEqual(response["Cache-Control"], "private, no-store")
         storage.create_access_reference.assert_called_once()
