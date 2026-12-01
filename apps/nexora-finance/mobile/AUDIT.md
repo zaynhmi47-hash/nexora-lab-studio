@@ -101,3 +101,14 @@
 - Added immutable snapshot serializers, validation for supported currency pairs and positive rates, plus API and service tests for account isolation and cross-user denial.
 - Mobile now has an account-specific FX history screen, manual quote recording with source/reference, and an entry point from account activity. It clearly labels quote time and does not claim to fetch live rates or enable converted transaction posting.
 - Pending: validate migration/model consistency, backend tests and Ruff, and Finance mobile typecheck. Business write-permission tests and end-to-end converted journal posting remain future work.
+
+
+#### Stage 13 validation update — 2026-12-01
+- Django deployment/system checks: passed.
+- Migration consistency (`makemigrations --check --dry-run`): passed with no model/migration drift.
+- Migration application: Finance migrations `0011`, `0012`, and `0013` applied successfully.
+- Ruff for Finance and the selected backend domains: passed after removing one unused import.
+- Backend regression run: 243 passed, 6 failed; all six failures are existing Nexverse tests. No Finance test failure was reported.
+- Finance mobile TypeScript typecheck: passed, including the new FX history screen and account navigation link.
+- Repository-wide CI remains red because of the six Nexverse backend failures and Nexverse mobile syntax/typecheck failures; Nexora Office workspace typecheck was still running at this check.
+- Stage 13 account-scoped snapshot/API/mobile implementation is functionally implemented; final CI sign-off and business-role write-permission test coverage remain outstanding. Do not merge yet.
