@@ -341,3 +341,31 @@ from .processing_jobs import (  # noqa: E402,F401
     NexverseAssetProcessingJob,
     NexverseManuscriptExtractionJob,
 )
+
+class NexverseReadingBookmark(AuditableBaseModel):
+    user = models.ForeignKey(
+        NexoraUser, on_delete=models.CASCADE, related_name="nexverse_reading_bookmarks"
+    )
+    work = models.ForeignKey(
+        NexverseWork, on_delete=models.CASCADE, related_name="reading_bookmarks"
+    )
+    chapter = models.ForeignKey(
+        NexverseChapter, on_delete=models.CASCADE, related_name="reading_bookmarks"
+    )
+    position_chars = models.PositiveIntegerField(default=0)
+    label = models.CharField(max_length=100, blank=True)
+
+    class Meta:
+        db_table = "nexverse_reading_bookmarks"
+        indexes = [
+            models.Index(fields=("user", "work", "created_at"), name="nex_read_bm_user_work_idx"),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(position_chars__gte=0),
+                name="nex_read_bm_position_nonnegative",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.user_id}:{self.chapter_id}:{self.position_chars}"
