@@ -58,3 +58,14 @@ class FinanceCurrencyServiceTests(SimpleTestCase):
         ofx = "<OFX><CURDEF>USD<BANKTRANLIST><STMTTRN><DTPOSTED>20261130<TRNAMT>1<FITID>1</BANKTRANLIST></OFX>"
         with self.assertRaises(ValidationError):
             FinanceStatementOFXService.preview(ofx_text=ofx, expected_currency="IDR")
+
+    def test_csv_preview_rejects_non_finite_amounts(self):
+        result = FinanceStatementCSVService.preview(
+            csv_text="""Date,Amount,Direction
+2026-11-30,NaN,Debit
+""",
+            mapping={"date": "Date", "amount": "Amount", "direction": "Direction"},
+            currency="USD",
+        )
+        self.assertFalse(result["can_import"])
+        self.assertEqual(result["error_count"], 1)
