@@ -6,6 +6,7 @@ import { useFinanceAccountsApi, type FinanceAccount } from '@/lib/features/accou
 import { useAccountTransactionsApi, type AccountTransaction, type AccountTransactionDirection } from '@/lib/features/accounts/accountTransactionsApi';
 import { useAccountReversalsApi } from '@/lib/features/accounts/accountReversalsApi';
 import { useTheme } from '@/lib/theme';
+import { formatMinorAmount, parseMajorAmount } from '@/lib/features/accounts/currency';
 
 export default function AccountDetailScreen() {
   const router = useRouter();
@@ -14,7 +15,7 @@ export default function AccountDetailScreen() {
   const { theme } = useTheme();
   const styles = createStyles(theme);
   const { listAccounts } = useFinanceAccountsApi();
-  const { listTransactions, createTransaction } = useAccountTransactionsApi(accountId ?? '');
+  const { listTransactions, createTransaction } = useAccountTransactionsApi(accountId ?? '', account?.currency ?? 'IDR');
   const { reverseTransaction } = useAccountReversalsApi(accountId ?? '');
   const [account, setAccount] = useState<FinanceAccount | null>(null);
   const [transactions, setTransactions] = useState<AccountTransaction[]>([]);
@@ -64,13 +65,13 @@ export default function AccountDetailScreen() {
   };
 
   const save = async () => {
-    const amountValue = Number(amount);
-    if (!Number.isSafeInteger(amountValue) || amountValue <= 0) { setError('Enter a valid positive amount in IDR.'); return; }
+    const amountValue = parseMajorAmount(amount, account?.currency ?? 'IDR');
+    if (amountValue === null) { setError('Enter a valid amount using the decimal precision for ' + (account?.currency ?? 'IDR') + '.'); return; }
     if (!category.trim()) { setError('Category is required.'); return; }
     setSaving(true); setError(null);
     try {
       const record = await createTransaction({
-        direction, amountMinor: amountValue, category: category.trim(),
+        direction, amountMinor: amountValue, currency: account?.currency ?? 'IDR', category: category.trim(),
         description: description.trim(), occurredAt: new Date().toISOString(),
       });
       setTransactions((current) => [record, ...current]);
@@ -88,8 +89,8 @@ export default function AccountDetailScreen() {
           {loading ? <View style={styles.empty}><ActivityIndicator color={theme.colors.primary} /><Text style={styles.muted}>Loading account…</Text></View> : account ? (
             <>
               <View style={styles.balanceCard}>
-                <Text style={styles.muted}>Calculated balance · IDR</Text>
-                <Text style={styles.balance}>{new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(balance)}</Text>
+                <Text style={styles.muted}>Calculated balance · {account.currency}</Text>
+                <Text style={styles.balance}>{formatMinorAmount(balance, account.currency)}</Text>
                 <Text style={styles.muted}>Calculated from posted account transactions. Not a bank-synced balance.</Text>
               </View>
               <View style={styles.toolbar}>
@@ -101,7 +102,7 @@ export default function AccountDetailScreen() {
                   <View key={item.id} style={styles.row}>
                     <View style={styles.copy}><Text style={styles.transactionTitle}>{item.category}</Text><Text style={styles.muted}>{new Date(item.occurred_at).toLocaleString()} {item.description ? '· ' + item.description : ''}</Text></View>
                     <View style={styles.transactionActions}>
-                      <Text style={[styles.amount, item.direction === 'income' ? styles.income : styles.expense]}>{item.direction === 'income' ? '+' : '−'}{new Intl.NumberFormat('id-ID').format(item.amount_minor)}</Text>
+                      <Text style={[styles.amount, item.direction === 'income' ? styles.income : styles.expense]}>{item.direction === 'income' ? '+' : '−'}{formatMinorAmount(item.amount_minor, account.currency)}</Text>
                       {item.status === 'posted' && !item.reversal_of_id && !item.is_reversed ? (
                         <Pressable disabled={reversingId === item.id} onPress={() => confirmReversal(item)}>
                           <Text style={styles.actionText}>{reversingId === item.id ? 'Reversing…' : item.metadata.transfer_type === 'internal' ? 'Reverse transfer' : 'Reverse'}</Text>
@@ -121,8 +122,8 @@ export default function AccountDetailScreen() {
           <View style={styles.segmentRow}>
             {(['expense', 'income'] as const).map((item) => <Pressable key={item} onPress={() => setDirection(item)} style={[styles.segment, direction === item && styles.segmentActive]}><Text style={[styles.segmentText, direction === item && styles.segmentTextActive]}>{item === 'expense' ? 'Expense' : 'Income'}</Text></Pressable>)}
           </View>
-          <Text style={styles.label}>Amount (IDR)</Text>
-          <TextInput value={amount} onChangeText={setAmount} keyboardType="numeric" placeholder="e.g. 50000" placeholderTextColor={theme.colors.muted} style={styles.input}/>
+          <Text style={styles.label}>Amount ({account?.currency ?? 'IDR'})</Text>
+          <TextInput value={amount} onChangeText={setAmount} keyboardType="numeric" placeholder={account?.currency === 'IDR' ? 'e.g. 50000' : account?.currency === 'KWD' ? 'e.g. 12.345' : 'e.g. 125.50'} placeholderTextColor={theme.colors.muted} style={styles.input}/>
           <Text style={styles.label}>Category</Text>
           <TextInput value={category} onChangeText={setCategory} placeholder="e.g. Groceries" placeholderTextColor={theme.colors.muted} style={styles.input}/>
           <Text style={styles.label}>Description (optional)</Text>
