@@ -4,6 +4,7 @@ import { useDatingApi } from '@/src/api/provider';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { datingColors, datingRadii, datingSpacing } from '@/src/ui/tokens';
+import { parseLocalDateTime } from '@/src/date-time';
 
 const options = [
   { id: 'coffee', title: 'Ngopi santai', icon: 'cafe-outline' as const, copy: 'Ngobrol nyaman tanpa terburu-buru.' },
@@ -49,8 +50,8 @@ export default function DatePlannerScreen() {
   const refreshPlanner = () => queryClient.invalidateQueries({ queryKey: ['dating', 'date-plans'] });
   const createPlan = useMutation({
     mutationFn: () => {
-      const start = new Date(date + 'T' + time);
-      if (!Number.isFinite(start.getTime())) throw new Error('Tanggal atau waktu tidak valid.');
+      const start = parseLocalDateTime(date, time);
+      if (!start || start.getTime() <= Date.now()) throw new Error('Tanggal atau waktu tidak valid. Pilih jadwal mendatang dengan format yang benar.');
       return api.createDatePlan({
         match: selectedMatchId,
         activity,
@@ -86,8 +87,8 @@ export default function DatePlannerScreen() {
   });
   const proposeReschedule = useMutation({
     mutationFn: () => {
-      const start = new Date(rescheduleDate + 'T' + rescheduleTime);
-      if (!Number.isFinite(start.getTime()) || start.getTime() <= Date.now() || !reschedulePlace.trim()) throw new Error('Isi tanggal, waktu mendatang, dan tempat baru.');
+      const start = parseLocalDateTime(rescheduleDate, rescheduleTime);
+      if (!start || start.getTime() <= Date.now() || !reschedulePlace.trim()) throw new Error('Isi tanggal kalender yang valid, waktu mendatang, dan tempat baru.');
       return api.proposeDatePlanReschedule(reschedulePlanId, { starts_at: start.toISOString(), timezone_name: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Makassar', location_name: reschedulePlace.trim(), notes: rescheduleNotes.trim() });
     },
     onSuccess: () => { setReschedulePlanId(''); setRescheduleDate(''); setRescheduleTime(''); setReschedulePlace(''); setRescheduleNotes(''); refreshPlanner(); },
@@ -101,8 +102,8 @@ export default function DatePlannerScreen() {
   const review = () => {
     if (!selectedMatchId) { Alert.alert('Pilih pasangan', 'Pilih match yang akan menerima undangan.'); return; }
     if (!date.trim() || !time.trim() || !place.trim()) { Alert.alert('Lengkapi rencana', 'Isi tanggal, waktu, dan tempat terlebih dahulu.'); return; }
-    const start = new Date(date + 'T' + time);
-    if (!Number.isFinite(start.getTime()) || start.getTime() <= Date.now()) { Alert.alert('Periksa jadwal', 'Pilih tanggal dan waktu di masa mendatang.'); return; }
+    const start = parseLocalDateTime(date, time);
+    if (!start || start.getTime() <= Date.now()) { Alert.alert('Periksa jadwal', 'Gunakan tanggal kalender valid (YYYY-MM-DD), waktu 24 jam (HH:MM), dan pilih waktu di masa mendatang.'); return; }
     setShowPreview(true);
   };
   const planItems = plansQuery.data?.items ?? [];
