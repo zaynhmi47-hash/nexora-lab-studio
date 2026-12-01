@@ -310,6 +310,22 @@ class NexverseReadingBookmarkDetailView(APIView):
         return Response({"deleted": True, "id": str(bookmark_id)})
 
 
+def _parse_document_page_number(value):
+    """Accept integer JSON values or digit-only strings; reject booleans and floats."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str):
+        normalized = value.strip()
+        if normalized.isdecimal():
+            try:
+                return int(normalized)
+            except ValueError:
+                return None
+    return None
+
+
 def _document_page_count(document):
     metadata = document.processing_metadata if isinstance(document.processing_metadata, dict) else {}
     value = metadata.get("pageCount")
@@ -390,12 +406,8 @@ class NexverseDocumentReadingProgressView(APIView):
 
     def put(self, request, document_id):
         document, page_count = _readable_pdf_document(request.user, document_id)
-        raw_page = request.data.get("currentPage")
-        if isinstance(raw_page, bool):
-            return Response({"detail": "currentPage must be an integer."}, status=status.HTTP_400_BAD_REQUEST)
-        try:
-            current_page = int(raw_page)
-        except (TypeError, ValueError):
+        current_page = _parse_document_page_number(request.data.get("currentPage"))
+        if current_page is None:
             return Response({"detail": "currentPage must be an integer."}, status=status.HTTP_400_BAD_REQUEST)
         if not 1 <= current_page <= page_count:
             return Response(
@@ -436,14 +448,12 @@ class NexverseDocumentPageBookmarkListCreateView(APIView):
 
     def post(self, request, document_id):
         document, page_count = _readable_pdf_document(request.user, document_id)
-        raw_page = request.data.get("pageNumber")
+        page_number = _parse_document_page_number(request.data.get("pageNumber"))
         label = request.data.get("label", "")
-        if isinstance(raw_page, bool) or not isinstance(label, str) or len(label) > 100:
-            return Response({"detail": "Page number or label is invalid."}, status=status.HTTP_400_BAD_REQUEST)
-        try:
-            page_number = int(raw_page)
-        except (TypeError, ValueError):
+        if page_number is None:
             return Response({"detail": "pageNumber must be an integer."}, status=status.HTTP_400_BAD_REQUEST)
+        if not isinstance(label, str) or len(label) > 100:
+            return Response({"detail": "Page number or label is invalid."}, status=status.HTTP_400_BAD_REQUEST)
         if not 1 <= page_number <= page_count:
             return Response({"detail": "pageNumber is outside the published PDF page range."}, status=status.HTTP_400_BAD_REQUEST)
         item = NexverseDocumentPageBookmark.objects.create(
