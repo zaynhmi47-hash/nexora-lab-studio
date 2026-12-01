@@ -79,6 +79,8 @@ class FinanceStatementCSVService:
             raise ValueError("Amount is not a valid number.") from exc
         if negative:
             amount = -amount
+        if not amount.is_finite():
+            raise ValueError("Amount must be finite.")
         if amount < 0 or (amount == 0 and not allow_zero):
             raise ValueError("Amount must be greater than zero.")
         try:
