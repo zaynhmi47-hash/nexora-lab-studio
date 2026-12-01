@@ -17,7 +17,7 @@ export default function WorkDetailScreen() {
   const [bookmarkMessage, setBookmarkMessage] = useState<string | null>(null);
   const [documentBusy, setDocumentBusy] = useState(false);
   const [documentMessage, setDocumentMessage] = useState<string | null>(null);
-  const [documentInfo, setDocumentInfo] = useState<{ documentId: string | null; format: 'PDF' | 'EPUB'; title: string; pageCount: number | null; sizeBytes: number; resumePage: number | null } | null>(null);
+  const [documentInfo, setDocumentInfo] = useState<{ documentId: string | null; format: 'PDF' | 'EPUB'; title: string; pageCount: number | null; sizeBytes: number; resumePage: number | null; staleProgress: boolean } | null>(null);
   const [pageBookmarks, setPageBookmarks] = useState<DocumentPageBookmark[]>([]);
   const [pageBookmarkInput, setPageBookmarkInput] = useState('');
   const [pageBookmarkLabel, setPageBookmarkLabel] = useState('');
@@ -78,6 +78,7 @@ export default function WorkDetailScreen() {
         throw new Error('Metadata atau tautan dokumen tidak valid.');
       }
       let resumePage: number | null = null;
+      let staleProgress = false;
       let savedPageBookmarks: DocumentPageBookmark[] = [];
       if (access.format === 'PDF' && access.documentId) {
         try {
@@ -86,6 +87,7 @@ export default function WorkDetailScreen() {
             listDocumentPageBookmarks(access.documentId).catch(() => null),
           ]);
           resumePage = progress?.item?.currentPage ?? null;
+          staleProgress = progress?.staleProgress === true;
           savedPageBookmarks = bookmarks?.items ?? [];
         } catch {
           // Anonymous readers and accounts without a valid session can still open public documents.
@@ -101,6 +103,7 @@ export default function WorkDetailScreen() {
         pageCount: access.pageCount,
         sizeBytes: access.sizeBytes,
         resumePage,
+        staleProgress,
       });
       setDocumentMessage('Tautan akses berlaku 5 menit. Jika viewer gagal memuat dokumen setelah kedaluwarsa, buka kembali dari halaman cerita untuk meminta tautan baru.');
     } catch (cause) {
@@ -203,6 +206,7 @@ export default function WorkDetailScreen() {
               {documentInfo.format} · {documentInfo.title}
               {documentInfo.pageCount ? ` · ${documentInfo.pageCount} halaman` : ''}
               {documentInfo.resumePage ? ` · Terakhir halaman ${documentInfo.resumePage}` : ''}
+              {documentInfo.staleProgress ? ' · Posisi baca lama tidak berlaku; mulai dari halaman yang valid' : ''}
               {documentInfo.sizeBytes > 0 ? ` · ${(documentInfo.sizeBytes / (1024 * 1024)).toFixed(1)} MB` : ''}
             </Text>
           ) : null}
