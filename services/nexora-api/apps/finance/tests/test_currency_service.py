@@ -27,9 +27,16 @@ class FinanceCurrencyServiceTests(SimpleTestCase):
         with self.assertRaises(ValueError):
             normalize_currency("XXX")
 
+    def test_minor_unit_conversion_rejects_non_finite_amounts(self):
+        for value in ("NaN", "Infinity", "-Infinity"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                decimal_to_minor(value, "USD")
+
     def test_csv_preview_converts_decimal_amounts_to_minor_units(self):
         result = FinanceStatementCSVService.preview(
-            csv_text="Date,Amount,Direction\\n2026-11-30,12.50,Debit\\n",
+            csv_text="""Date,Amount,Direction
+2026-11-30,12.50,Debit
+""",
             mapping={"date": "Date", "amount": "Amount", "direction": "Direction"},
             currency="USD",
         )
