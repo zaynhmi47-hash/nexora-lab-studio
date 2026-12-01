@@ -562,3 +562,16 @@ Approved PDF/EPUB editions are delivered through short-lived signed URLs after p
 - Mobile validates the returned URL/format before handing off to the installed document viewer and displays the document metadata plus a clear expiry/reopen instruction.
 - This is a delivery/metadata foundation, not an embedded reader. Native PDF/EPUB rendering, page-level progress/bookmarks and offline document access remain outstanding.
 - Added/updated a focused API regression assertion for PDF metadata. Django tests, migration checks, mobile typecheck, Expo diagnostics and Android build were not executed in this environment. Overall progress remains **34%** pending runtime verification.
+
+
+## Engineering Update — PDF page progress and bookmarks foundation
+
+**Date:** 1 December 2026  
+**Branch:** `main`
+
+- Added `NexverseDocumentReadingProgress` and `NexverseDocumentPageBookmark` with user/document ownership, page-range constraints, unique progress per user/source, and indexed lookups.
+- Added authenticated API endpoints for PDF page progress and page bookmarks. The backend derives page count from the scanned/published asset metadata, validates every page, and calculates progress percentage server-side.
+- Document page state is only available when the source is published, ready, malware-clean, and the reader can access every published chapter. Bookmark deletion is owner-scoped.
+- Added mobile API service contracts for reading progress and page bookmarks. They are not wired to an embedded viewer yet because the current app still opens the document externally.
+- EPUB page progress is intentionally not represented as page numbers; it needs EPUB CFI/spine-location semantics once the renderer is selected.
+- Added regression tests for page progress, invalid page range, page bookmarks, cross-account deletion and entitlement denial. Tests/migrations/typecheck/native build have not been executed here. Overall estimate remains **34%** pending runtime verification.
