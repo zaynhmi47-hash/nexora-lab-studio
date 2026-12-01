@@ -1166,6 +1166,20 @@ class NexversePublishedDocumentDeliveryTests(APITestCase):
         response = self.client.put(endpoint, {"currentPage": 13}, format="json")
         self.assertEqual(response.status_code, 400)
 
+    def test_pdf_page_progress_hides_stale_position_when_page_count_changes(self):
+        self.client.force_authenticate(user=self.user)
+        endpoint = f"/api/v1/nexverse/reader/documents/{self.document.id}/progress/"
+        saved = self.client.put(endpoint, {"currentPage": 10}, format="json")
+        self.assertEqual(saved.status_code, 200)
+        self.document.processing_metadata = {"format": "PDF", "title": "Published edition", "pageCount": 8}
+        self.document.save(update_fields=("processing_metadata", "updated_at"))
+
+        refreshed = self.client.get(endpoint)
+        self.assertEqual(refreshed.status_code, 200)
+        self.assertIsNone(refreshed.data["item"])
+        self.assertEqual(refreshed.data["totalPages"], 8)
+        self.assertTrue(refreshed.data["staleProgress"])
+
     def test_pdf_page_bookmark_is_owner_scoped_and_range_checked(self):
         self.client.force_authenticate(user=self.user)
         endpoint = f"/api/v1/nexverse/reader/documents/{self.document.id}/page-bookmarks/"
@@ -1200,6 +1214,19 @@ class NexversePublishedDocumentDeliveryTests(APITestCase):
         endpoint = f"/api/v1/nexverse/reader/documents/{self.document.id}/page-bookmarks/"
         response = self.client.post(endpoint, {"pageNumber": 13}, format="json")
         self.assertEqual(response.status_code, 400)
+
+    def test_pdf_page_bookmark_list_excludes_pages_outside_updated_metadata(self):
+        self.client.force_authenticate(user=self.user)
+        endpoint = f"/api/v1/nexverse/reader/documents/{self.document.id}/page-bookmarks/"
+        self.client.post(endpoint, {"pageNumber": 7}, format="json")
+        self.client.post(endpoint, {"pageNumber": 11}, format="json")
+        self.document.processing_metadata = {"format": "PDF", "title": "Published edition", "pageCount": 8}
+        self.document.save(update_fields=("processing_metadata", "updated_at"))
+
+        listed = self.client.get(endpoint)
+        self.assertEqual(listed.status_code, 200)
+        self.assertEqual([item["pageNumber"] for item in listed.data["items"]], [7])
+        self.assertEqual(listed.data["totalPages"], 8)
 
     def test_pdf_page_progress_denied_without_full_document_entitlement(self):
         self.chapter.is_free_preview = False
