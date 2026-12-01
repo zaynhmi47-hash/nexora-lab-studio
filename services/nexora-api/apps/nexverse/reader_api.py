@@ -16,6 +16,7 @@ from .models import (
     NexverseEntitlement,
     NexverseChapter,
     NexverseReadingProgress,
+    NexverseReadingBookmark,
     NexversePurchase,
     NexverseWork,
 )
@@ -202,3 +203,105 @@ class NexverseBookmarkDetailView(APIView):
         return Response(
             {"bookmarked": False, "deleted": bool(deleted), "workId": str(work.id)}
         )
+
+
+class NexverseReadingBookmarkListCreateView(APIView):
+    authentication_classes = [FirebaseIdentityAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        now = timezone.now()
+        entitled = (
+            Q(chapter__entitlements__user=request.user)
+            & Q(chapter__entitlements__status=NexverseEntitlement.Status.ACTIVE)
+            & Q(chapter__entitlements__purchase__status=NexversePurchase.Status.PAID)
+            & Q(chapter__entitlements__starts_at__lte=now)
+            & Q(chapter__entitlements__deleted_at__isnull=True)
+            & (Q(chapter__entitlements__expires_at__isnull=True)
+               | Q(chapter__entitlements__expires_at__gt=now))
+        )
+        items = (
+            NexverseReadingBookmark.objects.filter(
+                user=request.user,
+                work__in=_readable_work_queryset(),
+                chapter__status=NexverseChapter.Status.PUBLISHED,
+            )
+            .filter(Q(chapter__is_free_preview=True) | entitled)
+            .select_related("work", "chapter")
+            .order_by("-created_at")[:100]
+        )
+        return Response({"items": [{
+            "id": str(item.id),
+            "workId": str(item.work_id),
+            "workSlug": item.work.slug,
+            "workTitle": item.work.title,
+            "chapterId": str(item.chapter_id),
+            "chapterNumber": item.chapter.chapter_number,
+            "chapterTitle": item.chapter.title,
+            "positionChars": item.position_chars,
+            "label": item.label,
+            "createdAt": item.created_at.isoformat(),
+        } for item in items]})
+
+    def post(self, request):
+        chapter_id = request.data.get("chapterId")
+        label = request.data.get("label", "")
+        try:
+            position_chars = int(request.data.get("positionChars", 0))
+        except (TypeError, ValueError):
+            return Response(
+                {"detail": "positionChars must be an integer."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if position_chars < 0 or not isinstance(label, str) or len(label) > 100:
+            return Response(
+                {"detail": "Bookmark position or label is invalid."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        now = timezone.now()
+        entitled = (
+            Q(entitlements__user=request.user)
+            & Q(entitlements__status=NexverseEntitlement.Status.ACTIVE)
+            & Q(entitlements__purchase__status=NexversePurchase.Status.PAID)
+            & Q(entitlements__starts_at__lte=now)
+            & Q(entitlements__deleted_at__isnull=True)
+            & (Q(entitlements__expires_at__isnull=True)
+               | Q(entitlements__expires_at__gt=now))
+        )
+        chapter = get_object_or_404(
+            NexverseChapter.objects.filter(
+                work__in=_readable_work_queryset(),
+                status=NexverseChapter.Status.PUBLISHED,
+            ).filter(Q(is_free_preview=True) | entitled).select_related("work").distinct(),
+            pk=chapter_id,
+        )
+        if position_chars > len(chapter.content):
+            return Response(
+                {"detail": "positionChars cannot exceed the chapter content length."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        item = NexverseReadingBookmark.objects.create(
+            user=request.user,
+            work=chapter.work,
+            chapter=chapter,
+            position_chars=position_chars,
+            label=label.strip(),
+        )
+        return Response(
+            {"id": str(item.id), "createdAt": item.created_at.isoformat()},
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class NexverseReadingBookmarkDetailView(APIView):
+    authentication_classes = [FirebaseIdentityAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request, bookmark_id):
+        deleted, _ = NexverseReadingBookmark.objects.filter(
+            pk=bookmark_id,
+            user=request.user,
+        ).delete()
+        if not deleted:
+            return Response({"detail": "Bookmark not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response({"deleted": True, "id": str(bookmark_id)})
