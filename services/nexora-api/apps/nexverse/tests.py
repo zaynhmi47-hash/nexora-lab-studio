@@ -16,6 +16,7 @@ from .manuscript_pipeline import extract_chapter_proposals
 from .malware_scanner import MalwareDetected, MalwareScannerUnavailable, scan_upload_bytes
 from .models import NexverseAssetProcessingJob, NexverseAuthor, NexverseChapter, NexverseModerator, NexverseReadingBookmark, NexverseWork
 from .processing_worker import process_pending_nexverse_asset_jobs, refresh_nexverse_job_lease
+from .reader_api import _parse_document_page_number
 from .manuscript_extraction_worker import process_pending_nexverse_manuscript_extractions, refresh_nexverse_extraction_lease
 from .processing_jobs import NexverseManuscriptExtractionJob
 from infrastructure.common.types import ObjectReference
@@ -1504,3 +1505,15 @@ class NexverseReaderPositionBookmarkTests(APITestCase):
         response = self.client.delete(self.endpoint + str(bookmark.id) + "/")
         self.assertEqual(response.status_code, 404)
         self.assertTrue(NexverseReadingBookmark.objects.filter(pk=bookmark.id).exists())
+
+
+
+class NexverseDocumentPageNumberParsingTests(SimpleTestCase):
+    def test_accepts_integer_and_digit_string(self):
+        self.assertEqual(_parse_document_page_number(12), 12)
+        self.assertEqual(_parse_document_page_number(" 12 "), 12)
+
+    def test_rejects_boolean_float_and_non_digit_strings(self):
+        for value in (True, False, 12.0, 12.5, "12.0", "1e2", "", None):
+            with self.subTest(value=value):
+                self.assertIsNone(_parse_document_page_number(value))
