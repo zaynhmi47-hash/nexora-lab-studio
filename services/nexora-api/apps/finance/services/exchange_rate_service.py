@@ -12,7 +12,7 @@ class FinanceExchangeRateService:
     """Record and resolve explicit FX quotes; never fetch or infer market rates."""
 
     @staticmethod
-    def record_rate(*, base_currency, quote_currency, rate, observed_at, source, reference="", actor=None):
+    def record_rate(*, base_currency, quote_currency, rate, observed_at, source, reference="", actor=None, account=None):
         try:
             base_currency = normalize_currency(base_currency)
             quote_currency = normalize_currency(quote_currency)
@@ -35,10 +35,11 @@ class FinanceExchangeRateService:
             source=source.strip(),
             reference=reference.strip(),
             recorded_by=actor,
+            account=account,
         )
 
     @staticmethod
-    def get_rate(*, base_currency, quote_currency, at=None, max_age=None):
+    def get_rate(*, base_currency, quote_currency, at=None, max_age=None, account=None):
         try:
             base_currency = normalize_currency(base_currency)
             quote_currency = normalize_currency(quote_currency)
@@ -57,6 +58,7 @@ class FinanceExchangeRateService:
                 "snapshot_id": None,
             }
         rates = FinanceExchangeRate.objects.filter(
+            account=account,
             base_currency=base_currency,
             quote_currency=quote_currency,
             observed_at__lte=effective_at,
@@ -81,7 +83,7 @@ class FinanceExchangeRateService:
         }
 
     @classmethod
-    def convert_minor_amount(cls, *, amount_minor, base_currency, quote_currency, at=None, max_age=None):
+    def convert_minor_amount(cls, *, amount_minor, base_currency, quote_currency, at=None, max_age=None, account=None):
         if not isinstance(amount_minor, int) or isinstance(amount_minor, bool) or amount_minor <= 0:
             raise ValidationError({"amount_minor": "Amount must be a positive integer in minor units."})
         quote = cls.get_rate(
@@ -89,6 +91,7 @@ class FinanceExchangeRateService:
             quote_currency=quote_currency,
             at=at,
             max_age=max_age,
+            account=account,
         )
         base_exponent = currency_exponent(base_currency)
         quote_exponent = currency_exponent(quote_currency)
