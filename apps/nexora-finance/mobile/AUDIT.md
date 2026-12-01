@@ -55,3 +55,13 @@
 - Account-scoped transaction API and statement import service default omitted currency values to the account currency; explicit currency mismatches remain rejected by model validation.
 - Added backend regression tests for account currency matching/defaults and financial report currency propagation.
 - Pending: confirm latest backend and frontend CI, then add explicit FX rate snapshots and base-currency accounting before enabling cross-currency transfers.
+
+
+### Stage 13 verification snapshot — 2026-12-01
+
+- Backend Django checks, migration consistency, migration application (including finance.0011), and Ruff passed on the verification run.
+- Backend regression job: 227 passed, 6 failed. All six failures are in Nexverse manuscript/asset processing tests; no Finance test appears in the failure list.
+- Finance mobile TypeScript typecheck passed after correcting the remaining IDR-only reconciliation contract type.
+- Frontend isolated workspace passed. Nexverse mobile typecheck failed separately; Dignity, Dating, Nexora Core, and Nexora Muslim typechecks passed in the same run. Nexora Office web was still running at the last status check.
+- The complete monorepo CI is therefore not green. Finance-specific checks observed in this run passed, but a fresh full run is still needed after the final backend reconciliation-default and CSV non-finite hardening commits.
+- FX-rate snapshots, base/reporting-currency consolidation, and cross-currency transfers remain explicitly out of scope for this foundation increment.
