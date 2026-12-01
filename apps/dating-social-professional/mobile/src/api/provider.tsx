@@ -47,12 +47,65 @@ type WireProfile = { id: string; display_name: string; birth_date: string | null
 
 const mapProfile = (item: WireProfile): DiscoveryProfile => ({ id: item.id, displayName: item.display_name, age: item.age, birthDate: item.birth_date, bio: item.bio, photoUrl: item.photo_url, relationshipIntent: item.relationship_intent, interests: item.interests ?? [], education: item.education ?? "", occupation: item.occupation ?? "", locationCity: item.location_city ?? "", locationCountry: item.location_country ?? "", maxDistanceKm: item.max_distance_km ?? 100, profileCompletion: item.profile_completion ?? 0, compatibilityScore: item.compatibility_score ?? 0, distanceKm: item.distance_km ?? null, sharedInterests: item.shared_interests ?? [] });
 
+export class DatingApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly payload: unknown,
+  ) {
+    super(message);
+    this.name = 'DatingApiError';
+  }
+}
+
+function apiErrorMessage(payload: unknown, status: number): string {
+  const fallback = `Nexora Dating API request failed (${status}).`;
+  if (!payload || typeof payload !== 'object') {
+    return typeof payload === 'string' && payload.trim() ? payload : fallback;
+  }
+
+  const data = payload as Record<string, unknown>;
+  if (typeof data.detail === 'string' && data.detail.trim()) return data.detail;
+
+  const messages = Object.entries(data).flatMap(([field, value]) => {
+    const label = field.replaceAll('_', ' ');
+    if (typeof value === 'string' && value.trim()) return [`${label}: ${value}`];
+    if (Array.isArray(value)) {
+      return value.filter((item): item is string => typeof item === 'string' && Boolean(item.trim()))
+        .map((item) => `${label}: ${item}`);
+    }
+    return [];
+  });
+  return messages.length ? messages.join(' · ') : fallback;
+}
+
 class DatingApi {
   constructor(private readonly baseUrl: string, private readonly token: string | null) {}
   private async request<T>(path: string, init?: RequestInit): Promise<T> {
     const isFormData = typeof FormData !== 'undefined' && init?.body instanceof FormData;
-    const response = await fetch(this.baseUrl + path, { ...init, headers: { Accept: 'application/json', ...(isFormData ? {} : { 'Content-Type': 'application/json' }), ...(this.token ? { Authorization: 'Bearer ' + this.token } : {}), ...(init?.headers ?? {}) } });
-    if (!response.ok) throw new Error('Nexora Dating API request failed.');
+    const response = await fetch(this.baseUrl + path, {
+      ...init,
+      headers: {
+        Accept: 'application/json',
+        ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+        ...(this.token ? { Authorization: 'Bearer ' + this.token } : {}),
+        ...(init?.headers ?? {}),
+      },
+    });
+
+    if (!response.ok) {
+      const body = await response.text();
+      let payload: unknown = body;
+      if (body) {
+        try {
+          payload = JSON.parse(body);
+        } catch {
+          payload = body;
+        }
+      }
+      throw new DatingApiError(apiErrorMessage(payload, response.status), response.status, payload);
+    }
+
     return response.json() as Promise<T>;
   }
   getMoments() { return this.request<{ items: DatingMoment[] }>('/api/v1/dating/moments/'); }
