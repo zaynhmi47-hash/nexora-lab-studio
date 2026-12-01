@@ -1299,3 +1299,59 @@ class NexverseModeratorDocumentPreviewTests(APITestCase):
         chapter.refresh_from_db()
         self.assertEqual(work.review_status, NexverseWork.ReviewStatus.SUBMITTED)
         self.assertEqual(chapter.status, NexverseChapter.Status.DRAFT)
+
+
+class NexverseOCRReadinessCommandTests(SimpleTestCase):
+    @patch("apps.nexverse.management.commands.check_nexverse_ocr.importlib.import_module")
+    def test_ocr_readiness_reports_required_languages(self, import_module):
+        from types import SimpleNamespace
+
+        import_module.side_effect = [
+            object(),
+            SimpleNamespace(
+                get_tesseract_version=lambda: "5.4.0",
+                get_languages=lambda config="": ["eng", "ind", "osd"],
+            ),
+        ]
+        output = StringIO()
+        call_command("check_nexverse_ocr", "--json", stdout=output)
+
+        report = json.loads(output.getvalue())
+        self.assertTrue(report["ready"])
+        self.assertEqual(report["configuredLanguages"], ["eng", "ind"])
+        self.assertEqual(report["missingLanguages"], [])
+
+    @patch.dict("os.environ", {"NEXVERSE_OCR_LANG": "eng+ind+deu"})
+    @patch("apps.nexverse.management.commands.check_nexverse_ocr.importlib.import_module")
+    def test_ocr_readiness_fails_when_language_pack_is_missing(self, import_module):
+        from types import SimpleNamespace
+
+        import_module.side_effect = [
+            object(),
+            SimpleNamespace(
+                get_tesseract_version=lambda: "5.4.0",
+                get_languages=lambda config="": ["eng", "ind", "osd"],
+            ),
+        ]
+        output = StringIO()
+        with self.assertRaises(CommandError):
+            call_command("check_nexverse_ocr", "--json", stdout=output)
+
+        report = json.loads(output.getvalue())
+        self.assertFalse(report["ready"])
+        self.assertEqual(report["missingLanguages"], ["deu"])
+
+    @patch("apps.nexverse.management.commands.check_nexverse_ocr.importlib.import_module")
+    def test_ocr_readiness_fails_closed_when_tesseract_is_unavailable(self, import_module):
+        from types import SimpleNamespace
+
+        import_module.side_effect = [object(), SimpleNamespace(
+            get_tesseract_version=lambda: (_ for _ in ()).throw(FileNotFoundError())
+        )]
+        output = StringIO()
+        with self.assertRaises(CommandError):
+            call_command("check_nexverse_ocr", "--json", stdout=output)
+
+        report = json.loads(output.getvalue())
+        self.assertFalse(report["ready"])
+        self.assertFalse(report["tesseractAvailable"])
