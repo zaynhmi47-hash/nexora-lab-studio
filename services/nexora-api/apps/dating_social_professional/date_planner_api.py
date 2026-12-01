@@ -244,6 +244,7 @@ class DatingDatePlanLifecycleView(APIView):
                 plan.status = DatingDatePlan.Status.COMPLETED
                 plan.completed_at = timezone.now()
                 plan.save(update_fields=("status", "completed_at", "updated_at"))
+                cancel_date_plan_reminders(plan)
                 title, body, event = "Date marked completed", "Your match marked the planned date completed.", "date_plan_completed"
             DatingNotificationService.create_and_dispatch(recipient_id=recipient_id, notification_type="social", title=title, body=body, data={"date_plan_id": str(plan.id), "event": event})
         return Response(_serialize_plan(plan, request.user.id))
