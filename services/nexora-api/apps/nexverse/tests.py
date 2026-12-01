@@ -14,7 +14,7 @@ from .assets import NexverseUploadSession
 from .asset_processing import AssetValidationError, inspect_asset
 from .manuscript_pipeline import extract_chapter_proposals
 from .malware_scanner import MalwareDetected, MalwareScannerUnavailable, scan_upload_bytes
-from .models import NexverseAssetProcessingJob, NexverseAuthor, NexverseChapter, NexverseModerator, NexverseReadingBookmark, NexverseWork
+from .models import NexverseAssetProcessingJob, NexverseAuthor, NexverseChapter, NexverseDocumentPageBookmark, NexverseModerator, NexverseReadingBookmark, NexverseWork
 from .processing_worker import process_pending_nexverse_asset_jobs, refresh_nexverse_job_lease
 from .reader_api import _parse_document_page_number
 from .manuscript_extraction_worker import process_pending_nexverse_manuscript_extractions, refresh_nexverse_extraction_lease
@@ -1181,6 +1181,19 @@ class NexversePublishedDocumentDeliveryTests(APITestCase):
             f"/api/v1/nexverse/reader/documents/page-bookmarks/{created.data['id']}/"
         )
         self.assertEqual(deleted.status_code, 404)
+
+    def test_pdf_page_bookmark_creation_is_idempotent_per_page(self):
+        self.client.force_authenticate(user=self.user)
+        endpoint = f"/api/v1/nexverse/reader/documents/{self.document.id}/page-bookmarks/"
+        first = self.client.post(endpoint, {"pageNumber": 7}, format="json")
+        second = self.client.post(endpoint, {"pageNumber": 7, "label": "Bab penting"}, format="json")
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(first.data["id"], second.data["id"])
+        self.assertEqual(second.data["label"], "Bab penting")
+        self.assertEqual(NexverseDocumentPageBookmark.objects.filter(
+            user=self.user, document=self.document, page_number=7
+        ).count(), 1)
 
     def test_pdf_page_bookmark_rejects_page_outside_document(self):
         self.client.force_authenticate(user=self.user)
