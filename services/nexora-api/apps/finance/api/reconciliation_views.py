@@ -16,7 +16,7 @@ class FinanceStatementLineInputSerializer(serializers.Serializer):
     transaction_date = serializers.DateTimeField()
     direction = serializers.ChoiceField(choices=("income", "expense"))
     amount_minor = serializers.IntegerField(min_value=1)
-    currency = serializers.CharField(max_length=3, default="IDR")
+    currency = serializers.CharField(max_length=3, required=False)
     description = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
     reference = serializers.CharField(max_length=150, required=False, allow_blank=True, default="")
 
