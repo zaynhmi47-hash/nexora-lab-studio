@@ -130,3 +130,57 @@ export function deleteReaderPositionBookmark(bookmarkId: string) {
     { method: 'DELETE' },
   );
 }
+
+
+export type DocumentReadingProgress = {
+  documentId: string;
+  workId: string;
+  currentPage: number;
+  totalPages: number;
+  progressPercent: number;
+  updatedAt: string;
+};
+
+export type DocumentPageBookmark = {
+  id: string;
+  documentId: string;
+  pageNumber: number;
+  label: string;
+  createdAt: string;
+};
+
+export function getDocumentReadingProgress(documentId: string) {
+  return nexverseApiRequest<{ item: DocumentReadingProgress | null; totalPages: number }>(
+    '/nexverse/reader/documents/' + encodeURIComponent(documentId) + '/progress/',
+  );
+}
+
+export function saveDocumentReadingProgress(documentId: string, currentPage: number) {
+  return nexverseApiRequest<{ item: DocumentReadingProgress }>(
+    '/nexverse/reader/documents/' + encodeURIComponent(documentId) + '/progress/',
+    { method: 'PUT', body: JSON.stringify({ currentPage }) },
+  );
+}
+
+export function listDocumentPageBookmarks(documentId: string) {
+  return nexverseApiRequest<{ items: DocumentPageBookmark[]; totalPages: number }>(
+    '/nexverse/reader/documents/' + encodeURIComponent(documentId) + '/page-bookmarks/',
+  );
+}
+
+export function createDocumentPageBookmark(
+  documentId: string,
+  input: { pageNumber: number; label?: string },
+) {
+  return nexverseApiRequest<DocumentPageBookmark>(
+    '/nexverse/reader/documents/' + encodeURIComponent(documentId) + '/page-bookmarks/',
+    { method: 'POST', body: JSON.stringify(input) },
+  );
+}
+
+export function deleteDocumentPageBookmark(bookmarkId: string) {
+  return nexverseApiRequest<{ deleted: boolean; id: string }>(
+    '/nexverse/reader/documents/page-bookmarks/' + encodeURIComponent(bookmarkId) + '/',
+    { method: 'DELETE' },
+  );
+}
