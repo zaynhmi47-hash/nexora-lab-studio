@@ -77,3 +77,11 @@
 - Added FinanceExchangeRateService to record quotes and resolve the latest quote at or before a requested time. It does not fetch market rates, infer inverse rates, or silently use stale quotes when a max-age bound is supplied.
 - Added tests for historical rate resolution, same-currency identity rates, missing inverse pairs, stale-rate rejection, invalid/non-finite rates, timezone-aware observations, and immutable snapshots.
 - Pending: run backend tests, Django checks, migration consistency/application, Ruff, and Finance mobile typecheck on the latest head. FX snapshots are not yet attached to transactions or used to post converted amounts; consolidated base-currency reporting and cross-currency transfers remain disabled.
+
+
+### Stage 13 validation and FX conversion follow-up
+- Added a Decimal-only conversion primitive that converts integer minor units using source and target currency exponents, rounds target minor units with ROUND_HALF_UP, and returns the exact quote plus the rounding difference for audit.
+- Finance-specific validation on commit 6af362e: Django system checks passed; migration consistency passed; migration 0012 applied successfully; Ruff passed; Finance mobile typecheck passed.
+- Backend CI reported 234 passed / 6 failed and API Guardrails reported 252 passed / 6 failed. All six failures were existing Nexverse tests; no Finance failure was reported. Dependency Boundaries frontend passed; backend isolated environment reported the same six Nexverse failures.
+- Workspace Frontend CI still has the unrelated Nexverse mobile syntax errors in app/creator/works/[id]/upload.tsx (TS1005 and TS1381). Finance mobile typecheck passed.
+- The conversion primitive is not yet used by transaction creation, transfer posting, or financial reports. No converted journal is posted until both sides and FX gain/loss treatment are defined and tested.
