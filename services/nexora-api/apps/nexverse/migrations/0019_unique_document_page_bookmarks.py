@@ -8,7 +8,7 @@ def deduplicate_document_page_bookmarks(apps, schema_editor):
     duplicate_ids = []
 
     rows = (
-        Bookmark.objects.using(alias)
+        Bookmark._base_manager.using(alias)
         .order_by(
             "user_id",
             "document_id",
@@ -27,7 +27,7 @@ def deduplicate_document_page_bookmarks(apps, schema_editor):
         else:
             seen.add(key)
 
-    manager = Bookmark.objects.using(alias)
+    manager = Bookmark._base_manager.using(alias)
     for start in range(0, len(duplicate_ids), 1000):
         manager.filter(pk__in=duplicate_ids[start:start + 1000]).delete()
 
