@@ -7,7 +7,7 @@ import { useFinanceAccountsApi, type FinanceAccount, type FinanceAccountOwnershi
 import { useOrganization } from '@/lib/organization';
 import { useTheme } from '@/lib/theme';
 
-const currencies: FinanceCurrency[] = ['IDR', 'USD', 'EUR', 'GBP', 'JPY', 'SGD', 'AUD', 'CAD', 'CNY', 'INR', 'KRW', 'THB', 'MYR', 'PHP', 'VND'];
+const currencies: FinanceCurrency[] = ['IDR', 'USD', 'EUR', 'GBP', 'JPY', 'SGD', 'AUD', 'CAD', 'CHF', 'CNY', 'INR', 'KRW', 'THB', 'MYR', 'PHP', 'VND', 'AED', 'SAR', 'NZD', 'HKD', 'KWD', 'BHD', 'OMR'];
 
 const accountTypes = [
   { value: 'cash', label: 'Cash' }, { value: 'bank', label: 'Bank' },
