@@ -1105,6 +1105,7 @@ class NexversePublishedDocumentDeliveryTests(APITestCase):
         )
         response = self.client.get("/api/v1/nexverse/works/document-work/document/")
         self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["documentId"], str(self.document.id))
         self.assertEqual(response.data["contentType"], "application/pdf")
         self.assertEqual(response.data["format"], "PDF")
         self.assertEqual(response.data["title"], "Published edition")
