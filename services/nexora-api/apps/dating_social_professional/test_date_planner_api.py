@@ -286,3 +286,40 @@ class DatingDatePlanApiTests(APITestCase):
         self.assertEqual(
             reminder.status, DatingDatePlanReminder.Status.CANCELLED
         )
+
+    def test_invalid_iana_timezone_is_rejected(self):
+        response = self.client.post(
+            self.collection_url,
+            self.payload(timezone_name="Mars/Olympus"),
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("timezone_name", response.data)
+        self.assertFalse(DatingDatePlan.objects.exists())
+
+    @patch(
+        "apps.dating_social_professional.date_planner_api."
+        "DatingNotificationService.create_and_dispatch"
+    )
+    def test_declining_an_invitation_does_not_schedule_reminders(self, dispatch):
+        created = self.client.post(
+            self.collection_url, self.payload(), format="json"
+        )
+        self.assertEqual(created.status_code, 201)
+
+        self.client.force_authenticate(user=self.partner)
+        response = self.client.post(
+            f"{self.collection_url}{created.data['id']}/response/",
+            {"decision": "decline"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["status"], DatingDatePlan.Status.DECLINED)
+        self.assertFalse(
+            DatingDatePlanReminder.objects.filter(
+                date_plan_id=created.data["id"]
+            ).exists()
+        )
+        self.assertEqual(dispatch.call_count, 2)
