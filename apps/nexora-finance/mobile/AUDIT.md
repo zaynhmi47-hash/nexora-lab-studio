@@ -113,4 +113,11 @@
 - Repository-wide CI remains red because of the six Nexverse backend failures and Nexverse mobile syntax/typecheck failures; Nexora Office workspace typecheck was still running at this check.
 - Stage 13 account-scoped snapshot/API/mobile implementation is functionally implemented; final CI sign-off and business-role write-permission test coverage remain outstanding. Do not merge yet.
 
-- Added explicit business-role API tests: a member with `finance.read` can list snapshots but cannot create one; an admin with `finance.write` can record a snapshot. Revalidation for this newest test addition is pending.
+- Added explicit business-role API tests: a member with `finance.read` can list snapshots but cannot create one; an admin with `finance.write` can record a snapshot. These tests passed in the latest backend run.
+
+
+#### Latest backend/mobile validation for account-scoped FX
+- Latest implementation test run: 263 passed, 6 failed; the six failures are all in Nexverse. Finance-specific tests, including the new business read/write permission tests, passed.
+- Migration consistency and all Finance migrations through `0013` passed; Ruff passed.
+- Finance mobile typecheck passed. Nexverse mobile still fails on syntax errors at `app/creator/works/[id]/upload.tsx` lines 273 and 276. Nexora Office typecheck passed but its separate unit-test step reported 4 failures across 3 test files.
+- The account-scoped FX stage is complete at feature level; repository-wide CI is still blocked by unrelated domains. Cross-currency transfer posting and attaching FX snapshots to transaction journals remain deliberately disabled for the next stage.
