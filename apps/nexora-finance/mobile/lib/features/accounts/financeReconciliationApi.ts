@@ -22,6 +22,7 @@ export interface FinanceStatementLine {
 
 export interface FinanceCSVPreview {
   headers: string[];
+  currency: FinanceCurrency;
   preview: Array<{
     transaction_date: string;
     direction: 'income' | 'expense';
@@ -53,7 +54,7 @@ export interface FinanceReconciliationCandidate {
   occurred_at: string;
   direction: 'income' | 'expense';
   amount_minor: number;
-  currency: 'IDR';
+  currency: FinanceCurrency;
   description: string;
   reference: string;
 }
