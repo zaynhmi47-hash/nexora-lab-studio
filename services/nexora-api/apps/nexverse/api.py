@@ -283,6 +283,7 @@ class NexversePublishedDocumentView(APIView):
         raw_title = metadata.get("title")
         document_title = raw_title.strip()[:255] if isinstance(raw_title, str) else ""
         response = Response({
+            "documentId": str(document.id),
             "url": access.url,
             "filename": document.original_filename,
             "contentType": document.content_type,
