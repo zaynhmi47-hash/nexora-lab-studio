@@ -113,7 +113,7 @@ class FinanceFinancialReportsService:
         return {
             "period_start": start_date.isoformat(),
             "period_end": end_date.isoformat(),
-            "currency": "IDR",
+            "currency": account.currency,
             "cash_inflow_minor": inflow,
             "cash_outflow_minor": outflow,
             "net_cash_flow_minor": inflow - outflow,
