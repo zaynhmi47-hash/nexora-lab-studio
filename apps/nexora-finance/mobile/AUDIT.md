@@ -92,3 +92,12 @@
 - Backend CI: 237 passed / 6 failed. API Guardrails: 255 passed / 6 failed. All six failures are in Nexverse; no Finance test failed. The earlier two Finance assertion failures around Decimal string scale were corrected by normalizing the rounding-difference string.
 - Finance mobile typecheck passed. Dependency Boundaries frontend isolated workspace passed; backend isolated environment failed only on the same six Nexverse tests.
 - Workspace Frontend CI remains blocked by Nexverse mobile parser errors TS1005 and TS1381 in app/creator/works/[id]/upload.tsx. Other workspace checks completed successfully; Nexora Office checks were still running at report time.
+
+
+### Stage 13 follow-up — Account-scoped FX snapshots (in progress)
+- Added an optional FinanceAccount relation to each FX snapshot and migration `0013_finance_exchange_rate_account_scope.py`; legacy unscoped snapshots remain null and are not exposed through account APIs.
+- Historical lookup and minor-unit conversion now accept an account scope. An account-specific lookup cannot fall back to another account's quote or to a global quote.
+- Added `GET/POST /api/v1/finance/accounts/{account_id}/exchange-rates/`. Personal account access is owner-only; business reads require `finance.read`, and business writes additionally require `finance.write`.
+- Added immutable snapshot serializers, validation for supported currency pairs and positive rates, plus API and service tests for account isolation and cross-user denial.
+- Mobile now has an account-specific FX history screen, manual quote recording with source/reference, and an entry point from account activity. It clearly labels quote time and does not claim to fetch live rates or enable converted transaction posting.
+- Pending: validate migration/model consistency, backend tests and Ruff, and Finance mobile typecheck. Business write-permission tests and end-to-end converted journal posting remain future work.
