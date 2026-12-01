@@ -590,3 +590,9 @@ PDF page bookmarks are unique per account/document/page. Re-saving a page is ide
 - The PDF progress endpoint now compares saved progress against the latest server-inspected page count. If the source metadata changes and the saved page is no longer valid (or the stored page-count snapshot differs), the API returns no resumable position and sets `staleProgress: true`; the next valid progress save replaces the stale snapshot.
 - PDF page-bookmark listing filters out markers beyond the latest page count. The database rows are retained for audit/recovery rather than silently deleted when document metadata changes.
 - New regression tests cover stale progress and out-of-range bookmarks after a page-count change. These tests are source-level additions and have not been executed in this environment.
+
+
+## Mobile stale PDF progress handling
+
+- The mobile reading service now models the backend `staleProgress` response explicitly. The work detail screen does not present an outdated page as a resume position and instead tells the reader that the previous position is no longer valid after the source page-count metadata changed.
+- The embedded PDF viewer remains a separate integration milestone. The current Nexverse mobile package does not declare `react-native-webview`; do not add it without installing the SDK-compatible native dependency and regenerating `pnpm-lock.yaml` in the Codespace. External-link rendering remains in place until that native dependency and build are verified.
