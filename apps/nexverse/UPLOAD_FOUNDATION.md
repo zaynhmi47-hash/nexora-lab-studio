@@ -282,3 +282,10 @@ The OCR readiness check is an operational preflight, not a live end-to-end PDF t
 - Saving an existing page can update its optional label; omitting the label preserves the existing label.
 - The mobile screen supports an optional 100-character label so readers can identify a saved passage without depending on viewer navigation.
 - Migration `0019` adds the database uniqueness constraint. Existing duplicate rows, if any, must be deduplicated before applying this migration; the current feature was introduced in migration `0018`, so production rollout must confirm the database has no duplicate tuples first.
+
+
+## PDF reading-state consistency
+
+- The PDF progress endpoint now compares saved progress against the latest server-inspected page count. If the source metadata changes and the saved page is no longer valid (or the stored page-count snapshot differs), the API returns no resumable position and sets `staleProgress: true`; the next valid progress save replaces the stale snapshot.
+- PDF page-bookmark listing filters out markers beyond the latest page count. The database rows are retained for audit/recovery rather than silently deleted when document metadata changes.
+- New regression tests cover stale progress and out-of-range bookmarks after a page-count change. These tests are source-level additions and have not been executed in this environment.
