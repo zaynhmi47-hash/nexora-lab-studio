@@ -224,3 +224,17 @@ The command deliberately excludes `last_error`, claim tokens, storage paths, fil
 - The endpoint never exposes the Storage object path and sends `Cache-Control: private, no-store`. A missing object, unscanned/ infected source, unpublished work, or incomplete entitlement set cannot receive a URL.
 - The mobile work detail screen offers a PDF/EPUB handoff when a clean published document is available. The short-lived URL opens in a compatible external viewer on the device. Chapter text, including EPUB-derived chapter proposals after creator review and publication, continues to use the in-app reader with synchronized reading progress.
 - This milestone does not yet embed a native PDF/EPUB rendering engine inside the app. External viewer behavior depends on installed device applications; signed URLs remain bearer links until expiry and must not be logged or persisted.
+
+
+## OCR worker deployment preflight
+
+Before enabling scanned-PDF extraction on a worker image, run:
+
+```bash
+python manage.py check_nexverse_ocr
+python manage.py check_nexverse_ocr --json
+```
+
+The command verifies that `pypdfium2` and `pytesseract` can be imported, the Tesseract executable responds, and every language configured in `NEXVERSE_OCR_LANG` is installed. The default language set is `eng+ind`. A missing executable or language pack returns a failing command status; do not treat a worker as OCR-ready merely because the Python packages are installed. The report contains package/readiness metadata only and does not emit environment secrets or raw subprocess diagnostics.
+
+The OCR readiness check is an operational preflight, not a live end-to-end PDF test. Run it in the same container/image and environment used by the extraction worker. A deployment should still execute a controlled scanned-PDF fixture through the worker and monitor processing time and memory.
