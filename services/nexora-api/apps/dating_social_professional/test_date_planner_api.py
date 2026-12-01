@@ -250,3 +250,39 @@ class DatingDatePlanApiTests(APITestCase):
         )
         self.assertIsNone(partner_response.data["reschedule"])
         self.assertEqual(schedule.call_count, 2)
+
+
+    @patch(
+        "apps.dating_social_professional.date_planner_api."
+        "DatingNotificationService.create_and_dispatch"
+    )
+    def test_completing_a_date_cancels_remaining_reminders(self, dispatch):
+        created = self.client.post(
+            self.collection_url, self.payload(), format="json"
+        )
+        self.assertEqual(created.status_code, 201)
+        plan = DatingDatePlan.objects.get(pk=created.data["id"])
+        plan.status = DatingDatePlan.Status.ACCEPTED
+        plan.starts_at = timezone.now() - timedelta(minutes=30)
+        plan.save(update_fields=("status", "starts_at", "updated_at"))
+
+        reminder = DatingDatePlanReminder.objects.create(
+            date_plan=plan,
+            recipient=self.organizer,
+            reminder_type=DatingDatePlanReminder.ReminderType.ONE_HOUR,
+            schedule_version=plan.reminder_version,
+            scheduled_for=timezone.now() - timedelta(minutes=10),
+        )
+
+        response = self.client.post(
+            f"{self.collection_url}{plan.id}/lifecycle/",
+            {"action": "complete"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["status"], DatingDatePlan.Status.COMPLETED)
+        reminder.refresh_from_db()
+        self.assertEqual(
+            reminder.status, DatingDatePlanReminder.Status.CANCELLED
+        )
