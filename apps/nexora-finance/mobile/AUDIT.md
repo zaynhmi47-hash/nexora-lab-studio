@@ -112,3 +112,5 @@
 - Finance mobile TypeScript typecheck: passed, including the new FX history screen and account navigation link.
 - Repository-wide CI remains red because of the six Nexverse backend failures and Nexverse mobile syntax/typecheck failures; Nexora Office workspace typecheck was still running at this check.
 - Stage 13 account-scoped snapshot/API/mobile implementation is functionally implemented; final CI sign-off and business-role write-permission test coverage remain outstanding. Do not merge yet.
+
+- Added explicit business-role API tests: a member with `finance.read` can list snapshots but cannot create one; an admin with `finance.write` can record a snapshot. Revalidation for this newest test addition is pending.
