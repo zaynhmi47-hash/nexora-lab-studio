@@ -537,3 +537,16 @@ Approved PDF/EPUB editions are delivered through short-lived signed URLs after p
 - Upload Center now offers manuscript extraction only when the asset is `ready` **and** the ClamAV verdict is `clean`. Legacy-unscanned assets show the rescan action without simultaneously presenting an extraction action that the backend must reject.
 - This preflight does not replace an end-to-end scanned-PDF fixture run in the production worker image. OCR runtime quality and resource use remain unverified.
 - Django tests, migration checks, mobile typecheck, Expo diagnostics and Android build were not executed in this environment. Overall Nexverse estimate remains **34%** pending executable verification.
+
+
+## Engineering Update — Reader position bookmarks
+
+**Date:** 1 December 2026  
+**Branch:** `main`
+
+- Added `NexverseReadingBookmark` and migration `0017_nexverse_reading_bookmarks.py` for multiple private position bookmarks per chapter and account.
+- Added authenticated list/create/delete API routes. Create checks published chapter visibility, premium entitlement, non-negative position and chapter-length bounds. Delete is restricted to the owning account.
+- Added mobile API client and reader controls to save the current reading point, jump to saved points in the active chapter, and delete saved points.
+- Added backend tests for create/list/delete, premium chapter denial, out-of-range offsets and cross-account deletion denial.
+- Character offsets are proportional reading positions, not PDF page coordinates. PDF/EPUB viewer page synchronization is still not implemented.
+- Django tests, migration checks, mobile typecheck, Expo diagnostics and Android build have not been executed in this environment. Overall Nexverse estimate remains **34%** pending runtime verification.
