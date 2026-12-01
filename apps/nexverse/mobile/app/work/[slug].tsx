@@ -113,7 +113,7 @@ export default function WorkDetailScreen() {
     if (!documentInfo?.documentId || documentInfo.format !== 'PDF' || pageBookmarkBusy) return;
     const rawPageNumber = pageBookmarkInput.trim();
     const pageNumber = Number(rawPageNumber);
-    if (!/^\\d+$/.test(rawPageNumber) || !Number.isSafeInteger(pageNumber) || pageNumber < 1 || (documentInfo.pageCount !== null && pageNumber > documentInfo.pageCount)) {
+    if (!/^\d+$/.test(rawPageNumber) || !Number.isSafeInteger(pageNumber) || pageNumber < 1 || (documentInfo.pageCount !== null && pageNumber > documentInfo.pageCount)) {
       setDocumentMessage('Masukkan nomor halaman bulat yang berada dalam rentang dokumen.');
       return;
     }
