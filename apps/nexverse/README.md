@@ -525,3 +525,15 @@ python manage.py inspect_nexverse_asset_queue --json
 The chapter reader now loads the server-published chapter sequence and provides previous/next navigation plus a direct return to the work's chapter list. Chapter access continues to be checked by the backend for every navigation request; the mobile sequence is not an entitlement source.
 
 Approved PDF/EPUB editions are delivered through short-lived signed URLs after publication and entitlement checks. The current mobile action opens that URL with a compatible external viewer. Embedded native PDF/EPUB rendering, document-specific page-position synchronization, bookmarks inside source documents and offline document access remain separate implementation work; they are not implied by the chapter reader.
+
+
+## Engineering Update — OCR deployment preflight and creator safety gate
+
+**Date:** 1 December 2026  
+**Branch:** `main`
+
+- Added `python manage.py check_nexverse_ocr` with JSON mode. It verifies both Python OCR packages, the Tesseract executable, and every language configured by `NEXVERSE_OCR_LANG` (default `eng+ind`). Missing runtime dependencies or language packs fail the command; raw environment diagnostics are not returned.
+- Added focused command tests for a ready worker image, a missing language pack, and an unavailable Tesseract executable.
+- Upload Center now offers manuscript extraction only when the asset is `ready` **and** the ClamAV verdict is `clean`. Legacy-unscanned assets show the rescan action without simultaneously presenting an extraction action that the backend must reject.
+- This preflight does not replace an end-to-end scanned-PDF fixture run in the production worker image. OCR runtime quality and resource use remain unverified.
+- Django tests, migration checks, mobile typecheck, Expo diagnostics and Android build were not executed in this environment. Overall Nexverse estimate remains **34%** pending executable verification.
