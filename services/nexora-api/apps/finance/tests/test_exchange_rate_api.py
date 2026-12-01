@@ -3,6 +3,8 @@ from rest_framework.test import APITestCase
 
 from apps.finance.models import FinanceAccount, FinanceExchangeRate
 from apps.identity.models import NexoraUser
+from apps.organizations.models import Membership, Organization
+from apps.access.services.provisioning import provision_organization_access
 
 
 class FinanceExchangeRateAPITests(APITestCase):
@@ -118,3 +120,62 @@ class FinanceExchangeRateAPITests(APITestCase):
                 response = self.client.post(self.url, payload, format="json")
                 self.assertEqual(response.status_code, 400)
         self.assertEqual(FinanceExchangeRate.objects.count(), 0)
+
+
+class FinanceExchangeRateBusinessPermissionTests(APITestCase):
+    def setUp(self):
+        self.organization = Organization.objects.create(
+            name="FX Business Co",
+            slug="fx-business-co",
+        )
+        roles = provision_organization_access(self.organization)
+        self.read_user = NexoraUser.objects.create(
+            email="fx-read-only@example.test",
+            status=NexoraUser.Status.ACTIVE,
+        )
+        self.write_user = NexoraUser.objects.create(
+            email="fx-write@example.test",
+            status=NexoraUser.Status.ACTIVE,
+        )
+        Membership.objects.create(
+            user=self.read_user,
+            organization=self.organization,
+            role=roles["member"],
+        )
+        Membership.objects.create(
+            user=self.write_user,
+            organization=self.organization,
+            role=roles["admin"],
+        )
+        self.account = FinanceAccount.objects.create(
+            ownership_type=FinanceAccount.OwnershipType.BUSINESS,
+            organization=self.organization,
+            name="Business FX account",
+            currency="IDR",
+        )
+        self.url = f"/api/v1/finance/accounts/{self.account.pk}/exchange-rates/"
+        self.payload = {
+            "base_currency": "USD",
+            "quote_currency": "IDR",
+            "rate": "15800",
+            "observed_at": timezone.now().isoformat(),
+            "source": "business treasury quote",
+        }
+
+    def test_business_read_permission_can_list_but_cannot_record_rate(self):
+        self.client.force_authenticate(user=self.read_user)
+
+        listed = self.client.get(self.url)
+        created = self.client.post(self.url, self.payload, format="json")
+
+        self.assertEqual(listed.status_code, 200, listed.data)
+        self.assertEqual(created.status_code, 403, created.data)
+        self.assertEqual(FinanceExchangeRate.objects.filter(account=self.account).count(), 0)
+
+    def test_business_write_permission_can_record_rate(self):
+        self.client.force_authenticate(user=self.write_user)
+
+        response = self.client.post(self.url, self.payload, format="json")
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(FinanceExchangeRate.objects.filter(account=self.account).count(), 1)
