@@ -26,7 +26,7 @@ export interface FinanceCSVPreview {
     transaction_date: string;
     direction: 'income' | 'expense';
     amount_minor: number;
-    currency: 'IDR';
+    currency: FinanceCurrency;
     description: string;
     reference: string;
     external_id: string;
