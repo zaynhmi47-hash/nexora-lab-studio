@@ -11,6 +11,13 @@ from apps.finance.currency import normalize_currency
 class FinanceExchangeRate(AuditableBaseModel):
     """Immutable, timestamped FX quote. Rate means 1 base unit = rate quote units."""
 
+    account = models.ForeignKey(
+        "finance.FinanceAccount",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="exchange_rate_snapshots",
+    )
     base_currency = models.CharField(max_length=3)
     quote_currency = models.CharField(max_length=3)
     rate = models.DecimalField(max_digits=24, decimal_places=12)
