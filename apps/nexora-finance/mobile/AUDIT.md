@@ -85,3 +85,10 @@
 - Backend CI reported 234 passed / 6 failed and API Guardrails reported 252 passed / 6 failed. All six failures were existing Nexverse tests; no Finance failure was reported. Dependency Boundaries frontend passed; backend isolated environment reported the same six Nexverse failures.
 - Workspace Frontend CI still has the unrelated Nexverse mobile syntax errors in app/creator/works/[id]/upload.tsx (TS1005 and TS1381). Finance mobile typecheck passed.
 - The conversion primitive is not yet used by transaction creation, transfer posting, or financial reports. No converted journal is posted until both sides and FX gain/loss treatment are defined and tested.
+
+
+### Stage 13 corrected validation — tested code head 7634cbe
+- Django system checks, migration consistency, migration application (including 0012), and Ruff all passed.
+- Backend CI: 237 passed / 6 failed. API Guardrails: 255 passed / 6 failed. All six failures are in Nexverse; no Finance test failed. The earlier two Finance assertion failures around Decimal string scale were corrected by normalizing the rounding-difference string.
+- Finance mobile typecheck passed. Dependency Boundaries frontend isolated workspace passed; backend isolated environment failed only on the same six Nexverse tests.
+- Workspace Frontend CI remains blocked by Nexverse mobile parser errors TS1005 and TS1381 in app/creator/works/[id]/upload.tsx. Other workspace checks completed successfully; Nexora Office checks were still running at report time.
