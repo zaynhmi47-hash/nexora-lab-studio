@@ -8,7 +8,7 @@ from .moderation_api import (
     NexverseModerationQueueView,
     NexverseModerationWorkDetailView,
 )
-from .reader_api import NexverseBookmarkDetailView, NexverseBookmarkListView, NexverseReadingBookmarkDetailView, NexverseReadingBookmarkListCreateView, NexverseReadingProgressDetailView, NexverseReadingProgressListView
+from .reader_api import NexverseBookmarkDetailView, NexverseBookmarkListView, NexverseReadingBookmarkDetailView, NexverseReadingBookmarkListCreateView, NexverseReadingProgressDetailView, NexverseReadingProgressListView, NexverseDocumentReadingProgressView, NexverseDocumentPageBookmarkListCreateView, NexverseDocumentPageBookmarkDetailView
 from .monetization_api import NexverseChapterOffersView, NexverseEntitlementListView, NexversePurchaseListCreateView
 from .earnings_api import NexverseCreatorEarningsView
 from .upload_api import NexverseAssetProcessView, NexverseUploadCancelView, NexverseUploadCompleteView, NexverseUploadSessionListCreateView
@@ -32,6 +32,9 @@ urlpatterns = [
     path("reader/bookmarks/", NexverseBookmarkListView.as_view(), name="nexverse-reader-bookmark-list"),
     path("reader/bookmarks/<uuid:work_id>/", NexverseBookmarkDetailView.as_view(), name="nexverse-reader-bookmark-detail"),
     path("reader/progress/", NexverseReadingProgressListView.as_view(), name="nexverse-reader-progress-list"),
+    path("reader/documents/<uuid:document_id>/progress/", NexverseDocumentReadingProgressView.as_view(), name="nexverse-reader-document-progress"),
+    path("reader/documents/<uuid:document_id>/page-bookmarks/", NexverseDocumentPageBookmarkListCreateView.as_view(), name="nexverse-reader-document-page-bookmarks"),
+    path("reader/documents/page-bookmarks/<uuid:bookmark_id>/", NexverseDocumentPageBookmarkDetailView.as_view(), name="nexverse-reader-document-page-bookmark-detail"),
     path("reader/position-bookmarks/", NexverseReadingBookmarkListCreateView.as_view(), name="nexverse-reader-position-bookmark-list-create"),
     path("reader/position-bookmarks/<uuid:bookmark_id>/", NexverseReadingBookmarkDetailView.as_view(), name="nexverse-reader-position-bookmark-detail"),
     path("reader/progress/<uuid:work_id>/", NexverseReadingProgressDetailView.as_view(), name="nexverse-reader-progress-detail"),
