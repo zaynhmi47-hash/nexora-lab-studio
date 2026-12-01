@@ -1,10 +1,10 @@
 from datetime import timedelta
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
-from apps.finance.currency import normalize_currency
+from apps.finance.currency import currency_exponent, normalize_currency
 from apps.finance.models import FinanceExchangeRate
 
 
@@ -78,4 +78,31 @@ class FinanceExchangeRateService:
             "source": snapshot.source,
             "reference": snapshot.reference,
             "snapshot_id": snapshot.pk,
+        }
+
+    @classmethod
+    def convert_minor_amount(cls, *, amount_minor, base_currency, quote_currency, at=None, max_age=None):
+        if not isinstance(amount_minor, int) or isinstance(amount_minor, bool) or amount_minor <= 0:
+            raise ValidationError({"amount_minor": "Amount must be a positive integer in minor units."})
+        quote = cls.get_rate(
+            base_currency=base_currency,
+            quote_currency=quote_currency,
+            at=at,
+            max_age=max_age,
+        )
+        base_exponent = currency_exponent(base_currency)
+        quote_exponent = currency_exponent(quote_currency)
+        base_major = Decimal(amount_minor) / (Decimal(10) ** base_exponent)
+        exact_quote_major = base_major * quote["rate"]
+        quote_scale = Decimal(10) ** quote_exponent
+        rounded_quote_minor = int(
+            (exact_quote_major * quote_scale).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+        )
+        rounding_difference_minor = Decimal(rounded_quote_minor) - (exact_quote_major * quote_scale)
+        return {
+            **quote,
+            "base_amount_minor": amount_minor,
+            "quote_amount_minor": rounded_quote_minor,
+            "quote_amount_exact": str(exact_quote_major),
+            "rounding_difference_minor": str(rounding_difference_minor),
         }
