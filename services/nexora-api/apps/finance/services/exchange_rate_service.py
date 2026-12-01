@@ -99,10 +99,11 @@ class FinanceExchangeRateService:
             (exact_quote_major * quote_scale).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
         )
         rounding_difference_minor = Decimal(rounded_quote_minor) - (exact_quote_major * quote_scale)
+        rounding_difference_text = format(rounding_difference_minor.normalize(), "f")
         return {
             **quote,
             "base_amount_minor": amount_minor,
             "quote_amount_minor": rounded_quote_minor,
             "quote_amount_exact": str(exact_quote_major),
-            "rounding_difference_minor": str(rounding_difference_minor),
+            "rounding_difference_minor": rounding_difference_text,
         }
