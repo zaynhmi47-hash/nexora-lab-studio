@@ -1181,6 +1181,12 @@ class NexversePublishedDocumentDeliveryTests(APITestCase):
         )
         self.assertEqual(deleted.status_code, 404)
 
+    def test_pdf_page_bookmark_rejects_page_outside_document(self):
+        self.client.force_authenticate(user=self.user)
+        endpoint = f"/api/v1/nexverse/reader/documents/{self.document.id}/page-bookmarks/"
+        response = self.client.post(endpoint, {"pageNumber": 13}, format="json")
+        self.assertEqual(response.status_code, 400)
+
     def test_pdf_page_progress_denied_without_full_document_entitlement(self):
         self.chapter.is_free_preview = False
         self.chapter.save(update_fields=("is_free_preview", "updated_at"))
