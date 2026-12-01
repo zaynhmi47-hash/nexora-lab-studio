@@ -10,6 +10,10 @@ import {
   loadReaderPreferences,
   saveReadingProgress,
   saveReaderPreferences,
+  listReaderPositionBookmarks,
+  createReaderPositionBookmark,
+  deleteReaderPositionBookmark,
+  type ReaderPositionBookmark,
   type ReaderPreferences,
 } from '@/services/reading';
 
@@ -36,6 +40,8 @@ export default function ReaderScreen() {
   const [scrollY, setScrollY] = useState(0);
   const [resumeMessage, setResumeMessage] = useState<string | null>(null);
   const [resumeRatio, setResumeRatio] = useState<number | null>(null);
+  const [positionBookmarks, setPositionBookmarks] = useState<ReaderPositionBookmark[]>([]);
+  const [bookmarkSaving, setBookmarkSaving] = useState(false);
   const theme = readerThemes[preferences.theme];
 
   const loadChapter = useCallback(async () => {
@@ -53,14 +59,16 @@ export default function ReaderScreen() {
     setViewportHeight(0);
     setScrollY(0);
     try {
-      const [content, workDetail, savedPreferences] = await Promise.all([
+      const [content, workDetail, savedPreferences, bookmarks] = await Promise.all([
         getChapterContent(slug, chapterId),
         getWorkDetail(slug).catch(() => null),
         loadReaderPreferences(),
+        listReaderPositionBookmarks().catch(() => ({ items: [] as ReaderPositionBookmark[] })),
       ]);
       setPreferences(savedPreferences);
       setPreferencesReady(true);
       setChapter(content);
+      setPositionBookmarks(bookmarks.items.filter(item => item.chapterId === chapterId));
       setChapterNavigation((workDetail?.chapterList ?? []).map(item => ({ id: item.id, number: item.number, title: item.title })));
       if (workId) {
         try {
@@ -122,6 +130,42 @@ export default function ReaderScreen() {
     }
   }, [chapter, workId]);
 
+  const savePositionBookmark = useCallback(async () => {
+    if (!chapter || !workId || !contentHeight || !viewportHeight || bookmarkSaving) return;
+    const maxOffset = Math.max(1, contentHeight - viewportHeight);
+    const ratio = contentHeight <= viewportHeight ? 1 : Math.min(1, Math.max(0, scrollY / maxOffset));
+    const positionChars = Math.round(chapter.content.length * ratio);
+    setBookmarkSaving(true);
+    try {
+      await createReaderPositionBookmark({ chapterId: chapter.id, positionChars });
+      const response = await listReaderPositionBookmarks();
+      setPositionBookmarks(response.items.filter(item => item.chapterId === chapter.id));
+      setResumeMessage('Titik baca berhasil disimpan');
+    } catch (cause) {
+      setResumeMessage(cause instanceof Error ? cause.message : 'Titik baca gagal disimpan');
+    } finally {
+      setBookmarkSaving(false);
+    }
+  }, [bookmarkSaving, chapter, contentHeight, scrollY, viewportHeight, workId]);
+
+  const jumpToBookmark = (item: ReaderPositionBookmark) => {
+    if (!chapter || !contentHeight || !viewportHeight) return;
+    const ratio = chapter.content.length ? Math.min(1, item.positionChars / chapter.content.length) : 0;
+    scrollRef.current?.scrollTo({
+      y: Math.max(0, (contentHeight - viewportHeight) * ratio),
+      animated: true,
+    });
+  };
+
+  const removePositionBookmark = async (item: ReaderPositionBookmark) => {
+    try {
+      await deleteReaderPositionBookmark(item.id);
+      setPositionBookmarks(current => current.filter(value => value.id !== item.id));
+    } catch (cause) {
+      setResumeMessage(cause instanceof Error ? cause.message : 'Titik baca gagal dihapus');
+    }
+  };
+
   const paragraphs = chapter?.content.split(/\n{2,}/).map(value => value.trim()).filter(Boolean) ?? [];
   const currentChapterIndex = chapterNavigation.findIndex(item => item.id === chapter?.id);
   const previousChapter = currentChapterIndex > 0 ? chapterNavigation[currentChapterIndex - 1] : null;
@@ -143,6 +187,7 @@ export default function ReaderScreen() {
         <Pressable onPress={() => setPreferences(value => ({ ...value, fontSize: Math.min(26, value.fontSize + 1) }))} accessibilityLabel="Perbesar teks"><Ionicons name="add-circle-outline" size={22} color={theme.text} /></Pressable>
         <Pressable onPress={() => setPreferences(value => ({ ...value, fontSize: Math.max(14, value.fontSize - 1) }))} accessibilityLabel="Perkecil teks"><Text style={[styles.minus, { color: theme.text }]}>A−</Text></Pressable>
         <Pressable onPress={() => setPreferences(value => ({ ...value, theme: value.theme === 'paper' ? 'sepia' : value.theme === 'sepia' ? 'dark' : 'paper' }))} accessibilityLabel="Ubah tema"><Ionicons name="contrast-outline" size={21} color={theme.text} /></Pressable>
+        <Pressable onPress={() => void savePositionBookmark()} disabled={!chapter || bookmarkSaving} accessibilityLabel="Simpan titik baca"><Ionicons name={bookmarkSaving ? "bookmark" : "bookmark-outline"} size={21} color={theme.text} /></Pressable>
       </View>
 
       {loading ? (
@@ -212,6 +257,22 @@ export default function ReaderScreen() {
                 <Ionicons name="chevron-forward" size={16} color={nextChapter ? palette.green : palette.muted} />
               </Pressable>
             </View>
+            {positionBookmarks.length ? (
+              <View style={styles.bookmarkList}>
+                <Text style={[styles.bookmarkHeading, { color: theme.muted }]}>TITIK BACA TERSIMPAN</Text>
+                {positionBookmarks.map((item, index) => (
+                  <View key={item.id} style={styles.bookmarkRow}>
+                    <Pressable onPress={() => jumpToBookmark(item)} style={styles.bookmarkJump}>
+                      <Ionicons name="bookmark" size={13} color={palette.green} />
+                      <Text style={[styles.bookmarkText, { color: theme.text }]}>{item.label || 'Titik ' + (index + 1)} · {chapter?.content.length ? Math.round(item.positionChars / chapter.content.length * 100) : 0}%</Text>
+                    </Pressable>
+                    <Pressable onPress={() => void removePositionBookmark(item)} accessibilityLabel="Hapus titik baca">
+                      <Ionicons name="close-circle-outline" size={17} color={theme.muted} />
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+            ) : null}
           </View>
         </>
       )}
@@ -240,6 +301,11 @@ const styles = StyleSheet.create({
   chapterNavText: { color: palette.green, fontSize: 10, fontWeight: '800' },
   chapterNavTextDisabled: { color: palette.muted },
   chapterNavCount: { color: palette.muted, fontSize: 10, fontWeight: '700' },
+  bookmarkList: { marginTop: 9, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#88958B33', gap: 5 },
+  bookmarkHeading: { fontSize: 8, fontWeight: '800', letterSpacing: 1 },
+  bookmarkRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 26 },
+  bookmarkJump: { flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1 },
+  bookmarkText: { fontSize: 10, fontWeight: '700' },
   pageNumber: { fontSize: 11 },
   nextButton: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: palette.green, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
   nextText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
