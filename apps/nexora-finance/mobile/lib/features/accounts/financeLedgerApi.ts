@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 
 import { useNexoraApi } from '@/lib/api/NexoraApiProvider';
+import type { FinanceCurrency } from './accountApi';
 
 export interface FinanceLedgerAccount {
   id: string;
@@ -16,6 +17,7 @@ export interface FinanceLedgerAccount {
 }
 
 export interface FinanceTrialBalance {
+  currency?: FinanceCurrency;
   debit_total_minor: number;
   credit_total_minor: number;
   is_balanced: boolean;
