@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { WorkDetail } from '@/services/catalog';
 import { getNexverseApiErrorMessage, getPublishedDocument, getWorkDetail } from '@/services/catalog';
 import { palette } from '@/constants/theme';
-import { addBookmark, getDocumentReadingProgress, listBookmarkedWorks, removeBookmark } from '@/services/reading';
+import { addBookmark, createDocumentPageBookmark, deleteDocumentPageBookmark, getDocumentReadingProgress, listBookmarkedWorks, listDocumentPageBookmarks, removeBookmark, type DocumentPageBookmark } from '@/services/reading';
 
 export default function WorkDetailScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
@@ -17,7 +17,10 @@ export default function WorkDetailScreen() {
   const [bookmarkMessage, setBookmarkMessage] = useState<string | null>(null);
   const [documentBusy, setDocumentBusy] = useState(false);
   const [documentMessage, setDocumentMessage] = useState<string | null>(null);
-  const [documentInfo, setDocumentInfo] = useState<{ format: 'PDF' | 'EPUB'; title: string; pageCount: number | null; sizeBytes: number; resumePage: number | null } | null>(null);
+  const [documentInfo, setDocumentInfo] = useState<{ documentId: string | null; format: 'PDF' | 'EPUB'; title: string; pageCount: number | null; sizeBytes: number; resumePage: number | null } | null>(null);
+  const [pageBookmarks, setPageBookmarks] = useState<DocumentPageBookmark[]>([]);
+  const [pageBookmarkInput, setPageBookmarkInput] = useState('');
+  const [pageBookmarkBusy, setPageBookmarkBusy] = useState(false);
 
   const load = useCallback(async () => {
     if (!slug) return;
@@ -74,16 +77,24 @@ export default function WorkDetailScreen() {
         throw new Error('Metadata atau tautan dokumen tidak valid.');
       }
       let resumePage: number | null = null;
+      let savedPageBookmarks: DocumentPageBookmark[] = [];
       if (access.format === 'PDF' && access.documentId) {
         try {
-          const progress = await getDocumentReadingProgress(access.documentId);
+          const [progress, bookmarks] = await Promise.all([
+            getDocumentReadingProgress(access.documentId),
+            listDocumentPageBookmarks(access.documentId),
+          ]);
           resumePage = progress.item?.currentPage ?? null;
+          savedPageBookmarks = bookmarks.items;
         } catch {
           // Anonymous readers and accounts without a valid session can still open public documents.
         }
       }
       await Linking.openURL(access.url);
+      setPageBookmarks(savedPageBookmarks);
+      setPageBookmarkInput('');
       setDocumentInfo({
+        documentId: access.documentId ?? null,
         format: access.format,
         title: access.title || access.filename,
         pageCount: access.pageCount,
@@ -95,6 +106,41 @@ export default function WorkDetailScreen() {
       setDocumentMessage(cause instanceof Error ? cause.message : 'Dokumen belum dapat dibuka.');
     } finally {
       setDocumentBusy(false);
+    }
+  };
+
+  const savePageBookmark = async () => {
+    if (!documentInfo?.documentId || documentInfo.format !== 'PDF' || pageBookmarkBusy) return;
+    const pageNumber = Number(pageBookmarkInput.trim());
+    if (!Number.isInteger(pageNumber) || pageNumber < 1 || (documentInfo.pageCount !== null && pageNumber > documentInfo.pageCount)) {
+      setDocumentMessage('Masukkan nomor halaman bulat yang berada dalam rentang dokumen.');
+      return;
+    }
+    setPageBookmarkBusy(true);
+    setDocumentMessage(null);
+    try {
+      await createDocumentPageBookmark(documentInfo.documentId, { pageNumber });
+      const refreshed = await listDocumentPageBookmarks(documentInfo.documentId);
+      setPageBookmarks(refreshed.items);
+      setPageBookmarkInput('');
+      setDocumentMessage('Penanda halaman tersimpan di akun Nexora. Buka viewer dan pilih halaman tersebut secara manual.');
+    } catch (cause) {
+      setDocumentMessage(cause instanceof Error ? cause.message : 'Penanda halaman gagal disimpan.');
+    } finally {
+      setPageBookmarkBusy(false);
+    }
+  };
+
+  const removePageBookmark = async (bookmark: DocumentPageBookmark) => {
+    if (pageBookmarkBusy) return;
+    setPageBookmarkBusy(true);
+    try {
+      await deleteDocumentPageBookmark(bookmark.id);
+      setPageBookmarks(current => current.filter(item => item.id !== bookmark.id));
+    } catch (cause) {
+      setDocumentMessage(cause instanceof Error ? cause.message : 'Penanda halaman gagal dihapus.');
+    } finally {
+      setPageBookmarkBusy(false);
     }
   };
 
@@ -158,6 +204,35 @@ export default function WorkDetailScreen() {
             </Text>
           ) : null}
           {documentMessage ? <Text style={styles.documentMessage}>{documentMessage}</Text> : null}
+          {documentInfo?.format === 'PDF' && documentInfo.documentId ? (
+            <View style={styles.pageBookmarkPanel}>
+              <Text style={styles.pageBookmarkHeading}>PENANDA HALAMAN PDF</Text>
+              <View style={styles.pageBookmarkEntry}>
+                <TextInput
+                  value={pageBookmarkInput}
+                  onChangeText={setPageBookmarkInput}
+                  keyboardType="number-pad"
+                  maxLength={3}
+                  placeholder="Nomor halaman"
+                  placeholderTextColor={palette.muted}
+                  style={styles.pageBookmarkInput}
+                  accessibilityLabel="Nomor halaman PDF"
+                />
+                <Pressable onPress={() => void savePageBookmark()} disabled={pageBookmarkBusy} style={styles.pageBookmarkSave}>
+                  <Text style={styles.pageBookmarkSaveText}>{pageBookmarkBusy ? 'Menyimpan…' : 'Simpan'}</Text>
+                </Pressable>
+              </View>
+              {pageBookmarks.map(item => (
+                <View key={item.id} style={styles.pageBookmarkRow}>
+                  <Text style={styles.pageBookmarkLabel}>Halaman {item.pageNumber}{item.label ? ' · ' + item.label : ''}</Text>
+                  <Pressable onPress={() => void removePageBookmark(item)} disabled={pageBookmarkBusy} accessibilityLabel={'Hapus penanda halaman ' + item.pageNumber}>
+                    <Ionicons name="close-circle-outline" size={18} color={palette.muted} />
+                  </Pressable>
+                </View>
+              ))}
+              <Text style={styles.pageBookmarkHint}>Penanda disimpan pada akun. Viewer PDF eksternal belum menyediakan sinkronisasi otomatis atau navigasi langsung dari aplikasi.</Text>
+            </View>
+          ) : null}
         </>
       ) : null}
       <Text style={styles.section}>Tentang cerita</Text>
@@ -193,6 +268,15 @@ const styles = StyleSheet.create({
   hero: { flexDirection: 'row', gap: 17, alignItems: 'center' }, cover: { width: 128, height: 174, borderRadius: 14, backgroundColor: palette.mint }, coverFallback: { alignItems: 'center', justifyContent: 'center' },
   heroText: { flex: 1 }, genre: { color: palette.green, fontSize: 9, fontWeight: '800', letterSpacing: 1.4 }, title: { color: palette.ink, fontSize: 23, lineHeight: 28, fontWeight: '800', marginTop: 8 }, author: { color: palette.muted, fontSize: 12, marginTop: 7 }, status: { color: palette.green, fontSize: 11, fontWeight: '700', marginTop: 12 }, rating: { color: palette.muted, fontSize: 10, marginTop: 5 },
   documentButton: { marginTop: 12, paddingVertical: 12, paddingHorizontal: 15, borderRadius: 12, borderWidth: 1, borderColor: palette.line, backgroundColor: palette.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 }, documentButtonText: { color: palette.greenDark, fontSize: 12, fontWeight: '800' }, documentMessage: { color: palette.muted, fontSize: 10, textAlign: 'center', marginTop: 7 },
+  pageBookmarkPanel: { marginTop: 12, padding: 13, borderRadius: 12, borderWidth: 1, borderColor: palette.line, backgroundColor: palette.surface },
+  pageBookmarkHeading: { color: palette.greenDark, fontSize: 10, fontWeight: '800', letterSpacing: 0.8, marginBottom: 9 },
+  pageBookmarkEntry: { flexDirection: 'row', gap: 8 },
+  pageBookmarkInput: { flex: 1, borderWidth: 1, borderColor: palette.line, borderRadius: 9, paddingHorizontal: 11, paddingVertical: 8, color: palette.ink, fontSize: 12 },
+  pageBookmarkSave: { backgroundColor: palette.green, borderRadius: 9, justifyContent: 'center', paddingHorizontal: 15 },
+  pageBookmarkSaveText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
+  pageBookmarkRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: palette.line },
+  pageBookmarkLabel: { color: palette.ink, fontSize: 11 },
+  pageBookmarkHint: { color: palette.muted, fontSize: 9, lineHeight: 14, marginTop: 9 },
   bookmarkButton: { marginTop: 18, paddingVertical: 12, paddingHorizontal: 15, borderRadius: 12, borderWidth: 1, borderColor: palette.green, backgroundColor: palette.mint, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 }, bookmarkText: { color: palette.greenDark, fontSize: 12, fontWeight: '800' }, bookmarkMessage: { color: palette.muted, fontSize: 10, textAlign: 'center', marginTop: 7 },
   stats: { flexDirection: 'row', justifyContent: 'space-around', backgroundColor: palette.surface, borderRadius: 15, padding: 16, marginTop: 22, borderWidth: 1, borderColor: palette.line },
   statValue: { color: palette.ink, fontWeight: '800', fontSize: 17, textAlign: 'center' }, statLabel: { color: palette.muted, fontSize: 10, marginTop: 4, textAlign: 'center' },
