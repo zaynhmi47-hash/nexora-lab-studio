@@ -4,6 +4,8 @@ from apps.finance.models import FinanceTransaction
 
 
 class FinanceTransactionSerializer(serializers.ModelSerializer):
+    currency = serializers.CharField(max_length=3, required=False)
+
     def get_is_reversed(self, obj):
         return getattr(obj, "reversal", None) is not None
 
