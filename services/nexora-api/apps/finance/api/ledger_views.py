@@ -76,4 +76,5 @@ class FinanceAccountTrialBalanceAPIView(FinanceAccountLedgerAPIView):
             credit_total_minor=Coalesce(Sum("credit_minor"), Value(0), output_field=BigIntegerField()),
         )
         totals["is_balanced"] = totals["debit_total_minor"] == totals["credit_total_minor"]
+        totals["currency"] = account.currency
         return success_response(totals)
