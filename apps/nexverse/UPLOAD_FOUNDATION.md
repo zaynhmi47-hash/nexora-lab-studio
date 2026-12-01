@@ -265,3 +265,12 @@ The OCR readiness check is an operational preflight, not a live end-to-end PDF t
 - These endpoints are PDF-only because EPUB reading positions are based on spine/chapter/CFI locations, not a stable page number. EPUB location persistence must use a separate location model after selecting the EPUB engine.
 - Progress and page bookmarks require the published clean source and full entitlement to every published chapter. Page values are range-checked against server metadata; the client cannot inflate page count or percentage.
 - Mobile reading service functions now expose these APIs. The work detail fetches and displays the last synchronized page when an authenticated reader opens a PDF. These are contracts for the upcoming embedded PDF renderer; current external viewer handoff does not emit page-change events, so progress is not updated automatically and the external viewer cannot be commanded to jump to that page.
+
+
+## PDF page bookmark controls
+
+- The work detail screen can now list, add and remove account-scoped PDF page bookmarks after the reader obtains a fresh published-document access grant.
+- A reader enters a whole-number page within the server-validated PDF page range. The API rejects booleans, floats and non-digit strings instead of coercing values such as `12.5` to page 12.
+- Page bookmarks are reference markers only. Because PDF rendering still occurs in an external viewer, Nexverse cannot observe the viewer's current page, automatically update page progress, or navigate the viewer to a saved bookmark. The reader must select the saved page manually in that viewer.
+- EPUB bookmarks remain out of scope for this page-number model; EPUB requires a stable spine/CFI location contract.
+- Verification pending: run the focused Django parser tests, migration checks, mobile typecheck and Expo native build in the Codespace.
