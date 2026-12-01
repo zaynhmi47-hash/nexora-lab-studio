@@ -1,5 +1,6 @@
 from datetime import date, datetime, timezone
 
+from django.core.exceptions import ValidationError
 from django.test import TestCase
 
 from apps.finance.models import FinanceGoal, FinanceGoalContribution
@@ -40,7 +41,8 @@ class FinanceGoalSelectorTests(TestCase):
         goal = self.make_goal()
         self.make_contribution(goal, amount_minor=300_000)
         self.make_contribution(goal, amount_minor=200_000, status=FinanceGoalContribution.Status.VOID)
-        self.make_contribution(goal, amount_minor=900_000, organization=self.other, goal=goal)
+        with self.assertRaises(ValidationError):
+            self.make_contribution(goal, amount_minor=900_000, organization=self.other)
 
         result = get_goal_progress(goal=goal, today=date(2026, 9, 20))
 
