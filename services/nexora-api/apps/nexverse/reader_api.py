@@ -456,20 +456,25 @@ class NexverseDocumentPageBookmarkListCreateView(APIView):
             return Response({"detail": "Page number or label is invalid."}, status=status.HTTP_400_BAD_REQUEST)
         if not 1 <= page_number <= page_count:
             return Response({"detail": "pageNumber is outside the published PDF page range."}, status=status.HTTP_400_BAD_REQUEST)
-        item = NexverseDocumentPageBookmark.objects.create(
+        item, created = NexverseDocumentPageBookmark.objects.get_or_create(
             user=request.user,
-            work=document.work,
             document=document,
             page_number=page_number,
-            label=label.strip(),
+            defaults={
+                "work": document.work,
+                "label": label.strip(),
+            },
         )
+        if not created and label.strip() and item.label != label.strip():
+            item.label = label.strip()
+            item.save(update_fields=("label", "updated_at"))
         return Response({
             "id": str(item.id),
             "documentId": str(item.document_id),
             "pageNumber": item.page_number,
             "label": item.label,
             "createdAt": item.created_at.isoformat(),
-        }, status=status.HTTP_201_CREATED)
+        }, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
 
 class NexverseDocumentPageBookmarkDetailView(APIView):
