@@ -68,8 +68,8 @@ class FinanceStatementOFXService:
                     amount = abs(Decimal(raw_amount))
                 except InvalidOperation as exc:
                     raise ValueError("Transaction amount is not a valid decimal value.") from exc
-                if not raw_amount or amount <= 0:
-                    raise ValueError("Transaction amount must be greater than zero.")
+                if not raw_amount or not amount.is_finite() or amount <= 0:
+                    raise ValueError("Transaction amount must be a finite value greater than zero.")
                 try:
                     amount_minor = decimal_to_minor(amount, statement_currency)
                 except ValueError as exc:
