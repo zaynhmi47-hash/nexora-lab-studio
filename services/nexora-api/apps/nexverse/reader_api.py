@@ -401,8 +401,14 @@ class NexverseDocumentReadingProgressView(APIView):
             user=request.user, document=document
         ).first()
         if item is None:
-            return Response({"item": None, "totalPages": page_count})
-        return Response({"item": _document_progress_payload(item)})
+            return Response({"item": None, "totalPages": page_count, "staleProgress": False})
+        if item.total_pages != page_count or item.current_page > page_count:
+            return Response({"item": None, "totalPages": page_count, "staleProgress": True})
+        return Response({
+            "item": _document_progress_payload(item),
+            "totalPages": page_count,
+            "staleProgress": False,
+        })
 
     def put(self, request, document_id):
         document, page_count = _readable_pdf_document(request.user, document_id)
@@ -436,7 +442,9 @@ class NexverseDocumentPageBookmarkListCreateView(APIView):
     def get(self, request, document_id):
         document, page_count = _readable_pdf_document(request.user, document_id)
         items = NexverseDocumentPageBookmark.objects.filter(
-            user=request.user, document=document
+            user=request.user,
+            document=document,
+            page_number__lte=page_count,
         ).order_by("page_number", "created_at")[:200]
         return Response({"items": [{
             "id": str(item.id),
