@@ -1,5 +1,4 @@
 from rest_framework.exceptions import PermissionDenied
-from rest_framework.permissions import IsAuthenticated
 
 from apps.access.services import authorize
 from apps.core.api.response import success_response
