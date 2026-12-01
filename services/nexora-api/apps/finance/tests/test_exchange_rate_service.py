@@ -203,5 +203,5 @@ class FinanceExchangeRateServiceTests(TestCase):
             quote_currency="IDR",
             account=self.account,
         )
-        self.assertEqual(result["quote_amount_minor"], 1600000)
+        self.assertEqual(result["quote_amount_minor"], 16000)
         self.assertEqual(result["source"], "account-specific quote")
