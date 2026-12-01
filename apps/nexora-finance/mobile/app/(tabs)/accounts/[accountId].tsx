@@ -96,7 +96,7 @@ export default function AccountDetailScreen() {
               </View>
               <View style={styles.toolbar}>
                 <View style={styles.copy}><Text style={styles.sectionTitle}>Activity</Text><Text style={styles.muted}>{transactions.length} transactions</Text></View>
-                <View style={styles.toolbarActions}><Pressable onPress={() => router.push({ pathname: '/(tabs)/ledger', params: { accountId } } as never)} style={styles.ledgerButton}><Text style={styles.ledgerButtonText}>Ledger</Text></Pressable><Pressable onPress={() => { setError(null); setModalOpen(true); }} style={styles.primary}><Text style={styles.primaryText}>+ Add</Text></Pressable></View>
+                <View style={styles.toolbarActions}><Pressable onPress={() => router.push({ pathname: '/(tabs)/ledger', params: { accountId } } as never)} style={styles.ledgerButton}><Text style={styles.ledgerButtonText}>Ledger</Text></Pressable><Pressable onPress={() => router.push({ pathname: "/(tabs)/accounts/[accountId]/exchange-rates", params: { accountId: account.id } } as never)} style={styles.ledgerButton}><Text style={styles.ledgerButtonText}>FX rates</Text></Pressable><Pressable onPress={() => { setError(null); setModalOpen(true); }} style={styles.primary}><Text style={styles.primaryText}>+ Add</Text></Pressable></View>
               </View>
               {transactions.length === 0 ? <View style={styles.empty}><Text style={styles.sectionTitle}>No transactions yet</Text><Text style={styles.muted}>Add an income or expense to start the account history.</Text></View> :
                 <View style={styles.list}>{transactions.map((item) => (
