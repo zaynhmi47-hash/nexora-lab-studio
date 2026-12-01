@@ -15,7 +15,7 @@ export interface FinanceIncomeStatement {
 
 export interface FinanceBalanceSheet {
   as_of: string;
-  currency: 'IDR';
+  currency: FinanceCurrency;
   assets: Array<{ code: string; name: string; balance_minor: number }>;
   liabilities: Array<{ code: string; name: string; balance_minor: number }>;
   equity: Array<{ code: string; name: string; balance_minor: number }>;
@@ -29,7 +29,7 @@ export interface FinanceBalanceSheet {
 export interface FinanceCashFlow {
   period_start: string;
   period_end: string;
-  currency: 'IDR';
+  currency: FinanceCurrency;
   cash_inflow_minor: number;
   cash_outflow_minor: number;
   net_cash_flow_minor: number;
