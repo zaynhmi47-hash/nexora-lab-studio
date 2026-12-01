@@ -15,9 +15,10 @@ export default function AccountDetailScreen() {
   const { theme } = useTheme();
   const styles = createStyles(theme);
   const { listAccounts } = useFinanceAccountsApi();
+  const [account, setAccount] = useState<FinanceAccount | null>(null);
+
   const { listTransactions, createTransaction } = useAccountTransactionsApi(accountId ?? '', account?.currency ?? 'IDR');
   const { reverseTransaction } = useAccountReversalsApi(accountId ?? '');
-  const [account, setAccount] = useState<FinanceAccount | null>(null);
   const [transactions, setTransactions] = useState<AccountTransaction[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
