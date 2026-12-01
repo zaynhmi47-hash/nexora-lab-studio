@@ -97,3 +97,13 @@ class AccountTransactionTests(TestCase):
         )
         self.assertEqual(record.currency, "USD")
         self.assertEqual(record.amount_minor, 1250)
+
+    def test_account_transaction_defaults_to_the_account_currency(self):
+        usd_account = FinanceAccount.objects.create(
+            ownership_type="personal", owner_user=self.user, name="USD Wallet", currency="USD",
+        )
+        record = FinanceTransactionService.create_transaction(
+            owner_user=self.user, account=usd_account, direction="income",
+            amount_minor=1250, category="Salary", occurred_at=self.occurred_at,
+        )
+        self.assertEqual(record.currency, "USD")
