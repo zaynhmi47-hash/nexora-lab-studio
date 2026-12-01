@@ -575,3 +575,8 @@ Approved PDF/EPUB editions are delivered through short-lived signed URLs after p
 - Added mobile API service contracts for reading progress and page bookmarks. The work detail retrieves and displays the last synchronized PDF page for signed-in readers. It cannot yet control the external viewer or update progress from page-change events; that awaits the embedded renderer.
 - EPUB page progress is intentionally not represented as page numbers; it needs EPUB CFI/spine-location semantics once the renderer is selected.
 - Added regression tests for page progress, invalid page range, page bookmarks, cross-account deletion and entitlement denial. Tests/migrations/typecheck/native build have not been executed here. Overall estimate remains **34%** pending runtime verification.
+
+
+### PDF page bookmark controls
+
+The mobile work detail now exposes account-scoped PDF page bookmarks: readers can save a manually entered page number, list saved markers and remove them. The API accepts integer page numbers only and validates the range against inspected server metadata. These markers do not synchronize with the external PDF viewer; page-change events and direct resume navigation remain blocked on selecting and integrating an embedded renderer.
