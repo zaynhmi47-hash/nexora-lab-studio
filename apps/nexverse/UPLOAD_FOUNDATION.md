@@ -256,3 +256,12 @@ The OCR readiness check is an operational preflight, not a live end-to-end PDF t
 - The mobile work detail validates the format and URL before opening the signed link, then displays the returned document title, format, page count and size. It tells the reader to request a fresh URL from the work page after expiry rather than storing a bearer URL.
 - This improves document discovery and delivery feedback; it does **not** embed a PDF/EPUB renderer. The current mobile app still delegates actual rendering to an installed viewer. In-document page progress, page bookmarks and offline caching remain unimplemented until a compatible embedded rendering stack is selected and built for the app's native targets.
 - Signed URLs remain short-lived bearer capabilities. Do not persist or log them.
+
+
+## PDF page progress and page bookmarks API
+
+- Added authenticated PDF page-progress endpoints: `GET/PUT /api/v1/nexverse/reader/documents/{document_id}/progress/`. The client sends only `currentPage`; the server derives total pages and percentage from the clean, approved source's inspected metadata.
+- Added page-bookmark endpoints: `GET/POST /api/v1/nexverse/reader/documents/{document_id}/page-bookmarks/` and owner-scoped `DELETE /api/v1/nexverse/reader/documents/page-bookmarks/{bookmark_id}/`.
+- These endpoints are PDF-only because EPUB reading positions are based on spine/chapter/CFI locations, not a stable page number. EPUB location persistence must use a separate location model after selecting the EPUB engine.
+- Progress and page bookmarks require the published clean source and full entitlement to every published chapter. Page values are range-checked against server metadata; the client cannot inflate page count or percentage.
+- Mobile reading service functions now expose these APIs. They are contracts for the upcoming embedded PDF renderer; current external viewer handoff does not yet emit page-change events, so automatic page synchronization is not active.
