@@ -38,7 +38,7 @@ class FinanceReconciliationService:
                     row["transaction_date"],
                     row["direction"],
                     row["amount_minor"],
-                    row.get("currency", "IDR"),
+                    row.get("currency", account.currency),
                 )
                 if existing_identity != incoming_identity:
                     raise ValidationError({
