@@ -5,10 +5,26 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.utils import timezone
 
+from apps.finance.models import FinanceAccount
 from apps.finance.services.exchange_rate_service import FinanceExchangeRateService
+from apps.identity.models import NexoraUser
 
 
 class FinanceExchangeRateServiceTests(TestCase):
+    def setUp(self):
+        self.user = NexoraUser.objects.create(email="fx-owner@example.test")
+        self.account = FinanceAccount.objects.create(
+            ownership_type=FinanceAccount.OwnershipType.PERSONAL,
+            owner_user=self.user,
+            name="FX wallet",
+            currency="USD",
+        )
+        self.other_account = FinanceAccount.objects.create(
+            ownership_type=FinanceAccount.OwnershipType.PERSONAL,
+            owner_user=self.user,
+            name="Other FX wallet",
+            currency="EUR",
+        )
     def test_records_and_resolves_historical_pair_rate(self):
         observed_at = timezone.now() - timedelta(minutes=2)
         snapshot = FinanceExchangeRateService.record_rate(
@@ -148,3 +164,44 @@ class FinanceExchangeRateServiceTests(TestCase):
                     base_currency="USD",
                     quote_currency="IDR",
                 )
+
+
+    def test_account_scoped_rate_is_not_visible_to_another_account(self):
+        FinanceExchangeRateService.record_rate(
+            base_currency="USD",
+            quote_currency="IDR",
+            rate="15800",
+            observed_at=timezone.now(),
+            source="account treasury quote",
+            account=self.account,
+        )
+        result = FinanceExchangeRateService.get_rate(
+            base_currency="USD",
+            quote_currency="IDR",
+            account=self.account,
+        )
+        self.assertEqual(result["rate"], Decimal("15800"))
+        with self.assertRaises(ValidationError):
+            FinanceExchangeRateService.get_rate(
+                base_currency="USD",
+                quote_currency="IDR",
+                account=self.other_account,
+            )
+
+    def test_account_scoped_conversion_uses_only_that_accounts_quote(self):
+        FinanceExchangeRateService.record_rate(
+            base_currency="USD",
+            quote_currency="IDR",
+            rate="16000",
+            observed_at=timezone.now(),
+            source="account-specific quote",
+            account=self.account,
+        )
+        result = FinanceExchangeRateService.convert_minor_amount(
+            amount_minor=100,
+            base_currency="USD",
+            quote_currency="IDR",
+            account=self.account,
+        )
+        self.assertEqual(result["quote_amount_minor"], 1600000)
+        self.assertEqual(result["source"], "account-specific quote")
