@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 
 import { useNexoraApi } from '@/lib/api/NexoraApiProvider';
+import type { FinanceCurrency } from './accountApi';
 
 export interface FinanceStatementLine {
   id: string;
@@ -9,7 +10,7 @@ export interface FinanceStatementLine {
   transaction_date: string;
   direction: 'income' | 'expense';
   amount_minor: number;
-  currency: 'IDR';
+  currency: FinanceCurrency;
   description: string;
   reference: string;
   status: 'pending' | 'matched' | 'duplicate' | 'ignored';
