@@ -1144,6 +1144,50 @@ class NexversePublishedDocumentDeliveryTests(APITestCase):
         self.assertFalse(detail.data["documentAvailable"])
         self.assertEqual(delivery.status_code, 404)
 
+    def test_pdf_page_progress_uses_server_page_count_and_syncs(self):
+        self.client.force_authenticate(user=self.user)
+        endpoint = f"/api/v1/nexverse/reader/documents/{self.document.id}/progress/"
+        initial = self.client.get(endpoint)
+        self.assertEqual(initial.status_code, 200)
+        self.assertIsNone(initial.data["item"])
+        self.assertEqual(initial.data["totalPages"], 12)
+
+        saved = self.client.put(endpoint, {"currentPage": 5}, format="json")
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(saved.data["item"]["currentPage"], 5)
+        self.assertEqual(saved.data["item"]["totalPages"], 12)
+        self.assertEqual(saved.data["item"]["progressPercent"], 42)
+
+    def test_pdf_page_progress_rejects_out_of_range_page(self):
+        self.client.force_authenticate(user=self.user)
+        endpoint = f"/api/v1/nexverse/reader/documents/{self.document.id}/progress/"
+        response = self.client.put(endpoint, {"currentPage": 13}, format="json")
+        self.assertEqual(response.status_code, 400)
+
+    def test_pdf_page_bookmark_is_owner_scoped_and_range_checked(self):
+        self.client.force_authenticate(user=self.user)
+        endpoint = f"/api/v1/nexverse/reader/documents/{self.document.id}/page-bookmarks/"
+        created = self.client.post(endpoint, {"pageNumber": 7, "label": "Catatan"}, format="json")
+        self.assertEqual(created.status_code, 201)
+        listed = self.client.get(endpoint)
+        self.assertEqual(len(listed.data["items"]), 1)
+        self.assertEqual(listed.data["items"][0]["pageNumber"], 7)
+
+        other = NexoraUser.objects.create(email="other-document-reader@example.test", status=NexoraUser.Status.ACTIVE)
+        self.client.force_authenticate(user=other)
+        deleted = self.client.delete(
+            f"/api/v1/nexverse/reader/documents/page-bookmarks/{created.data['id']}/"
+        )
+        self.assertEqual(deleted.status_code, 404)
+
+    def test_pdf_page_progress_denied_without_full_document_entitlement(self):
+        self.chapter.is_free_preview = False
+        self.chapter.save(update_fields=("is_free_preview", "updated_at"))
+        self.client.force_authenticate(user=self.user)
+        endpoint = f"/api/v1/nexverse/reader/documents/{self.document.id}/progress/"
+        response = self.client.put(endpoint, {"currentPage": 3}, format="json")
+        self.assertEqual(response.status_code, 403)
+
 
 class NexversePublishedSourceApprovalTests(APITestCase):
     def test_approval_marks_only_a_clean_ready_manuscript_as_published_source(self):
