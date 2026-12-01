@@ -94,3 +94,39 @@ export function removeBookmark(workId: string) {
   );
 }
 
+
+
+export type ReaderPositionBookmark = {
+  id: string;
+  workId: string;
+  workSlug: string;
+  workTitle: string;
+  chapterId: string;
+  chapterNumber: number;
+  chapterTitle: string;
+  positionChars: number;
+  label: string;
+  createdAt: string;
+};
+
+export function listReaderPositionBookmarks() {
+  return nexverseApiRequest<{ items: ReaderPositionBookmark[] }>('/nexverse/reader/position-bookmarks/');
+}
+
+export function createReaderPositionBookmark(input: {
+  chapterId: string;
+  positionChars: number;
+  label?: string;
+}) {
+  return nexverseApiRequest<{ id: string; createdAt: string }>(
+    '/nexverse/reader/position-bookmarks/',
+    { method: 'POST', body: JSON.stringify(input) },
+  );
+}
+
+export function deleteReaderPositionBookmark(bookmarkId: string) {
+  return nexverseApiRequest<{ deleted: boolean; id: string }>(
+    '/nexverse/reader/position-bookmarks/' + encodeURIComponent(bookmarkId) + '/',
+    { method: 'DELETE' },
+  );
+}
