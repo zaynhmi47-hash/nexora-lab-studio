@@ -5,7 +5,7 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from apps.identity.models import NexoraUser
-from .models import DatingDatePlan, DatingMatch
+from .models import DatingDatePlan, DatingDatePlanReminder, DatingMatch
 
 
 class DatingDatePlanApiTests(APITestCase):
@@ -136,3 +136,117 @@ class DatingDatePlanApiTests(APITestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertIn("match", response.data)
+
+
+    @patch(
+        "apps.dating_social_professional.date_planner_api."
+        "DatingNotificationService.create_and_dispatch"
+    )
+    def test_acceptance_schedules_two_reminders_for_both_participants(self, dispatch):
+        created = self.client.post(
+            self.collection_url, self.payload(), format="json"
+        )
+        self.assertEqual(created.status_code, 201)
+
+        self.client.force_authenticate(user=self.partner)
+        response = self.client.post(
+            f"{self.collection_url}{created.data['id']}/response/",
+            {"decision": "accept"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        plan = DatingDatePlan.objects.get(pk=created.data["id"])
+        reminders = DatingDatePlanReminder.objects.filter(date_plan=plan)
+
+        self.assertEqual(plan.reminder_version, 1)
+        self.assertEqual(reminders.count(), 4)
+        self.assertSetEqual(
+            set(reminders.values_list("recipient_id", flat=True)),
+            {self.organizer.id, self.partner.id},
+        )
+        self.assertSetEqual(
+            set(reminders.values_list("status", flat=True)),
+            {DatingDatePlanReminder.Status.PENDING},
+        )
+
+        self.client.force_authenticate(user=self.organizer)
+        cancelled = self.client.post(
+            f"{self.collection_url}{plan.id}/lifecycle/",
+            {"action": "cancel"},
+            format="json",
+        )
+
+        self.assertEqual(cancelled.status_code, 200)
+        self.assertEqual(cancelled.data["status"], DatingDatePlan.Status.CANCELLED)
+        self.assertSetEqual(
+            set(reminders.values_list("status", flat=True)),
+            {DatingDatePlanReminder.Status.CANCELLED},
+        )
+
+    @patch(
+        "apps.dating_social_professional.date_planner_api."
+        "DatingNotificationService.create_and_dispatch"
+    )
+    @patch(
+        "apps.dating_social_professional.date_planner_api."
+        "schedule_date_plan_reminders"
+    )
+    def test_reschedule_requires_partner_approval_and_replaces_schedule(
+        self, schedule, dispatch
+    ):
+        created = self.client.post(
+            self.collection_url, self.payload(), format="json"
+        )
+        self.assertEqual(created.status_code, 201)
+
+        self.client.force_authenticate(user=self.partner)
+        accepted = self.client.post(
+            f"{self.collection_url}{created.data['id']}/response/",
+            {"decision": "accept"},
+            format="json",
+        )
+        self.assertEqual(accepted.status_code, 200)
+
+        self.client.force_authenticate(user=self.organizer)
+        proposed_start = timezone.now() + timedelta(days=5)
+        proposed = self.client.post(
+            f"{self.collection_url}{created.data['id']}/reschedule/",
+            {
+                "starts_at": proposed_start.isoformat(),
+                "timezone_name": "Asia/Makassar",
+                "location_name": "New public venue",
+                "notes": "Meet at the main entrance.",
+            },
+            format="json",
+        )
+
+        self.assertEqual(proposed.status_code, 200)
+        self.assertEqual(
+            proposed.data["reschedule"]["location_name"], "New public venue"
+        )
+
+        self_response = self.client.put(
+            f"{self.collection_url}{created.data['id']}/reschedule/",
+            {"decision": "accept"},
+            format="json",
+        )
+        self.assertEqual(self_response.status_code, 409)
+
+        self.client.force_authenticate(user=self.partner)
+        partner_response = self.client.put(
+            f"{self.collection_url}{created.data['id']}/reschedule/",
+            {"decision": "accept"},
+            format="json",
+        )
+
+        self.assertEqual(partner_response.status_code, 200)
+        self.assertEqual(
+            partner_response.data["location_name"], "New public venue"
+        )
+        self.assertEqual(
+            partner_response.data["starts_at"],
+            proposed_start.isoformat(),
+        )
+        self.assertIsNone(partner_response.data["reschedule"])
+        self.assertEqual(schedule.call_count, 2)
