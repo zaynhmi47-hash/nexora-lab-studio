@@ -6,10 +6,12 @@ import * as FileSystem from 'expo-file-system/legacy';
 
 import { AdaptiveHeader, ResponsiveContainer, ResponsiveScaffold } from '@/components/layout';
 import { useFinanceReconciliationApi } from '@/lib/features/accounts/financeReconciliationApi';
+import { useFinanceAccountsApi, type FinanceCurrency } from '@/lib/features/accounts/accountApi';
+import { formatMinorAmount, parseMajorAmount } from '@/lib/features/accounts/currency';
 import type { FinanceCSVPreview, FinanceReconciliationCandidate, FinanceStatementImport, FinanceStatementLine } from '@/lib/features/accounts/financeReconciliationApi';
 import { useTheme } from '@/lib/theme';
 
-const money = (amount: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(amount);
+const money = (amount: number, currency: FinanceCurrency) => formatMinorAmount(amount, currency);
 const todayIso = () => new Date().toISOString();
 const createImportAttemptKey = () => 'finance-csv-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
 
@@ -19,6 +21,8 @@ export default function FinanceReconciliationScreen() {
   const router = useRouter();
   const { theme } = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
+  const { listAccounts } = useFinanceAccountsApi();
+  const [currency, setCurrency] = useState<FinanceCurrency>('IDR');
   const { getReconciliation, importStatement, previewCsv, importCsv, previewOfx, importOfx, cancelImport, autoMatch, manualMatch } = useFinanceReconciliationApi(accountId ?? '');
   const [lines, setLines] = useState<FinanceStatementLine[]>([]);
   const [imports, setImports] = useState<FinanceStatementImport[]>([]);
@@ -68,7 +72,9 @@ export default function FinanceReconciliationScreen() {
     setLoading(true);
     setError(null);
     try {
-      const result = await getReconciliation();
+      const [result, accounts] = await Promise.all([getReconciliation(), listAccounts()]);
+      const account = accounts.find((item) => item.id === accountId);
+      if (account) setCurrency(account.currency);
       setImports(result.imports);
       setLines(result.lines);
       setCandidates(result.candidate_transactions);
@@ -77,7 +83,7 @@ export default function FinanceReconciliationScreen() {
     } finally {
       setLoading(false);
     }
-  }, [accountId, getReconciliation]);
+  }, [accountId, getReconciliation, listAccounts]);
 
   useEffect(() => { void refresh(); }, [refresh]);
 
@@ -246,9 +252,9 @@ export default function FinanceReconciliationScreen() {
   };
 
   const submitImport = async () => {
-    const amountValue = Number(amount);
-    if (!sourceName.trim() || !Number.isSafeInteger(amountValue) || amountValue <= 0) {
-      setError('Enter a source name and a valid positive amount in rupiah.');
+    const amountValue = parseMajorAmount(amount, currency);
+    if (!sourceName.trim() || amountValue === null) {
+      setError('Enter a source name and a valid positive amount in ' + currency + '.');
       return;
     }
     setSaving(true);
@@ -261,7 +267,7 @@ export default function FinanceReconciliationScreen() {
           transaction_date: new Date(transactionDate).toISOString(),
           direction,
           amount_minor: amountValue,
-          currency: 'IDR',
+          currency,
           reference: reference.trim(),
           description: description.trim(),
         }],
@@ -380,16 +386,16 @@ export default function FinanceReconciliationScreen() {
             <Field label="Thousands separator (optional)" value={thousandsSeparator} onChangeText={setThousandsSeparator} placeholder=". or ," styles={styles} />
             <Text style={styles.heading}>Statement balance validation (optional)</Text>
             <Text style={styles.muted}>Enter both balances to check: opening balance + credits − debits = closing balance. A mismatch blocks import.</Text>
-            <Field label="Opening balance (IDR)" value={openingBalance} onChangeText={(value) => { setOpeningBalance(value); setCsvPreview(null); setCsvImportKey(createImportAttemptKey()); }} placeholder="1000000" keyboardType="numeric" styles={styles} />
-            <Field label="Closing balance (IDR)" value={closingBalance} onChangeText={(value) => { setClosingBalance(value); setCsvPreview(null); setCsvImportKey(createImportAttemptKey()); }} placeholder="925000" keyboardType="numeric" styles={styles} />
+            <Field label="Opening balance ({currency})" value={openingBalance} onChangeText={(value) => { setOpeningBalance(value); setCsvPreview(null); setCsvImportKey(createImportAttemptKey()); }} placeholder="1000000" keyboardType="numeric" styles={styles} />
+            <Field label="Closing balance ({currency})" value={closingBalance} onChangeText={(value) => { setClosingBalance(value); setCsvPreview(null); setCsvImportKey(createImportAttemptKey()); }} placeholder="925000" keyboardType="numeric" styles={styles} />
             <Pressable disabled={csvBusy} onPress={() => void runCsvPreview()} style={styles.secondary}>{csvBusy ? <ActivityIndicator color={theme.colors.primary} /> : <Text style={styles.action}>Preview CSV</Text>}</Pressable>
             {csvPreview ? (
               <View style={styles.candidates}>
                 <Text style={styles.heading}>Import preview</Text>
                 <Text style={styles.muted}>{csvPreview.valid_count} valid · {csvPreview.error_count} invalid · {csvPreview.row_count} total rows</Text>
-                <Text style={styles.muted}>Debit: {money(csvPreview.debit_total_minor)} · Credit: {money(csvPreview.credit_total_minor)} · Net: {money(csvPreview.net_movement_minor)}</Text>
-                {csvPreview.balance_check ? <Text style={csvPreview.balance_check.is_balanced ? styles.good : styles.bad}>{csvPreview.balance_check.is_balanced ? 'Statement balances reconcile.' : 'Balance mismatch: ' + money(csvPreview.balance_check.difference_minor)}</Text> : null}
-                {csvPreview.preview.map((row, index) => <View key={index} style={styles.candidate}><Text style={styles.lineTitle}>{row.description || row.reference || row.direction}</Text><Text style={styles.muted}>{new Date(row.transaction_date).toLocaleString('id-ID')} · {row.direction} · {money(row.amount_minor)}</Text></View>)}
+                <Text style={styles.muted}>Debit: {money(csvPreview.debit_total_minor, currency)} · Credit: {money(csvPreview.credit_total_minor, currency)} · Net: {money(csvPreview.net_movement_minor, currency)}</Text>
+                {csvPreview.balance_check ? <Text style={csvPreview.balance_check.is_balanced ? styles.good : styles.bad}>{csvPreview.balance_check.is_balanced ? 'Statement balances reconcile.' : 'Balance mismatch: ' + money(csvPreview.balance_check.difference_minor, currency)}</Text> : null}
+                {csvPreview.preview.map((row, index) => <View key={index} style={styles.candidate}><Text style={styles.lineTitle}>{row.description || row.reference || row.direction}</Text><Text style={styles.muted}>{new Date(row.transaction_date).toLocaleString('id-ID')} · {row.direction} · {money(row.amount_minor, currency)}</Text></View>)}
                 {csvPreview.errors.map((item) => <Text key={item.row} style={styles.bad}>Row {item.row}: {item.message}</Text>)}
                 <Pressable disabled={csvBusy || !csvPreview.can_import} onPress={() => void confirmCsvImport()} style={[styles.primary, !csvPreview.can_import && { opacity: 0.45 }]}>{csvBusy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Confirm and import {csvPreview.valid_count} rows</Text>}</Pressable>
               </View>
@@ -397,7 +403,7 @@ export default function FinanceReconciliationScreen() {
           </View>
           <View style={styles.section}>
             <Text style={styles.heading}>Import OFX / QFX bank statement</Text>
-            <Text style={styles.muted}>Import a downloaded OFX/QFX statement. The file is read locally and sent only for preview/import. Current adapter accepts IDR statements, up to 2 MB and 5,000 transactions.</Text>
+            <Text style={styles.muted}>Import a downloaded OFX/QFX statement. The file is read locally and sent only for preview/import. Statement currency must match this account ({currency}); file limit is 2 MB and 5,000 transactions.</Text>
             <Field label="Bank / source name" value={ofxSource} onChangeText={(value) => { setOfxSource(value); setOfxImportKey(createImportAttemptKey()); }} placeholder="Bank OFX" styles={styles} />
             <Pressable disabled={ofxBusy} onPress={() => void pickOfxFile()} style={styles.secondary}>
               <Text style={styles.action}>Choose .ofx / .qfx file</Text>
@@ -410,7 +416,7 @@ export default function FinanceReconciliationScreen() {
               <View style={styles.candidates}>
                 <Text style={styles.heading}>OFX / QFX preview</Text>
                 <Text style={styles.muted}>{ofxPreview.valid_count} valid · {ofxPreview.error_count} invalid · {ofxPreview.row_count} total transactions</Text>
-                <Text style={styles.muted}>Debit: {money(ofxPreview.debit_total_minor)} · Credit: {money(ofxPreview.credit_total_minor)} · Net: {money(ofxPreview.net_movement_minor)}</Text>
+                <Text style={styles.muted}>Debit: {money(ofxPreview.debit_total_minor, currency)} · Credit: {money(ofxPreview.credit_total_minor, currency)} · Net: {money(ofxPreview.net_movement_minor, currency)}</Text>
                 {ofxPreview.preview.map((row, index) => <View key={index} style={styles.candidate}><Text style={styles.lineTitle}>{row.description || row.reference || row.direction}</Text><Text style={styles.muted}>{new Date(row.transaction_date).toLocaleString('id-ID')} · {row.direction} · {money(row.amount_minor)}</Text></View>)}
                 {ofxPreview.errors.map((item) => <Text key={item.row} style={styles.bad}>Transaction {item.row}: {item.message}</Text>)}
                 <Pressable disabled={ofxBusy || !ofxPreview.can_import} onPress={() => void confirmOfxImport()} style={[styles.primary, !ofxPreview.can_import && { opacity: 0.45 }]}>
@@ -430,7 +436,7 @@ export default function FinanceReconciliationScreen() {
               <Choice active={direction === 'expense'} label="Expense / debit" onPress={() => setDirection('expense')} styles={styles} />
               <Choice active={direction === 'income'} label="Income / credit" onPress={() => setDirection('income')} styles={styles} />
             </View>
-            <Field label="Amount (IDR)" value={amount} onChangeText={setAmount} placeholder="250000" keyboardType="numeric" styles={styles} />
+            <Field label="Amount ({currency})" value={amount} onChangeText={setAmount} placeholder="250000" keyboardType="numeric" styles={styles} />
             <Field label="Bank reference" value={reference} onChangeText={setReference} placeholder="Optional reference" styles={styles} />
             <Field label="Description" value={description} onChangeText={setDescription} placeholder="Statement description" styles={styles} />
             <Pressable disabled={saving} onPress={() => void submitImport()} style={styles.primary}>{saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Import statement row</Text>}</Pressable>
@@ -463,7 +469,7 @@ export default function FinanceReconciliationScreen() {
                   <Text style={line.status === 'matched' ? styles.good : line.status === 'duplicate' ? styles.bad : styles.pending}>{line.status}</Text>
                 </View>
                 <Text style={styles.muted}>{new Date(line.transaction_date).toLocaleString('id-ID')} · {line.direction}</Text>
-                <Text style={styles.amount}>{money(line.amount_minor)}</Text>
+                <Text style={styles.amount}>{money(line.amount_minor, currency)}</Text>
                 {line.status === 'pending' ? <Pressable onPress={() => setSelectedLine(selectedLine === line.id ? null : line.id)} style={styles.secondary}><Text style={styles.action}>{selectedLine === line.id ? 'Close manual match' : 'Match manually'}</Text></Pressable> : null}
                 {selectedLine === line.id ? (
                   <View style={styles.candidates}>
@@ -473,7 +479,7 @@ export default function FinanceReconciliationScreen() {
                       <Pressable key={item.id} disabled={matching} onPress={() => void runManualMatch(item)} style={styles.candidate}>
                         <Text style={styles.lineTitle}>{item.description || 'Internal transaction'}</Text>
                         <Text style={styles.muted}>{new Date(item.occurred_at).toLocaleString('id-ID')} · {item.reference || 'No reference'}</Text>
-                        <Text style={styles.amount}>{money(item.amount_minor)}</Text>
+                        <Text style={styles.amount}>{money(item.amount_minor, currency)}</Text>
                       </Pressable>
                     ))}
                     {candidates.filter((item) => item.direction === line.direction && item.amount_minor === line.amount_minor && item.currency === line.currency).length === 0 ? <Text style={styles.muted}>No exact amount and direction candidate is available.</Text> : null}
