@@ -61,6 +61,7 @@ class FinanceAccountTransactionAPIView(APIView):
         serializer = FinanceTransactionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+        data.setdefault("currency", account.currency)
         owner = (
             {"owner_user": request.user}
             if account.ownership_type == FinanceAccount.OwnershipType.PERSONAL
