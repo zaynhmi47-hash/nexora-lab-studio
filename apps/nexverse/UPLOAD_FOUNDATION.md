@@ -238,3 +238,12 @@ python manage.py check_nexverse_ocr --json
 The command verifies that `pypdfium2` and `pytesseract` can be imported, the Tesseract executable responds, and every language configured in `NEXVERSE_OCR_LANG` is installed. The default language set is `eng+ind`. A missing executable or language pack returns a failing command status; do not treat a worker as OCR-ready merely because the Python packages are installed. The report contains package/readiness metadata only and does not emit environment secrets or raw subprocess diagnostics.
 
 The OCR readiness check is an operational preflight, not a live end-to-end PDF test. Run it in the same container/image and environment used by the extraction worker. A deployment should still execute a controlled scanned-PDF fixture through the worker and monitor processing time and memory.
+
+
+## Reader position bookmarks
+
+- Authenticated readers can create a private bookmark at a character offset within a published chapter they are currently entitled to read. The API validates the chapter's publication state, work visibility, entitlement and offset against the chapter body length.
+- `GET /api/v1/nexverse/reader/position-bookmarks/` lists up to 100 of the account's still-readable bookmarks. `POST` on the same route accepts `chapterId`, `positionChars` and an optional `label` (maximum 100 characters). `DELETE /api/v1/nexverse/reader/position-bookmarks/{bookmark_id}/` is owner-scoped.
+- Position bookmarks are separate from the existing work-level library bookmark and reading-progress checkpoint. Removing a position bookmark does not remove the work from the library or change reading progress.
+- The mobile reader can save a point at the current scroll position, jump back to saved points in the open chapter and remove them. The character offset maps to a proportional scroll location because native text layout differs across screen sizes and font settings; it is not a physical PDF page number.
+- PDF/EPUB external-viewer page synchronization remains unimplemented. Do not report text character offsets as document page positions.
