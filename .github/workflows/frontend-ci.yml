@@ -157,6 +157,10 @@ jobs:
       - name: Typecheck
         run: pnpm --filter "${{ matrix.package }}" ${{ matrix.script }}
 
+      - name: Run Day-Date date/time unit tests
+        if: matrix.app == 'Dating mobile'
+        run: node --test apps/dating-social-professional/mobile/src/date-time.test.mjs
+
       - name: Run Nexora Office unit tests
         if: matrix.app == 'Nexora Office web'
         run: pnpm --filter "${{ matrix.package }}" test
