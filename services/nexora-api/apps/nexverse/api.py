@@ -272,10 +272,24 @@ class NexversePublishedDocumentView(APIView):
                 {"detail": "Document delivery is temporarily unavailable.", "code": "DOCUMENT_DELIVERY_UNAVAILABLE"},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
+        metadata = document.processing_metadata if isinstance(document.processing_metadata, dict) else {}
+        raw_page_count = metadata.get("pageCount")
+        page_count = (
+            raw_page_count
+            if isinstance(raw_page_count, int) and not isinstance(raw_page_count, bool)
+            and 1 <= raw_page_count <= 500 and document.content_type == "application/pdf"
+            else None
+        )
+        raw_title = metadata.get("title")
+        document_title = raw_title.strip()[:255] if isinstance(raw_title, str) else ""
         response = Response({
             "url": access.url,
             "filename": document.original_filename,
             "contentType": document.content_type,
+            "format": "PDF" if document.content_type == "application/pdf" else "EPUB",
+            "title": document_title,
+            "pageCount": page_count,
+            "sizeBytes": document.uploaded_size_bytes or document.expected_size_bytes,
             "expiresAt": expires_at.isoformat(),
             "expiresInSeconds": 300,
         })
