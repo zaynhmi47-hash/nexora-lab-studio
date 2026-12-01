@@ -4,9 +4,11 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 
 import { AdaptiveHeader, ResponsiveContainer, ResponsiveScaffold } from '@/components/layout';
 import { useFinanceLedgerApi, type FinanceJournalEntry, type FinanceLedgerAccount, type FinanceTrialBalance } from '@/lib/features/accounts/financeLedgerApi';
+import { useFinanceAccountsApi, type FinanceCurrency } from '@/lib/features/accounts/accountApi';
+import { formatMinorAmount } from '@/lib/features/accounts/currency';
 import { useTheme } from '@/lib/theme';
 
-const money = (amount: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(amount);
+
 
 export default function AccountLedgerScreen() {
   const params = useLocalSearchParams<{ accountId: string }>();
@@ -15,6 +17,8 @@ export default function AccountLedgerScreen() {
   const { theme } = useTheme();
   const styles = createStyles(theme);
   const { listLedgerAccounts, listJournals, getTrialBalance } = useFinanceLedgerApi(accountId ?? '');
+  const { listAccounts } = useFinanceAccountsApi();
+  const [currency, setCurrency] = useState<FinanceCurrency>('IDR');
   const [accounts, setAccounts] = useState<FinanceLedgerAccount[]>([]);
   const [journals, setJournals] = useState<FinanceJournalEntry[]>([]);
   const [trialBalance, setTrialBalance] = useState<FinanceTrialBalance | null>(null);
@@ -26,7 +30,9 @@ export default function AccountLedgerScreen() {
     setLoading(true);
     setError(null);
     try {
-      const [ledgerAccounts, entries, balance] = await Promise.all([listLedgerAccounts(), listJournals(), getTrialBalance()]);
+      const [ledgerAccounts, entries, balance, financeAccounts] = await Promise.all([listLedgerAccounts(), listJournals(), getTrialBalance(), listAccounts()]);
+      const financeAccount = financeAccounts.find((item) => item.id === accountId);
+      if (financeAccount) setCurrency(financeAccount.currency);
       setAccounts(ledgerAccounts);
       setJournals(entries);
       setTrialBalance(balance);
@@ -35,7 +41,7 @@ export default function AccountLedgerScreen() {
     } finally {
       setLoading(false);
     }
-  }, [accountId, listJournals, listLedgerAccounts, getTrialBalance]);
+  }, [accountId, listJournals, listLedgerAccounts, getTrialBalance, listAccounts]);
 
   useEffect(() => { void refresh(); }, [refresh]);
 
@@ -50,14 +56,14 @@ export default function AccountLedgerScreen() {
             <>
               <View style={styles.section}>
                 <View style={styles.journalHeader}><Text style={styles.heading}>Trial balance</Text><Text style={trialBalance?.is_balanced ? styles.posted : styles.errorText}>{trialBalance?.is_balanced ? 'Balanced' : 'Needs review'}</Text></View>
-                <View style={styles.total}><Text style={styles.muted}>Total debit</Text><Text style={styles.totalValue}>{money(trialBalance?.debit_total_minor ?? 0)}</Text></View>
-                <View style={styles.total}><Text style={styles.muted}>Total credit</Text><Text style={styles.totalValue}>{money(trialBalance?.credit_total_minor ?? 0)}</Text></View>
+                <View style={styles.total}><Text style={styles.muted}>Total debit</Text><Text style={styles.totalValue}>{formatMinorAmount(trialBalance?.debit_total_minor ?? 0, currency)}</Text></View>
+                <View style={styles.total}><Text style={styles.muted}>Total credit</Text><Text style={styles.totalValue}>{formatMinorAmount(trialBalance?.credit_total_minor ?? 0, currency)}</Text></View>
               </View>
               <View style={styles.section}>
                 <Text style={styles.heading}>Chart of accounts</Text>
                 {accounts.length === 0 ? <Text style={styles.muted}>No ledger accounts have been generated yet. Add a posted transaction to initialize the account ledger.</Text> : accounts.map((item) => (
                   <View key={item.id} style={styles.accountRow}>
-                    <View style={styles.copy}><Text style={styles.accountName}>{item.name}</Text><Text style={styles.muted}>{item.code} · {item.account_type}</Text><Text style={styles.balance}>{money(item.net_balance_minor)}</Text><Text style={styles.muted}>Dr {money(item.debit_total_minor)} · Cr {money(item.credit_total_minor)}</Text></View>
+                    <View style={styles.copy}><Text style={styles.accountName}>{item.name}</Text><Text style={styles.muted}>{item.code} · {item.account_type}</Text><Text style={styles.balance}>{formatMinorAmount(item.net_balance_minor, currency)}</Text><Text style={styles.muted}>Dr {formatMinorAmount(item.debit_total_minor, currency)} · Cr {formatMinorAmount(item.credit_total_minor, currency)}</Text></View>
                     <Text style={styles.system}>{item.is_system ? 'System' : 'Custom'}</Text>
                   </View>
                 ))}
@@ -74,12 +80,12 @@ export default function AccountLedgerScreen() {
                       <View key={line.id} style={styles.line}>
                         <View style={styles.copy}><Text style={styles.lineName}>{line.ledger_account_name}</Text><Text style={styles.muted}>{line.ledger_account_code}</Text></View>
                         <View style={styles.amounts}>
-                          {line.debit_minor > 0 ? <Text style={styles.debit}>Dr {money(line.debit_minor)}</Text> : null}
-                          {line.credit_minor > 0 ? <Text style={styles.credit}>Cr {money(line.credit_minor)}</Text> : null}
+                          {line.debit_minor > 0 ? <Text style={styles.debit}>Dr {formatMinorAmount(line.debit_minor, currency)}</Text> : null}
+                          {line.credit_minor > 0 ? <Text style={styles.credit}>Cr {formatMinorAmount(line.credit_minor, currency)}</Text> : null}
                         </View>
                       </View>
                     ))}
-                    <View style={styles.total}><Text style={styles.muted}>Balanced totals</Text><Text style={styles.totalValue}>{money(entry.debit_total_minor)} = {money(entry.credit_total_minor)}</Text></View>
+                    <View style={styles.total}><Text style={styles.muted}>Balanced totals</Text><Text style={styles.totalValue}>{formatMinorAmount(entry.debit_total_minor, currency)} = {formatMinorAmount(entry.credit_total_minor, currency)}</Text></View>
                   </View>
                 ))}
               </View>
