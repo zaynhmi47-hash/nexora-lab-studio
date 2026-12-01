@@ -50,4 +50,8 @@
 - Internal transfers remain restricted to accounts with the same currency. Same-currency transfer support no longer has an IDR-only service restriction.
 - Financial statement APIs now return the account currency. Mobile account creation exposes currency selection and reports format values using the currency exponent.
 - CI found and exposed a circular import caused by placing currency primitives inside the eager-imported services package. The module was moved to apps.finance.currency; affected imports were corrected.
-- Pending: rerun backend tests, migration checks, Ruff, and Finance mobile typecheck on the latest head; complete currency-aware transaction entry/account-detail/reconciliation formatting and add FX rate snapshots before enabling cross-currency transfers.
+- Currency-aware account activity is now implemented: mobile amount input converts major units to minor units, while account balance and transaction history display the account currency.
+- Ledger, trial balance, financial reports, reconciliation preview, manual statement rows, CSV totals, and OFX totals now use the account currency and precision.
+- Account-scoped transaction API and statement import service default omitted currency values to the account currency; explicit currency mismatches remain rejected by model validation.
+- Added backend regression tests for account currency matching/defaults and financial report currency propagation.
+- Pending: confirm latest backend and frontend CI, then add explicit FX rate snapshots and base-currency accounting before enabling cross-currency transfers.
