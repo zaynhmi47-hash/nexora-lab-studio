@@ -88,7 +88,7 @@ class FinanceFinancialReportsService:
         total_equity = equity + retained_earnings
         return {
             "as_of": as_of.isoformat(),
-            "currency": "IDR",
+            "currency": account.currency,
             "assets": balances.get(FinanceLedgerAccount.AccountType.ASSET, []),
             "liabilities": balances.get(FinanceLedgerAccount.AccountType.LIABILITY, []),
             "equity": balances.get(FinanceLedgerAccount.AccountType.EQUITY, []),
