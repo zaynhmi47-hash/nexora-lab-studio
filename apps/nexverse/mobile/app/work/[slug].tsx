@@ -17,6 +17,7 @@ export default function WorkDetailScreen() {
   const [bookmarkMessage, setBookmarkMessage] = useState<string | null>(null);
   const [documentBusy, setDocumentBusy] = useState(false);
   const [documentMessage, setDocumentMessage] = useState<string | null>(null);
+  const [documentInfo, setDocumentInfo] = useState<{ format: 'PDF' | 'EPUB'; title: string; pageCount: number | null; sizeBytes: number } | null>(null);
 
   const load = useCallback(async () => {
     if (!slug) return;
@@ -69,8 +70,17 @@ export default function WorkDetailScreen() {
     setDocumentMessage(null);
     try {
       const access = await getPublishedDocument(story.slug);
+      if (!access.url || (access.format !== 'PDF' && access.format !== 'EPUB')) {
+        throw new Error('Metadata atau tautan dokumen tidak valid.');
+      }
       await Linking.openURL(access.url);
-      setDocumentMessage('Tautan dokumen berlaku 5 menit dan dibuka melalui aplikasi penampil yang tersedia.');
+      setDocumentInfo({
+        format: access.format,
+        title: access.title || access.filename,
+        pageCount: access.pageCount,
+        sizeBytes: access.sizeBytes,
+      });
+      setDocumentMessage('Tautan akses berlaku 5 menit. Jika viewer gagal memuat dokumen setelah kedaluwarsa, buka kembali dari halaman cerita untuk meminta tautan baru.');
     } catch (cause) {
       setDocumentMessage(cause instanceof Error ? cause.message : 'Dokumen belum dapat dibuka.');
     } finally {
@@ -129,6 +139,13 @@ export default function WorkDetailScreen() {
             <Ionicons name="document-text-outline" size={18} color={palette.green} />
             <Text style={styles.documentButtonText}>{documentBusy ? 'Menyiapkan dokumen…' : 'Buka edisi PDF / EPUB'}</Text>
           </Pressable>
+          {documentInfo ? (
+            <Text style={styles.documentMessage}>
+              {documentInfo.format} · {documentInfo.title}
+              {documentInfo.pageCount ? ` · ${documentInfo.pageCount} halaman` : ''}
+              {documentInfo.sizeBytes > 0 ? ` · ${(documentInfo.sizeBytes / (1024 * 1024)).toFixed(1)} MB` : ''}
+            </Text>
+          ) : null}
           {documentMessage ? <Text style={styles.documentMessage}>{documentMessage}</Text> : null}
         </>
       ) : null}
