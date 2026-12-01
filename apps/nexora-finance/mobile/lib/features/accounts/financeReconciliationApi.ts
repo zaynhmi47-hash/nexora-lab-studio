@@ -92,7 +92,7 @@ export function useFinanceReconciliationApi(accountId: string) {
       transaction_date: string;
       direction: 'income' | 'expense';
       amount_minor: number;
-      currency: 'IDR';
+      currency: FinanceCurrency;
       description?: string;
       reference?: string;
     }>;
