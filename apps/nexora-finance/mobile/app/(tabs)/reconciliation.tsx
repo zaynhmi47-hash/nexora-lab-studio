@@ -386,8 +386,8 @@ export default function FinanceReconciliationScreen() {
             <Field label="Thousands separator (optional)" value={thousandsSeparator} onChangeText={setThousandsSeparator} placeholder=". or ," styles={styles} />
             <Text style={styles.heading}>Statement balance validation (optional)</Text>
             <Text style={styles.muted}>Enter both balances to check: opening balance + credits − debits = closing balance. A mismatch blocks import.</Text>
-            <Field label="Opening balance ({currency})" value={openingBalance} onChangeText={(value) => { setOpeningBalance(value); setCsvPreview(null); setCsvImportKey(createImportAttemptKey()); }} placeholder="1000000" keyboardType="numeric" styles={styles} />
-            <Field label="Closing balance ({currency})" value={closingBalance} onChangeText={(value) => { setClosingBalance(value); setCsvPreview(null); setCsvImportKey(createImportAttemptKey()); }} placeholder="925000" keyboardType="numeric" styles={styles} />
+            <Field label={'Opening balance (' + currency + ')'} value={openingBalance} onChangeText={(value) => { setOpeningBalance(value); setCsvPreview(null); setCsvImportKey(createImportAttemptKey()); }} placeholder="1000000" keyboardType="numeric" styles={styles} />
+            <Field label={'Closing balance (' + currency + ')'} value={closingBalance} onChangeText={(value) => { setClosingBalance(value); setCsvPreview(null); setCsvImportKey(createImportAttemptKey()); }} placeholder="925000" keyboardType="numeric" styles={styles} />
             <Pressable disabled={csvBusy} onPress={() => void runCsvPreview()} style={styles.secondary}>{csvBusy ? <ActivityIndicator color={theme.colors.primary} /> : <Text style={styles.action}>Preview CSV</Text>}</Pressable>
             {csvPreview ? (
               <View style={styles.candidates}>
@@ -436,7 +436,7 @@ export default function FinanceReconciliationScreen() {
               <Choice active={direction === 'expense'} label="Expense / debit" onPress={() => setDirection('expense')} styles={styles} />
               <Choice active={direction === 'income'} label="Income / credit" onPress={() => setDirection('income')} styles={styles} />
             </View>
-            <Field label="Amount ({currency})" value={amount} onChangeText={setAmount} placeholder="250000" keyboardType="numeric" styles={styles} />
+            <Field label={'Amount (' + currency + ')'} value={amount} onChangeText={setAmount} placeholder="250000" keyboardType="numeric" styles={styles} />
             <Field label="Bank reference" value={reference} onChangeText={setReference} placeholder="Optional reference" styles={styles} />
             <Field label="Description" value={description} onChangeText={setDescription} placeholder="Statement description" styles={styles} />
             <Pressable disabled={saving} onPress={() => void submitImport()} style={styles.primary}>{saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Import statement row</Text>}</Pressable>
