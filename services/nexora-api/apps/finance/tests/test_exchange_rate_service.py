@@ -97,3 +97,13 @@ class FinanceExchangeRateServiceTests(TestCase):
             snapshot.save()
         with self.assertRaises(ValidationError):
             snapshot.delete()
+
+    def test_rejects_timezone_naive_observation_time(self):
+        with self.assertRaises(ValidationError):
+            FinanceExchangeRateService.record_rate(
+                base_currency="USD",
+                quote_currency="IDR",
+                rate="15000",
+                observed_at=timezone.now().replace(tzinfo=None),
+                source="manual",
+            )
