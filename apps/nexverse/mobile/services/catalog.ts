@@ -227,6 +227,10 @@ export type PublishedDocumentAccess = {
   url: string;
   filename: string;
   contentType: 'application/pdf' | 'application/epub+zip';
+  format: 'PDF' | 'EPUB';
+  title: string;
+  pageCount: number | null;
+  sizeBytes: number;
   expiresAt: string;
   expiresInSeconds: number;
 };
