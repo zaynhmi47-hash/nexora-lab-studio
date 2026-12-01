@@ -247,3 +247,12 @@ The OCR readiness check is an operational preflight, not a live end-to-end PDF t
 - Position bookmarks are separate from the existing work-level library bookmark and reading-progress checkpoint. Removing a position bookmark does not remove the work from the library or change reading progress.
 - The mobile reader can save a point at the current scroll position, jump back to saved points in the open chapter and remove them. The character offset maps to a proportional scroll location because native text layout differs across screen sizes and font settings; it is not a physical PDF page number.
 - PDF/EPUB external-viewer page synchronization remains unimplemented. Do not report text character offsets as document page positions.
+
+
+## Reader document metadata contract
+
+- The published-document endpoint now returns a safe metadata subset alongside its five-minute signed URL: detected publication format (PDF/EPUB), sanitized title, validated PDF page count (1–500 when present), and uploaded byte size.
+- The page count is read only from the server-side asset inspection metadata. Invalid, missing, boolean or out-of-range values are returned as `null`; the API never trusts a page count supplied by the mobile client.
+- The mobile work detail validates the format and URL before opening the signed link, then displays the returned document title, format, page count and size. It tells the reader to request a fresh URL from the work page after expiry rather than storing a bearer URL.
+- This improves document discovery and delivery feedback; it does **not** embed a PDF/EPUB renderer. The current mobile app still delegates actual rendering to an installed viewer. In-document page progress, page bookmarks and offline caching remain unimplemented until a compatible embedded rendering stack is selected and built for the app's native targets.
+- Signed URLs remain short-lived bearer capabilities. Do not persist or log them.
