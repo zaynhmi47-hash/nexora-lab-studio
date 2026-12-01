@@ -435,6 +435,10 @@ class NexverseDocumentPageBookmark(AuditableBaseModel):
             models.Index(fields=("user", "document", "page_number"), name="nex_doc_bm_user_doc_page_idx"),
         ]
         constraints = [
+            models.UniqueConstraint(
+                fields=("user", "document", "page_number"),
+                name="nex_doc_bm_user_doc_page_uniq",
+            ),
             models.CheckConstraint(
                 condition=models.Q(page_number__gte=1),
                 name="nex_doc_bm_page_positive",
