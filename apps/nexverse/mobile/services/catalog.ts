@@ -224,6 +224,7 @@ export function getNexverseApiErrorMessage(error: unknown) {
 
 
 export type PublishedDocumentAccess = {
+  documentId: string;
   url: string;
   filename: string;
   contentType: 'application/pdf' | 'application/epub+zip';
