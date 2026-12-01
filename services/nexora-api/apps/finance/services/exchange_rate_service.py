@@ -25,7 +25,7 @@ class FinanceExchangeRateService:
             raise ValidationError({"rate": "Exchange rate must be a finite positive decimal."})
         if observed_at is None or not timezone.is_aware(observed_at):
             raise ValidationError({"observed_at": "The exchange-rate observation time must include a timezone."})
-        if not source or not source.strip():
+        if not isinstance(source, str) or not source.strip():
             raise ValidationError({"source": "Exchange-rate source is required."})
         return FinanceExchangeRate.objects.create(
             base_currency=base_currency,
@@ -44,18 +44,18 @@ class FinanceExchangeRateService:
             quote_currency = normalize_currency(quote_currency)
         except ValueError as exc:
             raise ValidationError({"currency": str(exc)}) from exc
+        effective_at = at or timezone.now()
+        if not timezone.is_aware(effective_at):
+            raise ValidationError({"at": "The lookup time must include a timezone."})
         if base_currency == quote_currency:
             return {
                 "base_currency": base_currency,
                 "quote_currency": quote_currency,
                 "rate": Decimal("1"),
-                "observed_at": at or timezone.now(),
+                "observed_at": effective_at,
                 "source": "identity",
                 "snapshot_id": None,
             }
-        effective_at = at or timezone.now()
-        if not timezone.is_aware(effective_at):
-            raise ValidationError({"at": "The lookup time must include a timezone."})
         rates = FinanceExchangeRate.objects.filter(
             base_currency=base_currency,
             quote_currency=quote_currency,
