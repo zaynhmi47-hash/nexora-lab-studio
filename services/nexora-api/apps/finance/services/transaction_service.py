@@ -39,9 +39,11 @@ class FinanceTransactionService:
     @transaction.atomic
     def create_transaction(*, direction: str, amount_minor: int, category: str, occurred_at,
                            organization=None, owner_user=None, account: FinanceAccount | None = None,
-                           currency: str = "IDR", description: str = "", reference: str = "",
+                           currency: str | None = None, description: str = "", reference: str = "",
                            idempotency_key: str = "", metadata: dict | None = None) -> FinanceTransaction:
         owner = FinanceTransactionService._owner_filter(organization=organization, owner_user=owner_user)
+        if currency is None:
+            currency = account.currency if account is not None else "IDR"
         if account is not None:
             if account.ownership_type == FinanceAccount.OwnershipType.PERSONAL:
                 if owner_user is None or account.owner_user_id != owner_user.pk or organization is not None:
