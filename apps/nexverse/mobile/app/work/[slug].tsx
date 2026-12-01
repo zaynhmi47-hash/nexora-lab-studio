@@ -81,11 +81,11 @@ export default function WorkDetailScreen() {
       if (access.format === 'PDF' && access.documentId) {
         try {
           const [progress, bookmarks] = await Promise.all([
-            getDocumentReadingProgress(access.documentId),
-            listDocumentPageBookmarks(access.documentId),
+            getDocumentReadingProgress(access.documentId).catch(() => null),
+            listDocumentPageBookmarks(access.documentId).catch(() => null),
           ]);
-          resumePage = progress.item?.currentPage ?? null;
-          savedPageBookmarks = bookmarks.items;
+          resumePage = progress?.item?.currentPage ?? null;
+          savedPageBookmarks = bookmarks?.items ?? [];
         } catch {
           // Anonymous readers and accounts without a valid session can still open public documents.
         }
