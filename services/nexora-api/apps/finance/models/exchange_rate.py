@@ -50,6 +50,10 @@ class FinanceExchangeRate(AuditableBaseModel):
                 fields=("base_currency", "quote_currency", "observed_at"),
                 name="finance_fx_pair_time_idx",
             ),
+            models.Index(
+                fields=("account", "base_currency", "quote_currency", "observed_at"),
+                name="finance_fx_acct_pair_idx",
+            ),
         ]
 
     def clean(self):
