@@ -6,6 +6,8 @@ import { AdaptiveHeader, ResponsiveContainer, ResponsiveScaffold } from '@/compo
 import { useFinanceReportsApi } from '@/lib/features/accounts/financeReportsApi';
 import type { FinanceBalanceSheet, FinanceCashFlow, FinanceIncomeStatement } from '@/lib/features/accounts/financeReportsApi';
 import { useTheme } from '@/lib/theme';
+import { formatMinorAmount } from '@/lib/features/accounts/currency';
+import type { FinanceCurrency } from '@/lib/features/accounts/accountApi';
 
 const dateString = (date: Date) => {
   const year = date.getFullYear();
@@ -13,8 +15,7 @@ const dateString = (date: Date) => {
   const day = String(date.getDate()).padStart(2, '0');
   return year + '-' + month + '-' + day;
 };
-const currencyExponent: Record<string, number> = { IDR: 0, USD: 2, EUR: 2, GBP: 2, JPY: 0, SGD: 2, AUD: 2, CAD: 2, CHF: 2, CNY: 2, INR: 2, KRW: 0, THB: 2, MYR: 2, PHP: 2, VND: 0, AED: 2, SAR: 2, NZD: 2, HKD: 2, KWD: 3, BHD: 3, OMR: 3 };
-const money = (amount: number, currency = 'IDR') => new Intl.NumberFormat('id-ID', { style: 'currency', currency, maximumFractionDigits: currencyExponent[currency] ?? 2 }).format(amount / (10 ** (currencyExponent[currency] ?? 2)));
+const money = (amount: number, currency: FinanceCurrency = 'IDR') => formatMinorAmount(amount, currency);
 
 export default function FinanceReportsScreen() {
   const params = useLocalSearchParams<{ accountId: string }>();
