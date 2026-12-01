@@ -417,7 +417,7 @@ export default function FinanceReconciliationScreen() {
                 <Text style={styles.heading}>OFX / QFX preview</Text>
                 <Text style={styles.muted}>{ofxPreview.valid_count} valid · {ofxPreview.error_count} invalid · {ofxPreview.row_count} total transactions</Text>
                 <Text style={styles.muted}>Debit: {money(ofxPreview.debit_total_minor, currency)} · Credit: {money(ofxPreview.credit_total_minor, currency)} · Net: {money(ofxPreview.net_movement_minor, currency)}</Text>
-                {ofxPreview.preview.map((row, index) => <View key={index} style={styles.candidate}><Text style={styles.lineTitle}>{row.description || row.reference || row.direction}</Text><Text style={styles.muted}>{new Date(row.transaction_date).toLocaleString('id-ID')} · {row.direction} · {money(row.amount_minor)}</Text></View>)}
+                {ofxPreview.preview.map((row, index) => <View key={index} style={styles.candidate}><Text style={styles.lineTitle}>{row.description || row.reference || row.direction}</Text><Text style={styles.muted}>{new Date(row.transaction_date).toLocaleString('id-ID')} · {row.direction} · {money(row.amount_minor, currency)}</Text></View>)}
                 {ofxPreview.errors.map((item) => <Text key={item.row} style={styles.bad}>Transaction {item.row}: {item.message}</Text>)}
                 <Pressable disabled={ofxBusy || !ofxPreview.can_import} onPress={() => void confirmOfxImport()} style={[styles.primary, !ofxPreview.can_import && { opacity: 0.45 }]}>
                   {ofxBusy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Confirm and import {ofxPreview.valid_count} transactions</Text>}
