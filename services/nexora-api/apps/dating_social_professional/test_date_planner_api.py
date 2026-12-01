@@ -54,7 +54,7 @@ class DatingDatePlanApiTests(APITestCase):
         self.assertEqual(created.status_code, 201)
         self.assertEqual(created.data["status"], DatingDatePlan.Status.PROPOSED)
         self.assertEqual(created.data["organizer_id"], str(self.organizer.id))
-        self.assertTrue(created.data["can_respond"])
+        self.assertFalse(created.data["can_respond"])
         dispatch.assert_called_once()
 
         self.client.force_authenticate(user=self.partner)
