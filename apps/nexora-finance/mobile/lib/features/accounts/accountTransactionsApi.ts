@@ -1,17 +1,18 @@
 import { useCallback, useRef } from 'react';
 import { useNexoraApi } from '@/lib/api/NexoraApiProvider';
+import type { FinanceCurrency } from './accountApi';
 export type AccountTransactionDirection = 'income' | 'expense';
 export interface AccountTransaction {
   id: string; reversal_of_id?: string | null; is_reversed?: boolean; account_id: string; organization_id: string | null; owner_user_id: string | null;
-  direction: AccountTransactionDirection; amount_minor: number; currency: 'IDR'; category: string;
+  direction: AccountTransactionDirection; amount_minor: number; currency: FinanceCurrency; category: string;
   description: string; occurred_at: string; status: 'posted' | 'void'; reference: string;
   metadata: Record<string, unknown>; created_at: string; updated_at: string;
 }
 export interface CreateAccountTransactionInput {
-  direction: AccountTransactionDirection; amountMinor: number; category: string;
+  direction: AccountTransactionDirection; amountMinor: number; currency?: FinanceCurrency; category: string;
   description?: string; occurredAt: string; idempotencyKey?: string;
 }
-export function useAccountTransactionsApi(accountId: string) {
+export function useAccountTransactionsApi(accountId: string, currency: FinanceCurrency = 'IDR') {
   const api = useNexoraApi();
   const pendingKeys = useRef(new Map<string, string>());
   const basePath = '/api/v1/finance/accounts/' + encodeURIComponent(accountId) + '/transactions/';
@@ -21,7 +22,7 @@ export function useAccountTransactionsApi(accountId: string) {
   }, [api, basePath]);
   const createTransaction = useCallback(async (input: CreateAccountTransactionInput) => {
     const payload = {
-      direction: input.direction, amount_minor: input.amountMinor, currency: 'IDR' as const,
+      direction: input.direction, amount_minor: input.amountMinor, currency,
       category: input.category, description: input.description ?? '',
       occurred_at: input.occurredAt, metadata: {},
     };
@@ -42,6 +43,6 @@ export function useAccountTransactionsApi(accountId: string) {
       // Keep the same key when a network failure makes the server result uncertain.
       throw error;
     }
-  }, [api, basePath]);
+  }, [api, basePath, currency]);
   return { listTransactions, createTransaction };
 }
