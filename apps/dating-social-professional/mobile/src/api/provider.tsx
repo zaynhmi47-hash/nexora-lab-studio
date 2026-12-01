@@ -83,15 +83,27 @@ class DatingApi {
   constructor(private readonly baseUrl: string, private readonly token: string | null) {}
   private async request<T>(path: string, init?: RequestInit): Promise<T> {
     const isFormData = typeof FormData !== 'undefined' && init?.body instanceof FormData;
-    const response = await fetch(this.baseUrl + path, {
-      ...init,
-      headers: {
-        Accept: 'application/json',
-        ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
-        ...(this.token ? { Authorization: 'Bearer ' + this.token } : {}),
-        ...(init?.headers ?? {}),
-      },
-    });
+    let response: Response;
+    try {
+      response = await fetch(this.baseUrl + path, {
+        ...init,
+        headers: {
+          Accept: 'application/json',
+          ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+          ...(this.token ? { Authorization: 'Bearer ' + this.token } : {}),
+          ...(init?.headers ?? {}),
+        },
+      });
+    } catch (error) {
+      if (error instanceof TypeError) {
+        throw new DatingApiError(
+          'Tidak dapat terhubung ke server. Periksa koneksi internet dan coba lagi.',
+          0,
+          error,
+        );
+      }
+      throw error;
+    }
 
     if (!response.ok) {
       const body = await response.text();
