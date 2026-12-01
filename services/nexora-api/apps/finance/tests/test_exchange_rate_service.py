@@ -5,7 +5,6 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.utils import timezone
 
-from apps.finance.models import FinanceExchangeRate
 from apps.finance.services.exchange_rate_service import FinanceExchangeRateService
 
 
