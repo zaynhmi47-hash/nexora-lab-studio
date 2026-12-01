@@ -572,6 +572,6 @@ Approved PDF/EPUB editions are delivered through short-lived signed URLs after p
 - Added `NexverseDocumentReadingProgress` and `NexverseDocumentPageBookmark` with user/document ownership, page-range constraints, unique progress per user/source, and indexed lookups.
 - Added authenticated API endpoints for PDF page progress and page bookmarks. The backend derives page count from the scanned/published asset metadata, validates every page, and calculates progress percentage server-side.
 - Document page state is only available when the source is published, ready, malware-clean, and the reader can access every published chapter. Bookmark deletion is owner-scoped.
-- Added mobile API service contracts for reading progress and page bookmarks. They are not wired to an embedded viewer yet because the current app still opens the document externally.
+- Added mobile API service contracts for reading progress and page bookmarks. The work detail retrieves and displays the last synchronized PDF page for signed-in readers. It cannot yet control the external viewer or update progress from page-change events; that awaits the embedded renderer.
 - EPUB page progress is intentionally not represented as page numbers; it needs EPUB CFI/spine-location semantics once the renderer is selected.
 - Added regression tests for page progress, invalid page range, page bookmarks, cross-account deletion and entitlement denial. Tests/migrations/typecheck/native build have not been executed here. Overall estimate remains **34%** pending runtime verification.
