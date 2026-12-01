@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
@@ -17,6 +17,9 @@ from .models import (
     NexverseChapter,
     NexverseReadingProgress,
     NexverseReadingBookmark,
+    NexverseDocumentReadingProgress,
+    NexverseDocumentPageBookmark,
+    NexverseUploadSession,
     NexversePurchase,
     NexverseWork,
 )
@@ -304,4 +307,169 @@ class NexverseReadingBookmarkDetailView(APIView):
         ).delete()
         if not deleted:
             return Response({"detail": "Bookmark not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response({"deleted": True, "id": str(bookmark_id)})
+
+
+def _document_page_count(document):
+    metadata = document.processing_metadata if isinstance(document.processing_metadata, dict) else {}
+    value = metadata.get("pageCount")
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 500:
+        return None
+    return value
+
+
+def _readable_pdf_document(user, document_id):
+    document = get_object_or_404(
+        NexverseUploadSession.objects.filter(
+            pk=document_id,
+            work__in=_readable_work_queryset(),
+            owner=F("work__author__user"),
+            asset_type=NexverseUploadSession.AssetType.MANUSCRIPT,
+            content_type="application/pdf",
+            is_published_source=True,
+            status=NexverseUploadSession.Status.READY,
+            malware_scan_status=NexverseUploadSession.MalwareScanStatus.CLEAN,
+            deleted_at__isnull=True,
+        ).select_related("work"),
+    )
+    page_count = _document_page_count(document)
+    if page_count is None:
+        from rest_framework.exceptions import NotFound
+        raise NotFound("PDF page metadata is unavailable.")
+
+    chapters = list(
+        document.work.chapters.filter(status=NexverseChapter.Status.PUBLISHED)
+        .only("id", "is_free_preview")
+    )
+    if not chapters:
+        from rest_framework.exceptions import NotFound
+        raise NotFound("Published document is unavailable.")
+    free_ids = {chapter.id for chapter in chapters if chapter.is_free_preview}
+    now = timezone.now()
+    entitled_ids = set(
+        NexverseEntitlement.objects.filter(
+            user=user,
+            chapter__in=chapters,
+            status=NexverseEntitlement.Status.ACTIVE,
+            purchase__status=NexversePurchase.Status.PAID,
+            starts_at__lte=now,
+            deleted_at__isnull=True,
+        )
+        .filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now))
+        .values_list("chapter_id", flat=True)
+    )
+    if len(free_ids | entitled_ids) != len(chapters):
+        from rest_framework.exceptions import PermissionDenied
+        raise PermissionDenied("Full document access requires access to every published chapter.")
+    return document, page_count
+
+
+def _document_progress_payload(item):
+    return {
+        "documentId": str(item.document_id),
+        "workId": str(item.work_id),
+        "currentPage": item.current_page,
+        "totalPages": item.total_pages,
+        "progressPercent": item.progress_percent,
+        "updatedAt": item.updated_at.isoformat(),
+    }
+
+
+class NexverseDocumentReadingProgressView(APIView):
+    authentication_classes = [FirebaseIdentityAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, document_id):
+        document, page_count = _readable_pdf_document(request.user, document_id)
+        item = NexverseDocumentReadingProgress.objects.filter(
+            user=request.user, document=document
+        ).first()
+        if item is None:
+            return Response({"item": None, "totalPages": page_count})
+        return Response({"item": _document_progress_payload(item)})
+
+    def put(self, request, document_id):
+        document, page_count = _readable_pdf_document(request.user, document_id)
+        raw_page = request.data.get("currentPage")
+        if isinstance(raw_page, bool):
+            return Response({"detail": "currentPage must be an integer."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            current_page = int(raw_page)
+        except (TypeError, ValueError):
+            return Response({"detail": "currentPage must be an integer."}, status=status.HTTP_400_BAD_REQUEST)
+        if not 1 <= current_page <= page_count:
+            return Response(
+                {"detail": "currentPage is outside the published PDF page range."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        percent = min(100, round(current_page / page_count * 100))
+        with transaction.atomic():
+            item, _ = NexverseDocumentReadingProgress.objects.update_or_create(
+                user=request.user,
+                document=document,
+                defaults={
+                    "work": document.work,
+                    "current_page": current_page,
+                    "total_pages": page_count,
+                    "progress_percent": percent,
+                },
+            )
+        return Response({"item": _document_progress_payload(item)})
+
+
+class NexverseDocumentPageBookmarkListCreateView(APIView):
+    authentication_classes = [FirebaseIdentityAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, document_id):
+        document, page_count = _readable_pdf_document(request.user, document_id)
+        items = NexverseDocumentPageBookmark.objects.filter(
+            user=request.user, document=document
+        ).order_by("page_number", "created_at")[:200]
+        return Response({"items": [{
+            "id": str(item.id),
+            "documentId": str(item.document_id),
+            "pageNumber": item.page_number,
+            "label": item.label,
+            "createdAt": item.created_at.isoformat(),
+        } for item in items], "totalPages": page_count})
+
+    def post(self, request, document_id):
+        document, page_count = _readable_pdf_document(request.user, document_id)
+        raw_page = request.data.get("pageNumber")
+        label = request.data.get("label", "")
+        if isinstance(raw_page, bool) or not isinstance(label, str) or len(label) > 100:
+            return Response({"detail": "Page number or label is invalid."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            page_number = int(raw_page)
+        except (TypeError, ValueError):
+            return Response({"detail": "pageNumber must be an integer."}, status=status.HTTP_400_BAD_REQUEST)
+        if not 1 <= page_number <= page_count:
+            return Response({"detail": "pageNumber is outside the published PDF page range."}, status=status.HTTP_400_BAD_REQUEST)
+        item = NexverseDocumentPageBookmark.objects.create(
+            user=request.user,
+            work=document.work,
+            document=document,
+            page_number=page_number,
+            label=label.strip(),
+        )
+        return Response({
+            "id": str(item.id),
+            "documentId": str(item.document_id),
+            "pageNumber": item.page_number,
+            "label": item.label,
+            "createdAt": item.created_at.isoformat(),
+        }, status=status.HTTP_201_CREATED)
+
+
+class NexverseDocumentPageBookmarkDetailView(APIView):
+    authentication_classes = [FirebaseIdentityAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request, bookmark_id):
+        deleted, _ = NexverseDocumentPageBookmark.objects.filter(
+            pk=bookmark_id, user=request.user
+        ).delete()
+        if not deleted:
+            return Response({"detail": "Page bookmark not found."}, status=status.HTTP_404_NOT_FOUND)
         return Response({"deleted": True, "id": str(bookmark_id)})
