@@ -16,7 +16,7 @@ export function formatMinorAmount(amountMinor: number, currency: FinanceCurrency
 export function parseMajorAmount(value: string, currency: FinanceCurrency): number | null {
   const normalized = value.trim().replace(',', '.');
   const exponent = CURRENCY_EXPONENTS[currency];
-  if (!normalized || !/^\\d+(?:\\.\\d+)?$/.test(normalized)) return null;
+  if (!normalized || !/^[0-9]+(?:\.[0-9]+)?$/.test(normalized)) return null;
   const [whole, fraction = ''] = normalized.split('.');
   if (fraction.length > exponent) return null;
   const minorText = whole + fraction.padEnd(exponent, '0');
