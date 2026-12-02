@@ -40,7 +40,9 @@ export async function syncDatePlanToDeviceCalendar(
 
   await ensureCalendarPermission();
 
-  const calendars = await Calendar.getCalendarsAsync(Calendar.EntityTypes.EVENT);
+  const calendars = await Calendar.getCalendarsAsync(
+    Platform.OS === 'ios' ? Calendar.EntityTypes.EVENT : undefined
+  );
   const targetCalendar =
     calendars.find((calendar) => calendar.allowsModifications && calendar.isPrimary) ??
     calendars.find((calendar) => calendar.allowsModifications);
