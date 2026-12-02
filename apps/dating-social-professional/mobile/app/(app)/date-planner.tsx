@@ -1,12 +1,13 @@
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useDatingApi } from '@/src/api/provider';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useDatingApi, type DatingDatePlan } from '@/src/api/provider';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { datingColors, datingRadii, datingSpacing } from '@/src/ui/tokens';
 import { formatDateTimeInTimezone, parseLocalDateTime } from '@/src/date-time';
 import { DatePicker } from '@/src/ui/DatePicker';
 import { TimePicker } from '@/src/ui/TimePicker';
+import { syncDatePlanToDeviceCalendar } from '@/src/calendar/date-plan-calendar';
 
 const options = [
   { id: 'coffee', title: 'Ngopi santai', icon: 'cafe-outline' as const, copy: 'Ngobrol nyaman tanpa terburu-buru.' },
@@ -90,6 +91,19 @@ export default function DatePlannerScreen() {
     onSettled: () => { createSubmissionLock.current = false; },
     onError: (error) => Alert.alert('Belum berhasil', error instanceof Error ? error.message : 'Gagal mengirim rencana.'),
   });
+  const calendarSync = useMutation({
+    mutationFn: (plan: DatingDatePlan) => syncDatePlanToDeviceCalendar(plan),
+    onSuccess: (result) => Alert.alert(
+      result.action === 'created' ? 'Ditambahkan ke kalender' : 'Kalender diperbarui',
+      result.action === 'created'
+        ? 'Rencana kencan sudah ditambahkan ke kalender perangkat.'
+        : 'Acara kalender untuk rencana ini sudah diperbarui.'
+    ),
+    onError: (error) => Alert.alert(
+      'Kalender belum diperbarui',
+      error instanceof Error ? error.message : 'Tidak dapat menyimpan rencana ke kalender perangkat.'
+    ),
+  });
   const respondPlan = useMutation({
     mutationFn: ({ id, decision }: { id: string; decision: 'accept' | 'decline' }) => api.respondToDatePlan(id, decision),
     onSuccess: () => refreshPlanner(),
@@ -154,6 +168,7 @@ export default function DatePlannerScreen() {
       <View style={s.section}><Text style={s.heading}>Detail pertemuan</Text><Text style={s.label}>Tanggal pertemuan</Text><DatePicker value={date} onChange={(v) => { setDate(v); setShowPreview(false); }} label="Kalender tanggal pertemuan" /><Text style={s.label}>Waktu perangkat lokal</Text><TimePicker value={time} onChange={(v) => { setTime(v); setShowPreview(false); }} label="Waktu pertemuan, format 24 jam" /><Text style={[s.fieldHint, date || time ? (!parsedStart || parsedStart.getTime() <= Date.now() ? s.fieldHintError : s.fieldHintValid) : null]}>{dateTimeHint}</Text><Text style={s.label}>Tempat bertemu</Text><TextInput value={place} onChangeText={(v) => { setPlace(v); setShowPreview(false); }} placeholder="Nama tempat atau area publik" placeholderTextColor={datingColors.textSecondary} style={s.input} /><Text style={s.label}>Catatan (opsional)</Text><TextInput value={notes} onChangeText={(v) => { setNotes(v); setShowPreview(false); }} placeholder="Hal yang ingin disiapkan atau dibicarakan…" placeholderTextColor={datingColors.textSecondary} style={[s.input, s.notes]} multiline maxLength={500} /><Pressable onPress={review} style={s.primary}><Ionicons name="eye-outline" size={18} color="#FFF" /><Text style={s.primaryText}>Lihat ringkasan rencana</Text></Pressable></View>
       {showPreview ? <View style={s.section}><Text style={s.heading}>Kirim undangan kencan?</Text><Text style={s.previewTitle}>{selected.title}</Text><Text style={s.previewLine}>◷  {date} · {time}</Text><Text style={s.previewLine}>⌖  {place}</Text>{notes.trim() ? <Text style={s.previewNotes}>{notes}</Text> : null}<Text style={s.notice}>Undangan akan dikirim ke match yang dipilih dan tersimpan di akun.</Text><Pressable disabled={createPlan.isPending} onPress={submitCreatePlan} style={[s.primary, createPlan.isPending && s.disabled]}><Ionicons name="send-outline" size={17} color="#FFF" /><Text style={s.primaryText}>{createPlan.isPending ? 'Mengirim…' : 'Kirim undangan'}</Text></Pressable></View> : null}
       <View style={s.section}><View style={s.sectionHeader}><Text style={s.heading}>Rencana bersama</Text><Pressable onPress={() => refreshPlanner()}><Ionicons name="refresh-outline" size={19} color={datingColors.primary} /></Pressable></View>{plansQuery.isLoading ? <Text style={s.subheading}>Memuat rencana…</Text> : plansQuery.isError ? <View style={s.inlinePanel}><Text style={s.subheading}>Rencana belum dapat dimuat. Periksa koneksi lalu coba lagi.</Text><Pressable onPress={() => plansQuery.refetch()} style={s.secondaryAction}><Text style={s.declineText}>Coba lagi</Text></Pressable></View> : planItems.length === 0 ? <Text style={s.subheading}>Belum ada rencana kencan. Rencana yang dikirim atau diterima akan muncul di sini.</Text> : planItems.map((plan) => <View key={plan.id} style={s.planCard}><Text style={s.planTitle}>{plan.title}</Text><Text style={s.previewLine}>{formatDateTimeInTimezone(plan.starts_at, plan.timezone)} · {plan.timezone}</Text><Text style={s.previewLine}>{plan.location_name}</Text>{plan.notes ? <Text style={s.previewNotes}>{plan.notes}</Text> : null}<View style={s.statusPill}><Text style={s.statusPillText}>{planStatusLabels[plan.status] ?? 'Status diperbarui'}</Text></View>{plan.can_respond && plan.status === 'proposed' ? <View style={s.responseRow}><Pressable disabled={respondPlan.isPending} onPress={() => respondPlan.mutate({ id: plan.id, decision: 'accept' })} style={s.acceptButton}><Text style={s.primaryText}>Terima</Text></Pressable><Pressable disabled={respondPlan.isPending} onPress={() => respondPlan.mutate({ id: plan.id, decision: 'decline' })} style={s.declineButton}><Text style={s.declineText}>Tolak</Text></Pressable></View> : null}
+        {plan.status === 'accepted' && Platform.OS !== 'web' ? <Pressable disabled={calendarSync.isPending} onPress={() => calendarSync.mutate(plan)} style={[s.secondaryAction, calendarSync.isPending && s.disabled]}><Text style={s.declineText}>{calendarSync.isPending ? 'Menyimpan ke kalender…' : 'Tambahkan / perbarui kalender perangkat'}</Text></Pressable> : null}
         {plan.status === 'accepted' && plan.reschedule ? <View style={s.inlinePanel}><Text style={s.statusText}>Usulan baru: {formatDateTimeInTimezone(plan.reschedule.starts_at, plan.reschedule.timezone)} · {plan.reschedule.location_name}</Text>{plan.reschedule.can_respond ? <View style={s.responseRow}><Pressable disabled={reschedule.isPending} onPress={() => reschedule.mutate({ id: plan.id, decision: 'accept' })} style={s.acceptButton}><Text style={s.primaryText}>Setujui</Text></Pressable><Pressable disabled={reschedule.isPending} onPress={() => reschedule.mutate({ id: plan.id, decision: 'decline' })} style={s.declineButton}><Text style={s.declineText}>Tolak</Text></Pressable></View> : <Text style={s.notice}>Menunggu persetujuan pasangan.</Text>}</View> : null}
         {plan.status === 'accepted' && !plan.reschedule ? <Pressable onPress={() => { setReschedulePlanId(reschedulePlanId === plan.id ? '' : plan.id); setRescheduleDate(''); setRescheduleTime(''); setReschedulePlace(plan.location_name); setRescheduleNotes(plan.notes); }} style={s.secondaryAction}><Text style={s.declineText}>Ajukan perubahan jadwal</Text></Pressable> : null}
         {reschedulePlanId === plan.id ? <View style={s.inlinePanel}><Text style={s.planTitle}>Usulkan jadwal baru</Text><Text style={s.label}>Tanggal baru</Text><DatePicker value={rescheduleDate} onChange={setRescheduleDate} label="Kalender tanggal baru" /><TimePicker value={rescheduleTime} onChange={setRescheduleTime} label="Waktu baru, format 24 jam" /><TextInput value={reschedulePlace} onChangeText={setReschedulePlace} placeholder="Tempat baru" placeholderTextColor={datingColors.textSecondary} style={s.input} /><TextInput value={rescheduleNotes} onChangeText={setRescheduleNotes} placeholder="Catatan opsional" placeholderTextColor={datingColors.textSecondary} style={s.input} /><Pressable disabled={proposeReschedule.isPending} onPress={submitReschedule} style={s.primary}><Text style={s.primaryText}>{proposeReschedule.isPending ? 'Mengirim…' : 'Kirim usulan'}</Text></Pressable></View> : null}
