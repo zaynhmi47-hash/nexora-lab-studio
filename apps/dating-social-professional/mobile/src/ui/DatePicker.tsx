@@ -21,7 +21,8 @@ function formatDate(value: Date): string {
 function parseDate(value: string): Date | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   const [year, month, day] = value.split('-').map(Number);
-  if (year < 1000 || year > 9999 || month < 1 || month > 12 || day < 1 || day > 31) return null;\n  const parsed = new Date(year, month - 1, day, 12);
+  if (year < 1000 || year > 9999 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const parsed = new Date(year, month - 1, day, 12);
   if (parsed.getFullYear() !== year || parsed.getMonth() !== month - 1 || parsed.getDate() !== day) return null;
   return parsed;
 }
@@ -33,7 +34,10 @@ export function DatePicker({ value, onChange, label = 'Pilih tanggal' }: DatePic
     const initial = selectedDate ?? new Date();
     return new Date(initial.getFullYear(), initial.getMonth(), 1);
   });
-  useEffect(() => {\n    if (selectedDate) setVisibleMonth(new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1));\n  }, [value]);\n  const year = visibleMonth.getFullYear();
+  useEffect(() => {
+    if (selectedDate) setVisibleMonth(new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1));
+  }, [value]);
+  const year = visibleMonth.getFullYear();
   const month = visibleMonth.getMonth();
   const monthLabel = visibleMonth.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
   const calendarCells = useMemo(() => {
