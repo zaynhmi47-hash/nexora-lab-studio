@@ -21,3 +21,21 @@ export function parseLocalDateTime(date: string, time: string): Date | null {
   }
   return parsed;
 }
+
+
+export function formatDateTimeInTimezone(value: string, timezone: string): string {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) {
+    return "Tanggal tidak valid";
+  }
+
+  try {
+    return new Intl.DateTimeFormat("id-ID", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: timezone,
+    }).format(date);
+  } catch {
+    return `${date.toISOString()} (UTC)`;
+  }
+}
