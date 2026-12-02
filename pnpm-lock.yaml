@@ -24,8 +24,8 @@ importers:
         specifier: ~57.0.0
         version: 57.0.32(@babel/core@7.29.13)(@expo/dom-webview@57.0.1)(@expo/metro-runtime@57.0.18)(expo-router@57.0.30)(react-dom@19.3.1(react@19.2.3))(react-native-web@0.21.4(react-dom@19.3.1(react@19.2.3))(react@19.2.3))(react-native-worklets@0.10.4(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(react-native@0.86.3(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3))(react-native@0.86.3(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)(typescript@5.9.3)
       expo-calendar:
-        specifier: ~57.0.5
-        version: 57.0.5(expo@57.0.32)(react-native@0.86.3(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.2.18)(react@19.2.3))
+        specifier: ~57.0.7
+        version: 57.0.7(expo@57.0.32)(react-native@0.86.3(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.2.18)(react@19.2.3))
       expo-constants:
         specifier: ~57.0.23
         version: 57.0.23(expo@57.0.32)(react-native@0.86.3(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.2.18)(react@19.2.3))
@@ -6344,8 +6344,8 @@ packages:
       expo: '*'
       react-native: '*'
 
-  expo-calendar@57.0.5:
-    resolution: {integrity: sha512-0qGJq8kIU7JmtMouKZhA89UOoAcCmOqKmPzTl+PxeKo1a9CIVbXu1w9H+XIhmmRzoSfnGXx/l5UpIiOE5eyJjA==}
+  expo-calendar@57.0.7:
+    resolution: {integrity: sha512-NrSl7YzA+Y9ID8qR5idmdrGnt+2Dhw/UTTPR+2zENnqh2SUnQmJoNxZgQc2jii1hfWTo9OTeRMOi2RQ/aC2y9g==}
     peerDependencies:
       expo: '*'
       react-native: '*'
@@ -17741,7 +17741,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  expo-calendar@57.0.5(expo@57.0.32)(react-native@0.86.3(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.2.18)(react@19.2.3)):
+  expo-calendar@57.0.7(expo@57.0.32)(react-native@0.86.3(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.2.18)(react@19.2.3)):
     dependencies:
       expo: 57.0.32(@babel/core@7.29.13)(@expo/dom-webview@57.0.1)(@expo/metro-runtime@57.0.18)(expo-router@57.0.30)(react-dom@19.3.1(react@19.2.3))(react-native-web@0.21.4(react-dom@19.3.1(react@19.2.3))(react@19.2.3))(react-native-worklets@0.10.4(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(react-native@0.86.3(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3))(react-native@0.86.3(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)(typescript@5.9.3)
       react-native: 0.86.3(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.2.18)(react@19.2.3)
