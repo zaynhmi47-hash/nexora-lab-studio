@@ -67,10 +67,7 @@ export async function syncDatePlanToDeviceCalendar(
     }
 
     if (existingEventAvailable) {
-      await Calendar.updateEventAsync(existingEventId, {
-        ...eventDetails,
-        calendarId: targetCalendar.id,
-      });
+      await Calendar.updateEventAsync(existingEventId, eventDetails);
       return { action: 'updated', eventId: existingEventId };
     }
   }
