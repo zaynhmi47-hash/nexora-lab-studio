@@ -76,3 +76,47 @@ export async function syncDatePlanToDeviceCalendar(
   await SecureStore.setItemAsync(storageKey, eventId);
   return { action: 'created', eventId };
 }
+
+
+export async function updateExistingDatePlanCalendarEvent(
+  plan: DatingDatePlan
+): Promise<boolean> {
+  if (Platform.OS === 'web') return false;
+
+  const storageKey = eventStorageKey(plan.id);
+  const existingEventId = await SecureStore.getItemAsync(storageKey);
+  if (!existingEventId) return false;
+
+  await ensureCalendarPermission();
+
+  try {
+    await Calendar.getEventAsync(existingEventId);
+  } catch {
+    await SecureStore.deleteItemAsync(storageKey);
+    return false;
+  }
+
+  await Calendar.updateEventAsync(existingEventId, buildDatePlanCalendarEvent(plan));
+  return true;
+}
+
+export async function removeDatePlanFromDeviceCalendar(
+  planId: string
+): Promise<boolean> {
+  if (Platform.OS === 'web') return false;
+
+  const storageKey = eventStorageKey(planId);
+  const existingEventId = await SecureStore.getItemAsync(storageKey);
+  if (!existingEventId) return false;
+
+  try {
+    await Calendar.getEventAsync(existingEventId);
+  } catch {
+    await SecureStore.deleteItemAsync(storageKey);
+    return false;
+  }
+
+  await Calendar.deleteEventAsync(existingEventId);
+  await SecureStore.deleteItemAsync(storageKey);
+  return true;
+}
