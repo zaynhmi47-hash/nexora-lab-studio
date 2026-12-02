@@ -30,7 +30,7 @@
     "expo-image-picker": "~57.0.21",
     "expo-video": "~57.0.5",
     "expo-image-manipulator": "~57.0.22",
-    "expo-calendar": "~57.0.5"
+    "expo-calendar": "~57.0.7"
   },
   "devDependencies": {
     "@types/react": "~19.2.2",
