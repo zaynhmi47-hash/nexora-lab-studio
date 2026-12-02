@@ -71,3 +71,29 @@ test('rejects invalid event timestamps and timezones', () => {
     notes: '',
   }), /zona waktu/i);
 });
+
+
+test('trims calendar event title and location and keeps optional notes safe', () => {
+  const event = buildDatePlanCalendarEvent({
+    title: '  First date  ',
+    starts_at: '2026-12-25T08:30:00.000Z',
+    timezone: 'Asia/Makassar',
+    location_name: '  Kendari  ',
+    notes: '   ',
+  });
+
+  assert.equal(event.title, 'First date');
+  assert.equal(event.location, 'Kendari');
+  assert.match(event.notes, /Dibuat dari rencana Nexora Dating/);
+  assert.doesNotMatch(event.notes, /Catatan:/);
+});
+
+test('rejects a calendar event without a meaningful title', () => {
+  assert.throws(() => buildDatePlanCalendarEvent({
+    title: '   ',
+    starts_at: '2026-12-25T08:30:00.000Z',
+    timezone: 'Asia/Makassar',
+    location_name: 'Kendari',
+    notes: '',
+  }), /judul rencana/i);
+});
