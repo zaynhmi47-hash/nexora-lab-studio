@@ -1,8 +1,12 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from threading import Barrier
 from unittest.mock import patch
 
+from django.db import close_old_connections, connection
+from django.test import TransactionTestCase
 from django.utils import timezone
-from rest_framework.test import APITestCase
+from rest_framework.test import APIClient, APITestCase
 
 from apps.identity.models import NexoraUser
 from .models import DatingDatePlan, DatingDatePlanReminder, DatingMatch
@@ -489,3 +493,77 @@ class DatingDatePlanApiTests(APITestCase):
             ).exists()
         )
         self.assertEqual(dispatch.call_count, 2)
+
+
+
+class DatingDatePlanConcurrencyTests(TransactionTestCase):
+    reset_sequences = True
+
+    def setUp(self):
+        self.organizer = NexoraUser.objects.create(
+            email="date-concurrency-organizer@example.test",
+            status=NexoraUser.Status.ACTIVE,
+        )
+        self.partner = NexoraUser.objects.create(
+            email="date-concurrency-partner@example.test",
+            status=NexoraUser.Status.ACTIVE,
+        )
+        self.match = DatingMatch.objects.create(
+            user_a=self.organizer,
+            user_b=self.partner,
+        )
+        self.collection_url = "/api/v1/dating/date-plans/"
+
+    def payload(self):
+        return {
+            "match": str(self.match.id),
+            "activity": DatingDatePlan.Activity.COFFEE,
+            "title": "Concurrent coffee invitation",
+            "starts_at": (timezone.now() + timedelta(days=3)).isoformat(),
+            "timezone_name": "Asia/Makassar",
+            "location_name": "Public coffee shop",
+            "notes": "",
+        }
+
+    def _post_invitation(self, barrier):
+        close_old_connections()
+        try:
+            client = APIClient()
+            client.force_authenticate(user=self.organizer)
+            barrier.wait(timeout=10)
+            response = client.post(
+                self.collection_url,
+                self.payload(),
+                format="json",
+            )
+            return response.status_code
+        finally:
+            close_old_connections()
+
+    @patch(
+        "apps.dating_social_professional.date_planner_api."
+        "DatingNotificationService.create_and_dispatch"
+    )
+    def test_concurrent_invitations_for_same_match_create_only_one_plan(
+        self, dispatch
+    ):
+        if connection.vendor != "postgresql":
+            self.skipTest("This test verifies PostgreSQL SELECT FOR UPDATE semantics.")
+
+        barrier = Barrier(2)
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = [
+                executor.submit(self._post_invitation, barrier)
+                for _ in range(2)
+            ]
+            response_statuses = sorted(future.result(timeout=30) for future in futures)
+
+        self.assertEqual(response_statuses, [201, 409])
+        self.assertEqual(
+            DatingDatePlan.objects.filter(
+                match=self.match,
+                status=DatingDatePlan.Status.PROPOSED,
+            ).count(),
+            1,
+        )
+        dispatch.assert_called_once()
