@@ -138,6 +138,72 @@ class DatingDatePlanApiTests(APITestCase):
         self.assertIn("match", response.data)
 
 
+    def test_duplicate_pending_invitation_for_same_match_is_rejected(self):
+        with patch(
+            "apps.dating_social_professional.date_planner_api."
+            "DatingNotificationService.create_and_dispatch"
+        ) as dispatch:
+            first = self.client.post(
+                self.collection_url, self.payload(), format="json"
+            )
+            second = self.client.post(
+                self.collection_url,
+                self.payload(
+                    starts_at=(timezone.now() + timedelta(days=4)).isoformat()
+                ),
+                format="json",
+            )
+
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(second.status_code, 409)
+        self.assertIn("already awaiting a response", second.data["detail"])
+        self.assertEqual(
+            DatingDatePlan.objects.filter(
+                match=self.match,
+                status=DatingDatePlan.Status.PROPOSED,
+            ).count(),
+            1,
+        )
+        dispatch.assert_called_once()
+
+    @patch(
+        "apps.dating_social_professional.date_planner_api."
+        "DatingNotificationService.create_and_dispatch"
+    )
+    def test_new_invitation_is_allowed_after_previous_invitation_is_declined(
+        self, dispatch
+    ):
+        first = self.client.post(
+            self.collection_url, self.payload(), format="json"
+        )
+        self.assertEqual(first.status_code, 201)
+
+        self.client.force_authenticate(user=self.partner)
+        declined = self.client.post(
+            f"{self.collection_url}{first.data['id']}/response/",
+            {"decision": "decline"},
+            format="json",
+        )
+        self.assertEqual(declined.status_code, 200)
+        self.assertEqual(declined.data["status"], DatingDatePlan.Status.DECLINED)
+
+        self.client.force_authenticate(user=self.organizer)
+        second = self.client.post(
+            self.collection_url,
+            self.payload(
+                starts_at=(timezone.now() + timedelta(days=4)).isoformat()
+            ),
+            format="json",
+        )
+
+        self.assertEqual(second.status_code, 201)
+        self.assertEqual(second.data["status"], DatingDatePlan.Status.PROPOSED)
+        self.assertEqual(
+            DatingDatePlan.objects.filter(match=self.match).count(), 2
+        )
+        self.assertEqual(dispatch.call_count, 3)
+
+
     @patch(
         "apps.dating_social_professional.date_planner_api."
         "DatingNotificationService.create_and_dispatch"
