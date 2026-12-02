@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseLocalDateTime } from './date-time.ts';
-import { buildDatePlanCalendarEvent } from './calendar-event.ts';
+import { buildDatePlanCalendarEvent } from './calendar/calendar-event.ts';
 
 test('parses a valid future-format local date and time', () => {
   const parsed = parseLocalDateTime('2026-12-25', '16:30');
