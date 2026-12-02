@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseLocalDateTime } from './date-time.ts';
+import { buildDatePlanCalendarEvent } from './calendar-event.ts';
 
 test('parses a valid future-format local date and time', () => {
   const parsed = parseLocalDateTime('2026-12-25', '16:30');
@@ -33,4 +34,40 @@ test('rejects out-of-range clock values', () => {
   assert.equal(parseLocalDateTime('2026-12-01', '24:00'), null);
   assert.equal(parseLocalDateTime('2026-12-01', '23:60'), null);
   assert.equal(parseLocalDateTime('2026-12-01', '-1:00'), null);
+});
+
+
+test('builds a one-hour calendar event using the agreed timezone and location', () => {
+  const event = buildDatePlanCalendarEvent({
+    title: 'Ngopi santai',
+    starts_at: '2026-12-25T08:30:00.000Z',
+    timezone: 'Asia/Makassar',
+    location_name: 'Kendari',
+    notes: 'Bertemu di area publik.',
+  });
+
+  assert.equal(event.title, 'Ngopi santai');
+  assert.equal(event.startDate.toISOString(), '2026-12-25T08:30:00.000Z');
+  assert.equal(event.endDate.toISOString(), '2026-12-25T09:30:00.000Z');
+  assert.equal(event.timeZone, 'Asia/Makassar');
+  assert.equal(event.location, 'Kendari');
+  assert.match(event.notes, /Bertemu di area publik/);
+});
+
+test('rejects invalid event timestamps and timezones', () => {
+  assert.throws(() => buildDatePlanCalendarEvent({
+    title: 'Ngopi santai',
+    starts_at: 'not-a-date',
+    timezone: 'Asia/Makassar',
+    location_name: 'Kendari',
+    notes: '',
+  }), /waktu rencana tidak valid/i);
+
+  assert.throws(() => buildDatePlanCalendarEvent({
+    title: 'Ngopi santai',
+    starts_at: '2026-12-25T08:30:00.000Z',
+    timezone: 'Mars/Olympus',
+    location_name: 'Kendari',
+    notes: '',
+  }), /zona waktu/i);
 });
