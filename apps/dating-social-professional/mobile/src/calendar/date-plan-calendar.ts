@@ -1,0 +1,79 @@
+import * as SecureStore from 'expo-secure-store';
+import * as Calendar from 'expo-calendar/legacy';
+import { Platform } from 'react-native';
+
+import type { DatingDatePlan } from '@/src/api/provider';
+import { buildDatePlanCalendarEvent } from './calendar-event';
+
+const EVENT_KEY_PREFIX = 'nexora.dating.date-plan-calendar.';
+
+export type DatePlanCalendarSyncResult = {
+  action: 'created' | 'updated';
+  eventId: string;
+};
+
+function eventStorageKey(planId: string): string {
+  return EVENT_KEY_PREFIX + planId;
+}
+
+async function ensureCalendarPermission(): Promise<void> {
+  const current = await Calendar.getCalendarPermissionsAsync();
+  const permission = current.granted
+    ? current
+    : current.canAskAgain
+      ? await Calendar.requestCalendarPermissionsAsync()
+      : current;
+
+  if (!permission.granted) {
+    throw new Error(
+      'Izin kalender belum diberikan. Aktifkan akses kalender untuk Nexora Dating melalui pengaturan perangkat, lalu coba lagi.'
+    );
+  }
+}
+
+export async function syncDatePlanToDeviceCalendar(
+  plan: DatingDatePlan
+): Promise<DatePlanCalendarSyncResult> {
+  if (Platform.OS === 'web') {
+    throw new Error('Penambahan ke kalender perangkat tersedia di aplikasi Android dan iOS.');
+  }
+
+  await ensureCalendarPermission();
+
+  const calendars = await Calendar.getCalendarsAsync(Calendar.EntityTypes.EVENT);
+  const targetCalendar =
+    calendars.find((calendar) => calendar.allowsModifications && calendar.isPrimary) ??
+    calendars.find((calendar) => calendar.allowsModifications);
+
+  if (!targetCalendar) {
+    throw new Error(
+      'Tidak ditemukan kalender yang dapat ditulis. Tambahkan atau aktifkan kalender utama di perangkat, lalu coba lagi.'
+    );
+  }
+
+  const eventDetails = buildDatePlanCalendarEvent(plan);
+  const storageKey = eventStorageKey(plan.id);
+  const existingEventId = await SecureStore.getItemAsync(storageKey);
+
+  if (existingEventId) {
+    let existingEventAvailable = false;
+    try {
+      await Calendar.getEventAsync(existingEventId);
+      existingEventAvailable = true;
+    } catch {
+      await SecureStore.deleteItemAsync(storageKey);
+    }
+
+    if (existingEventAvailable) {
+      await Calendar.updateEventAsync(existingEventId, {
+        ...eventDetails,
+        calendarId: targetCalendar.id,
+      });
+      return { action: 'updated', eventId: existingEventId };
+    }
+  }
+
+  const eventId = await Calendar.createEventAsync(targetCalendar.id, eventDetails);
+  await SecureStore.setItemAsync(storageKey, eventId);
+  return { action: 'created', eventId };
+}
