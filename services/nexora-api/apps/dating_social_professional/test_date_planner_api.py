@@ -76,6 +76,37 @@ class DatingDatePlanApiTests(APITestCase):
         "apps.dating_social_professional.date_planner_api."
         "DatingNotificationService.create_and_dispatch"
     )
+    def test_invitation_response_is_single_use(self, dispatch):
+        created = self.client.post(
+            self.collection_url, self.payload(), format="json"
+        )
+        self.assertEqual(created.status_code, 201)
+
+        self.client.force_authenticate(user=self.partner)
+        accepted = self.client.post(
+            f"{self.collection_url}{created.data['id']}/response/",
+            {"decision": "accept"},
+            format="json",
+        )
+        stale_decline = self.client.post(
+            f"{self.collection_url}{created.data['id']}/response/",
+            {"decision": "decline"},
+            format="json",
+        )
+
+        self.assertEqual(accepted.status_code, 200)
+        self.assertEqual(stale_decline.status_code, 409)
+        plan = DatingDatePlan.objects.get(pk=created.data["id"])
+        self.assertEqual(plan.status, DatingDatePlan.Status.ACCEPTED)
+        self.assertEqual(
+            DatingDatePlanReminder.objects.filter(date_plan=plan).count(), 4
+        )
+        self.assertEqual(dispatch.call_count, 2)
+
+    @patch(
+        "apps.dating_social_professional.date_planner_api."
+        "DatingNotificationService.create_and_dispatch"
+    )
     def test_organizer_cannot_accept_own_invitation(self, dispatch):
         created = self.client.post(
             self.collection_url, self.payload(), format="json"
@@ -316,6 +347,75 @@ class DatingDatePlanApiTests(APITestCase):
         )
         self.assertIsNone(partner_response.data["reschedule"])
         self.assertEqual(schedule.call_count, 2)
+
+
+    @patch(
+        "apps.dating_social_professional.date_planner_api."
+        "DatingNotificationService.create_and_dispatch"
+    )
+    @patch(
+        "apps.dating_social_professional.date_planner_api."
+        "schedule_date_plan_reminders"
+    )
+    def test_reschedule_proposal_cannot_be_overwritten_or_replayed(
+        self, schedule, dispatch
+    ):
+        created = self.client.post(
+            self.collection_url, self.payload(), format="json"
+        )
+        self.assertEqual(created.status_code, 201)
+
+        self.client.force_authenticate(user=self.partner)
+        accepted = self.client.post(
+            f"{self.collection_url}{created.data['id']}/response/",
+            {"decision": "accept"},
+            format="json",
+        )
+        self.assertEqual(accepted.status_code, 200)
+
+        self.client.force_authenticate(user=self.organizer)
+        first_proposal = self.client.post(
+            f"{self.collection_url}{created.data['id']}/reschedule/",
+            {
+                "starts_at": (timezone.now() + timedelta(days=6)).isoformat(),
+                "timezone_name": "Asia/Makassar",
+                "location_name": "First proposed venue",
+                "notes": "",
+            },
+            format="json",
+        )
+        overwritten_proposal = self.client.post(
+            f"{self.collection_url}{created.data['id']}/reschedule/",
+            {
+                "starts_at": (timezone.now() + timedelta(days=7)).isoformat(),
+                "timezone_name": "Asia/Makassar",
+                "location_name": "Second proposed venue",
+                "notes": "",
+            },
+            format="json",
+        )
+        self.assertEqual(first_proposal.status_code, 200)
+        self.assertEqual(overwritten_proposal.status_code, 409)
+
+        self.client.force_authenticate(user=self.partner)
+        accepted_proposal = self.client.put(
+            f"{self.collection_url}{created.data['id']}/reschedule/",
+            {"decision": "accept"},
+            format="json",
+        )
+        replayed_response = self.client.put(
+            f"{self.collection_url}{created.data['id']}/reschedule/",
+            {"decision": "accept"},
+            format="json",
+        )
+
+        self.assertEqual(accepted_proposal.status_code, 200)
+        self.assertEqual(replayed_response.status_code, 409)
+        self.assertEqual(
+            accepted_proposal.data["location_name"], "First proposed venue"
+        )
+        self.assertEqual(schedule.call_count, 2)
+        self.assertEqual(dispatch.call_count, 4)
 
 
     @patch(
