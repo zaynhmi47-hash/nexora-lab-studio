@@ -7,7 +7,7 @@ import { datingColors, datingRadii, datingSpacing } from '@/src/ui/tokens';
 import { formatDateTimeInTimezone, parseLocalDateTime } from '@/src/date-time';
 import { DatePicker } from '@/src/ui/DatePicker';
 import { TimePicker } from '@/src/ui/TimePicker';
-import { syncDatePlanToDeviceCalendar } from '@/src/calendar/date-plan-calendar';
+import { removeDatePlanFromDeviceCalendar, syncDatePlanToDeviceCalendar, updateExistingDatePlanCalendarEvent } from '@/src/calendar/date-plan-calendar';
 
 const options = [
   { id: 'coffee', title: 'Ngopi santai', icon: 'cafe-outline' as const, copy: 'Ngobrol nyaman tanpa terburu-buru.' },
@@ -111,12 +111,33 @@ export default function DatePlannerScreen() {
   });
   const lifecycle = useMutation({
     mutationFn: ({ id, action }: { id: string; action: 'cancel' | 'complete' }) => api.updateDatePlanLifecycle(id, action),
-    onSuccess: () => refreshPlanner(),
+    onSuccess: (_updatedPlan, variables) => {
+      refreshPlanner();
+      if (variables.action === 'cancel' && Platform.OS !== 'web') {
+        void removeDatePlanFromDeviceCalendar(variables.id).catch(() => {
+          Alert.alert(
+            'Rencana dibatalkan',
+            'Status rencana sudah diperbarui, tetapi acara kalender perangkat belum dapat dihapus. Hapus acara tersebut secara manual dari aplikasi Kalender.'
+          );
+        });
+      }
+    },
     onError: (error) => Alert.alert('Belum berhasil', error instanceof Error ? error.message : 'Gagal memperbarui status rencana.'),
   });
   const reschedule = useMutation({
     mutationFn: ({ id, decision }: { id: string; decision: 'accept' | 'decline' }) => api.respondToDatePlanReschedule(id, decision),
-    onSuccess: () => { setReschedulePlanId(''); refreshPlanner(); },
+    onSuccess: (updatedPlan, variables) => {
+      setReschedulePlanId('');
+      refreshPlanner();
+      if (variables.decision === 'accept' && Platform.OS !== 'web') {
+        void updateExistingDatePlanCalendarEvent(updatedPlan).catch(() => {
+          Alert.alert(
+            'Jadwal diperbarui',
+            'Perubahan jadwal sudah disepakati, tetapi kalender perangkat belum dapat diperbarui. Gunakan tombol Tambahkan / perbarui kalender perangkat pada rencana tersebut.'
+          );
+        });
+      }
+    },
     onError: (error) => Alert.alert('Belum berhasil', error instanceof Error ? error.message : 'Gagal merespons perubahan jadwal.'),
   });
   const proposeReschedule = useMutation({
