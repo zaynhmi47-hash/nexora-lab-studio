@@ -84,3 +84,31 @@ export async function persistCalendarEventMapping(
     throw persistError;
   }
 }
+
+
+const calendarSyncInFlight = new Map<string, Promise<unknown>>();
+
+/**
+ * Coalesce overlapping sync requests for the same plan. Different plans remain
+ * independent, and a settled operation is removed so a later retry can run.
+ */
+export function withCalendarSyncLock<T>(
+  planId: string,
+  operation: () => Promise<T>,
+): Promise<T> {
+  const existing = calendarSyncInFlight.get(planId);
+  if (existing) return existing as Promise<T>;
+
+  const pending = Promise.resolve().then(operation);
+  calendarSyncInFlight.set(planId, pending);
+
+  void pending.finally(() => {
+    if (calendarSyncInFlight.get(planId) === pending) {
+      calendarSyncInFlight.delete(planId);
+    }
+  }).catch(() => {
+    // The original promise remains responsible for reporting the operation error.
+  });
+
+  return pending;
+}
