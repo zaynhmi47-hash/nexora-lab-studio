@@ -807,7 +807,10 @@ class DatingPushOutboxTests(APITestCase):
         from .notifications.service import DatingNotificationService
 
         self.delivery.delete()
-        DatingNotificationService.dispatch(notification_id=self.notification.id)
+        with self.captureOnCommitCallbacks(execute=True):
+            DatingNotificationService.dispatch(
+                notification_id=self.notification.id
+            )
 
         self.assertTrue(
             DatingPushDeliveryOutbox.objects.filter(
