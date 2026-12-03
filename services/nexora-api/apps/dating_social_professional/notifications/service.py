@@ -6,7 +6,7 @@ from django.utils import timezone
 
 from apps.identity.models import NexoraUser
 
-from ..models import DatingBlock, DatingConversation, DatingConversationPresence, DatingMatch, DatingNotification, DatingNotificationPreference, DatingPushToken
+from ..models import DatingBlock, DatingConversation, DatingConversationPresence, DatingMatch, DatingNotification, DatingNotificationPreference, DatingPushDeliveryOutbox, DatingPushToken
 from .expo import ExpoPushProvider
 from .ports import PushMessage
 
@@ -99,22 +99,20 @@ class DatingNotificationService:
         if not tokens:
             return
 
-        provider = ExpoPushProvider()
-        results = provider.send(
-            [
-                PushMessage(
-                    token=token,
-                    title=notification.title,
-                    body=notification.body,
-                    data={
-                        "notificationId": str(notification.id),
-                        "type": notification.type,
-                        **notification.data,
-                    },
-                )
-                for token in tokens
-            ]
+        push_tokens = list(
+            DatingPushToken.objects.filter(
+                user_id=notification.recipient_id,
+                active=True,
+                token__in=tokens,
+            )
         )
-        invalid_tokens = [result.token for result in results if result.invalid_token]
-        if invalid_tokens:
-            DatingPushToken.objects.filter(token__in=invalid_tokens).update(active=False)
+        for push_token in push_tokens:
+            DatingPushDeliveryOutbox.objects.get_or_create(
+                notification=notification,
+                push_token=push_token,
+            )
+
+        # Failed deliveries remain durable for the outbox worker.
+        from .worker import process_due_push_deliveries
+
+        process_due_push_deliveries(limit=len(push_tokens) or 1)
