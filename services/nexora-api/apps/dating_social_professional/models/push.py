@@ -1,4 +1,5 @@
 from django.db import models
+from django.utils import timezone
 
 from apps.core.models import AuditableBaseModel
 from apps.identity.models import NexoraUser
