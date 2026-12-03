@@ -579,6 +579,48 @@ class DatingDatePlanApiTests(APITestCase):
         )
         dispatch.assert_not_called()
 
+
+    @patch(
+        "apps.dating_social_professional.date_reminder_worker."
+        "DatingNotificationService.create_and_dispatch",
+        side_effect=RuntimeError("temporary notification store failure"),
+    )
+    def test_reminder_worker_retries_then_marks_exhausted_delivery_failed(
+        self, dispatch
+    ):
+        created = self.client.post(
+            self.collection_url, self.payload(), format="json"
+        )
+        self.assertEqual(created.status_code, 201)
+        dispatch.reset_mock()
+        plan = DatingDatePlan.objects.get(pk=created.data["id"])
+        plan.status = DatingDatePlan.Status.ACCEPTED
+        plan.save(update_fields=("status", "updated_at"))
+        schedule_date_plan_reminders(plan)
+        reminder = DatingDatePlanReminder.objects.filter(date_plan=plan).first()
+        DatingDatePlanReminder.objects.filter(date_plan=plan).update(
+            available_at=timezone.now()
+        )
+
+        processed = process_due_date_plan_reminders(limit=1, max_attempts=2)
+        self.assertEqual(processed, 1)
+        reminder.refresh_from_db()
+        self.assertEqual(reminder.status, DatingDatePlanReminder.Status.PENDING)
+        self.assertEqual(reminder.attempts, 1)
+        self.assertIn("temporary notification store failure", reminder.last_error)
+        self.assertGreater(reminder.available_at, timezone.now())
+
+        DatingDatePlanReminder.objects.filter(pk=reminder.pk).update(
+            available_at=timezone.now()
+        )
+        processed = process_due_date_plan_reminders(limit=1, max_attempts=2)
+        self.assertEqual(processed, 1)
+        reminder.refresh_from_db()
+        self.assertEqual(reminder.status, DatingDatePlanReminder.Status.FAILED)
+        self.assertEqual(reminder.attempts, 2)
+        self.assertEqual(dispatch.call_count, 2)
+
+
 class DatingDatePlanConcurrencyTests(TransactionTestCase):
     reset_sequences = True
 
