@@ -56,3 +56,6 @@ When the Date Planner screen is open, returning the app to the foreground invali
 
 
 Calendar cleanup recovery: foreground reconciliation processes terminal plans independently. If writing the terminal marker or deleting the device event fails (including revoked calendar permission), the plan ID remains in a visible retry list in Date Planner. Retrying repeats only marker persistence and removal; it never creates a calendar event. A failed marker write prevents removal from starting, preserving the safety guard. Successful items are cleared from the retry list while other failed items remain available for another attempt.
+
+
+Durable calendar cleanup queue: terminal Date Plan IDs are merged into a deduplicated SecureStore queue before device-calendar deletion begins. Each ID remains queued if permission is revoked, event lookup/deletion fails, or queue persistence fails. Successfully removed events are dequeued only after the updated queue is persisted. The queue is independent of the current Date Plan API response, so cleanup can still be retried after a match becomes unavailable or a terminal plan is no longer returned by the active-match listing. Queue operations are serialized within the app process; event removal remains idempotent when a prior deletion succeeded but its queue update did not.
