@@ -3,7 +3,7 @@ import * as Calendar from 'expo-calendar/legacy';
 import { Platform } from 'react-native';
 
 import type { DatingDatePlan } from '@/src/api/provider';
-import { buildDatePlanCalendarEvent, persistCalendarEventMapping } from './calendar-event';
+import { buildDatePlanCalendarEvent, persistCalendarEventMapping, withCalendarSyncLock } from './calendar-event';
 
 const EVENT_KEY_PREFIX = 'nexora.dating.date-plan-calendar.';
 
@@ -37,7 +37,7 @@ async function ensureCalendarPermission(): Promise<void> {
   }
 }
 
-export async function syncDatePlanToDeviceCalendar(
+async function performDatePlanCalendarSync(
   plan: DatingDatePlan
 ): Promise<DatePlanCalendarSyncResult> {
   if (Platform.OS === 'web') {
@@ -81,6 +81,13 @@ export async function syncDatePlanToDeviceCalendar(
     () => Calendar.deleteEventAsync(eventId),
   );
   return { action: 'created', eventId };
+}
+
+
+export function syncDatePlanToDeviceCalendar(
+  plan: DatingDatePlan
+): Promise<DatePlanCalendarSyncResult> {
+  return withCalendarSyncLock(plan.id, () => performDatePlanCalendarSync(plan));
 }
 
 
