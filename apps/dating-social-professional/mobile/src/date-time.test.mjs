@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { formatDateTimeInTimezone, parseLocalDateTime } from './date-time.ts';
-import { buildDatePlanCalendarEvent, persistCalendarEventMapping } from './calendar/calendar-event.ts';
+import { buildDatePlanCalendarEvent, persistCalendarEventMapping, withCalendarSyncLock } from './calendar/calendar-event.ts';
 
 test('parses a valid future-format local date and time', () => {
   const parsed = parseLocalDateTime('2026-12-25', '16:30');
@@ -156,4 +156,47 @@ test('exposes the orphan event ID when calendar rollback also fails', async () =
     ),
     /orphan-event-456/,
   );
+});
+
+
+test('coalesces overlapping calendar sync requests for the same plan', async () => {
+  let operationCount = 0;
+  let release;
+  const operation = () => {
+    operationCount += 1;
+    return new Promise((resolve) => { release = resolve; });
+  };
+
+  const first = withCalendarSyncLock('plan-1', operation);
+  const second = withCalendarSyncLock('plan-1', operation);
+  await Promise.resolve();
+
+  assert.equal(operationCount, 1);
+  assert.equal(first, second);
+  release('created');
+  assert.equal(await first, 'created');
+  assert.equal(await second, 'created');
+
+  const retry = await withCalendarSyncLock('plan-1', async () => {
+    operationCount += 1;
+    return 'updated';
+  });
+  assert.equal(retry, 'updated');
+  assert.equal(operationCount, 2);
+});
+
+test('calendar sync locks are isolated between different plans', async () => {
+  let releaseFirst;
+  let releaseSecond;
+  const first = withCalendarSyncLock('plan-a', () => new Promise((resolve) => { releaseFirst = resolve; }));
+  const second = withCalendarSyncLock('plan-b', () => new Promise((resolve) => { releaseSecond = resolve; }));
+
+  await Promise.resolve();
+  assert.equal(typeof releaseFirst, 'function');
+  assert.equal(typeof releaseSecond, 'function');
+
+  releaseFirst('first');
+  releaseSecond('second');
+  assert.equal(await first, 'first');
+  assert.equal(await second, 'second');
 });
