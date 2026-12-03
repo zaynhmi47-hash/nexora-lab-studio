@@ -205,7 +205,7 @@ export default function DiscoverScreen() {
 
       {isLoading ? <Text style={styles.helperText}>Finding people for you…</Text> : null}
       {!isLoading && isFetchingNextPage ? <Text>Loading more profiles…</Text> : null}
-      {!isLoading && isError && !current ? (
+      {!isLoading && isError && !isFetchNextPageError && !current ? (
         <View style={styles.emptyState}>
           <Text style={styles.emptyTitle}>Couldn't load profiles</Text>
           <Text style={styles.emptyText}>{error instanceof Error ? error.message : 'Discovery is temporarily unavailable.'}</Text>
