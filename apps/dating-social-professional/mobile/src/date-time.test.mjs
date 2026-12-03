@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { formatDateTimeInTimezone, parseLocalDateTime } from './date-time.ts';
-import { CalendarPermissionError, isCalendarPermissionError, assertDatePlanCalendarActive, buildDatePlanCalendarEvent, markDatePlanCalendarInactive, persistCalendarEventMapping, resolveCalendarEventMapping, withCalendarSyncLock } from './calendar/calendar-event.ts';
+import { CalendarPermissionError, isCalendarPermissionError, assertDatePlanCalendarActive, buildDatePlanCalendarEvent, getTerminalDatePlanIds, markDatePlanCalendarInactive, persistCalendarEventMapping, resolveCalendarEventMapping, withCalendarSyncLock } from './calendar/calendar-event.ts';
 
 test('parses a valid future-format local date and time', () => {
   const parsed = parseLocalDateTime('2026-12-25', '16:30');
@@ -341,4 +341,17 @@ test('retains the calendar mapping when provider lookup fails transiently', asyn
     (error) => error === providerError,
   );
   assert.equal(cleared, false);
+});
+
+
+test('reconciles only server-confirmed cancelled and completed plans for calendar cleanup', () => {
+  const ids = getTerminalDatePlanIds([
+    { id: 'plan-proposed', status: 'proposed' },
+    { id: 'plan-accepted', status: 'accepted' },
+    { id: 'plan-declined', status: 'declined' },
+    { id: 'plan-cancelled', status: 'cancelled' },
+    { id: 'plan-completed', status: 'completed' },
+  ]);
+
+  assert.deepEqual(ids, ['plan-cancelled', 'plan-completed']);
 });
