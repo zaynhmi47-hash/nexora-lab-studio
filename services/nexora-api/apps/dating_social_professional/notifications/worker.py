@@ -6,9 +6,69 @@ from django.utils import timezone
 
 from apps.identity.models import NexoraUser
 
-from ..models import DatingPushDeliveryOutbox
+from ..models import (
+    DatingBlock,
+    DatingDatePlan,
+    DatingDatePlanReminder,
+    DatingNotificationPreference,
+    DatingPushDeliveryOutbox,
+)
 from .expo import ExpoPushProvider
 from .ports import PushMessage
+
+
+
+def _delivery_is_still_eligible(delivery):
+    """Re-check consent and date-plan state immediately before contacting Expo."""
+    notification = delivery.notification
+    recipient = notification.recipient
+    if recipient.status != NexoraUser.Status.ACTIVE or not delivery.push_token.active:
+        return False
+
+    preferences = DatingNotificationPreference.objects.filter(
+        user_id=recipient.id
+    ).first()
+    if preferences:
+        category_enabled = {
+            "match": preferences.match_push_enabled,
+            "message": preferences.message_push_enabled,
+            "safety": preferences.safety_push_enabled,
+            "date_plan": preferences.date_plan_push_enabled,
+        }.get(notification.type, False)
+        if not preferences.push_enabled or not category_enabled:
+            return False
+
+    if notification.type == "date_plan":
+        plan_id = notification.data.get("date_plan_id")
+        if plan_id:
+            plan = DatingDatePlan.objects.select_related("match").filter(
+                pk=plan_id
+            ).first()
+            if (
+                not plan
+                or plan.status != DatingDatePlan.Status.ACCEPTED
+                or not plan.match.active
+            ):
+                return False
+            if DatingBlock.objects.filter(
+                Q(blocker_id=plan.match.user_a_id, blocked_id=plan.match.user_b_id)
+                | Q(blocker_id=plan.match.user_b_id, blocked_id=plan.match.user_a_id)
+            ).exists():
+                return False
+
+            reminder_id = notification.data.get("date_plan_reminder_id")
+            if reminder_id:
+                reminder = DatingDatePlanReminder.objects.filter(
+                    pk=reminder_id, date_plan=plan
+                ).first()
+                if (
+                    not reminder
+                    or reminder.status != DatingDatePlanReminder.Status.SENT
+                    or reminder.schedule_version != plan.reminder_version
+                ):
+                    return False
+
+    return True
 
 
 def process_due_push_deliveries(*, limit=50, max_attempts=8, provider=None):
@@ -72,7 +132,7 @@ def process_due_push_deliveries(*, limit=50, max_attempts=8, provider=None):
         result = None
         error = ""
         invalid_token = False
-        if token_active and recipient_active:
+        if token_active and recipient_active and _delivery_is_still_eligible(delivery):
             try:
                 results = provider.send(
                     [
