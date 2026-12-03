@@ -132,7 +132,12 @@ def process_due_push_deliveries(*, limit=50, max_attempts=8, provider=None):
         result = None
         error = ""
         invalid_token = False
-        if token_active and recipient_active and _delivery_is_still_eligible(delivery):
+        delivery_eligible = (
+            token_active
+            and recipient_active
+            and _delivery_is_still_eligible(delivery)
+        )
+        if delivery_eligible:
             try:
                 results = provider.send(
                     [
@@ -179,7 +184,7 @@ def process_due_push_deliveries(*, limit=50, max_attempts=8, provider=None):
             elif delivery.attempts >= max_attempts:
                 delivery.status = DatingPushDeliveryOutbox.Status.FAILED
                 delivery.last_error = error or "Push delivery failed."
-            elif not delivery.push_token.active or not recipient_active:
+            elif not delivery_eligible:
                 delivery.status = DatingPushDeliveryOutbox.Status.CANCELLED
                 delivery.last_error = error
             else:
