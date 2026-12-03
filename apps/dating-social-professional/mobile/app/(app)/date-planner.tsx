@@ -7,8 +7,8 @@ import { datingColors, datingRadii, datingSpacing } from '@/src/ui/tokens';
 import { formatDateTimeInTimezone, parseLocalDateTime } from '@/src/date-time';
 import { DatePicker } from '@/src/ui/DatePicker';
 import { TimePicker } from '@/src/ui/TimePicker';
-import { removeDatePlanFromDeviceCalendar, syncDatePlanToDeviceCalendar, updateExistingDatePlanCalendarEvent } from '@/src/calendar/date-plan-calendar';
-import { isCalendarPermissionError, markDatePlanCalendarInactive } from '@/src/calendar/calendar-event';
+import { markDatePlanCalendarInactivePersisted, removeDatePlanFromDeviceCalendar, syncDatePlanToDeviceCalendar, updateExistingDatePlanCalendarEvent } from '@/src/calendar/date-plan-calendar';
+import { isCalendarPermissionError } from '@/src/calendar/calendar-event';
 
 const options = [
   { id: 'coffee', title: 'Ngopi santai', icon: 'cafe-outline' as const, copy: 'Ngobrol nyaman tanpa terburu-buru.' },
@@ -140,8 +140,7 @@ export default function DatePlannerScreen() {
     onSuccess: (_updatedPlan, variables) => {
       refreshPlanner();
       if (Platform.OS !== 'web') {
-        markDatePlanCalendarInactive(variables.id);
-        void removeDatePlanFromDeviceCalendar(variables.id).catch((error) => {
+        void markDatePlanCalendarInactivePersisted(variables.id).then(() => removeDatePlanFromDeviceCalendar(variables.id)).catch((error) => {
           Alert.alert(
             variables.action === 'cancel' ? 'Rencana dibatalkan' : 'Rencana ditandai selesai',
             'Status rencana sudah diperbarui, tetapi acara kalender perangkat belum dapat dihapus. ' + (error instanceof Error ? error.message : 'Coba lagi atau hapus acara secara manual dari aplikasi Kalender.'),
