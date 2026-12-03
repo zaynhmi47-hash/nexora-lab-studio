@@ -818,6 +818,34 @@ class DatingPushOutboxTests(APITestCase):
         )
         worker.assert_called_once_with(limit=1)
 
+    def test_notification_and_outbox_roll_back_together(self):
+        from django.db import transaction
+
+        from .notifications.service import DatingNotificationService
+
+        with self.assertRaises(RuntimeError):
+            with transaction.atomic():
+                DatingNotificationService.create_and_dispatch(
+                    recipient_id=self.user.id,
+                    notification_type="date_plan",
+                    title="Rollback notification",
+                    body="This must not persist.",
+                )
+                raise RuntimeError("force rollback")
+
+        self.assertFalse(
+            DatingNotification.objects.filter(
+                recipient=self.user,
+                title="Rollback notification",
+            ).exists()
+        )
+        self.assertFalse(
+            DatingPushDeliveryOutbox.objects.filter(
+                notification__recipient=self.user,
+                notification__title="Rollback notification",
+            ).exists()
+        )
+
     def test_provider_acceptance_marks_outbox_delivery_sent(self):
         class AcceptedProvider:
             def send(self, messages):
