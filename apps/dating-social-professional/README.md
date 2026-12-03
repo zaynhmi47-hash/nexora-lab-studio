@@ -28,3 +28,12 @@ is queued. Any stale, not-yet-started sync or reschedule callback for that plan
 is rejected, preventing it from recreating an event after lifecycle cleanup.
 The guard is scoped to that plan and does not block calendar work for other
 plans.
+
+
+Calendar permission recovery: when device-calendar access is denied or revoked,
+Date Planner keeps the stored event mapping and reports that calendar cleanup or
+sync is incomplete. The affected alert offers a direct route to device settings;
+users can grant access and retry without creating a replacement event blindly.
+If settings cannot be opened by the operating system, the UI provides manual
+instructions. SecureStore and unexpected Calendar API errors remain visible and
+are not treated as proof that a saved event was deleted.
