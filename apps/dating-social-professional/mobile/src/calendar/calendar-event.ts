@@ -89,25 +89,25 @@ export async function persistCalendarEventMapping(
 const calendarSyncInFlight = new Map<string, Promise<unknown>>();
 
 /**
- * Coalesce overlapping sync requests for the same plan. Different plans remain
- * independent, and a settled operation is removed so a later retry can run.
+ * Serialize calendar mutations for one plan. Different plans remain
+ * independent. A failed operation does not poison the queue, and the lock is
+ * released after each operation so a later retry can proceed.
  */
 export function withCalendarSyncLock<T>(
   planId: string,
   operation: () => Promise<T>,
 ): Promise<T> {
-  const existing = calendarSyncInFlight.get(planId);
-  if (existing) return existing as Promise<T>;
+  const previous = calendarSyncInFlight.get(planId);
+  const pending = (previous ? previous.catch(() => undefined) : Promise.resolve())
+    .then(operation);
 
-  const pending = Promise.resolve().then(operation);
   calendarSyncInFlight.set(planId, pending);
-
   void pending.finally(() => {
     if (calendarSyncInFlight.get(planId) === pending) {
       calendarSyncInFlight.delete(planId);
     }
   }).catch(() => {
-    // The original promise remains responsible for reporting the operation error.
+    // The returned promise remains responsible for reporting operation errors.
   });
 
   return pending;
