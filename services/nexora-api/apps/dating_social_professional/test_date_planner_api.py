@@ -785,6 +785,24 @@ class DatingPushOutboxTests(APITestCase):
             available_at=timezone.now(),
         )
 
+    @patch(
+        "apps.dating_social_professional.notifications.worker."
+        "process_due_push_deliveries"
+    )
+    def test_notification_dispatch_persists_outbox_before_worker_run(self, worker):
+        from .notifications.service import DatingNotificationService
+
+        DatingNotificationService.dispatch(notification_id=self.notification.id)
+
+        self.assertTrue(
+            DatingPushDeliveryOutbox.objects.filter(
+                notification=self.notification,
+                push_token=self.token,
+                status=DatingPushDeliveryOutbox.Status.PENDING,
+            ).exists()
+        )
+        worker.assert_called_once_with(limit=1)
+
     def test_provider_acceptance_marks_outbox_delivery_sent(self):
         class AcceptedProvider:
             def send(self, messages):
