@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { formatDateTimeInTimezone, parseLocalDateTime } from './date-time.ts';
-import { CalendarPermissionError, isCalendarPermissionError, assertDatePlanCalendarActive, buildDatePlanCalendarEvent, getTerminalDatePlanIds, markDatePlanCalendarInactive, persistCalendarEventMapping, resolveCalendarEventMapping, withCalendarSyncLock } from './calendar/calendar-event.ts';
+import { CalendarPermissionError, isCalendarPermissionError, assertDatePlanCalendarActive, buildDatePlanCalendarEvent, getTerminalDatePlanIds, reconcileTerminalDatePlanCalendars, markDatePlanCalendarInactive, persistCalendarEventMapping, resolveCalendarEventMapping, withCalendarSyncLock } from './calendar/calendar-event.ts';
 
 test('parses a valid future-format local date and time', () => {
   const parsed = parseLocalDateTime('2026-12-25', '16:30');
@@ -354,4 +354,56 @@ test('reconciles only server-confirmed cancelled and completed plans for calenda
   ]);
 
   assert.deepEqual(ids, ['plan-cancelled', 'plan-completed']);
+});
+
+
+test('calendar cleanup reconciliation retries only server-confirmed terminal plans', async () => {
+  const marked = [];
+  const removed = [];
+  const failures = await reconcileTerminalDatePlanCalendars(
+    [
+      { id: 'plan-accepted', status: 'accepted' },
+      { id: 'plan-cancelled', status: 'cancelled' },
+      { id: 'plan-completed', status: 'completed' },
+      { id: 'plan-proposed', status: 'proposed' },
+    ],
+    async (id) => { marked.push(id); },
+    async (id) => { removed.push(id); },
+  );
+
+  assert.deepEqual(marked, ['plan-cancelled', 'plan-completed']);
+  assert.deepEqual(removed, ['plan-cancelled', 'plan-completed']);
+  assert.deepEqual(failures, []);
+});
+
+test('retains failed permission cleanup for a later retry and does not create events', async () => {
+  let attempts = 0;
+  let creations = 0;
+  const plans = [{ id: 'plan-permission-revoked', status: 'cancelled' }];
+  const markInactive = async () => {};
+  const remove = async () => {
+    attempts += 1;
+    if (attempts === 1) throw new CalendarPermissionError('Calendar access revoked');
+  };
+
+  const firstFailures = await reconcileTerminalDatePlanCalendars(plans, markInactive, remove);
+  assert.deepEqual(firstFailures, ['plan-permission-revoked']);
+  assert.equal(creations, 0);
+
+  const retryFailures = await reconcileTerminalDatePlanCalendars(plans, markInactive, remove);
+  assert.deepEqual(retryFailures, []);
+  assert.equal(attempts, 2);
+  assert.equal(creations, 0);
+});
+
+test('does not attempt calendar removal if terminal marker persistence fails', async () => {
+  let removeAttempts = 0;
+  const failures = await reconcileTerminalDatePlanCalendars(
+    [{ id: 'plan-marker-failure', status: 'completed' }],
+    async () => { throw new Error('SecureStore unavailable'); },
+    async () => { removeAttempts += 1; },
+  );
+
+  assert.deepEqual(failures, ['plan-marker-failure']);
+  assert.equal(removeAttempts, 0);
 });
