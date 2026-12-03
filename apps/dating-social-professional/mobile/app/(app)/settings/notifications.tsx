@@ -64,6 +64,8 @@ export default function NotificationSettingsScreen() {
           <Text accessibilityRole="alert" style={styles.error}>Could not save this setting. Your previous preferences have been restored.</Text>
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel="Retry saving notification preference"
+            testID="notification-preferences-retry-save"
             onPress={() => failedPayload && save.mutate(failedPayload)}
             disabled={!failedPayload || save.isPending || query.isFetching}
             style={styles.retry}
@@ -80,10 +82,15 @@ export default function NotificationSettingsScreen() {
             <Text style={styles.description}>{option.description}</Text>
           </View>
           <Switch
+            testID={`notification-setting-${option.key}`}
             accessibilityRole="switch"
             accessibilityLabel={option.title}
             accessibilityHint={option.description}
             value={preferences[option.key]}
+            accessibilityState={{
+              checked: preferences[option.key],
+              disabled: save.isPending || (option.key !== 'push_enabled' && !preferences.push_enabled),
+            }}
             onValueChange={() => toggle(option.key)}
             disabled={save.isPending || (option.key !== 'push_enabled' && !preferences.push_enabled)}
           />
