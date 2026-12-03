@@ -189,3 +189,34 @@ export async function reconcileTerminalDatePlanCalendars(
   }
   return failedPlanIds;
 }
+
+/** Merge terminal IDs into a durable cleanup queue without duplicating work. */
+export function mergeCalendarCleanupQueue(
+  pendingIds: ReadonlyArray<string>,
+  terminalIds: ReadonlyArray<string>,
+): string[] {
+  return [...new Set([...pendingIds, ...terminalIds].filter((id) => Boolean(id)))];
+}
+
+/** Process persisted cleanup IDs; only remove an ID after cleanup and queue persistence succeed. */
+export async function processCalendarCleanupQueue(
+  pendingIds: ReadonlyArray<string>,
+  markInactive: (planId: string) => Promise<void>,
+  removeCalendarEvent: (planId: string) => Promise<unknown>,
+  persistRemaining: (remainingIds: string[]) => Promise<void>,
+): Promise<string[]> {
+  let remaining = [...new Set(pendingIds)];
+  const failed: string[] = [];
+  for (const planId of [...remaining]) {
+    try {
+      await markInactive(planId);
+      await removeCalendarEvent(planId);
+      const next = remaining.filter((id) => id !== planId);
+      await persistRemaining(next);
+      remaining = next;
+    } catch {
+      failed.push(planId);
+    }
+  }
+  return mergeCalendarCleanupQueue(remaining, failed);
+}
