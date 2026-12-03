@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDatingApi, type DatingDatePlan } from '@/src/api/provider';
-import { Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, AppState, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { datingColors, datingRadii, datingSpacing } from '@/src/ui/tokens';
 import { formatDateTimeInTimezone, parseLocalDateTime } from '@/src/date-time';
 import { DatePicker } from '@/src/ui/DatePicker';
 import { TimePicker } from '@/src/ui/TimePicker';
 import { markDatePlanCalendarInactivePersisted, removeDatePlanFromDeviceCalendar, syncDatePlanToDeviceCalendar, updateExistingDatePlanCalendarEvent } from '@/src/calendar/date-plan-calendar';
-import { isCalendarPermissionError } from '@/src/calendar/calendar-event';
+import { getTerminalDatePlanIds, isCalendarPermissionError } from '@/src/calendar/calendar-event';
 
 const options = [
   { id: 'coffee', title: 'Ngopi santai', icon: 'cafe-outline' as const, copy: 'Ngobrol nyaman tanpa terburu-buru.' },
@@ -53,6 +53,26 @@ export default function DatePlannerScreen() {
   const [rescheduleNotes, setRescheduleNotes] = useState('');
   const matchesQuery = useQuery({ queryKey: ['dating', 'matches'], queryFn: async () => (await api.getMatches()).items });
   const plansQuery = useQuery({ queryKey: ['dating', 'date-plans'], queryFn: () => api.getDatePlans() });
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        void queryClient.invalidateQueries({ queryKey: ['dating', 'date-plans'] });
+      }
+    });
+    return () => subscription.remove();
+  }, [queryClient]);
+
+  useEffect(() => {
+    if (!plansQuery.isSuccess || Platform.OS === 'web') return;
+    const terminalPlanIds = getTerminalDatePlanIds(plansQuery.data.items);
+    terminalPlanIds.forEach((planId) => {
+      // Only the API's current lifecycle status can create a persisted terminal marker.
+      // Failed cleanup is retried after the next successful fetch, including app resume.
+      void markDatePlanCalendarInactivePersisted(planId)
+        .then(() => removeDatePlanFromDeviceCalendar(planId))
+        .catch(() => undefined);
+    });
+  }, [plansQuery.data, plansQuery.isSuccess]);
   const matches = matchesQuery.data ?? [];
   useEffect(() => {
     if (
