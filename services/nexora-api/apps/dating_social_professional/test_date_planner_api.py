@@ -16,6 +16,7 @@ from .models import (
     DatingDatePlanReminder,
     DatingMatch,
     DatingNotification,
+    DatingNotificationPreference,
     DatingPushDeliveryOutbox,
     DatingPushToken,
 )
@@ -924,6 +925,29 @@ class DatingPushOutboxTests(APITestCase):
         self.assertEqual(
             self.delivery.status,
             DatingPushDeliveryOutbox.Status.FAILED,
+        )
+        self.assertEqual(self.delivery.attempts, 1)
+
+    def test_queued_delivery_is_cancelled_after_push_consent_is_revoked(self):
+        DatingNotificationPreference.objects.create(
+            user=self.user,
+            push_enabled=False,
+        )
+
+        class MustNotSendProvider:
+            def send(self, messages):
+                raise AssertionError("A revoked push preference must prevent delivery.")
+
+        processed = process_due_push_deliveries(
+            limit=1,
+            provider=MustNotSendProvider(),
+        )
+
+        self.assertEqual(processed, 1)
+        self.delivery.refresh_from_db()
+        self.assertEqual(
+            self.delivery.status,
+            DatingPushDeliveryOutbox.Status.CANCELLED,
         )
         self.assertEqual(self.delivery.attempts, 1)
 
