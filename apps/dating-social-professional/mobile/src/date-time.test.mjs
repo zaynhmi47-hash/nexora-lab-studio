@@ -407,3 +407,22 @@ test('does not attempt calendar removal if terminal marker persistence fails', a
   assert.deepEqual(failures, ['plan-marker-failure']);
   assert.equal(removeAttempts, 0);
 });
+
+
+test('continues terminal cleanup for other plans when one plan fails', async () => {
+  const removed = [];
+  const failures = await reconcileTerminalDatePlanCalendars(
+    [
+      { id: 'plan-fails', status: 'cancelled' },
+      { id: 'plan-succeeds', status: 'completed' },
+    ],
+    async () => {},
+    async (id) => {
+      if (id === 'plan-fails') throw new CalendarPermissionError('Calendar permission revoked');
+      removed.push(id);
+    },
+  );
+
+  assert.deepEqual(failures, ['plan-fails']);
+  assert.deepEqual(removed, ['plan-succeeds']);
+});
