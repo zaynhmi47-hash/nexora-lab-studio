@@ -1,3 +1,18 @@
+export class CalendarPermissionError extends Error {
+  readonly code = 'CALENDAR_PERMISSION_DENIED';
+
+  constructor(message: string) {
+    super(message);
+    this.name = 'CalendarPermissionError';
+  }
+}
+
+export function isCalendarPermissionError(error: unknown): error is CalendarPermissionError {
+  return error instanceof CalendarPermissionError
+    || (typeof error === 'object' && error !== null && 'code' in error
+      && (error as { code?: unknown }).code === 'CALENDAR_PERMISSION_DENIED');
+}
+
 export type DatePlanCalendarInput = {
   title: string;
   starts_at: string;
