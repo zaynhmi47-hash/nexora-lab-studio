@@ -9,6 +9,7 @@ const options: Array<{ key: keyof DatingNotificationPreferences; title: string; 
   { key: 'match_push_enabled', title: 'New matches', description: 'Notify when a new mutual match is created.' },
   { key: 'message_push_enabled', title: 'Messages', description: 'Notify about new messages when you are not viewing that conversation.' },
   { key: 'safety_push_enabled', title: 'Safety', description: 'Allow important safety and moderation notifications.' },
+  { key: 'date_plan_push_enabled', title: 'Date Planner reminders', description: 'Receive reminders for accepted plans and date changes.' },
 ];
 
 export default function NotificationSettingsScreen() {
@@ -27,6 +28,9 @@ export default function NotificationSettingsScreen() {
       setPreferences(next);
       client.setQueryData(['dating', 'notification-preferences'], next);
     },
+    onError: () => {
+      if (query.data) setPreferences(query.data);
+    },
   });
 
   const toggle = (key: keyof DatingNotificationPreferences) => {
@@ -43,6 +47,8 @@ export default function NotificationSettingsScreen() {
         <Text style={styles.title}>Notification settings</Text>
       </View>
       {query.isLoading ? <Text>Loading…</Text> : null}
+      {query.isError ? <Text accessibilityRole="alert" style={styles.error}>Could not load notification preferences. Try again.</Text> : null}
+      {save.isError ? <Text accessibilityRole="alert" style={styles.error}>Could not save this setting. Your previous preferences have been restored.</Text> : null}
       {preferences ? options.map((option) => (
         <View key={option.key} style={styles.row}>
           <View style={styles.copy}>
@@ -71,4 +77,5 @@ const styles = StyleSheet.create({
   optionTitle: { fontWeight: '800' },
   description: { opacity: 0.6, lineHeight: 18 },
   note: { opacity: 0.55, lineHeight: 19 },
+  error: { color: '#B42318', lineHeight: 19 },
 });
