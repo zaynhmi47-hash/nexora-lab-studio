@@ -8,6 +8,7 @@ import { formatDateTimeInTimezone, parseLocalDateTime } from '@/src/date-time';
 import { DatePicker } from '@/src/ui/DatePicker';
 import { TimePicker } from '@/src/ui/TimePicker';
 import { removeDatePlanFromDeviceCalendar, syncDatePlanToDeviceCalendar, updateExistingDatePlanCalendarEvent } from '@/src/calendar/date-plan-calendar';
+import { markDatePlanCalendarInactive } from '@/src/calendar/calendar-event';
 
 const options = [
   { id: 'coffee', title: 'Ngopi santai', icon: 'cafe-outline' as const, copy: 'Ngobrol nyaman tanpa terburu-buru.' },
@@ -124,6 +125,7 @@ export default function DatePlannerScreen() {
     onSuccess: (_updatedPlan, variables) => {
       refreshPlanner();
       if (Platform.OS !== 'web') {
+        markDatePlanCalendarInactive(variables.id);
         void removeDatePlanFromDeviceCalendar(variables.id).catch(() => {
           Alert.alert(
             variables.action === 'cancel' ? 'Rencana dibatalkan' : 'Rencana ditandai selesai',
