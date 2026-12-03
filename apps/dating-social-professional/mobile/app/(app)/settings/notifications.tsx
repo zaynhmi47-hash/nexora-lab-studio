@@ -47,8 +47,16 @@ export default function NotificationSettingsScreen() {
         <Text style={styles.title}>Notification settings</Text>
       </View>
       {query.isLoading ? <Text>Loading…</Text> : null}
-      {query.isError ? <Text accessibilityRole="alert" style={styles.error}>Could not load notification preferences. Try again.</Text> : null}
+      {query.isError ? (
+        <View style={styles.errorPanel}>
+          <Text accessibilityRole="alert" style={styles.error}>Could not load notification preferences.</Text>
+          <Pressable accessibilityRole="button" onPress={() => void query.refetch()} disabled={query.isFetching} style={styles.retry}>
+            <Text style={styles.retryText}>{query.isFetching ? 'Retrying…' : 'Retry'}</Text>
+          </Pressable>
+        </View>
+      ) : null}
       {save.isError ? <Text accessibilityRole="alert" style={styles.error}>Could not save this setting. Your previous preferences have been restored.</Text> : null}
+      {save.isPending ? <Text accessibilityLiveRegion="polite" style={styles.saving}>Saving preference…</Text> : null}
       {preferences ? options.map((option) => (
         <View key={option.key} style={styles.row}>
           <View style={styles.copy}>
@@ -56,6 +64,8 @@ export default function NotificationSettingsScreen() {
             <Text style={styles.description}>{option.description}</Text>
           </View>
           <Switch
+            accessibilityLabel={option.title}
+            accessibilityHint={option.description}
             value={preferences[option.key]}
             onValueChange={() => toggle(option.key)}
             disabled={save.isPending || (option.key !== 'push_enabled' && !preferences.push_enabled)}
@@ -78,4 +88,8 @@ const styles = StyleSheet.create({
   description: { opacity: 0.6, lineHeight: 18 },
   note: { opacity: 0.55, lineHeight: 19 },
   error: { color: '#B42318', lineHeight: 19 },
+  errorPanel: { borderWidth: 1, borderColor: '#F2B8B5', borderRadius: 12, padding: 14, gap: 10 },
+  retry: { alignSelf: 'flex-start', borderWidth: 1, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8 },
+  retryText: { fontWeight: '700' },
+  saving: { opacity: 0.65, fontSize: 12 },
 });
