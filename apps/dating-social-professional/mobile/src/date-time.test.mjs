@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { formatDateTimeInTimezone, parseLocalDateTime } from './date-time.ts';
-import { CalendarPermissionError, isCalendarPermissionError, assertDatePlanCalendarActive, buildDatePlanCalendarEvent, getTerminalDatePlanIds, mergeCalendarCleanupQueue, processCalendarCleanupQueue, reconcileTerminalDatePlanCalendars, markDatePlanCalendarInactive, persistCalendarEventMapping, resolveCalendarEventMapping, withCalendarSyncLock } from './calendar/calendar-event.ts';
+import { CalendarPermissionError, isCalendarPermissionError, assertDatePlanCalendarActive, buildDatePlanCalendarEvent, getTerminalDatePlanIds, mergeCalendarCleanupQueue, processCalendarCleanupQueue, reconcileTerminalDatePlanCalendars, markDatePlanCalendarInactive, persistCalendarEventMapping, resolveCalendarEventMapping, withCalendarSyncLock, withCalendarCleanupQueueLock } from './calendar/calendar-event.ts';
 
 test('parses a valid future-format local date and time', () => {
   const parsed = parseLocalDateTime('2026-12-25', '16:30');
@@ -469,4 +469,85 @@ test('retains cleanup IDs when permission or SecureStore queue persistence fails
   assert.deepEqual(removed, ['plan-storage']);
   assert.deepEqual(persistAttempts, [['plan-permission']]);
   assert.deepEqual(failures, ['plan-permission', 'plan-storage']);
+});
+
+
+test('recovers when event deletion succeeds but persisting the queue removal fails', async () => {
+  let eventExists = true;
+  let removalAttempts = 0;
+  let persistAttempts = 0;
+
+  const firstAttempt = await processCalendarCleanupQueue(
+    ['plan-crash-window'],
+    async () => {},
+    async () => {
+      removalAttempts += 1;
+      // Calendar deletion is idempotent: a retry sees an already missing event.
+      eventExists = false;
+    },
+    async () => {
+      persistAttempts += 1;
+      throw new Error('SecureStore write failed after event deletion');
+    },
+  );
+
+  assert.deepEqual(firstAttempt, ['plan-crash-window']);
+  assert.equal(eventExists, false);
+  assert.equal(removalAttempts, 1);
+
+  const retry = await processCalendarCleanupQueue(
+    firstAttempt,
+    async () => {},
+    async () => {
+      removalAttempts += 1;
+      eventExists = false;
+    },
+    async (remaining) => {
+      persistAttempts += 1;
+      assert.deepEqual(remaining, []);
+    },
+  );
+
+  assert.deepEqual(retry, []);
+  assert.equal(eventExists, false);
+  assert.equal(removalAttempts, 2);
+  assert.equal(persistAttempts, 2);
+});
+
+test('serializes cleanup queue read-modify-write operations and continues after failure', async () => {
+  const order = [];
+  let releaseFirst;
+  const first = withCalendarCleanupQueueLock(async () => {
+    order.push('first-start');
+    await new Promise((resolve) => { releaseFirst = resolve; });
+    order.push('first-end');
+    return 'first';
+  });
+  const second = withCalendarCleanupQueueLock(async () => {
+    order.push('second-start');
+    return 'second';
+  });
+
+  await Promise.resolve();
+  assert.deepEqual(order, ['first-start']);
+  releaseFirst();
+  assert.equal(await first, 'first');
+  assert.equal(await second, 'second');
+  assert.deepEqual(order, ['first-start', 'first-end', 'second-start']);
+
+  await assert.rejects(
+    withCalendarCleanupQueueLock(async () => {
+      order.push('failed-operation');
+      throw new Error('storage unavailable');
+    }),
+    /storage unavailable/,
+  );
+  assert.equal(
+    await withCalendarCleanupQueueLock(async () => {
+      order.push('recovered-operation');
+      return 'recovered';
+    }),
+    'recovered',
+  );
+  assert.deepEqual(order.slice(-2), ['failed-operation', 'recovered-operation']);
 });
