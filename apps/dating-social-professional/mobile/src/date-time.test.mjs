@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { formatDateTimeInTimezone, parseLocalDateTime } from './date-time.ts';
-import { buildDatePlanCalendarEvent, persistCalendarEventMapping, withCalendarSyncLock } from './calendar/calendar-event.ts';
+import { assertDatePlanCalendarActive, buildDatePlanCalendarEvent, markDatePlanCalendarInactive, persistCalendarEventMapping, withCalendarSyncLock } from './calendar/calendar-event.ts';
 
 test('parses a valid future-format local date and time', () => {
   const parsed = parseLocalDateTime('2026-12-25', '16:30');
@@ -237,4 +237,38 @@ test('calendar sync queue continues after a failed operation', async () => {
 
   await assert.rejects(failure, /temporary calendar failure/);
   assert.equal(await retry, 'recovered');
+});
+
+
+test('blocks a queued calendar sync when the plan is cancelled before it starts', async () => {
+  let releaseFirst;
+  const order = [];
+  const first = withCalendarSyncLock('plan-cancelled', () => new Promise((resolve) => {
+    order.push('first-started');
+    releaseFirst = resolve;
+  }));
+  const staleSync = withCalendarSyncLock('plan-cancelled', async () => {
+    assertDatePlanCalendarActive('plan-cancelled');
+    order.push('stale-sync-started');
+  });
+  await Promise.resolve();
+
+  markDatePlanCalendarInactive('plan-cancelled');
+  const removal = withCalendarSyncLock('plan-cancelled', async () => {
+    order.push('removal-started');
+    return 'removed';
+  });
+
+  releaseFirst('done');
+  await first;
+  await assert.rejects(staleSync, /dibatalkan atau diselesaikan/i);
+  assert.equal(await removal, 'removed');
+  assert.deepEqual(order, ['first-started', 'removal-started']);
+});
+
+test('keeps other plans eligible when one plan becomes inactive', () => {
+  assertDatePlanCalendarActive('unrelated-active-plan');
+  markDatePlanCalendarInactive('inactive-plan');
+  assert.throws(() => assertDatePlanCalendarActive('inactive-plan'), /dibatalkan atau diselesaikan/i);
+  assert.doesNotThrow(() => assertDatePlanCalendarActive('unrelated-active-plan'));
 });
