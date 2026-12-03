@@ -200,3 +200,29 @@ test('calendar sync locks are isolated between different plans', async () => {
   assert.equal(await first, 'first');
   assert.equal(await second, 'second');
 });
+
+
+test('calendar sync lock serializes update and removal operations for one plan', async () => {
+  const order = [];
+  let releaseSync;
+  const sync = withCalendarSyncLock('plan-lifecycle', () => new Promise((resolve) => {
+    order.push('sync-started');
+    releaseSync = () => resolve('synced');
+  }));
+  const update = withCalendarSyncLock('plan-lifecycle', async () => {
+    order.push('update-started');
+    return 'updated';
+  });
+  const remove = withCalendarSyncLock('plan-lifecycle', async () => {
+    order.push('remove-started');
+    return 'removed';
+  });
+
+  await Promise.resolve();
+  assert.deepEqual(order, ['sync-started']);
+  releaseSync();
+  assert.equal(await sync, 'synced');
+  assert.equal(await update, 'synced');
+  assert.equal(await remove, 'synced');
+  assert.deepEqual(order, ['sync-started']);
+});
