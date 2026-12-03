@@ -3,7 +3,7 @@ import * as Calendar from 'expo-calendar/legacy';
 import { Platform } from 'react-native';
 
 import type { DatingDatePlan } from '@/src/api/provider';
-import { assertDatePlanCalendarActive, buildDatePlanCalendarEvent, CalendarPermissionError, persistCalendarEventMapping, withCalendarSyncLock } from './calendar-event';
+import { assertDatePlanCalendarActive, buildDatePlanCalendarEvent, CalendarPermissionError, persistCalendarEventMapping, resolveCalendarEventMapping, withCalendarSyncLock } from './calendar-event';
 
 const EVENT_KEY_PREFIX = 'nexora.dating.date-plan-calendar.';
 
@@ -65,13 +65,16 @@ async function performDatePlanCalendarSync(
   const existingEventId = await SecureStore.getItemAsync(storageKey);
 
   if (existingEventId) {
-    const existingEvent = await Calendar.getEventAsync(existingEventId);
+    const existingEvent = await resolveCalendarEventMapping(
+      existingEventId,
+      (id) => Calendar.getEventAsync(id),
+      () => SecureStore.deleteItemAsync(storageKey),
+    );
     if (existingEvent) {
       await Calendar.updateEventAsync(existingEventId, eventDetails);
       return { action: 'updated', eventId: existingEventId };
     }
-    // The event was deleted outside Nexora; clear only a confirmed stale mapping.
-    await SecureStore.deleteItemAsync(storageKey);
+    // A confirmed missing event has had its stale mapping cleared above.
   }
 
   const eventId = await Calendar.createEventAsync(targetCalendar.id, eventDetails);
@@ -108,11 +111,12 @@ async function performExistingDatePlanCalendarEventUpdate(
 
   // Expo Calendar resolves a deleted event to null. Unexpected API errors are
   // allowed to propagate so callers do not create a duplicate calendar event.
-  const existingEvent = await Calendar.getEventAsync(existingEventId);
-  if (!existingEvent) {
-    await SecureStore.deleteItemAsync(storageKey);
-    return 'stale';
-  }
+  const existingEvent = await resolveCalendarEventMapping(
+    existingEventId,
+    (id) => Calendar.getEventAsync(id),
+    () => SecureStore.deleteItemAsync(storageKey),
+  );
+  if (!existingEvent) return 'stale';
 
   await Calendar.updateEventAsync(existingEventId, buildDatePlanCalendarEvent(plan));
   return 'updated';
@@ -139,11 +143,12 @@ async function performDatePlanCalendarRemoval(
 
   await ensureCalendarPermission();
 
-  const existingEvent = await Calendar.getEventAsync(existingEventId);
-  if (!existingEvent) {
-    await SecureStore.deleteItemAsync(storageKey);
-    return false;
-  }
+  const existingEvent = await resolveCalendarEventMapping(
+    existingEventId,
+    (id) => Calendar.getEventAsync(id),
+    () => SecureStore.deleteItemAsync(storageKey),
+  );
+  if (!existingEvent) return false;
 
   await Calendar.deleteEventAsync(existingEventId);
   await SecureStore.deleteItemAsync(storageKey);
