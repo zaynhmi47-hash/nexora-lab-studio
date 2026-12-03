@@ -28,7 +28,7 @@ export default function DiscoverScreen() {
   const translateX = useSharedValue(0);
   const rotate = useSharedValue(0);
 
-  const { data, isLoading, isFetchingNextPage, fetchNextPage, hasNextPage } = useInfiniteQuery({
+  const { data, isLoading, isError, error, isFetchingNextPage, isFetchNextPageError, fetchNextPage, hasNextPage, refetch } = useInfiniteQuery({
     queryKey: ['dating', 'discovery', appliedFilters],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) => api.getDiscovery({
@@ -74,7 +74,7 @@ export default function DiscoverScreen() {
     setAppliedFilters({ interest: interestFilter.trim(), city: cityFilter.trim(), intent: intentFilter.trim(), education: educationFilter.trim(), occupation: occupationFilter.trim(), distance: distanceFilter.trim() });
   };
 
-  const advance = () => {
+  const advance = async () => {
     setMediaIndex(0);
     if (index < items.length - 1) {
       const nextIndex = index + 1;
@@ -84,8 +84,13 @@ export default function DiscoverScreen() {
       }
       return;
     }
-    if (hasNextPage && !isFetchingNextPage) {
-      void fetchNextPage();
+
+    // The last visible profile has already been acted on. Move past it even
+    // when the next-page request fails, so a failed request cannot expose the
+    // same profile for another like/pass action.
+    setIndex(items.length);
+    if (hasNextPage) {
+      await fetchNextPage();
     }
   };
 
@@ -200,7 +205,25 @@ export default function DiscoverScreen() {
 
       {isLoading ? <Text style={styles.helperText}>Finding people for you…</Text> : null}
       {!isLoading && isFetchingNextPage ? <Text>Loading more profiles…</Text> : null}
-      {!isLoading && !current ? (
+      {!isLoading && isError && !current ? (
+        <View style={styles.emptyState}>
+          <Text style={styles.emptyTitle}>Couldn't load profiles</Text>
+          <Text style={styles.emptyText}>{error instanceof Error ? error.message : 'Discovery is temporarily unavailable.'}</Text>
+          <Pressable style={styles.refreshButton} onPress={() => void refetch()}>
+            <Text style={styles.refreshText}>Retry</Text>
+          </Pressable>
+        </View>
+      ) : null}
+      {!isLoading && isFetchNextPageError && !current ? (
+        <View style={styles.emptyState}>
+          <Text style={styles.emptyTitle}>Couldn't load more profiles</Text>
+          <Text style={styles.emptyText}>Your previous action was saved. Retry to continue discovering.</Text>
+          <Pressable style={styles.refreshButton} onPress={() => void fetchNextPage()}>
+            <Text style={styles.refreshText}>Retry loading profiles</Text>
+          </Pressable>
+        </View>
+      ) : null}
+      {!isLoading && !isFetchingNextPage && !isError && !isFetchNextPageError && !current ? (
         <View style={styles.emptyState}>
           <Text style={styles.emptyTitle}>No more profiles</Text>
           <Text style={styles.emptyText}>Try changing your filters or refresh discovery to look for new candidates.</Text>
