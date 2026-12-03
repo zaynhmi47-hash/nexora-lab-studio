@@ -159,7 +159,7 @@ test('exposes the orphan event ID when calendar rollback also fails', async () =
 });
 
 
-test('coalesces overlapping calendar sync requests for the same plan', async () => {
+test('serializes overlapping calendar sync requests for the same plan', async () => {
   let operationCount = 0;
   let release;
   const operation = () => {
@@ -172,17 +172,17 @@ test('coalesces overlapping calendar sync requests for the same plan', async () 
   await Promise.resolve();
 
   assert.equal(operationCount, 1);
-  assert.equal(first, second);
   release('created');
   assert.equal(await first, 'created');
   assert.equal(await second, 'created');
+  assert.equal(operationCount, 2);
 
   const retry = await withCalendarSyncLock('plan-1', async () => {
     operationCount += 1;
     return 'updated';
   });
   assert.equal(retry, 'updated');
-  assert.equal(operationCount, 2);
+  assert.equal(operationCount, 3);
 });
 
 test('calendar sync locks are isolated between different plans', async () => {
@@ -202,7 +202,7 @@ test('calendar sync locks are isolated between different plans', async () => {
 });
 
 
-test('calendar sync lock serializes update and removal operations for one plan', async () => {
+test('calendar sync lock serializes sync, update and removal operations for one plan', async () => {
   const order = [];
   let releaseSync;
   const sync = withCalendarSyncLock('plan-lifecycle', () => new Promise((resolve) => {
@@ -222,7 +222,7 @@ test('calendar sync lock serializes update and removal operations for one plan',
   assert.deepEqual(order, ['sync-started']);
   releaseSync();
   assert.equal(await sync, 'synced');
-  assert.equal(await update, 'synced');
-  assert.equal(await remove, 'synced');
-  assert.deepEqual(order, ['sync-started']);
+  assert.equal(await update, 'updated');
+  assert.equal(await remove, 'removed');
+  assert.deepEqual(order, ['sync-started', 'update-started', 'remove-started']);
 });
