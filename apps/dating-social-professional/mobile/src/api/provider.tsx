@@ -33,7 +33,7 @@ export type DatingMoment = {
   moderation_reason?: string;
 };
 
-export type DatingMomentComment = { id: string; author: { id: string; display_name: string }; body: string; created_at: string; replies: DatingMomentComment[] };
+export type DatingMomentComment = { id: string; author: { id: string; display_name: string }; body: string; created_at: string; is_own: boolean; replies: DatingMomentComment[] };
 
 
 export type DiscoveryProfile = { id: string; displayName: string; age: number | null; birthDate: string | null; bio: string; photoUrl: string | null; relationshipIntent: string; interests: string[]; education: string; occupation: string; locationCity: string; locationCountry: string; maxDistanceKm: number; profileCompletion: number; compatibilityScore: number; distanceKm: number | null; sharedInterests: string[] };
