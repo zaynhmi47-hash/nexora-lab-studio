@@ -839,6 +839,59 @@ class DatingPushOutboxTests(APITestCase):
         self.assertGreater(self.delivery.available_at, timezone.now())
         self.assertTrue(self.delivery.last_error)
 
+    def test_delivery_becomes_failed_after_retry_budget_is_exhausted(self):
+        class UnavailableProvider:
+            def send(self, messages):
+                return [
+                    PushDeliveryResult(
+                        token=messages[0].token,
+                        accepted=False,
+                    )
+                ]
+
+        processed = process_due_push_deliveries(
+            limit=1,
+            max_attempts=1,
+            provider=UnavailableProvider(),
+        )
+
+        self.assertEqual(processed, 1)
+        self.delivery.refresh_from_db()
+        self.assertEqual(
+            self.delivery.status,
+            DatingPushDeliveryOutbox.Status.FAILED,
+        )
+        self.assertEqual(self.delivery.attempts, 1)
+
+    def test_stale_processing_delivery_is_reclaimed(self):
+        from datetime import timedelta
+
+        self.delivery.status = DatingPushDeliveryOutbox.Status.PROCESSING
+        self.delivery.locked_at = timezone.now() - timedelta(minutes=6)
+        self.delivery.save(update_fields=("status", "locked_at", "updated_at"))
+
+        class AcceptedProvider:
+            def send(self, messages):
+                return [
+                    PushDeliveryResult(
+                        token=messages[0].token,
+                        accepted=True,
+                    )
+                ]
+
+        processed = process_due_push_deliveries(
+            limit=1,
+            provider=AcceptedProvider(),
+        )
+
+        self.assertEqual(processed, 1)
+        self.delivery.refresh_from_db()
+        self.assertEqual(
+            self.delivery.status,
+            DatingPushDeliveryOutbox.Status.SENT,
+        )
+        self.assertEqual(self.delivery.attempts, 1)
+
     def test_invalid_expo_token_is_deactivated(self):
         class InvalidTokenProvider:
             def send(self, messages):
