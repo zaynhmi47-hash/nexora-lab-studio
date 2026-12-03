@@ -162,3 +162,12 @@ export function assertDatePlanCalendarActive(planId: string): void {
     throw new Error('Rencana ini sudah dibatalkan atau diselesaikan. Sinkronisasi kalender tidak dilanjutkan.');
   }
 }
+
+/** Return only server-confirmed terminal plans that require local calendar cleanup. */
+export function getTerminalDatePlanIds(
+  plans: ReadonlyArray<{ id: string; status: string }>,
+): string[] {
+  return plans
+    .filter((plan) => plan.status === 'cancelled' || plan.status === 'completed')
+    .map((plan) => plan.id);
+}
