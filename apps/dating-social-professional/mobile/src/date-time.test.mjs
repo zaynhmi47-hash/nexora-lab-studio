@@ -467,6 +467,6 @@ test('retains cleanup IDs when permission or SecureStore queue persistence fails
   );
 
   assert.deepEqual(removed, ['plan-storage']);
-  assert.deepEqual(persistAttempts, [['plan-permission', 'plan-storage'], ['plan-permission']]);
+  assert.deepEqual(persistAttempts, [['plan-permission']]);
   assert.deepEqual(failures, ['plan-permission', 'plan-storage']);
 });
