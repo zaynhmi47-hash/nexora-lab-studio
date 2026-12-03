@@ -951,6 +951,31 @@ class DatingPushOutboxTests(APITestCase):
         )
         self.assertEqual(self.delivery.attempts, 1)
 
+    def test_queued_date_plan_push_is_cancelled_after_category_consent_is_revoked(self):
+        DatingNotificationPreference.objects.create(
+            user=self.user,
+            date_plan_push_enabled=False,
+        )
+
+        class MustNotSendProvider:
+            def send(self, messages):
+                raise AssertionError(
+                    "Revoking date-plan reminders must prevent queued delivery."
+                )
+
+        processed = process_due_push_deliveries(
+            limit=1,
+            provider=MustNotSendProvider(),
+        )
+
+        self.assertEqual(processed, 1)
+        self.delivery.refresh_from_db()
+        self.assertEqual(
+            self.delivery.status,
+            DatingPushDeliveryOutbox.Status.CANCELLED,
+        )
+        self.assertEqual(self.delivery.attempts, 1)
+
     def test_queued_match_push_is_cancelled_after_match_becomes_inactive(self):
         self.delivery.delete()
         partner = NexoraUser.objects.create(
