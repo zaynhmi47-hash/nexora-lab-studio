@@ -130,7 +130,15 @@ export default function DatePlannerScreen() {
       setReschedulePlanId('');
       refreshPlanner();
       if (variables.decision === 'accept' && Platform.OS !== 'web') {
-        void updateExistingDatePlanCalendarEvent(updatedPlan).catch(() => {
+        void updateExistingDatePlanCalendarEvent(updatedPlan).then(async (result) => {
+          if (result === 'stale') {
+            await syncDatePlanToDeviceCalendar(updatedPlan);
+            Alert.alert(
+              'Kalender dipulihkan',
+              'Acara sebelumnya sudah tidak tersedia. Nexora membuat ulang acara dengan jadwal yang baru disepakati.'
+            );
+          }
+        }).catch(() => {
           Alert.alert(
             'Jadwal diperbarui',
             'Perubahan jadwal sudah disepakati, tetapi kalender perangkat belum dapat diperbarui. Gunakan tombol Tambahkan / perbarui kalender perangkat pada rencana tersebut.'
