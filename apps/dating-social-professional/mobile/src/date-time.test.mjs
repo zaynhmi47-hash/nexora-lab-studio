@@ -226,3 +226,14 @@ test('calendar sync lock serializes sync, update and removal operations for one 
   assert.equal(await remove, 'removed');
   assert.deepEqual(order, ['sync-started', 'update-started', 'remove-started']);
 });
+
+
+test('calendar sync queue continues after a failed operation', async () => {
+  const failure = withCalendarSyncLock('plan-retry', async () => {
+    throw new Error('temporary calendar failure');
+  });
+  const retry = withCalendarSyncLock('plan-retry', async () => 'recovered');
+
+  await assert.rejects(failure, /temporary calendar failure/);
+  assert.equal(await retry, 'recovered');
+});
