@@ -4,6 +4,8 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from apps.identity.models import NexoraUser
+
 from ..models import DatingPushDeliveryOutbox
 from .expo import ExpoPushProvider
 from .ports import PushMessage
@@ -65,7 +67,7 @@ def process_due_push_deliveries(*, limit=50, max_attempts=8, provider=None):
             token_value = delivery.push_token.token
             notification = delivery.notification
             token_active = delivery.push_token.active
-            recipient_active = delivery.notification.recipient.status == "active"
+            recipient_active = delivery.notification.recipient.status == NexoraUser.Status.ACTIVE
 
         result = None
         error = ""
