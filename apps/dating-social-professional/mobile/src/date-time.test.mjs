@@ -161,27 +161,28 @@ test('exposes the orphan event ID when calendar rollback also fails', async () =
 
 test('serializes overlapping calendar sync requests for the same plan', async () => {
   let operationCount = 0;
-  let release;
-  const operation = () => {
+  let releaseFirst;
+  const first = withCalendarSyncLock('plan-1', () => {
     operationCount += 1;
-    return new Promise((resolve) => { release = resolve; });
-  };
+    return new Promise((resolve) => { releaseFirst = resolve; });
+  });
+  const second = withCalendarSyncLock('plan-1', async () => {
+    operationCount += 1;
+    return 'updated';
+  });
 
-  const first = withCalendarSyncLock('plan-1', operation);
-  const second = withCalendarSyncLock('plan-1', operation);
   await Promise.resolve();
-
   assert.equal(operationCount, 1);
-  release('created');
+  releaseFirst('created');
   assert.equal(await first, 'created');
-  assert.equal(await second, 'created');
+  assert.equal(await second, 'updated');
   assert.equal(operationCount, 2);
 
   const retry = await withCalendarSyncLock('plan-1', async () => {
     operationCount += 1;
-    return 'updated';
+    return 'retried';
   });
-  assert.equal(retry, 'updated');
+  assert.equal(retry, 'retried');
   assert.equal(operationCount, 3);
 });
 
