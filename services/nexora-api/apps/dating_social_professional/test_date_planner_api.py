@@ -864,8 +864,6 @@ class DatingPushOutboxTests(APITestCase):
         self.assertEqual(self.delivery.attempts, 1)
 
     def test_stale_processing_delivery_is_reclaimed(self):
-        from datetime import timedelta
-
         self.delivery.status = DatingPushDeliveryOutbox.Status.PROCESSING
         self.delivery.locked_at = timezone.now() - timedelta(minutes=6)
         self.delivery.save(update_fields=("status", "locked_at", "updated_at"))
