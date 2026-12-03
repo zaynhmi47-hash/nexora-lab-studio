@@ -53,7 +53,7 @@ export default function ChatScreen() {
   });
   useEffect(() => {
     const hasUnreadIncoming = query.data?.items.some((message) => message.senderId !== detail.data?.counterpart.id && !message.readAt);
-    if (!conversationId || !query.data || !hasUnreadIncoming) return;
+    if (!conversationId || !detail.data || !query.data || !hasUnreadIncoming) return;
     let cancelled = false;
     void api.markConversationRead(conversationId).then(() => {
       if (cancelled) return;
@@ -61,7 +61,7 @@ export default function ChatScreen() {
       const readAt = new Date().toISOString();
       client.setQueryData<{ items: import('@/src/api/provider').DatingMessage[]; next_before: string | null }>(
         ['dating', 'messages', conversationId],
-        (current) => current ? { ...current, items: current.items.map((message) => message.senderId === detail.data?.counterpart.id ? message : { ...message, readAt: message.readAt ?? readAt }) } : current,
+        (current) => current ? { ...current, items: current.items.map((message) => message.senderId === detail.data.counterpart.id ? message : { ...message, readAt: message.readAt ?? readAt }) } : current,
       );
       void client.invalidateQueries({ queryKey: ['dating', 'matches'] });
     }).catch(() => {
