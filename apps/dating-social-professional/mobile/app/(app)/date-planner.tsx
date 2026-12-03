@@ -71,6 +71,8 @@ export default function DatePlannerScreen() {
     // and can be retried without creating a replacement calendar event.
     void reconcileDatePlanCalendarCleanup(plansQuery.data.items).then((failedIds) => {
       if (!disposed) setCalendarCleanupFailures(failedIds);
+    }).catch(() => {
+      if (!disposed) setCalendarCleanupFailures(['cleanup-queue-unavailable']);
     });
     return () => { disposed = true; };
   }, [plansQuery.data, plansQuery.isSuccess]);
@@ -251,6 +253,8 @@ export default function DatePlannerScreen() {
     try {
       const failedIds = await reconcileDatePlanCalendarCleanup(plansQuery.data.items);
       setCalendarCleanupFailures(failedIds);
+    } catch {
+      setCalendarCleanupFailures(['cleanup-queue-unavailable']);
     } finally {
       setCalendarCleanupRetrying(false);
     }
