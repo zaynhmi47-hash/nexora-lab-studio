@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { formatDateTimeInTimezone, parseLocalDateTime } from './date-time.ts';
-import { CalendarPermissionError, isCalendarPermissionError, assertDatePlanCalendarActive, buildDatePlanCalendarEvent, markDatePlanCalendarInactive, persistCalendarEventMapping, withCalendarSyncLock } from './calendar/calendar-event.ts';
+import { CalendarPermissionError, isCalendarPermissionError, assertDatePlanCalendarActive, buildDatePlanCalendarEvent, markDatePlanCalendarInactive, persistCalendarEventMapping, resolveCalendarEventMapping, withCalendarSyncLock } from './calendar/calendar-event.ts';
 
 test('parses a valid future-format local date and time', () => {
   const parsed = parseLocalDateTime('2026-12-25', '16:30');
@@ -280,4 +280,39 @@ test('classifies calendar permission failures separately from storage and provid
   assert.equal(isCalendarPermissionError(permissionError), true);
   assert.equal(isCalendarPermissionError(new Error('SecureStore unavailable')), false);
   assert.equal(isCalendarPermissionError({ code: 'CALENDAR_PERMISSION_DENIED' }), true);
+});
+
+
+test('clears a calendar event mapping only after the provider confirms the event is missing', async () => {
+  let cleared = 0;
+  const found = await resolveCalendarEventMapping(
+    'event-existing',
+    async () => ({ id: 'event-existing' }),
+    async () => { cleared += 1; },
+  );
+  assert.deepEqual(found, { id: 'event-existing' });
+  assert.equal(cleared, 0);
+
+  const missing = await resolveCalendarEventMapping(
+    'event-deleted-externally',
+    async () => null,
+    async () => { cleared += 1; },
+  );
+  assert.equal(missing, null);
+  assert.equal(cleared, 1);
+});
+
+test('retains the calendar mapping when provider lookup fails transiently', async () => {
+  let cleared = false;
+  const providerError = new Error('Calendar provider temporarily unavailable');
+
+  await assert.rejects(
+    resolveCalendarEventMapping(
+      'event-provider-error',
+      async () => { throw providerError; },
+      async () => { cleared = true; },
+    ),
+    (error) => error === providerError,
+  );
+  assert.equal(cleared, false);
 });
