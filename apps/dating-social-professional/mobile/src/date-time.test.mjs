@@ -302,6 +302,32 @@ test('clears a calendar event mapping only after the provider confirms the event
   assert.equal(cleared, 1);
 });
 
+test('does not continue calendar recovery when clearing a confirmed stale mapping fails', async () => {
+  const storageError = new Error('SecureStore delete failed');
+  let clearAttempts = 0;
+
+  await assert.rejects(
+    resolveCalendarEventMapping(
+      'event-stale-storage-failure',
+      async () => null,
+      async () => {
+        clearAttempts += 1;
+        throw storageError;
+      },
+    ),
+    (error) => error === storageError,
+  );
+
+  assert.equal(clearAttempts, 1);
+});
+
+test('recognizes only explicit calendar permission denial as a settings-recovery error', () => {
+  assert.equal(isCalendarPermissionError(new CalendarPermissionError('permission denied')), true);
+  assert.equal(isCalendarPermissionError({ code: 'CALENDAR_PERMISSION_DENIED' }), true);
+  assert.equal(isCalendarPermissionError(new Error('SecureStore unavailable')), false);
+  assert.equal(isCalendarPermissionError({ code: 'E_CALENDAR_PROVIDER' }), false);
+});
+
 test('retains the calendar mapping when provider lookup fails transiently', async () => {
   let cleared = false;
   const providerError = new Error('Calendar provider temporarily unavailable');
