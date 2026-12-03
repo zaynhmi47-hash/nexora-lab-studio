@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDatingApi, type DatingDatePlan } from '@/src/api/provider';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -53,6 +53,16 @@ export default function DatePlannerScreen() {
   const matchesQuery = useQuery({ queryKey: ['dating', 'matches'], queryFn: async () => (await api.getMatches()).items });
   const plansQuery = useQuery({ queryKey: ['dating', 'date-plans'], queryFn: () => api.getDatePlans() });
   const matches = matchesQuery.data ?? [];
+  useEffect(() => {
+    if (
+      matchesQuery.isSuccess
+      && selectedMatchId
+      && !matches.some((match) => match.id === selectedMatchId)
+    ) {
+      setSelectedMatchId('');
+      setShowPreview(false);
+    }
+  }, [matchesQuery.isSuccess, matches, selectedMatchId]);
   const selected = options.find((item) => item.id === activity) ?? options[0];
   const parsedStart = parseLocalDateTime(date, time);
   const dateTimeHint = !date && !time
