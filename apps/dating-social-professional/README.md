@@ -73,3 +73,15 @@ retry action and resumes at the next page after a successful retry. Initial
 discovery failures are shown separately from a genuinely exhausted candidate
 list. The API remains authoritative for candidate eligibility, ranking,
 cursor validation, and swipe/match creation.
+
+## Relationship Journey
+
+The mobile app exposes the match-scoped Relationship Journey from each match
+card. Its stages are loaded from the authenticated relationship-milestone API;
+the client does not hardcode the stage catalogue or infer relationship status.
+Each participant can acknowledge a stage independently. The UI distinguishes
+self acknowledgement, partner acknowledgement, and mutual acknowledgement,
+and only the backend response marks a stage as mutually acknowledged. Repeated
+acknowledgements are idempotent. Backend regression tests cover participant
+authorization, inactive matches, invalid stages, repeated acknowledgement,
+and the two-party consent requirement.
