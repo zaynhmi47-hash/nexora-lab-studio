@@ -11,7 +11,16 @@ from rest_framework.test import APIClient, APITestCase
 from apps.identity.models import NexoraUser
 from .date_reminders import schedule_date_plan_reminders
 from .date_reminder_worker import process_due_date_plan_reminders
-from .models import DatingDatePlan, DatingDatePlanReminder, DatingMatch
+from .models import (
+    DatingDatePlan,
+    DatingDatePlanReminder,
+    DatingMatch,
+    DatingNotification,
+    DatingPushDeliveryOutbox,
+    DatingPushToken,
+)
+from .notifications.ports import PushDeliveryResult
+from .notifications.worker import process_due_push_deliveries
 
 
 class DatingDatePlanApiTests(APITestCase):
@@ -751,3 +760,105 @@ class DatingDatePlanConcurrencyTests(TransactionTestCase):
             1,
         )
         dispatch.assert_called_once()
+
+class DatingPushOutboxTests(APITestCase):
+    def setUp(self):
+        self.user = NexoraUser.objects.create(
+            email="push-outbox@example.test",
+            status=NexoraUser.Status.ACTIVE,
+        )
+        self.notification = DatingNotification.objects.create(
+            recipient=self.user,
+            type=DatingNotification.Type.DATE_PLAN,
+            title="Upcoming date",
+            body="Your date starts soon.",
+            data={"event": "date_plan_reminder"},
+        )
+        self.token = DatingPushToken.objects.create(
+            user=self.user,
+            token="ExponentPushToken[outbox-test]",
+            platform="android",
+        )
+        self.delivery = DatingPushDeliveryOutbox.objects.create(
+            notification=self.notification,
+            push_token=self.token,
+            available_at=timezone.now(),
+        )
+
+    def test_provider_acceptance_marks_outbox_delivery_sent(self):
+        class AcceptedProvider:
+            def send(self, messages):
+                self.messages = messages
+                return [
+                    PushDeliveryResult(
+                        token=messages[0].token,
+                        accepted=True,
+                    )
+                ]
+
+        provider = AcceptedProvider()
+        processed = process_due_push_deliveries(limit=1, provider=provider)
+
+        self.assertEqual(processed, 1)
+        self.delivery.refresh_from_db()
+        self.assertEqual(
+            self.delivery.status,
+            DatingPushDeliveryOutbox.Status.SENT,
+        )
+        self.assertEqual(self.delivery.attempts, 1)
+        self.assertIsNotNone(self.delivery.sent_at)
+        self.assertEqual(len(provider.messages), 1)
+        self.assertEqual(
+            provider.messages[0].data["deliveryId"],
+            str(self.delivery.id),
+        )
+
+    def test_provider_failure_is_persisted_for_later_retry(self):
+        class UnavailableProvider:
+            def send(self, messages):
+                return [
+                    PushDeliveryResult(
+                        token=messages[0].token,
+                        accepted=False,
+                    )
+                ]
+
+        processed = process_due_push_deliveries(
+            limit=1,
+            max_attempts=3,
+            provider=UnavailableProvider(),
+        )
+
+        self.assertEqual(processed, 1)
+        self.delivery.refresh_from_db()
+        self.assertEqual(
+            self.delivery.status,
+            DatingPushDeliveryOutbox.Status.PENDING,
+        )
+        self.assertEqual(self.delivery.attempts, 1)
+        self.assertGreater(self.delivery.available_at, timezone.now())
+        self.assertTrue(self.delivery.last_error)
+
+    def test_invalid_expo_token_is_deactivated(self):
+        class InvalidTokenProvider:
+            def send(self, messages):
+                return [
+                    PushDeliveryResult(
+                        token=messages[0].token,
+                        accepted=False,
+                        invalid_token=True,
+                    )
+                ]
+
+        process_due_push_deliveries(
+            limit=1,
+            provider=InvalidTokenProvider(),
+        )
+        self.delivery.refresh_from_db()
+        self.token.refresh_from_db()
+        self.assertEqual(
+            self.delivery.status,
+            DatingPushDeliveryOutbox.Status.CANCELLED,
+        )
+        self.assertFalse(self.token.active)
+
