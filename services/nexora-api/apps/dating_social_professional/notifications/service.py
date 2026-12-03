@@ -29,7 +29,8 @@ class DatingNotificationService:
             data=data or {},
         )
         transaction.on_commit(
-            lambda: DatingNotificationService.dispatch(notification_id=notification.id)
+            lambda: DatingNotificationService.dispatch(notification_id=notification.id),
+            robust=True,
         )
         return notification
 
