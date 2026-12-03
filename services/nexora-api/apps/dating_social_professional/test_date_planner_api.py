@@ -15,6 +15,7 @@ from .models import (
     DatingDatePlan,
     DatingDatePlanReminder,
     DatingMatch,
+    DatingBlock,
     DatingNotification,
     DatingNotificationPreference,
     DatingPushDeliveryOutbox,
@@ -950,6 +951,47 @@ class DatingPushOutboxTests(APITestCase):
             DatingPushDeliveryOutbox.Status.CANCELLED,
         )
         self.assertEqual(self.delivery.attempts, 1)
+
+    def test_queued_match_push_is_cancelled_after_match_becomes_inactive(self):
+        partner = NexoraUser.objects.create(
+            email="push-match-partner@example.test",
+            status=NexoraUser.Status.ACTIVE,
+        )
+        match = DatingMatch.objects.create(
+            user_a=self.user,
+            user_b=partner,
+        )
+        notification = DatingNotification.objects.create(
+            recipient=self.user,
+            type=DatingNotification.Type.MATCH,
+            title="New match",
+            body="You have a new match.",
+            data={"match_id": str(match.id)},
+        )
+        delivery = DatingPushDeliveryOutbox.objects.create(
+            notification=notification,
+            push_token=self.token,
+            available_at=timezone.now(),
+        )
+        match.active = False
+        match.save(update_fields=("active", "updated_at"))
+
+        class MustNotSendProvider:
+            def send(self, messages):
+                raise AssertionError("An inactive match must not trigger a push.")
+
+        processed = process_due_push_deliveries(
+            limit=1,
+            provider=MustNotSendProvider(),
+        )
+
+        self.assertEqual(processed, 1)
+        delivery.refresh_from_db()
+        self.assertEqual(
+            delivery.status,
+            DatingPushDeliveryOutbox.Status.CANCELLED,
+        )
+        self.assertEqual(delivery.attempts, 1)
 
     def test_stale_processing_delivery_is_reclaimed(self):
         self.delivery.status = DatingPushDeliveryOutbox.Status.PROCESSING
