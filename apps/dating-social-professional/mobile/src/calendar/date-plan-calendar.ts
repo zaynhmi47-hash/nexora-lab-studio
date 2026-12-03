@@ -3,9 +3,27 @@ import * as Calendar from 'expo-calendar/legacy';
 import { Platform } from 'react-native';
 
 import type { DatingDatePlan } from '@/src/api/provider';
-import { assertDatePlanCalendarActive, buildDatePlanCalendarEvent, CalendarPermissionError, persistCalendarEventMapping, resolveCalendarEventMapping, withCalendarSyncLock } from './calendar-event';
+import { assertDatePlanCalendarActive, buildDatePlanCalendarEvent, CalendarPermissionError, markDatePlanCalendarInactive, persistCalendarEventMapping, resolveCalendarEventMapping, withCalendarSyncLock } from './calendar-event';
 
 const EVENT_KEY_PREFIX = 'nexora.dating.date-plan-calendar.';
+const INACTIVE_KEY_PREFIX = 'nexora.dating.date-plan-calendar.inactive.';
+
+function inactiveStorageKey(planId: string): string {
+  return INACTIVE_KEY_PREFIX + planId;
+}
+
+/** Persist terminal lifecycle state so stale callbacks remain blocked after app restart. */
+export async function markDatePlanCalendarInactivePersisted(planId: string): Promise<void> {
+  await SecureStore.setItemAsync(inactiveStorageKey(planId), '1');
+  markDatePlanCalendarInactive(planId);
+}
+
+async function assertDatePlanCalendarActivePersisted(planId: string): Promise<void> {
+  if (await SecureStore.getItemAsync(inactiveStorageKey(planId))) {
+    throw new Error('Rencana ini sudah dibatalkan atau diselesaikan. Sinkronisasi kalender tidak dilanjutkan.');
+  }
+  assertDatePlanCalendarActive(planId);
+}
 
 export type DatePlanCalendarSyncResult = {
   action: 'created' | 'updated';
@@ -91,8 +109,7 @@ export function syncDatePlanToDeviceCalendar(
   plan: DatingDatePlan
 ): Promise<DatePlanCalendarSyncResult> {
   return withCalendarSyncLock(plan.id, () => {
-    assertDatePlanCalendarActive(plan.id);
-    return performDatePlanCalendarSync(plan);
+    return assertDatePlanCalendarActivePersisted(plan.id).then(() => performDatePlanCalendarSync(plan));
   });
 }
 
@@ -126,8 +143,7 @@ export function updateExistingDatePlanCalendarEvent(
   plan: DatingDatePlan
 ): Promise<'updated' | 'missing' | 'stale'> {
   return withCalendarSyncLock(plan.id, () => {
-    assertDatePlanCalendarActive(plan.id);
-    return performExistingDatePlanCalendarEventUpdate(plan);
+    return assertDatePlanCalendarActivePersisted(plan.id).then(() => performExistingDatePlanCalendarEventUpdate(plan));
   });
 }
 
