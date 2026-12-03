@@ -101,6 +101,24 @@ export async function persistCalendarEventMapping(
 }
 
 
+/**
+ * Resolve a stored device-event reference. Only a confirmed null result means
+ * the event was deleted outside the app; provider errors propagate and retain
+ * the mapping so a temporary failure cannot trigger duplicate event creation.
+ */
+export async function resolveCalendarEventMapping<T>(
+  eventId: string,
+  getEvent: (id: string) => Promise<T | null>,
+  clearMapping: () => Promise<void>,
+): Promise<T | null> {
+  const event = await getEvent(eventId);
+  if (event === null) {
+    await clearMapping();
+    return null;
+  }
+  return event;
+}
+
 const calendarSyncInFlight = new Map<string, Promise<unknown>>();
 
 /**
