@@ -12,7 +12,6 @@ from apps.identity.models import NexoraUser
 from .date_reminders import schedule_date_plan_reminders
 from .date_reminder_worker import process_due_date_plan_reminders
 from .models import (
-    DatingBlock,
     DatingDatePlan,
     DatingDatePlanReminder,
     DatingMatch,
