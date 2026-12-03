@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { formatDateTimeInTimezone, parseLocalDateTime } from './date-time.ts';
-import { buildDatePlanCalendarEvent } from './calendar/calendar-event.ts';
+import { buildDatePlanCalendarEvent, persistCalendarEventMapping } from './calendar/calendar-event.ts';
 
 test('parses a valid future-format local date and time', () => {
   const parsed = parseLocalDateTime('2026-12-25', '16:30');
@@ -128,4 +128,32 @@ test('rejects a calendar event without a meaningful location', () => {
     location_name: '   ',
     notes: '',
   }), /tempat pertemuan/i);
+});
+
+
+test('rolls back a newly created device event when SecureStore persistence fails', async () => {
+  const originalError = new Error('SecureStore unavailable');
+  let deletedEventId = '';
+
+  await assert.rejects(
+    persistCalendarEventMapping(
+      'device-event-123',
+      async () => { throw originalError; },
+      async () => { deletedEventId = 'device-event-123'; },
+    ),
+    (error) => error === originalError,
+  );
+
+  assert.equal(deletedEventId, 'device-event-123');
+});
+
+test('exposes the orphan event ID when calendar rollback also fails', async () => {
+  await assert.rejects(
+    persistCalendarEventMapping(
+      'orphan-event-456',
+      async () => { throw new Error('SecureStore unavailable'); },
+      async () => { throw new Error('Calendar deletion denied'); },
+    ),
+    /orphan-event-456/,
+  );
 });
