@@ -13,6 +13,8 @@ from .date_reminders import schedule_date_plan_reminders
 from .date_reminder_worker import process_due_date_plan_reminders
 from .models import (
     DatingDatePlan,
+    DatingConversation,
+    DatingConversationPresence,
     DatingDatePlanReminder,
     DatingMatch,
     DatingNotification,
@@ -1004,6 +1006,52 @@ class DatingPushOutboxTests(APITestCase):
         class MustNotSendProvider:
             def send(self, messages):
                 raise AssertionError("An inactive match must not trigger a push.")
+
+        processed = process_due_push_deliveries(
+            limit=1,
+            provider=MustNotSendProvider(),
+        )
+
+        self.assertEqual(processed, 1)
+        delivery.refresh_from_db()
+        self.assertEqual(
+            delivery.status,
+            DatingPushDeliveryOutbox.Status.CANCELLED,
+        )
+        self.assertEqual(delivery.attempts, 1)
+
+    def test_message_push_is_cancelled_while_recipient_is_active_in_conversation(self):
+        partner = NexoraUser.objects.create(
+            email="push-presence-partner@example.test",
+            status=NexoraUser.Status.ACTIVE,
+        )
+        match = DatingMatch.objects.create(user_a=self.user, user_b=partner)
+        conversation = DatingConversation.objects.create(match=match)
+        self.delivery.delete()
+        notification = DatingNotification.objects.create(
+            recipient=self.user,
+            type=DatingNotification.Type.MESSAGE,
+            title="New message",
+            body="You received a message.",
+            data={"conversation_id": str(conversation.id)},
+        )
+        delivery = DatingPushDeliveryOutbox.objects.create(
+            notification=notification,
+            push_token=self.token,
+            available_at=timezone.now(),
+        )
+        DatingConversationPresence.objects.create(
+            user=self.user,
+            conversation=conversation,
+            active=True,
+            last_seen_at=timezone.now(),
+        )
+
+        class MustNotSendProvider:
+            def send(self, messages):
+                raise AssertionError(
+                    "An active conversation must suppress message push delivery."
+                )
 
         processed = process_due_push_deliveries(
             limit=1,
