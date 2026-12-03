@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { formatDateTimeInTimezone, parseLocalDateTime } from './date-time.ts';
-import { assertDatePlanCalendarActive, buildDatePlanCalendarEvent, markDatePlanCalendarInactive, persistCalendarEventMapping, withCalendarSyncLock } from './calendar/calendar-event.ts';
+import { CalendarPermissionError, isCalendarPermissionError, assertDatePlanCalendarActive, buildDatePlanCalendarEvent, markDatePlanCalendarInactive, persistCalendarEventMapping, withCalendarSyncLock } from './calendar/calendar-event.ts';
 
 test('parses a valid future-format local date and time', () => {
   const parsed = parseLocalDateTime('2026-12-25', '16:30');
@@ -271,4 +271,13 @@ test('keeps other plans eligible when one plan becomes inactive', () => {
   markDatePlanCalendarInactive('inactive-plan');
   assert.throws(() => assertDatePlanCalendarActive('inactive-plan'), /dibatalkan atau diselesaikan/i);
   assert.doesNotThrow(() => assertDatePlanCalendarActive('unrelated-active-plan'));
+});
+
+
+test('classifies calendar permission failures separately from storage and provider errors', () => {
+  const permissionError = new CalendarPermissionError('Calendar access denied');
+  assert.equal(permissionError.code, 'CALENDAR_PERMISSION_DENIED');
+  assert.equal(isCalendarPermissionError(permissionError), true);
+  assert.equal(isCalendarPermissionError(new Error('SecureStore unavailable')), false);
+  assert.equal(isCalendarPermissionError({ code: 'CALENDAR_PERMISSION_DENIED' }), true);
 });
