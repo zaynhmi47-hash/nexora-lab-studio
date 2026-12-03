@@ -118,3 +118,14 @@ test('falls back safely when a saved timezone is invalid', () => {
   assert.match(formatted, /UTC/);
   assert.match(formatted, /2026-12-25T08:30:00\.000Z/);
 });
+
+
+test('rejects a calendar event without a meaningful location', () => {
+  assert.throws(() => buildDatePlanCalendarEvent({
+    title: 'Ngopi santai',
+    starts_at: '2026-12-25T08:30:00.000Z',
+    timezone: 'Asia/Makassar',
+    location_name: '   ',
+    notes: '',
+  }), /tempat pertemuan/i);
+});
