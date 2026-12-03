@@ -12,10 +12,10 @@ from apps.identity.models import NexoraUser
 from .date_reminders import schedule_date_plan_reminders
 from .date_reminder_worker import process_due_date_plan_reminders
 from .models import (
+    DatingBlock,
     DatingDatePlan,
     DatingDatePlanReminder,
     DatingMatch,
-    DatingBlock,
     DatingNotification,
     DatingNotificationPreference,
     DatingPushDeliveryOutbox,
@@ -953,6 +953,7 @@ class DatingPushOutboxTests(APITestCase):
         self.assertEqual(self.delivery.attempts, 1)
 
     def test_queued_match_push_is_cancelled_after_match_becomes_inactive(self):
+        self.delivery.delete()
         partner = NexoraUser.objects.create(
             email="push-match-partner@example.test",
             status=NexoraUser.Status.ACTIVE,
