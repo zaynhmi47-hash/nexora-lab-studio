@@ -65,7 +65,8 @@ export default function MatchesScreen() {
       ) : null}
 
       {data?.items.map((match) => (
-        <Pressable key={match.id} accessibilityRole="button" style={styles.matchCard} onPress={() => void openConversation(match)}>
+        <View key={match.id} style={styles.matchGroup}>
+        <Pressable accessibilityRole="button" style={styles.matchCard} onPress={() => void openConversation(match)}>
           {match.counterpart?.photoUrl
             ? <Image source={{ uri: match.counterpart.photoUrl }} style={styles.avatar} />
             : <View style={styles.avatarPlaceholder}><Text style={styles.avatarInitial}>{(match.counterpart?.displayName ?? '?').slice(0, 1).toUpperCase()}</Text></View>}
@@ -79,6 +80,16 @@ export default function MatchesScreen() {
           </View>
           <View style={styles.openIcon}><Text style={styles.openIconText}>›</Text></View>
         </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Open relationship journey with ${match.counterpart?.displayName ?? 'your match'}`}
+          style={styles.journeyLink}
+          onPress={() => router.push(`/relationship-journey/${match.id}`)}
+        >
+          <Text style={styles.journeyLinkText}>Relationship Journey</Text>
+          <Text style={styles.journeyLinkArrow}>›</Text>
+        </Pressable>
+        </View>
       ))}
     </ScrollView>
   );
@@ -102,6 +113,10 @@ const styles = StyleSheet.create({
   plannerEmoji: { color: datingColors.primary, fontSize: 21, fontWeight: '900' },
   plannerTitle: { color: datingColors.text, fontSize: 13, fontWeight: '900' },
   plannerArrow: { color: datingColors.primary, fontSize: 25 },
+  matchGroup: { gap: 7 },
+  journeyLink: { alignSelf: 'flex-end', flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 7 },
+  journeyLinkText: { color: datingColors.primary, fontSize: 11, fontWeight: '800' },
+  journeyLinkArrow: { color: datingColors.primary, fontSize: 17, fontWeight: '900' },
   matchCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 13, backgroundColor: datingColors.surface, borderWidth: 1, borderColor: datingColors.border, borderRadius: datingRadii.lg, ...datingShadows.card },
   avatar: { width: 62, height: 62, borderRadius: 22, backgroundColor: datingColors.surfaceMuted },
   avatarPlaceholder: { width: 62, height: 62, borderRadius: 22, backgroundColor: datingColors.accentSoft, alignItems: 'center', justifyContent: 'center' },
