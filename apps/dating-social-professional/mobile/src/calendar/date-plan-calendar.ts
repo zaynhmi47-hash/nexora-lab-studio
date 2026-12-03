@@ -3,7 +3,7 @@ import * as Calendar from 'expo-calendar/legacy';
 import { Platform } from 'react-native';
 
 import type { DatingDatePlan } from '@/src/api/provider';
-import { buildDatePlanCalendarEvent } from './calendar-event';
+import { buildDatePlanCalendarEvent, persistCalendarEventMapping } from './calendar-event';
 
 const EVENT_KEY_PREFIX = 'nexora.dating.date-plan-calendar.';
 
@@ -75,13 +75,11 @@ export async function syncDatePlanToDeviceCalendar(
   }
 
   const eventId = await Calendar.createEventAsync(targetCalendar.id, eventDetails);
-  try {
-    await SecureStore.setItemAsync(storageKey, eventId);
-  } catch (error) {
-    // Avoid leaving an untracked duplicate event if local ID persistence fails.
-    await Calendar.deleteEventAsync(eventId).catch(() => undefined);
-    throw error;
-  }
+  await persistCalendarEventMapping(
+    eventId,
+    () => SecureStore.setItemAsync(storageKey, eventId),
+    () => Calendar.deleteEventAsync(eventId),
+  );
   return { action: 'created', eventId };
 }
 
