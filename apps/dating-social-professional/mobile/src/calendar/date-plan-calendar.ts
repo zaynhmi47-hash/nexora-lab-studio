@@ -3,7 +3,7 @@ import * as Calendar from 'expo-calendar/legacy';
 import { Platform } from 'react-native';
 
 import type { DatingDatePlan } from '@/src/api/provider';
-import { assertDatePlanCalendarActive, buildDatePlanCalendarEvent, persistCalendarEventMapping, withCalendarSyncLock } from './calendar-event';
+import { assertDatePlanCalendarActive, buildDatePlanCalendarEvent, CalendarPermissionError, persistCalendarEventMapping, withCalendarSyncLock } from './calendar-event';
 
 const EVENT_KEY_PREFIX = 'nexora.dating.date-plan-calendar.';
 
@@ -31,7 +31,7 @@ async function ensureCalendarPermission(): Promise<void> {
       : current;
 
   if (!permission.granted) {
-    throw new Error(
+    throw new CalendarPermissionError(
       'Izin kalender belum diberikan. Aktifkan akses kalender untuk Nexora Dating melalui pengaturan perangkat, lalu coba lagi.'
     );
   }
