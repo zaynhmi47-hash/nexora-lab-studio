@@ -38,5 +38,8 @@ Calendar API failures instead offer a retry without incorrectly directing users
 to permission settings. A missing event is treated as a stale mapping only when
 the Calendar API confirms that the event no longer exists. A transient Calendar
 lookup error propagates without clearing SecureStore, preventing a false stale
-result from creating a duplicate event. Regression tests cover both confirmed
-absence and provider lookup failure.
+result from creating a duplicate event. If the provider confirms absence but SecureStore
+cannot clear the stale mapping, the storage error also propagates and recovery stops;
+the app does not proceed to create a replacement event with an unresolved mapping.
+Regression tests cover confirmed absence, provider lookup failure, and stale-mapping
+cleanup failure.
