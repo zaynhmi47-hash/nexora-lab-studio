@@ -31,10 +31,21 @@ class DatingConversationService:
     @staticmethod
     @transaction.atomic
     def send(*, actor: NexoraUser, conversation_id, body: str) -> DatingMessage:
-        conversation = DatingConversation.objects.select_related("match").filter(id=conversation_id, active=True).first()
+        # Lock in the same order as block/unmatch: match first, then
+        # conversation. A concurrent safety action therefore either commits
+        # before this send (which is rejected) or after this send (which was
+        # valid at the time it was accepted).
+        conversation_ref = DatingConversation.objects.filter(id=conversation_id).values("match_id").first()
+        if not conversation_ref:
+            raise ValueError("Conversation not found.")
+        match = DatingMatch.objects.select_for_update().filter(id=conversation_ref["match_id"]).first()
+        if not match:
+            raise ValueError("Conversation not found.")
+        conversation = DatingConversation.objects.select_for_update().filter(
+            id=conversation_id, match=match, active=True
+        ).first()
         if not conversation:
             raise ValueError("Conversation not found.")
-        match = conversation.match
         if (
             not match.active
             or match.user_a.status != NexoraUser.Status.ACTIVE
