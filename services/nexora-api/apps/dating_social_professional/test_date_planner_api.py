@@ -556,6 +556,7 @@ class DatingDatePlanApiTests(APITestCase):
             self.collection_url, self.payload(), format="json"
         )
         self.assertEqual(created.status_code, 201)
+        dispatch.reset_mock()
         plan = DatingDatePlan.objects.get(pk=created.data["id"])
         plan.status = DatingDatePlan.Status.ACCEPTED
         plan.save(update_fields=("status", "updated_at"))
