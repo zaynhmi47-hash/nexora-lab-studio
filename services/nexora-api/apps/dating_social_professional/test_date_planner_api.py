@@ -621,6 +621,65 @@ class DatingDatePlanApiTests(APITestCase):
         self.assertEqual(dispatch.call_count, 2)
 
 
+    @patch(
+        "apps.dating_social_professional.date_reminder_worker."
+        "DatingNotificationService.create_and_dispatch"
+    )
+    def test_successfully_sent_reminder_is_not_dispatched_twice(self, dispatch):
+        with patch(
+            "apps.dating_social_professional.date_planner_api."
+            "DatingNotificationService.create_and_dispatch"
+        ):
+            created = self.client.post(
+                self.collection_url, self.payload(), format="json"
+            )
+        self.assertEqual(created.status_code, 201)
+        plan = DatingDatePlan.objects.get(pk=created.data["id"])
+        plan.status = DatingDatePlan.Status.ACCEPTED
+        plan.save(update_fields=("status", "updated_at"))
+        schedule_date_plan_reminders(plan)
+        reminder = DatingDatePlanReminder.objects.filter(date_plan=plan).first()
+        DatingDatePlanReminder.objects.filter(pk=reminder.pk).update(
+            available_at=timezone.now()
+        )
+
+        self.assertEqual(process_due_date_plan_reminders(limit=1), 1)
+        self.assertEqual(process_due_date_plan_reminders(limit=1), 0)
+        reminder.refresh_from_db()
+        self.assertEqual(reminder.status, DatingDatePlanReminder.Status.SENT)
+        self.assertEqual(dispatch.call_count, 1)
+        self.assertEqual(
+            dispatch.call_args.kwargs["data"]["date_plan_reminder_id"],
+            str(reminder.id),
+        )
+
+    @patch(
+        "apps.dating_social_professional.notifications.service."
+        "DatingNotificationService.dispatch",
+        side_effect=RuntimeError("push provider unavailable"),
+    )
+    def test_push_dispatch_failure_does_not_fail_committed_notification(self, dispatch):
+        from .notifications.service import DatingNotificationService
+        from .models import DatingNotification
+
+        with self.captureOnCommitCallbacks(execute=True):
+            notification = DatingNotificationService.create_and_dispatch(
+                recipient_id=self.partner.id,
+                notification_type="date_plan",
+                title="Upcoming date",
+                body="Your date starts soon.",
+                data={
+                    "event": "date_plan_reminder",
+                    "date_plan_reminder_id": "test-id",
+                },
+            )
+
+        self.assertTrue(
+            DatingNotification.objects.filter(pk=notification.pk).exists()
+        )
+        dispatch.assert_called_once_with(notification_id=notification.id)
+
+
 class DatingDatePlanConcurrencyTests(TransactionTestCase):
     reset_sequences = True
 
