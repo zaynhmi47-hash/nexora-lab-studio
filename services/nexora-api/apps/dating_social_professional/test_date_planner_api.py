@@ -664,13 +664,20 @@ class DatingDatePlanApiTests(APITestCase):
 
     @patch(
         "apps.dating_social_professional.notifications.service."
-        "DatingNotificationService.dispatch",
+        "DatingNotificationService._run_outbox",
         side_effect=RuntimeError("push provider unavailable"),
     )
-    def test_push_dispatch_failure_does_not_fail_committed_notification(self, dispatch):
+    def test_push_dispatch_failure_does_not_fail_committed_notification(
+        self, run_outbox
+    ):
         from .notifications.service import DatingNotificationService
         from .models import DatingNotification
 
+        token = DatingPushToken.objects.create(
+            user=self.partner,
+            token="ExponentPushToken[date-plan-commit-test]",
+            platform="android",
+        )
         with self.captureOnCommitCallbacks(execute=True):
             notification = DatingNotificationService.create_and_dispatch(
                 recipient_id=self.partner.id,
@@ -686,7 +693,14 @@ class DatingDatePlanApiTests(APITestCase):
         self.assertTrue(
             DatingNotification.objects.filter(pk=notification.pk).exists()
         )
-        dispatch.assert_called_once_with(notification_id=notification.id)
+        self.assertTrue(
+            DatingPushDeliveryOutbox.objects.filter(
+                notification=notification,
+                push_token=token,
+                status=DatingPushDeliveryOutbox.Status.PENDING,
+            ).exists()
+        )
+        run_outbox.assert_called_once_with(limit=1)
 
 
 class DatingDatePlanConcurrencyTests(TransactionTestCase):
