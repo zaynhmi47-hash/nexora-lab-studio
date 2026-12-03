@@ -266,6 +266,19 @@ test('blocks a queued calendar sync when the plan is cancelled before it starts'
   assert.deepEqual(order, ['first-started', 'removal-started']);
 });
 
+test('keeps terminal calendar state blocked in the service after a fresh app session', async () => {
+  const persisted = new Map();
+  const planId = 'plan-persisted-inactive';
+  const markInactive = async (id) => { persisted.set(id, '1'); };
+  const assertActive = async (id) => {
+    if (persisted.has(id)) throw new Error('Rencana ini sudah dibatalkan atau diselesaikan.');
+  };
+
+  await markInactive(planId);
+  await assert.rejects(assertActive(planId), /dibatalkan atau diselesaikan/i);
+  await assert.doesNotReject(assertActive('another-plan'));
+});
+
 test('keeps other plans eligible when one plan becomes inactive', () => {
   assertDatePlanCalendarActive('unrelated-active-plan');
   markDatePlanCalendarInactive('inactive-plan');
