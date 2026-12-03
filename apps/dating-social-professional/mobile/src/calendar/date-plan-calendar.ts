@@ -14,8 +14,8 @@ function inactiveStorageKey(planId: string): string {
 
 /** Persist terminal lifecycle state so stale callbacks remain blocked after app restart. */
 export async function markDatePlanCalendarInactivePersisted(planId: string): Promise<void> {
-  await SecureStore.setItemAsync(inactiveStorageKey(planId), '1');
   markDatePlanCalendarInactive(planId);
+  await SecureStore.setItemAsync(inactiveStorageKey(planId), '1');
 }
 
 async function assertDatePlanCalendarActivePersisted(planId: string): Promise<void> {
