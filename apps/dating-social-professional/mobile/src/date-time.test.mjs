@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { formatDateTimeInTimezone, parseLocalDateTime } from './date-time.ts';
-import { CalendarPermissionError, isCalendarPermissionError, assertDatePlanCalendarActive, buildDatePlanCalendarEvent, getTerminalDatePlanIds, reconcileTerminalDatePlanCalendars, markDatePlanCalendarInactive, persistCalendarEventMapping, resolveCalendarEventMapping, withCalendarSyncLock } from './calendar/calendar-event.ts';
+import { CalendarPermissionError, isCalendarPermissionError, assertDatePlanCalendarActive, buildDatePlanCalendarEvent, getTerminalDatePlanIds, mergeCalendarCleanupQueue, processCalendarCleanupQueue, reconcileTerminalDatePlanCalendars, markDatePlanCalendarInactive, persistCalendarEventMapping, resolveCalendarEventMapping, withCalendarSyncLock } from './calendar/calendar-event.ts';
 
 test('parses a valid future-format local date and time', () => {
   const parsed = parseLocalDateTime('2026-12-25', '16:30');
@@ -425,4 +425,48 @@ test('continues terminal cleanup for other plans when one plan fails', async () 
 
   assert.deepEqual(failures, ['plan-fails']);
   assert.deepEqual(removed, ['plan-succeeds']);
+});
+
+
+test('merges persisted cleanup IDs with new terminal plans without duplicates', () => {
+  assert.deepEqual(
+    mergeCalendarCleanupQueue(['plan-old', 'plan-repeat'], ['plan-repeat', 'plan-new', '']),
+    ['plan-old', 'plan-repeat', 'plan-new'],
+  );
+});
+
+test('drains a durable cleanup queue only after event removal and queue persistence', async () => {
+  const removed = [];
+  const persisted = [];
+  const failures = await processCalendarCleanupQueue(
+    ['plan-a', 'plan-b'],
+    async () => {},
+    async (id) => { removed.push(id); },
+    async (remaining) => { persisted.push([...remaining]); },
+  );
+
+  assert.deepEqual(removed, ['plan-a', 'plan-b']);
+  assert.deepEqual(persisted, [['plan-b'], []]);
+  assert.deepEqual(failures, []);
+});
+
+test('retains cleanup IDs when permission or SecureStore queue persistence fails', async () => {
+  const removed = [];
+  const persistAttempts = [];
+  const failures = await processCalendarCleanupQueue(
+    ['plan-permission', 'plan-storage'],
+    async () => {},
+    async (id) => {
+      if (id === 'plan-permission') throw new CalendarPermissionError('Calendar permission revoked');
+      removed.push(id);
+    },
+    async (remaining) => {
+      persistAttempts.push([...remaining]);
+      if (remaining.length === 0) throw new Error('SecureStore write failed');
+    },
+  );
+
+  assert.deepEqual(removed, ['plan-storage']);
+  assert.deepEqual(persistAttempts, [['plan-permission', 'plan-storage'], ['plan-permission']]);
+  assert.deepEqual(failures, ['plan-permission', 'plan-storage']);
 });
