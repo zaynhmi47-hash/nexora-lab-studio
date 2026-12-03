@@ -171,3 +171,21 @@ export function getTerminalDatePlanIds(
     .filter((plan) => plan.status === 'cancelled' || plan.status === 'completed')
     .map((plan) => plan.id);
 }
+
+/** Persist and clean up terminal plans independently; retain failures for an explicit retry. */
+export async function reconcileTerminalDatePlanCalendars(
+  plans: ReadonlyArray<{ id: string; status: string }>,
+  markInactive: (planId: string) => Promise<void>,
+  removeCalendarEvent: (planId: string) => Promise<unknown>,
+): Promise<string[]> {
+  const failedPlanIds: string[] = [];
+  for (const planId of getTerminalDatePlanIds(plans)) {
+    try {
+      await markInactive(planId);
+      await removeCalendarEvent(planId);
+    } catch {
+      failedPlanIds.push(planId);
+    }
+  }
+  return failedPlanIds;
+}
