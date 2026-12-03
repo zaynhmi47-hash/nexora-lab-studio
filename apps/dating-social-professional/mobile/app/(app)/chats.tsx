@@ -6,7 +6,7 @@ import { datingColors, datingRadii, datingShadows, datingSpacing } from '@/src/u
 
 export default function ChatsScreen() {
   const api = useDatingApi();
-  const matches = useQuery({ queryKey: ['dating', 'matches'], queryFn: () => api.getMatches() });
+  const matches = useQuery({ queryKey: ['dating', 'matches'], queryFn: () => api.getMatches(), refetchInterval: 5_000 });
   type MatchItem = NonNullable<typeof matches.data>['items'][number];
   const open = useMutation({
     mutationFn: async (match: MatchItem) => {
@@ -35,7 +35,8 @@ export default function ChatsScreen() {
       </View>
 
       {matches.isLoading ? <View style={styles.emptyCard}><Text style={styles.emptyTitle}>Memuat percakapan…</Text></View> : null}
-      {!matches.isLoading && items.length === 0 ? (
+      {matches.isError ? <View style={styles.emptyCard}><Text style={styles.emptyTitle}>Percakapan belum dapat dimuat</Text><Text style={styles.emptyText}>Periksa koneksi lalu coba lagi.</Text><Pressable accessibilityRole="button" style={styles.primaryButton} onPress={() => void matches.refetch()}><Text style={styles.primaryButtonText}>Coba lagi</Text></Pressable></View> : null}
+      {!matches.isLoading && !matches.isError && items.length === 0 ? (
         <View style={styles.emptyCard}>
           <View style={styles.emptyIcon}><Text style={styles.emptyBubble}>✉</Text></View>
           <Text style={styles.emptyTitle}>Belum ada percakapan</Text>
