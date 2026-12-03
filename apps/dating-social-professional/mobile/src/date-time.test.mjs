@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseLocalDateTime } from './date-time.ts';
+import { formatDateTimeInTimezone, parseLocalDateTime } from './date-time.ts';
 import { buildDatePlanCalendarEvent } from './calendar/calendar-event.ts';
 
 test('parses a valid future-format local date and time', () => {
@@ -96,4 +96,25 @@ test('rejects a calendar event without a meaningful title', () => {
     location_name: 'Kendari',
     notes: '',
   }), /judul rencana/i);
+});
+
+
+test('formats a saved date plan in its agreed timezone, not the device timezone', () => {
+  const formatted = formatDateTimeInTimezone(
+    '2026-12-25T08:30:00.000Z',
+    'Asia/Makassar',
+  );
+
+  assert.match(formatted, /25 Des 2026/i);
+  assert.match(formatted, /16\.30/);
+});
+
+test('falls back safely when a saved timezone is invalid', () => {
+  const formatted = formatDateTimeInTimezone(
+    '2026-12-25T08:30:00.000Z',
+    'Mars/Olympus',
+  );
+
+  assert.match(formatted, /UTC/);
+  assert.match(formatted, /2026-12-25T08:30:00\.000Z/);
 });
