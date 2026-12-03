@@ -13,3 +13,10 @@ Accepted Date Plans can be synchronized to the device calendar. Concurrent sync
 requests for the same plan are coalesced into one operation to avoid duplicate
 events; different plans can synchronize independently. A settled operation
 releases its per-plan lock so users can retry after a failure.
+
+
+Calendar mutations for the same plan are serialized in a per-plan queue. This
+covers creation/sync, reschedule updates, and event removal so lifecycle
+operations cannot race each other; different plans remain independent. Failed
+operations do not block later retries, and the per-plan queue is released when
+all pending operations settle.
