@@ -48,3 +48,8 @@ cannot clear the stale mapping, the storage error also propagates and recovery s
 the app does not proceed to create a replacement event with an unresolved mapping.
 Regression tests cover confirmed absence, provider lookup failure, and stale-mapping
 cleanup failure.
+
+
+## Date Planner lifecycle reconciliation
+
+When the Date Planner screen is open, returning the app to the foreground invalidates the cached Date Plan query and fetches the server's current lifecycle state. The app uses only server-confirmed `cancelled` or `completed` statuses to persist terminal SecureStore markers and retry removal of linked device-calendar events. This recovers cleanup after the app was suspended or closed before local cleanup finished. Proposed, accepted, and declined plans never create terminal markers. The app does not clear an existing terminal marker based only on missing or stale cached data; terminal lifecycle state remains guarded against stale calendar callbacks. Cleanup failures are retried after a later successful Date Plan refresh or app resume.
