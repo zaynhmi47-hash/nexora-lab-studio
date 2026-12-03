@@ -49,7 +49,7 @@ export default function RelationshipJourneyScreen() {
           <Text style={styles.stateTitle}>Perjalanan belum dapat dimuat</Text>
           <Text style={styles.stateText}>{milestones.error instanceof Error ? milestones.error.message : 'Terjadi gangguan saat memuat data.'}</Text>
           <Pressable accessibilityRole="button" onPress={retry} style={styles.retryButton}>
-            <Text style={styles.retryText}>Coba lagi</Text>
+            <Text style={styles.retryButtonText}>Coba lagi</Text>
           </Pressable>
         </View>
       ) : null}
@@ -133,6 +133,7 @@ const styles = StyleSheet.create({
   stateText: { color: datingColors.textSecondary, textAlign: 'center', fontSize: 12, lineHeight: 18 },
   retryButton: { paddingHorizontal: 18, paddingVertical: 10, borderRadius: datingRadii.pill, backgroundColor: datingColors.primary },
   retryText: { color: datingColors.primary, fontWeight: '800', fontSize: 12 },
+  retryButtonText: { color: datingColors.white, fontWeight: '800', fontSize: 12 },
   errorCard: { padding: 14, borderRadius: datingRadii.md, backgroundColor: datingColors.surface, borderWidth: 1, borderColor: datingColors.border, gap: 8 },
   errorText: { color: datingColors.danger, fontSize: 12 },
   footer: { color: datingColors.textSecondary, fontSize: 11, lineHeight: 17, paddingHorizontal: 3 },
