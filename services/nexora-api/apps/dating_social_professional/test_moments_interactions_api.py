@@ -1,3 +1,5 @@
+from datetime import date
+
 from django.test import TestCase
 from rest_framework.test import APIClient
 
@@ -22,7 +24,7 @@ class DatingMomentCommentApiTests(TestCase):
         DatingProfile.objects.create(
             user=self.author,
             display_name="Moment Author",
-            birth_date="1990-01-01",
+            birth_date=date(1990, 1, 1),
         )
         self.moment = DatingMoment.objects.create(
             author=self.author,
@@ -49,8 +51,7 @@ class DatingMomentCommentApiTests(TestCase):
 
     def test_comment_author_can_delete_own_comment(self):
         response = self.client.delete(
-            self.comments_url,
-            {"comment_id": str(self.comment.id)},
+            f"{self.comments_url}?comment_id={self.comment.id}"
         )
 
         self.assertEqual(response.status_code, 200)
@@ -61,8 +62,7 @@ class DatingMomentCommentApiTests(TestCase):
         self.client.force_authenticate(user=self.other_user)
 
         response = self.client.delete(
-            self.comments_url,
-            {"comment_id": str(self.comment.id)},
+            f"{self.comments_url}?comment_id={self.comment.id}"
         )
 
         self.assertEqual(response.status_code, 404)
