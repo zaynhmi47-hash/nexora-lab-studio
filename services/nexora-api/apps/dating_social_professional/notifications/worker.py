@@ -11,14 +11,13 @@ from ..models import (
     DatingConversation,
     DatingConversationPresence,
     DatingDatePlan,
-    DatingMatch,
     DatingDatePlanReminder,
+    DatingMatch,
     DatingNotificationPreference,
     DatingPushDeliveryOutbox,
 )
 from .expo import ExpoPushProvider
 from .ports import PushMessage
-
 
 
 def _delivery_is_still_eligible(delivery):
