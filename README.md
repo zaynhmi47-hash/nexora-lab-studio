@@ -30,3 +30,7 @@ Nexora Office, Nexora Business, Nexverse, Dignity, Nexora Finance, Nexora Launch
 ## Development
 
 See `docs/architecture/` and `CONTRIBUTING.md` for the initial conventions. Product implementations are added incrementally; this commit establishes the repository foundation only.
+
+## Day-Date Date Planner
+
+The Date Planner supports match-scoped invitations, partner acceptance or decline, lifecycle updates, partner-approved rescheduling, versioned reminders for both participants, and optional device-calendar synchronization in the mobile app. The API and mobile implementation are covered by the dedicated `.github/workflows/day-date-ci.yml` workflow. Reminder delivery is processed by the `process_date_plan_reminders` management command and must be scheduled by the deployment environment; this currently delivers in-app notifications and does not claim verified production push delivery.
