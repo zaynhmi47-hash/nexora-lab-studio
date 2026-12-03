@@ -7,7 +7,7 @@ import { datingColors, datingRadii, datingSpacing } from '@/src/ui/tokens';
 import { formatDateTimeInTimezone, parseLocalDateTime } from '@/src/date-time';
 import { DatePicker } from '@/src/ui/DatePicker';
 import { TimePicker } from '@/src/ui/TimePicker';
-import { markDatePlanCalendarInactivePersisted, reconcileDatePlanCalendarCleanup, removeDatePlanFromDeviceCalendar, syncDatePlanToDeviceCalendar, updateExistingDatePlanCalendarEvent } from '@/src/calendar/date-plan-calendar';
+import { enqueueDatePlanCalendarCleanup, reconcileDatePlanCalendarCleanup, syncDatePlanToDeviceCalendar, updateExistingDatePlanCalendarEvent } from '@/src/calendar/date-plan-calendar';
 import { isCalendarPermissionError } from '@/src/calendar/calendar-event';
 
 const options = [
@@ -163,20 +163,18 @@ export default function DatePlannerScreen() {
     onSuccess: (_updatedPlan, variables) => {
       refreshPlanner();
       if (Platform.OS !== 'web') {
-        void markDatePlanCalendarInactivePersisted(variables.id).then(() => removeDatePlanFromDeviceCalendar(variables.id)).catch((error) => {
+        void enqueueDatePlanCalendarCleanup(variables.id).then((failedIds) => {
+          setCalendarCleanupFailures(failedIds);
+        }).catch((error) => {
+          setCalendarCleanupFailures((current) => [...new Set([...current, variables.id])]);
           Alert.alert(
             variables.action === 'cancel' ? 'Rencana dibatalkan' : 'Rencana ditandai selesai',
-            'Status rencana sudah diperbarui, tetapi acara kalender perangkat belum dapat dihapus. ' + (error instanceof Error ? error.message : 'Coba lagi atau hapus acara secara manual dari aplikasi Kalender.'),
-            isCalendarPermissionError(error)
-              ? [
-                  { text: 'Nanti', style: 'cancel' },
-                  { text: 'Buka pengaturan', onPress: openDeviceSettings },
-                  { text: 'Coba lagi', onPress: () => { void removeDatePlanFromDeviceCalendar(variables.id).catch(() => Alert.alert('Penghapusan belum berhasil', 'Acara masih perlu dihapus secara manual dari aplikasi Kalender.')); } },
-                ]
-              : [
-                  { text: 'Tutup', style: 'cancel' },
-                  { text: 'Coba lagi', onPress: () => { void removeDatePlanFromDeviceCalendar(variables.id).catch(() => Alert.alert('Penghapusan belum berhasil', 'Acara masih perlu dihapus secara manual dari aplikasi Kalender.')); } },
-                ],
+            'Status rencana sudah diperbarui, tetapi antrean penghapusan kalender belum dapat diproses. ' + (error instanceof Error ? error.message : 'Coba lagi saat penyimpanan tersedia.'),
+            [
+              { text: 'Nanti', style: 'cancel' },
+              ...(isCalendarPermissionError(error) ? [{ text: 'Buka pengaturan', onPress: openDeviceSettings }] : []),
+              { text: 'Coba lagi', onPress: () => { void reconcileDatePlanCalendarCleanup([{ id: variables.id, status: variables.action === 'cancel' ? 'cancelled' : 'completed' }]).then(setCalendarCleanupFailures).catch(() => setCalendarCleanupFailures((current) => [...new Set([...current, variables.id])])); } },
+            ],
           );
         });
       }
