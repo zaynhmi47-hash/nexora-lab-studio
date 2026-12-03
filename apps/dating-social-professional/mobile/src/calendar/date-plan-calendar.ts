@@ -34,6 +34,16 @@ async function writeCleanupQueue(ids: string[]): Promise<void> {
   await SecureStore.setItemAsync(CLEANUP_QUEUE_KEY, JSON.stringify(ids));
 }
 
+/** Drain only IDs already persisted in the durable queue. Must run under its lock. */
+async function drainPersistedCalendarCleanupQueue(pending: string[]): Promise<string[]> {
+  return processCalendarCleanupQueue(
+    pending,
+    markDatePlanCalendarInactivePersisted,
+    removeDatePlanFromDeviceCalendar,
+    writeCleanupQueue,
+  );
+}
+
 /** Persist cleanup intent before touching the device calendar, then drain it safely. */
 export function reconcileDatePlanCalendarCleanup(
   plans: ReadonlyArray<{ id: string; status: string }>,
@@ -41,12 +51,21 @@ export function reconcileDatePlanCalendarCleanup(
   return withCleanupQueueLock(async () => {
     const pending = mergeCalendarCleanupQueue(await readCleanupQueue(), getTerminalDatePlanIds(plans));
     await writeCleanupQueue(pending);
-    return processCalendarCleanupQueue(
-      pending,
-      markDatePlanCalendarInactivePersisted,
-      removeDatePlanFromDeviceCalendar,
-      writeCleanupQueue,
-    );
+    return drainPersistedCalendarCleanupQueue(pending);
+  });
+}
+
+/**
+ * Enqueue a lifecycle mutation immediately after the server confirms cancel/complete.
+ * The in-memory guard is synchronous; durable intent is stored before event deletion.
+ */
+export function enqueueDatePlanCalendarCleanup(planId: string): Promise<string[]> {
+  markDatePlanCalendarInactive(planId);
+  return withCleanupQueueLock(async () => {
+    const pending = mergeCalendarCleanupQueue(await readCleanupQueue(), [planId]);
+    await writeCleanupQueue(pending);
+    await markDatePlanCalendarInactivePersisted(planId);
+    return drainPersistedCalendarCleanupQueue(pending);
   });
 }
 
