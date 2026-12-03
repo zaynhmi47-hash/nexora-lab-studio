@@ -85,3 +85,29 @@ and only the backend response marks a stage as mutually acknowledged. Repeated
 acknowledgements are idempotent. Backend regression tests cover participant
 authorization, inactive matches, invalid stages, repeated acknowledgement,
 and the two-party consent requirement.
+
+
+## Chat and match synchronization
+
+The mobile Matches and Chats lists refresh the server-backed match summary
+periodically so the latest message preview and unread count do not remain stale
+after the app stays open. A failed initial list request is rendered as a
+recoverable error rather than an empty match list.
+
+The conversation screen refreshes messages while open and marks the conversation
+read when newly fetched incoming messages are still unread. After the read API
+confirms the update, the local message cache is reconciled and the shared Matches
+query is invalidated so unread badges update across both list screens. Read-state
+sync failures remain visible and can be retried.
+
+Conversation presence is refreshed every 25 seconds while the chat screen is
+focused. The heartbeat is stopped and presence is cleared when the screen loses
+focus. This keeps the backend's short-lived active-conversation signal current
+during longer conversations, while allowing stale presence to expire after
+navigation away or app termination. Message sending now exposes an explicit
+retry action after a failed request.
+
+Block and unmatch continue to use the server-authoritative safety endpoints.
+The conversation safety action is disabled until conversation details load;
+server errors are surfaced to the user, and successful block/unmatch actions
+invalidate the match list before returning from the conversation.
