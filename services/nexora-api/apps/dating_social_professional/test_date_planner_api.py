@@ -1030,6 +1030,57 @@ class DatingPushOutboxTests(APITestCase):
         )
         self.assertEqual(delivery.attempts, 1)
 
+
+    def test_queued_date_plan_push_is_cancelled_after_plan_is_completed(self):
+        partner = NexoraUser.objects.create(
+            email="push-completed-date-partner@example.test",
+            status=NexoraUser.Status.ACTIVE,
+        )
+        match = DatingMatch.objects.create(user_a=self.user, user_b=partner)
+        plan = DatingDatePlan.objects.create(
+            organizer=partner,
+            match=match,
+            activity=DatingDatePlan.Activity.COFFEE,
+            title="Coffee together",
+            starts_at=timezone.now() - timedelta(hours=2),
+            timezone_name="Asia/Makassar",
+            location_name="Public coffee shop",
+            status=DatingDatePlan.Status.COMPLETED,
+            completed_at=timezone.now(),
+        )
+        self.delivery.delete()
+        notification = DatingNotification.objects.create(
+            recipient=self.user,
+            type=DatingNotification.Type.DATE_PLAN,
+            title="Upcoming date",
+            body="Your date starts soon.",
+            data={"date_plan_id": str(plan.id), "event": "date_plan_reminder"},
+        )
+        delivery = DatingPushDeliveryOutbox.objects.create(
+            notification=notification,
+            push_token=self.token,
+            available_at=timezone.now(),
+        )
+
+        class MustNotSendProvider:
+            def send(self, messages):
+                raise AssertionError(
+                    "A completed date plan must not trigger a reminder push."
+                )
+
+        processed = process_due_push_deliveries(
+            limit=1,
+            provider=MustNotSendProvider(),
+        )
+
+        self.assertEqual(processed, 1)
+        delivery.refresh_from_db()
+        self.assertEqual(
+            delivery.status,
+            DatingPushDeliveryOutbox.Status.CANCELLED,
+        )
+        self.assertEqual(delivery.attempts, 1)
+
     def test_queued_match_push_is_cancelled_after_match_becomes_inactive(self):
         self.delivery.delete()
         partner = NexoraUser.objects.create(
