@@ -61,7 +61,7 @@ export default function ChatScreen() {
       const readAt = new Date().toISOString();
       client.setQueryData<{ items: import('@/src/api/provider').DatingMessage[]; next_before: string | null }>(
         ['dating', 'messages', conversationId],
-        (current) => current ? { ...current, items: current.items.map((message) => message.senderId === detail.data.counterpart.id ? message : { ...message, readAt: message.readAt ?? readAt }) } : current,
+        (current) => current ? { ...current, items: current.items.map((message) => message.senderId === detail.data.counterpart.id ? { ...message, readAt: message.readAt ?? readAt } : message) } : current,
       );
       void client.invalidateQueries({ queryKey: ['dating', 'matches'] });
     }).catch(() => {
@@ -86,6 +86,7 @@ export default function ChatScreen() {
     onSuccess: () => {
       setBody('');
       client.invalidateQueries({ queryKey: ['dating', 'messages', conversationId] });
+      client.invalidateQueries({ queryKey: ['dating', 'matches'] });
       requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
     },
   });
@@ -113,7 +114,7 @@ export default function ChatScreen() {
             {loadOlder.isError && <View style={styles.errorBanner}><Text>Could not load older messages.</Text></View>}
           </>}
       </ScrollView>}
-    {readSyncError && <View style={styles.errorBanner}><Text>Read status could not be synchronized. It will retry when new messages arrive.</Text><Pressable onPress={() => void api.markConversationRead(conversationId).then(() => { setReadSyncError(false); void client.invalidateQueries({ queryKey: ['dating', 'matches'] }); }).catch(() => setReadSyncError(true))}><Text>Retry read status</Text></Pressable></View>}
+    {readSyncError && <View style={styles.errorBanner}><Text>Read status could not be synchronized. It will retry when new messages arrive.</Text><Pressable onPress={() => void api.markConversationRead(conversationId).then(() => { setReadSyncError(false); void client.invalidateQueries({ queryKey: ['dating', 'messages', conversationId] }); void client.invalidateQueries({ queryKey: ['dating', 'matches'] }); }).catch(() => setReadSyncError(true))}><Text>Retry read status</Text></Pressable></View>}
     {send.isError && <View style={styles.errorBanner}><Text>Message failed to send. Check your connection and try again.</Text><Pressable disabled={send.isPending} onPress={() => send.mutate()}><Text>Retry sending</Text></Pressable></View>}
     <View style={styles.composer}>
       <View style={styles.inputWrap}>
