@@ -7,8 +7,8 @@ import { datingColors, datingRadii, datingSpacing } from '@/src/ui/tokens';
 import { formatDateTimeInTimezone, parseLocalDateTime } from '@/src/date-time';
 import { DatePicker } from '@/src/ui/DatePicker';
 import { TimePicker } from '@/src/ui/TimePicker';
-import { markDatePlanCalendarInactivePersisted, removeDatePlanFromDeviceCalendar, syncDatePlanToDeviceCalendar, updateExistingDatePlanCalendarEvent } from '@/src/calendar/date-plan-calendar';
-import { isCalendarPermissionError, reconcileTerminalDatePlanCalendars } from '@/src/calendar/calendar-event';
+import { markDatePlanCalendarInactivePersisted, reconcileDatePlanCalendarCleanup, removeDatePlanFromDeviceCalendar, syncDatePlanToDeviceCalendar, updateExistingDatePlanCalendarEvent } from '@/src/calendar/date-plan-calendar';
+import { isCalendarPermissionError } from '@/src/calendar/calendar-event';
 
 const options = [
   { id: 'coffee', title: 'Ngopi santai', icon: 'cafe-outline' as const, copy: 'Ngobrol nyaman tanpa terburu-buru.' },
@@ -69,11 +69,7 @@ export default function DatePlannerScreen() {
     let disposed = false;
     // Only authoritative terminal statuses create markers. Failures remain visible
     // and can be retried without creating a replacement calendar event.
-    void reconcileTerminalDatePlanCalendars(
-      plansQuery.data.items,
-      markDatePlanCalendarInactivePersisted,
-      removeDatePlanFromDeviceCalendar,
-    ).then((failedIds) => {
+    void reconcileDatePlanCalendarCleanup(plansQuery.data.items).then((failedIds) => {
       if (!disposed) setCalendarCleanupFailures(failedIds);
     });
     return () => { disposed = true; };
@@ -253,11 +249,7 @@ export default function DatePlannerScreen() {
     if (calendarCleanupRetrying || !plansQuery.isSuccess || Platform.OS === 'web') return;
     setCalendarCleanupRetrying(true);
     try {
-      const failedIds = await reconcileTerminalDatePlanCalendars(
-        plansQuery.data.items,
-        markDatePlanCalendarInactivePersisted,
-        removeDatePlanFromDeviceCalendar,
-      );
+      const failedIds = await reconcileDatePlanCalendarCleanup(plansQuery.data.items);
       setCalendarCleanupFailures(failedIds);
     } finally {
       setCalendarCleanupRetrying(false);
