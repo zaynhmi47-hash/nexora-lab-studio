@@ -12,6 +12,7 @@ from apps.identity.models import NexoraUser
 from .date_reminders import schedule_date_plan_reminders
 from .date_reminder_worker import process_due_date_plan_reminders
 from .models import (
+    DatingBlock,
     DatingDatePlan,
     DatingConversation,
     DatingConversationPresence,
@@ -1064,6 +1065,91 @@ class DatingPushOutboxTests(APITestCase):
             delivery.status,
             DatingPushDeliveryOutbox.Status.CANCELLED,
         )
+        self.assertEqual(delivery.attempts, 1)
+
+    def test_message_push_is_cancelled_after_a_mutual_block_is_created(self):
+        partner = NexoraUser.objects.create(
+            email="push-block-partner@example.test",
+            status=NexoraUser.Status.ACTIVE,
+        )
+        match = DatingMatch.objects.create(user_a=self.user, user_b=partner)
+        conversation = DatingConversation.objects.create(match=match)
+        self.delivery.delete()
+        notification = DatingNotification.objects.create(
+            recipient=self.user,
+            type=DatingNotification.Type.MESSAGE,
+            title="New message",
+            body="You received a message.",
+            data={"conversation_id": str(conversation.id)},
+        )
+        delivery = DatingPushDeliveryOutbox.objects.create(
+            notification=notification,
+            push_token=self.token,
+            available_at=timezone.now(),
+        )
+        DatingBlock.objects.create(blocker=partner, blocked=self.user)
+
+        class MustNotSendProvider:
+            def send(self, messages):
+                raise AssertionError("A blocked match must not trigger a message push.")
+
+        processed = process_due_push_deliveries(
+            limit=1,
+            provider=MustNotSendProvider(),
+        )
+
+        self.assertEqual(processed, 1)
+        delivery.refresh_from_db()
+        self.assertEqual(
+            delivery.status,
+            DatingPushDeliveryOutbox.Status.CANCELLED,
+        )
+        self.assertEqual(delivery.attempts, 1)
+
+    def test_message_push_is_allowed_after_presence_becomes_stale(self):
+        partner = NexoraUser.objects.create(
+            email="push-stale-presence-partner@example.test",
+            status=NexoraUser.Status.ACTIVE,
+        )
+        match = DatingMatch.objects.create(user_a=self.user, user_b=partner)
+        conversation = DatingConversation.objects.create(match=match)
+        self.delivery.delete()
+        notification = DatingNotification.objects.create(
+            recipient=self.user,
+            type=DatingNotification.Type.MESSAGE,
+            title="New message",
+            body="You received a message.",
+            data={"conversation_id": str(conversation.id)},
+        )
+        delivery = DatingPushDeliveryOutbox.objects.create(
+            notification=notification,
+            push_token=self.token,
+            available_at=timezone.now(),
+        )
+        DatingConversationPresence.objects.create(
+            user=self.user,
+            conversation=conversation,
+            active=True,
+            last_seen_at=timezone.now() - timedelta(seconds=61),
+        )
+
+        class AcceptedProvider:
+            def send(self, messages):
+                return [
+                    PushDeliveryResult(
+                        token=messages[0].token,
+                        accepted=True,
+                    )
+                ]
+
+        processed = process_due_push_deliveries(
+            limit=1,
+            provider=AcceptedProvider(),
+        )
+
+        self.assertEqual(processed, 1)
+        delivery.refresh_from_db()
+        self.assertEqual(delivery.status, DatingPushDeliveryOutbox.Status.SENT)
         self.assertEqual(delivery.attempts, 1)
 
     def test_stale_processing_delivery_is_reclaimed(self):
