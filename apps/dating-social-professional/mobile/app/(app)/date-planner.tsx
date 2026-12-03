@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDatingApi, type DatingDatePlan } from '@/src/api/provider';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { datingColors, datingRadii, datingSpacing } from '@/src/ui/tokens';
 import { formatDateTimeInTimezone, parseLocalDateTime } from '@/src/date-time';
@@ -79,6 +79,11 @@ export default function DatePlannerScreen() {
     enabled: Boolean(selectedMatchId) && tab === 'journey',
   });
   const refreshPlanner = () => queryClient.invalidateQueries({ queryKey: ['dating', 'date-plans'] });
+  const openDeviceSettings = () => {
+    void Linking.openSettings().catch(() => {
+      Alert.alert('Pengaturan tidak terbuka', 'Buka pengaturan perangkat secara manual, lalu aktifkan izin Kalender untuk Nexora Dating.');
+    });
+  };
   const createPlan = useMutation({
     mutationFn: () => {
       const start = parseLocalDateTime(date, time);
@@ -112,7 +117,11 @@ export default function DatePlannerScreen() {
     ),
     onError: (error) => Alert.alert(
       'Kalender belum diperbarui',
-      error instanceof Error ? error.message : 'Tidak dapat menyimpan rencana ke kalender perangkat.'
+      error instanceof Error ? error.message : 'Tidak dapat menyimpan rencana ke kalender perangkat.',
+      [
+        { text: 'Nanti', style: 'cancel' },
+        { text: 'Buka pengaturan', onPress: openDeviceSettings },
+      ],
     ),
   });
   const respondPlan = useMutation({
@@ -129,7 +138,11 @@ export default function DatePlannerScreen() {
         void removeDatePlanFromDeviceCalendar(variables.id).catch(() => {
           Alert.alert(
             variables.action === 'cancel' ? 'Rencana dibatalkan' : 'Rencana ditandai selesai',
-            'Status rencana sudah diperbarui, tetapi acara kalender perangkat belum dapat dihapus. Hapus acara tersebut secara manual dari aplikasi Kalender.'
+            'Status rencana sudah diperbarui, tetapi acara kalender perangkat belum dapat dihapus. Periksa izin Kalender atau hapus acara tersebut secara manual dari aplikasi Kalender.',
+            [
+              { text: 'Nanti', style: 'cancel' },
+              { text: 'Buka pengaturan', onPress: openDeviceSettings },
+            ],
           );
         });
       }
@@ -153,7 +166,11 @@ export default function DatePlannerScreen() {
         }).catch(() => {
           Alert.alert(
             'Jadwal diperbarui',
-            'Perubahan jadwal sudah disepakati, tetapi kalender perangkat belum dapat diperbarui. Gunakan tombol Tambahkan / perbarui kalender perangkat pada rencana tersebut.'
+            'Perubahan jadwal sudah disepakati, tetapi kalender perangkat belum dapat diperbarui. Periksa izin Kalender, lalu gunakan tombol Tambahkan / perbarui kalender perangkat pada rencana tersebut.',
+            [
+              { text: 'Nanti', style: 'cancel' },
+              { text: 'Buka pengaturan', onPress: openDeviceSettings },
+            ],
           );
         });
       }
