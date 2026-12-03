@@ -132,7 +132,8 @@ function MomentCard({ item, onDelete }: { item: DatingMoment; onDelete: (id: str
           <Text style={styles.commentText}>{comment.body}</Text>
         </View>
         <View style={styles.commentActions}>
-          {!isReply ? <Pressable onPress={() => setReplyTo(comment)} hitSlop={8}><Text style={styles.commentActionText}>Balas</Text></Pressable> : null}
+          {!isReply ? <Pressable accessibilityRole="button" accessibilityLabel={`Balas komentar dari ${comment.author.display_name}`} onPress={() => setReplyTo(comment)} hitSlop={8}><Text style={styles.commentActionText}>Balas</Text></Pressable> : null}
+          {comment.is_own ? <Pressable accessibilityRole="button" accessibilityLabel="Hapus komentar milik saya" disabled={removeComment.isPending} onPress={() => confirmRemoveComment(comment.id)} hitSlop={8}><Text style={styles.deleteCommentText}>Hapus</Text></Pressable> : null}
           <Text style={styles.commentDate}>{formatMomentDate(comment.created_at)}</Text>
         </View>
         {comment.replies?.map((reply) => renderComment(reply, true))}
@@ -553,6 +554,7 @@ const styles = StyleSheet.create({
   commentText: { color: '#514B57', fontSize: 13, lineHeight: 19 },
   commentActions: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 4 },
   commentActionText: { color: '#7652A5', fontSize: 11, fontWeight: '800' },
+  deleteCommentText: { color: '#C34F59', fontSize: 11, fontWeight: '800' },
   commentDate: { color: '#77717D', fontSize: 10 },
   replyingBanner: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#FCEBED', borderRadius: 9, padding: 9 },
   replyingText: { color: '#5D3C8C', fontSize: 11, fontWeight: '700' },
