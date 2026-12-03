@@ -8,7 +8,7 @@ import { formatDateTimeInTimezone, parseLocalDateTime } from '@/src/date-time';
 import { DatePicker } from '@/src/ui/DatePicker';
 import { TimePicker } from '@/src/ui/TimePicker';
 import { removeDatePlanFromDeviceCalendar, syncDatePlanToDeviceCalendar, updateExistingDatePlanCalendarEvent } from '@/src/calendar/date-plan-calendar';
-import { markDatePlanCalendarInactive } from '@/src/calendar/calendar-event';
+import { isCalendarPermissionError, markDatePlanCalendarInactive } from '@/src/calendar/calendar-event';
 
 const options = [
   { id: 'coffee', title: 'Ngopi santai', icon: 'cafe-outline' as const, copy: 'Ngobrol nyaman tanpa terburu-buru.' },
@@ -115,13 +115,19 @@ export default function DatePlannerScreen() {
         ? 'Rencana kencan sudah ditambahkan ke kalender perangkat.'
         : 'Acara kalender untuk rencana ini sudah diperbarui.'
     ),
-    onError: (error) => Alert.alert(
+    onError: (error, plan) => Alert.alert(
       'Kalender belum diperbarui',
       error instanceof Error ? error.message : 'Tidak dapat menyimpan rencana ke kalender perangkat.',
-      [
-        { text: 'Nanti', style: 'cancel' },
-        { text: 'Buka pengaturan', onPress: openDeviceSettings },
-      ],
+      isCalendarPermissionError(error)
+        ? [
+            { text: 'Nanti', style: 'cancel' },
+            { text: 'Buka pengaturan', onPress: openDeviceSettings },
+            { text: 'Coba lagi', onPress: () => calendarSync.mutate(plan) },
+          ]
+        : [
+            { text: 'Tutup', style: 'cancel' },
+            { text: 'Coba lagi', onPress: () => calendarSync.mutate(plan) },
+          ],
     ),
   });
   const respondPlan = useMutation({
@@ -135,14 +141,20 @@ export default function DatePlannerScreen() {
       refreshPlanner();
       if (Platform.OS !== 'web') {
         markDatePlanCalendarInactive(variables.id);
-        void removeDatePlanFromDeviceCalendar(variables.id).catch(() => {
+        void removeDatePlanFromDeviceCalendar(variables.id).catch((error) => {
           Alert.alert(
             variables.action === 'cancel' ? 'Rencana dibatalkan' : 'Rencana ditandai selesai',
-            'Status rencana sudah diperbarui, tetapi acara kalender perangkat belum dapat dihapus. Periksa izin Kalender atau hapus acara tersebut secara manual dari aplikasi Kalender.',
-            [
-              { text: 'Nanti', style: 'cancel' },
-              { text: 'Buka pengaturan', onPress: openDeviceSettings },
-            ],
+            'Status rencana sudah diperbarui, tetapi acara kalender perangkat belum dapat dihapus. ' + (error instanceof Error ? error.message : 'Coba lagi atau hapus acara secara manual dari aplikasi Kalender.'),
+            isCalendarPermissionError(error)
+              ? [
+                  { text: 'Nanti', style: 'cancel' },
+                  { text: 'Buka pengaturan', onPress: openDeviceSettings },
+                  { text: 'Coba lagi', onPress: () => { void removeDatePlanFromDeviceCalendar(variables.id).catch(() => Alert.alert('Penghapusan belum berhasil', 'Acara masih perlu dihapus secara manual dari aplikasi Kalender.')); } },
+                ]
+              : [
+                  { text: 'Tutup', style: 'cancel' },
+                  { text: 'Coba lagi', onPress: () => { void removeDatePlanFromDeviceCalendar(variables.id).catch(() => Alert.alert('Penghapusan belum berhasil', 'Acara masih perlu dihapus secara manual dari aplikasi Kalender.')); } },
+                ],
           );
         });
       }
@@ -163,14 +175,17 @@ export default function DatePlannerScreen() {
               'Acara sebelumnya sudah tidak tersedia. Nexora membuat ulang acara dengan jadwal yang baru disepakati.'
             );
           }
-        }).catch(() => {
+        }).catch((error) => {
           Alert.alert(
             'Jadwal diperbarui',
-            'Perubahan jadwal sudah disepakati, tetapi kalender perangkat belum dapat diperbarui. Periksa izin Kalender, lalu gunakan tombol Tambahkan / perbarui kalender perangkat pada rencana tersebut.',
-            [
-              { text: 'Nanti', style: 'cancel' },
-              { text: 'Buka pengaturan', onPress: openDeviceSettings },
-            ],
+            'Perubahan jadwal sudah disepakati, tetapi kalender perangkat belum dapat diperbarui. ' + (error instanceof Error ? error.message : 'Coba sinkronkan ulang kalender dari kartu rencana.'),
+            isCalendarPermissionError(error)
+              ? [
+                  { text: 'Nanti', style: 'cancel' },
+                  { text: 'Buka pengaturan', onPress: openDeviceSettings },
+                  { text: 'Tutup', style: 'cancel' },
+                ]
+              : [{ text: 'Tutup', style: 'cancel' }],
           );
         });
       }
