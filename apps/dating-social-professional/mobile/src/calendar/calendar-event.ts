@@ -39,6 +39,11 @@ export function buildDatePlanCalendarEvent(
     throw new Error('Judul rencana belum tersedia.');
   }
 
+  const location = plan.location_name.trim();
+  if (!location) {
+    throw new Error('Tempat pertemuan belum tersedia.');
+  }
+
   const notes = [
     plan.notes?.trim() ? 'Catatan: ' + plan.notes.trim() : '',
     'Dibuat dari rencana Nexora Dating.',
@@ -50,7 +55,7 @@ export function buildDatePlanCalendarEvent(
     endDate: new Date(startDate.getTime() + 60 * 60 * 1000),
     timeZone: plan.timezone,
     endTimeZone: plan.timezone,
-    location: plan.location_name.trim(),
+    location,
     notes,
   };
 }
