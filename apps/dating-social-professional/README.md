@@ -111,3 +111,18 @@ Block and unmatch continue to use the server-authoritative safety endpoints.
 The conversation safety action is disabled until conversation details load;
 server errors are surfaced to the user, and successful block/unmatch actions
 invalidate the match list before returning from the conversation.
+
+
+Backend chat safety uses a shared match-row lock for message sends, block, and
+unmatch. Message creation locks the match before the conversation and rechecks
+active account, active match, active conversation, participant membership, and
+block state before persisting the message. Blocking acquires matching rows in a
+stable order before deactivating the match and conversation. This establishes a
+consistent lock order and prevents a message request that starts after a
+committed block/unmatch from writing into the inactive conversation.
+
+Conversation API regression tests cover unread aggregation, marking only
+counterpart messages as read, rejection of message sends after block/unmatch,
+and non-participant access denial. Database-level race behavior still requires
+the PostgreSQL CI job; SQLite/local success alone would not prove row-lock
+semantics.
