@@ -119,6 +119,15 @@ export async function resolveCalendarEventMapping<T>(
   return event;
 }
 
+let calendarCleanupQueueOperation: Promise<unknown> = Promise.resolve();
+
+/** Serialize durable cleanup queue read/modify/write operations in this JS runtime. */
+export function withCalendarCleanupQueueLock<T>(operation: () => Promise<T>): Promise<T> {
+  const pending = calendarCleanupQueueOperation.then(operation, operation);
+  calendarCleanupQueueOperation = pending.then(() => undefined, () => undefined);
+  return pending;
+}
+
 const calendarSyncInFlight = new Map<string, Promise<unknown>>();
 
 /**
