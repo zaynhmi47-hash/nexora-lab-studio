@@ -126,3 +126,20 @@ counterpart messages as read, rejection of message sends after block/unmatch,
 and non-participant access denial. Database-level race behavior still requires
 the PostgreSQL CI job; SQLite/local success alone would not prove row-lock
 semantics.
+
+
+## Moments interactions
+
+The Moments feed exposes approved public posts and the signed-in user's own
+posts, including moderation state for the owner's pending or rejected content.
+Uploads validate declared MIME type, file signature, and size before storage;
+media processing and moderation assessments are queued separately. Automated
+moderation records recommendations only; publication or rejection remains a
+human review decision. Public feed visibility requires approval.
+
+Moment comments and replies carry an explicit `is_own` flag from the API.
+The mobile UI uses that server-owned flag to expose deletion only for comments
+authored by the current user. The backend remains authoritative and returns
+not-found for deletion attempts against another user's comment. Regression
+tests cover ownership serialization, owner deletion, and denial of another
+user's deletion.
