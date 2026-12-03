@@ -3,10 +3,52 @@ import * as Calendar from 'expo-calendar/legacy';
 import { Platform } from 'react-native';
 
 import type { DatingDatePlan } from '@/src/api/provider';
-import { assertDatePlanCalendarActive, buildDatePlanCalendarEvent, CalendarPermissionError, markDatePlanCalendarInactive, persistCalendarEventMapping, resolveCalendarEventMapping, withCalendarSyncLock } from './calendar-event';
+import { assertDatePlanCalendarActive, buildDatePlanCalendarEvent, CalendarPermissionError, markDatePlanCalendarInactive, mergeCalendarCleanupQueue, getTerminalDatePlanIds, processCalendarCleanupQueue, persistCalendarEventMapping, resolveCalendarEventMapping, withCalendarSyncLock } from './calendar-event';
 
 const EVENT_KEY_PREFIX = 'nexora.dating.date-plan-calendar.';
 const INACTIVE_KEY_PREFIX = 'nexora.dating.date-plan-calendar.inactive.';
+const CLEANUP_QUEUE_KEY = 'nexora.dating.date-plan-calendar.cleanup-queue';
+let cleanupQueueOperation: Promise<unknown> = Promise.resolve();
+
+function withCleanupQueueLock<T>(operation: () => Promise<T>): Promise<T> {
+  const pending = cleanupQueueOperation.then(operation, operation);
+  cleanupQueueOperation = pending.then(() => undefined, () => undefined);
+  return pending;
+}
+
+async function readCleanupQueue(): Promise<string[]> {
+  const raw = await SecureStore.getItemAsync(CLEANUP_QUEUE_KEY);
+  if (!raw) return [];
+  const parsed: unknown = JSON.parse(raw);
+  if (!Array.isArray(parsed) || parsed.some((id) => typeof id !== 'string')) {
+    throw new Error('Antrean pembersihan kalender tersimpan dalam format yang tidak valid.');
+  }
+  return [...new Set(parsed)];
+}
+
+async function writeCleanupQueue(ids: string[]): Promise<void> {
+  if (ids.length === 0) {
+    await SecureStore.deleteItemAsync(CLEANUP_QUEUE_KEY);
+    return;
+  }
+  await SecureStore.setItemAsync(CLEANUP_QUEUE_KEY, JSON.stringify(ids));
+}
+
+/** Persist cleanup intent before touching the device calendar, then drain it safely. */
+export function reconcileDatePlanCalendarCleanup(
+  plans: ReadonlyArray<{ id: string; status: string }>,
+): Promise<string[]> {
+  return withCleanupQueueLock(async () => {
+    const pending = mergeCalendarCleanupQueue(await readCleanupQueue(), getTerminalDatePlanIds(plans));
+    await writeCleanupQueue(pending);
+    return processCalendarCleanupQueue(
+      pending,
+      markDatePlanCalendarInactivePersisted,
+      removeDatePlanFromDeviceCalendar,
+      writeCleanupQueue,
+    );
+  });
+}
 
 function inactiveStorageKey(planId: string): string {
   return INACTIVE_KEY_PREFIX + planId;
