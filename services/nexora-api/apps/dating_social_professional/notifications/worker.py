@@ -8,7 +8,10 @@ from apps.identity.models import NexoraUser
 
 from ..models import (
     DatingBlock,
+    DatingConversation,
+    DatingConversationPresence,
     DatingDatePlan,
+    DatingMatch,
     DatingDatePlanReminder,
     DatingNotificationPreference,
     DatingPushDeliveryOutbox,
@@ -36,6 +39,65 @@ def _delivery_is_still_eligible(delivery):
             "date_plan": preferences.date_plan_push_enabled,
         }.get(notification.type, False)
         if not preferences.push_enabled or not category_enabled:
+            return False
+
+    if notification.type == "match":
+        match_id = notification.data.get("match_id")
+        match = (
+            DatingMatch.objects.filter(pk=match_id, active=True)
+            .first()
+            if match_id
+            else None
+        )
+        if (
+            not match
+            or recipient.id not in {match.user_a_id, match.user_b_id}
+            or match.user_a.status != NexoraUser.Status.ACTIVE
+            or match.user_b.status != NexoraUser.Status.ACTIVE
+        ):
+            return False
+        if DatingBlock.objects.filter(
+            Q(blocker_id=match.user_a_id, blocked_id=match.user_b_id)
+            | Q(blocker_id=match.user_b_id, blocked_id=match.user_a_id)
+        ).exists():
+            return False
+
+    if notification.type == "message":
+        conversation_id = notification.data.get("conversation_id")
+        conversation = (
+            DatingConversation.objects.select_related("match").filter(
+                pk=conversation_id,
+                active=True,
+                match__active=True,
+                match__user_a__status=NexoraUser.Status.ACTIVE,
+                match__user_b__status=NexoraUser.Status.ACTIVE,
+            ).first()
+            if conversation_id
+            else None
+        )
+        if (
+            not conversation
+            or recipient.id
+            not in {conversation.match.user_a_id, conversation.match.user_b_id}
+        ):
+            return False
+        if DatingBlock.objects.filter(
+            Q(
+                blocker_id=conversation.match.user_a_id,
+                blocked_id=conversation.match.user_b_id,
+            )
+            | Q(
+                blocker_id=conversation.match.user_b_id,
+                blocked_id=conversation.match.user_a_id,
+            )
+        ).exists():
+            return False
+        if DatingConversationPresence.objects.filter(
+            user_id=recipient.id,
+            conversation_id=conversation.id,
+            active=True,
+            last_seen_at__gte=timezone.now() - timedelta(seconds=60),
+        ).exists():
             return False
 
     if notification.type == "date_plan":
