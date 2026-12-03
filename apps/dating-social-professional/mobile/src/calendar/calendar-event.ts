@@ -112,3 +112,20 @@ export function withCalendarSyncLock<T>(
 
   return pending;
 }
+
+
+const inactiveDatePlanIds = new Set<string>();
+
+/**
+ * Prevent stale async callbacks from recreating an event after the plan has
+ * been cancelled or completed in this app session.
+ */
+export function markDatePlanCalendarInactive(planId: string): void {
+  inactiveDatePlanIds.add(planId);
+}
+
+export function assertDatePlanCalendarActive(planId: string): void {
+  if (inactiveDatePlanIds.has(planId)) {
+    throw new Error('Rencana ini sudah dibatalkan atau diselesaikan. Sinkronisasi kalender tidak dilanjutkan.');
+  }
+}
