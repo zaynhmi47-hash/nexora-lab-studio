@@ -59,3 +59,28 @@ export function buildDatePlanCalendarEvent(
     notes,
   };
 }
+
+
+/**
+ * Persist the local event reference only after creation. If persistence fails,
+ * remove the newly-created event; if cleanup also fails, expose its ID so the
+ * user can find and remove the orphan rather than silently creating duplicates.
+ */
+export async function persistCalendarEventMapping(
+  eventId: string,
+  persist: () => Promise<void>,
+  rollback: () => Promise<void>,
+): Promise<void> {
+  try {
+    await persist();
+  } catch (persistError) {
+    try {
+      await rollback();
+    } catch {
+      throw new Error(
+        `Kalender gagal menyimpan referensi acara dan pembersihan otomatis juga gagal. Hapus acara dengan ID ${eventId} secara manual agar tidak terjadi duplikasi.`,
+      );
+    }
+    throw persistError;
+  }
+}
