@@ -16,6 +16,12 @@ function eventStorageKey(planId: string): string {
   return EVENT_KEY_PREFIX + planId;
 }
 
+function assertAcceptedPlan(plan: DatingDatePlan): void {
+  if (plan.status !== 'accepted') {
+    throw new Error('Hanya rencana kencan yang sudah disepakati bersama yang dapat disinkronkan ke kalender.');
+  }
+}
+
 async function ensureCalendarPermission(): Promise<void> {
   const current = await Calendar.getCalendarPermissionsAsync();
   const permission = current.granted
@@ -38,6 +44,7 @@ export async function syncDatePlanToDeviceCalendar(
     throw new Error('Penambahan ke kalender perangkat tersedia di aplikasi Android dan iOS.');
   }
 
+  assertAcceptedPlan(plan);
   await ensureCalendarPermission();
 
   const calendars = await Calendar.getCalendarsAsync(
@@ -73,7 +80,13 @@ export async function syncDatePlanToDeviceCalendar(
   }
 
   const eventId = await Calendar.createEventAsync(targetCalendar.id, eventDetails);
-  await SecureStore.setItemAsync(storageKey, eventId);
+  try {
+    await SecureStore.setItemAsync(storageKey, eventId);
+  } catch (error) {
+    // Avoid leaving an untracked duplicate event if local ID persistence fails.
+    await Calendar.deleteEventAsync(eventId).catch(() => undefined);
+    throw error;
+  }
   return { action: 'created', eventId };
 }
 
@@ -82,6 +95,7 @@ export async function updateExistingDatePlanCalendarEvent(
   plan: DatingDatePlan
 ): Promise<boolean> {
   if (Platform.OS === 'web') return false;
+  assertAcceptedPlan(plan);
 
   const storageKey = eventStorageKey(plan.id);
   const existingEventId = await SecureStore.getItemAsync(storageKey);
@@ -108,6 +122,8 @@ export async function removeDatePlanFromDeviceCalendar(
   const storageKey = eventStorageKey(planId);
   const existingEventId = await SecureStore.getItemAsync(storageKey);
   if (!existingEventId) return false;
+
+  await ensureCalendarPermission();
 
   try {
     await Calendar.getEventAsync(existingEventId);
