@@ -9,6 +9,8 @@ from django.utils import timezone
 from rest_framework.test import APIClient, APITestCase
 
 from apps.identity.models import NexoraUser
+from .date_reminders import schedule_date_plan_reminders
+from .date_reminder_worker import process_due_date_plan_reminders
 from .models import DatingDatePlan, DatingDatePlanReminder, DatingMatch
 
 
@@ -495,6 +497,86 @@ class DatingDatePlanApiTests(APITestCase):
         self.assertEqual(dispatch.call_count, 2)
 
 
+
+    def test_rescheduling_replaces_all_pending_reminders_with_new_version(self):
+        created = self.client.post(
+            self.collection_url, self.payload(), format="json"
+        )
+        self.assertEqual(created.status_code, 201)
+
+        self.client.force_authenticate(user=self.partner)
+        accepted = self.client.post(
+            f"{self.collection_url}{created.data['id']}/response/",
+            {"decision": "accept"},
+            format="json",
+        )
+        self.assertEqual(accepted.status_code, 200)
+
+        plan = DatingDatePlan.objects.get(pk=created.data["id"])
+        first_version = list(
+            DatingDatePlanReminder.objects.filter(date_plan=plan).order_by("id")
+        )
+        self.assertEqual(len(first_version), 4)
+        self.assertEqual({item.schedule_version for item in first_version}, {1})
+
+        plan.starts_at = timezone.now() + timedelta(days=6)
+        plan.save(update_fields=("starts_at", "updated_at"))
+        created_count = schedule_date_plan_reminders(plan)
+
+        self.assertEqual(created_count, 4)
+        plan.refresh_from_db()
+        self.assertEqual(plan.reminder_version, 2)
+
+        for reminder in first_version:
+            reminder.refresh_from_db()
+            self.assertEqual(
+                reminder.status, DatingDatePlanReminder.Status.CANCELLED
+            )
+
+        replacement = DatingDatePlanReminder.objects.filter(
+            date_plan=plan,
+            schedule_version=2,
+        )
+        self.assertEqual(replacement.count(), 4)
+        self.assertSetEqual(
+            set(replacement.values_list("status", flat=True)),
+            {DatingDatePlanReminder.Status.PENDING},
+        )
+        self.assertEqual(
+            set(replacement.values_list("recipient_id", flat=True)),
+            {self.organizer.id, self.partner.id},
+        )
+
+    @patch(
+        "apps.dating_social_professional.date_reminder_worker."
+        "DatingNotificationService.create_and_dispatch"
+    )
+    def test_reminder_worker_discards_obsolete_schedule_versions(self, dispatch):
+        created = self.client.post(
+            self.collection_url, self.payload(), format="json"
+        )
+        self.assertEqual(created.status_code, 201)
+        plan = DatingDatePlan.objects.get(pk=created.data["id"])
+        plan.status = DatingDatePlan.Status.ACCEPTED
+        plan.save(update_fields=("status", "updated_at"))
+        schedule_date_plan_reminders(plan)
+
+        DatingDatePlanReminder.objects.filter(date_plan=plan).update(
+            schedule_version=0,
+            available_at=timezone.now(),
+        )
+        processed = process_due_date_plan_reminders(limit=4)
+
+        self.assertEqual(processed, 4)
+        self.assertSetEqual(
+            set(
+                DatingDatePlanReminder.objects.filter(date_plan=plan).values_list(
+                    "status", flat=True
+                )
+            ),
+            {DatingDatePlanReminder.Status.CANCELLED},
+        )
+        dispatch.assert_not_called()
 
 class DatingDatePlanConcurrencyTests(TransactionTestCase):
     reset_sequences = True

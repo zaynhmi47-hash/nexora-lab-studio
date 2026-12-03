@@ -54,13 +54,3 @@ export function buildDatePlanCalendarEvent(
     notes,
   };
 }
-
-/**
- * Decide whether a stored calendar event can be updated or must be recreated.
- * Expo Calendar returns null when the event no longer exists.
- */
-export function getCalendarEventRecoveryAction(
-  existingEvent: unknown | null
-): 'update' | 'recreate' {
-  return existingEvent === null ? 'recreate' : 'update';
-}
