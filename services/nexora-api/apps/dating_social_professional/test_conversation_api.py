@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 from django.test import TestCase
 from rest_framework.test import APIClient
 
@@ -5,7 +7,6 @@ from apps.identity.models import NexoraUser
 from .conversation_service import DatingConversationService
 from .models import DatingMatch, DatingMessage
 from .services import DatingSafetyService
-from unittest.mock import patch
 
 
 class DatingConversationApiTests(TestCase):
