@@ -806,6 +806,7 @@ class DatingPushOutboxTests(APITestCase):
     def test_notification_dispatch_persists_outbox_before_worker_run(self, worker):
         from .notifications.service import DatingNotificationService
 
+        self.delivery.delete()
         DatingNotificationService.dispatch(notification_id=self.notification.id)
 
         self.assertTrue(
