@@ -8,7 +8,7 @@ import { formatDateTimeInTimezone, parseLocalDateTime } from '@/src/date-time';
 import { DatePicker } from '@/src/ui/DatePicker';
 import { TimePicker } from '@/src/ui/TimePicker';
 import { markDatePlanCalendarInactivePersisted, removeDatePlanFromDeviceCalendar, syncDatePlanToDeviceCalendar, updateExistingDatePlanCalendarEvent } from '@/src/calendar/date-plan-calendar';
-import { getTerminalDatePlanIds, isCalendarPermissionError } from '@/src/calendar/calendar-event';
+import { isCalendarPermissionError, reconcileTerminalDatePlanCalendars } from '@/src/calendar/calendar-event';
 
 const options = [
   { id: 'coffee', title: 'Ngopi santai', icon: 'cafe-outline' as const, copy: 'Ngobrol nyaman tanpa terburu-buru.' },
@@ -53,6 +53,8 @@ export default function DatePlannerScreen() {
   const [rescheduleNotes, setRescheduleNotes] = useState('');
   const matchesQuery = useQuery({ queryKey: ['dating', 'matches'], queryFn: async () => (await api.getMatches()).items });
   const plansQuery = useQuery({ queryKey: ['dating', 'date-plans'], queryFn: () => api.getDatePlans() });
+  const [calendarCleanupFailures, setCalendarCleanupFailures] = useState<string[]>([]);
+  const [calendarCleanupRetrying, setCalendarCleanupRetrying] = useState(false);
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
@@ -64,14 +66,17 @@ export default function DatePlannerScreen() {
 
   useEffect(() => {
     if (!plansQuery.isSuccess || Platform.OS === 'web') return;
-    const terminalPlanIds = getTerminalDatePlanIds(plansQuery.data.items);
-    terminalPlanIds.forEach((planId) => {
-      // Only the API's current lifecycle status can create a persisted terminal marker.
-      // Failed cleanup is retried after the next successful fetch, including app resume.
-      void markDatePlanCalendarInactivePersisted(planId)
-        .then(() => removeDatePlanFromDeviceCalendar(planId))
-        .catch(() => undefined);
+    let disposed = false;
+    // Only authoritative terminal statuses create markers. Failures remain visible
+    // and can be retried without creating a replacement calendar event.
+    void reconcileTerminalDatePlanCalendars(
+      plansQuery.data.items,
+      markDatePlanCalendarInactivePersisted,
+      removeDatePlanFromDeviceCalendar,
+    ).then((failedIds) => {
+      if (!disposed) setCalendarCleanupFailures(failedIds);
     });
+    return () => { disposed = true; };
   }, [plansQuery.data, plansQuery.isSuccess]);
   const matches = matchesQuery.data ?? [];
   useEffect(() => {
@@ -244,6 +249,20 @@ export default function DatePlannerScreen() {
     setShowPreview(true);
   };
   const planItems = plansQuery.data?.items ?? [];
+  const retryCalendarCleanup = async () => {
+    if (calendarCleanupRetrying || !plansQuery.isSuccess || Platform.OS === 'web') return;
+    setCalendarCleanupRetrying(true);
+    try {
+      const failedIds = await reconcileTerminalDatePlanCalendars(
+        plansQuery.data.items,
+        markDatePlanCalendarInactivePersisted,
+        removeDatePlanFromDeviceCalendar,
+      );
+      setCalendarCleanupFailures(failedIds);
+    } finally {
+      setCalendarCleanupRetrying(false);
+    }
+  };
   const journeyItems = milestonesQuery.data?.items ?? [];
   return <ScrollView style={s.screen} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
     <View style={s.header}><Text style={s.eyebrow}>NEXORA · CONNECTIONS</Text><Text style={s.title}>Make it meaningful.</Text><Text style={s.subtitle}>Rencanakan pertemuan yang terasa natural dan nikmati setiap tahap mengenal seseorang.</Text></View>
@@ -259,6 +278,7 @@ export default function DatePlannerScreen() {
       <View style={s.section}><Text style={s.heading}>Pilih suasana kencan</Text><Text style={s.subheading}>Mulai dari aktivitas yang membuat kalian nyaman.</Text><View style={s.grid}>{options.map((item) => <Pressable key={item.id} accessibilityRole="button" accessibilityState={{ selected: activity === item.id }} onPress={() => { setActivity(item.id); setShowPreview(false); }} style={[s.option, activity === item.id && s.optionActive]}><View style={[s.optionIcon, activity === item.id && s.optionIconActive]}><Ionicons name={item.icon} size={20} color={activity === item.id ? '#FFF' : datingColors.primary} /></View><Text style={s.optionTitle}>{item.title}</Text><Text style={s.optionCopy}>{item.copy}</Text></Pressable>)}</View></View>
       <View style={s.section}><Text style={s.heading}>Detail pertemuan</Text><Text style={s.label}>Tanggal pertemuan</Text><DatePicker value={date} onChange={(v) => { setDate(v); setShowPreview(false); }} label="Kalender tanggal pertemuan" /><Text style={s.label}>Waktu perangkat lokal</Text><TimePicker value={time} onChange={(v) => { setTime(v); setShowPreview(false); }} label="Waktu pertemuan, format 24 jam" /><Text style={[s.fieldHint, date || time ? (!parsedStart || parsedStart.getTime() <= Date.now() ? s.fieldHintError : s.fieldHintValid) : null]}>{dateTimeHint}</Text><Text style={s.label}>Tempat bertemu</Text><TextInput value={place} onChangeText={(v) => { setPlace(v); setShowPreview(false); }} placeholder="Nama tempat atau area publik" placeholderTextColor={datingColors.textSecondary} style={s.input} /><Text style={s.label}>Catatan (opsional)</Text><TextInput value={notes} onChangeText={(v) => { setNotes(v); setShowPreview(false); }} placeholder="Hal yang ingin disiapkan atau dibicarakan…" placeholderTextColor={datingColors.textSecondary} style={[s.input, s.notes]} multiline maxLength={500} /><Pressable onPress={review} style={s.primary}><Ionicons name="eye-outline" size={18} color="#FFF" /><Text style={s.primaryText}>Lihat ringkasan rencana</Text></Pressable></View>
       {showPreview ? <View style={s.section}><Text style={s.heading}>Kirim undangan kencan?</Text><Text style={s.previewTitle}>{selected.title}</Text><Text style={s.previewLine}>◷  {date} · {time}</Text><Text style={s.previewLine}>⌖  {place}</Text>{notes.trim() ? <Text style={s.previewNotes}>{notes}</Text> : null}<Text style={s.notice}>Undangan akan dikirim ke match yang dipilih dan tersimpan di akun.</Text><Pressable accessibilityRole="button" accessibilityLabel="Kirim undangan kencan" accessibilityState={{ disabled: createPlan.isPending, busy: createPlan.isPending }} testID="date-plan-send-invitation" disabled={createPlan.isPending} onPress={submitCreatePlan} style={[s.primary, createPlan.isPending && s.disabled]}><Ionicons name="send-outline" size={17} color="#FFF" /><Text style={s.primaryText}>{createPlan.isPending ? 'Mengirim…' : 'Kirim undangan'}</Text></Pressable></View> : null}
+      {calendarCleanupFailures.length > 0 ? <View style={s.inlinePanel} accessibilityLiveRegion="polite"><Text style={s.subheading}>{calendarCleanupFailures.length} acara kalender belum dapat dibersihkan. Periksa izin Kalender atau koneksi perangkat, lalu coba lagi. Rencana di akun tetap berstatus dibatalkan atau selesai.</Text><Pressable accessibilityRole="button" accessibilityLabel="Coba lagi membersihkan acara kalender yang tertunda" accessibilityState={{ disabled: calendarCleanupRetrying, busy: calendarCleanupRetrying }} testID="date-plan-calendar-cleanup-retry" disabled={calendarCleanupRetrying} onPress={() => { void retryCalendarCleanup(); }} style={[s.secondaryAction, calendarCleanupRetrying && s.disabled]}><Text style={s.declineText}>{calendarCleanupRetrying ? 'Mencoba lagi…' : 'Coba bersihkan kalender lagi'}</Text></Pressable></View> : null}
       <View style={s.section}><View style={s.sectionHeader}><Text style={s.heading}>Rencana bersama</Text><Pressable onPress={() => refreshPlanner()}><Ionicons name="refresh-outline" size={19} color={datingColors.primary} /></Pressable></View>{plansQuery.isLoading ? <Text style={s.subheading}>Memuat rencana…</Text> : plansQuery.isError ? <View style={s.inlinePanel}><Text style={s.subheading}>Rencana belum dapat dimuat. Periksa koneksi lalu coba lagi.</Text><Pressable onPress={() => plansQuery.refetch()} style={s.secondaryAction}><Text style={s.declineText}>Coba lagi</Text></Pressable></View> : planItems.length === 0 ? <Text style={s.subheading}>Belum ada rencana kencan. Rencana yang dikirim atau diterima akan muncul di sini.</Text> : planItems.map((plan) => <View key={plan.id} style={s.planCard}><Text style={s.planTitle}>{plan.title}</Text><Text style={s.previewLine}>{formatDateTimeInTimezone(plan.starts_at, plan.timezone)} · {plan.timezone}</Text><Text style={s.previewLine}>{plan.location_name}</Text>{plan.notes ? <Text style={s.previewNotes}>{plan.notes}</Text> : null}<View style={s.statusPill}><Text style={s.statusPillText}>{planStatusLabels[plan.status] ?? 'Status diperbarui'}</Text></View>{plan.can_respond && plan.status === 'proposed' ? <View style={s.responseRow}><Pressable accessibilityRole="button" accessibilityLabel={'Terima undangan ' + plan.title} accessibilityState={{ disabled: respondPlan.isPending && respondPlan.variables?.id === plan.id, busy: respondPlan.isPending && respondPlan.variables?.id === plan.id }} testID={'date-plan-accept-' + plan.id} disabled={respondPlan.isPending && respondPlan.variables?.id === plan.id} onPress={() => respondPlan.mutate({ id: plan.id, decision: 'accept' })} style={s.acceptButton}><Text style={s.primaryText}>Terima</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel={'Tolak undangan ' + plan.title} accessibilityState={{ disabled: respondPlan.isPending && respondPlan.variables?.id === plan.id, busy: respondPlan.isPending && respondPlan.variables?.id === plan.id }} testID={'date-plan-decline-' + plan.id} disabled={respondPlan.isPending && respondPlan.variables?.id === plan.id} onPress={() => respondPlan.mutate({ id: plan.id, decision: 'decline' })} style={s.declineButton}><Text style={s.declineText}>Tolak</Text></Pressable></View> : null}
         {plan.status === 'accepted' && Platform.OS !== 'web' ? <Pressable accessibilityRole="button" accessibilityLabel={`Tambahkan atau perbarui kalender untuk ${plan.title}`} disabled={calendarSync.isPending && calendarSync.variables?.id === plan.id} onPress={() => calendarSync.mutate(plan)} style={[s.secondaryAction, calendarSync.isPending && calendarSync.variables?.id === plan.id && s.disabled]}><Text style={s.declineText}>{calendarSync.isPending && calendarSync.variables?.id === plan.id ? 'Menyimpan ke kalender…' : 'Tambahkan / perbarui kalender perangkat'}</Text></Pressable> : null}
         {plan.status === 'accepted' && Platform.OS !== 'web' ? <Text style={s.notice}>Acara kalender dibuat selama 1 jam. Durasi dapat diubah langsung di aplikasi Kalender.</Text> : null}
