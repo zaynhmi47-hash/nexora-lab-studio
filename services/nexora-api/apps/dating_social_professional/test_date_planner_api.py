@@ -582,8 +582,7 @@ class DatingDatePlanApiTests(APITestCase):
 
     @patch(
         "apps.dating_social_professional.date_reminder_worker."
-        "DatingNotificationService.create_and_dispatch",
-        side_effect=RuntimeError("temporary notification store failure"),
+        "DatingNotificationService.create_and_dispatch"
     )
     def test_reminder_worker_retries_then_marks_exhausted_delivery_failed(
         self, dispatch
@@ -593,12 +592,13 @@ class DatingDatePlanApiTests(APITestCase):
         )
         self.assertEqual(created.status_code, 201)
         dispatch.reset_mock()
+        dispatch.side_effect = RuntimeError("temporary notification store failure")
         plan = DatingDatePlan.objects.get(pk=created.data["id"])
         plan.status = DatingDatePlan.Status.ACCEPTED
         plan.save(update_fields=("status", "updated_at"))
         schedule_date_plan_reminders(plan)
         reminder = DatingDatePlanReminder.objects.filter(date_plan=plan).first()
-        DatingDatePlanReminder.objects.filter(date_plan=plan).update(
+        DatingDatePlanReminder.objects.filter(pk=reminder.pk).update(
             available_at=timezone.now()
         )
 
