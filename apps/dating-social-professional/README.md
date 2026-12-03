@@ -9,10 +9,10 @@ The product is implemented as a modular domain and is intended to remain service
 
 ## Date Planner device calendar
 
-Accepted Date Plans can be synchronized to the device calendar. Concurrent sync
-requests for the same plan are coalesced into one operation to avoid duplicate
-events; different plans can synchronize independently. A settled operation
-releases its per-plan lock so users can retry after a failure.
+Accepted Date Plans can be synchronized to the device calendar. Concurrent
+calendar mutations for the same plan are serialized to avoid duplicate events
+and conflicting updates; different plans can synchronize independently. A
+settled operation releases its per-plan lock so users can retry after a failure.
 
 
 Calendar mutations for the same plan are serialized in a per-plan queue. This
@@ -32,8 +32,9 @@ plans.
 
 Calendar permission recovery: when device-calendar access is denied or revoked,
 Date Planner keeps the stored event mapping and reports that calendar cleanup or
-sync is incomplete. The affected alert offers a direct route to device settings;
-users can grant access and retry without creating a replacement event blindly.
-If settings cannot be opened by the operating system, the UI provides manual
-instructions. SecureStore and unexpected Calendar API errors remain visible and
-are not treated as proof that a saved event was deleted.
+sync is incomplete. Permission failures use a distinct error code, so the UI only
+offers device settings for permission problems; SecureStore and unexpected
+Calendar API failures instead offer a retry without incorrectly directing users
+to permission settings. A missing event is treated as a stale mapping only when
+the Calendar API confirms that the event no longer exists. Storage/provider
+errors are never treated as proof that a saved event was deleted.
