@@ -17,6 +17,7 @@ export default function NotificationSettingsScreen() {
   const client = useQueryClient();
   const query = useQuery({ queryKey: ['dating', 'notification-preferences'], queryFn: () => api.getNotificationPreferences() });
   const [preferences, setPreferences] = useState<DatingNotificationPreferences | null>(null);
+  const [failedPayload, setFailedPayload] = useState<Partial<DatingNotificationPreferences> | null>(null);
 
   useEffect(() => {
     if (query.data) setPreferences(query.data);
@@ -25,10 +26,12 @@ export default function NotificationSettingsScreen() {
   const save = useMutation({
     mutationFn: (payload: Partial<DatingNotificationPreferences>) => api.updateNotificationPreferences(payload),
     onSuccess: (next) => {
+      setFailedPayload(null);
       setPreferences(next);
       client.setQueryData(['dating', 'notification-preferences'], next);
     },
-    onError: () => {
+    onError: (_error, payload) => {
+      setFailedPayload(payload);
       if (query.data) setPreferences(query.data);
     },
   });
@@ -37,6 +40,7 @@ export default function NotificationSettingsScreen() {
     if (!preferences) return;
     const value = !preferences[key];
     setPreferences({ ...preferences, [key]: value });
+    setFailedPayload(null);
     save.mutate({ [key]: value });
   };
 
@@ -55,7 +59,19 @@ export default function NotificationSettingsScreen() {
           </Pressable>
         </View>
       ) : null}
-      {save.isError ? <Text accessibilityRole="alert" style={styles.error}>Could not save this setting. Your previous preferences have been restored.</Text> : null}
+      {save.isError ? (
+        <View style={styles.errorPanel}>
+          <Text accessibilityRole="alert" style={styles.error}>Could not save this setting. Your previous preferences have been restored.</Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => failedPayload && save.mutate(failedPayload)}
+            disabled={!failedPayload || save.isPending || query.isFetching}
+            style={styles.retry}
+          >
+            <Text style={styles.retryText}>Retry save</Text>
+          </Pressable>
+        </View>
+      ) : null}
       {save.isPending ? <Text accessibilityLiveRegion="polite" style={styles.saving}>Saving preference…</Text> : null}
       {preferences ? options.map((option) => (
         <View key={option.key} style={styles.row}>
@@ -64,6 +80,7 @@ export default function NotificationSettingsScreen() {
             <Text style={styles.description}>{option.description}</Text>
           </View>
           <Switch
+            accessibilityRole="switch"
             accessibilityLabel={option.title}
             accessibilityHint={option.description}
             value={preferences[option.key]}
