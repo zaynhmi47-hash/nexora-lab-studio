@@ -91,7 +91,7 @@ export function syncDatePlanToDeviceCalendar(
 }
 
 
-export async function updateExistingDatePlanCalendarEvent(
+async function performExistingDatePlanCalendarEventUpdate(
   plan: DatingDatePlan
 ): Promise<'updated' | 'missing' | 'stale'> {
   if (Platform.OS === 'web') return 'missing';
@@ -115,7 +115,14 @@ export async function updateExistingDatePlanCalendarEvent(
   return 'updated';
 }
 
-export async function removeDatePlanFromDeviceCalendar(
+export function updateExistingDatePlanCalendarEvent(
+  plan: DatingDatePlan
+): Promise<'updated' | 'missing' | 'stale'> {
+  return withCalendarSyncLock(plan.id, () => performExistingDatePlanCalendarEventUpdate(plan));
+}
+
+
+async function performDatePlanCalendarRemoval(
   planId: string
 ): Promise<boolean> {
   if (Platform.OS === 'web') return false;
@@ -135,4 +142,11 @@ export async function removeDatePlanFromDeviceCalendar(
   await Calendar.deleteEventAsync(existingEventId);
   await SecureStore.deleteItemAsync(storageKey);
   return true;
+}
+
+
+export function removeDatePlanFromDeviceCalendar(
+  planId: string
+): Promise<boolean> {
+  return withCalendarSyncLock(planId, () => performDatePlanCalendarRemoval(planId));
 }
