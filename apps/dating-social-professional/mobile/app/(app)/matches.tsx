@@ -9,6 +9,7 @@ export default function MatchesScreen() {
   const { data, isLoading, isFetching, refetch } = useQuery({
     queryKey: ['dating', 'matches'],
     queryFn: () => api.getMatches(),
+    refetchInterval: 5_000,
   });
 
   type MatchItem = NonNullable<typeof data>['items'][number];
@@ -53,7 +54,8 @@ export default function MatchesScreen() {
       </Pressable>
 
       {isLoading ? <View style={styles.stateCard}><Text style={styles.stateTitle}>Menemukan koneksimu…</Text><Text style={styles.stateText}>Sebentar, kami sedang memuat daftar match.</Text></View> : null}
-      {!isLoading && !data?.items.length ? (
+      {!isLoading && !data && <View style={styles.stateCard}><Text style={styles.stateTitle}>Daftar match belum dapat dimuat</Text><Text style={styles.stateText}>Periksa koneksi lalu coba lagi.</Text><Pressable accessibilityRole="button" onPress={() => void refetch()} style={styles.primaryButton}><Text style={styles.primaryButtonText}>Coba lagi</Text></Pressable></View>}
+      {!isLoading && data && !data.items.length ? (
         <View style={styles.emptyCard}>
           <View style={styles.emptyIcon}><Text style={styles.emptyHeart}>♡</Text></View>
           <Text style={styles.emptyTitle}>Cerita baru dimulai di Discover</Text>
