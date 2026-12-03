@@ -18,7 +18,6 @@ from infrastructure.common.types import ObjectReference
 from infrastructure.firebase.registry import FirebaseProviderRegistry
 
 from .assets import NexverseUploadSession
-from .asset_processing import AssetValidationError, inspect_asset
 from .models import NexverseAssetProcessingJob, NexverseWork
 
 
