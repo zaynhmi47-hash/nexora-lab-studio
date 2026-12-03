@@ -3,19 +3,11 @@ import * as Calendar from 'expo-calendar/legacy';
 import { Platform } from 'react-native';
 
 import type { DatingDatePlan } from '@/src/api/provider';
-import { assertDatePlanCalendarActive, buildDatePlanCalendarEvent, CalendarPermissionError, markDatePlanCalendarInactive, mergeCalendarCleanupQueue, getTerminalDatePlanIds, processCalendarCleanupQueue, persistCalendarEventMapping, resolveCalendarEventMapping, withCalendarSyncLock } from './calendar-event';
+import { assertDatePlanCalendarActive, buildDatePlanCalendarEvent, CalendarPermissionError, markDatePlanCalendarInactive, mergeCalendarCleanupQueue, getTerminalDatePlanIds, processCalendarCleanupQueue, persistCalendarEventMapping, resolveCalendarEventMapping, withCalendarSyncLock, withCalendarCleanupQueueLock } from './calendar-event';
 
 const EVENT_KEY_PREFIX = 'nexora.dating.date-plan-calendar.';
 const INACTIVE_KEY_PREFIX = 'nexora.dating.date-plan-calendar.inactive.';
 const CLEANUP_QUEUE_KEY = 'nexora.dating.date-plan-calendar.cleanup-queue';
-let cleanupQueueOperation: Promise<unknown> = Promise.resolve();
-
-function withCleanupQueueLock<T>(operation: () => Promise<T>): Promise<T> {
-  const pending = cleanupQueueOperation.then(operation, operation);
-  cleanupQueueOperation = pending.then(() => undefined, () => undefined);
-  return pending;
-}
-
 async function readCleanupQueue(): Promise<string[]> {
   const raw = await SecureStore.getItemAsync(CLEANUP_QUEUE_KEY);
   if (!raw) return [];
@@ -48,7 +40,7 @@ async function drainPersistedCalendarCleanupQueue(pending: string[]): Promise<st
 export function reconcileDatePlanCalendarCleanup(
   plans: ReadonlyArray<{ id: string; status: string }>,
 ): Promise<string[]> {
-  return withCleanupQueueLock(async () => {
+  return withCalendarCleanupQueueLock(async () => {
     const pending = mergeCalendarCleanupQueue(await readCleanupQueue(), getTerminalDatePlanIds(plans));
     await writeCleanupQueue(pending);
     return drainPersistedCalendarCleanupQueue(pending);
@@ -61,7 +53,7 @@ export function reconcileDatePlanCalendarCleanup(
  */
 export function enqueueDatePlanCalendarCleanup(planId: string): Promise<string[]> {
   markDatePlanCalendarInactive(planId);
-  return withCleanupQueueLock(async () => {
+  return withCalendarCleanupQueueLock(async () => {
     const pending = mergeCalendarCleanupQueue(await readCleanupQueue(), [planId]);
     await writeCleanupQueue(pending);
     await markDatePlanCalendarInactivePersisted(planId);
