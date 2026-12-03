@@ -53,3 +53,6 @@ cleanup failure.
 ## Date Planner lifecycle reconciliation
 
 When the Date Planner screen is open, returning the app to the foreground invalidates the cached Date Plan query and fetches the server's current lifecycle state. The app uses only server-confirmed `cancelled` or `completed` statuses to persist terminal SecureStore markers and retry removal of linked device-calendar events. This recovers cleanup after the app was suspended or closed before local cleanup finished. Proposed, accepted, and declined plans never create terminal markers. The app does not clear an existing terminal marker based only on missing or stale cached data; terminal lifecycle state remains guarded against stale calendar callbacks. Cleanup failures are retried after a later successful Date Plan refresh or app resume.
+
+
+Calendar cleanup recovery: foreground reconciliation processes terminal plans independently. If writing the terminal marker or deleting the device event fails (including revoked calendar permission), the plan ID remains in a visible retry list in Date Planner. Retrying repeats only marker persistence and removal; it never creates a calendar event. A failed marker write prevents removal from starting, preserving the safety guard. Successful items are cleared from the retry list while other failed items remain available for another attempt.
