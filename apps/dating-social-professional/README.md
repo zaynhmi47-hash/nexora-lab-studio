@@ -27,7 +27,12 @@ current app session, its ID is marked inactive before device-calendar cleanup
 is queued. Any stale, not-yet-started sync or reschedule callback for that plan
 is rejected, preventing it from recreating an event after lifecycle cleanup.
 The guard is scoped to that plan and does not block calendar work for other
-plans.
+plans. The terminal marker is also persisted in SecureStore and checked before
+sync or reschedule updates, so the guard survives ordinary app restarts. The
+in-memory guard is applied before persistence to block callbacks immediately;
+if SecureStore persistence itself fails, the current session remains blocked,
+but restart protection cannot be guaranteed until the marker is successfully
+written.
 
 
 Calendar permission recovery: when device-calendar access is denied or revoked,
