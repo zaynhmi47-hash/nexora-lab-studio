@@ -462,7 +462,7 @@ test('retains cleanup IDs when permission or SecureStore queue persistence fails
     },
     async (remaining) => {
       persistAttempts.push([...remaining]);
-      if (remaining.length === 0) throw new Error('SecureStore write failed');
+      if (remaining.includes('plan-permission')) throw new Error('SecureStore write failed');
     },
   );
 
