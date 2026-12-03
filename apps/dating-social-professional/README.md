@@ -36,5 +36,7 @@ sync is incomplete. Permission failures use a distinct error code, so the UI onl
 offers device settings for permission problems; SecureStore and unexpected
 Calendar API failures instead offer a retry without incorrectly directing users
 to permission settings. A missing event is treated as a stale mapping only when
-the Calendar API confirms that the event no longer exists. Storage/provider
-errors are never treated as proof that a saved event was deleted.
+the Calendar API confirms that the event no longer exists. A transient Calendar
+lookup error propagates without clearing SecureStore, preventing a false stale
+result from creating a duplicate event. Regression tests cover both confirmed
+absence and provider lookup failure.
