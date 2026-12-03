@@ -20,3 +20,11 @@ covers creation/sync, reschedule updates, and event removal so lifecycle
 operations cannot race each other; different plans remain independent. Failed
 operations do not block later retries, and the per-plan queue is released when
 all pending operations settle.
+
+
+Calendar lifecycle safety: when a Date Plan is cancelled or completed in the
+current app session, its ID is marked inactive before device-calendar cleanup
+is queued. Any stale, not-yet-started sync or reschedule callback for that plan
+is rejected, preventing it from recreating an event after lifecycle cleanup.
+The guard is scoped to that plan and does not block calendar work for other
+plans.
