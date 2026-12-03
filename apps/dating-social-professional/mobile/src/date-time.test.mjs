@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { formatDateTimeInTimezone, parseLocalDateTime } from './date-time.ts';
-import { buildDatePlanCalendarEvent } from './calendar/calendar-event.ts';
+import { buildDatePlanCalendarEvent, getCalendarEventRecoveryAction } from './calendar/calendar-event.ts';
 
 test('parses a valid future-format local date and time', () => {
   const parsed = parseLocalDateTime('2026-12-25', '16:30');
@@ -117,4 +117,12 @@ test('falls back safely when a saved timezone is invalid', () => {
 
   assert.match(formatted, /UTC/);
   assert.match(formatted, /2026-12-25T08:30:00\.000Z/);
+});
+
+test('recreates a calendar event when its stored device event was deleted', () => {
+  assert.equal(getCalendarEventRecoveryAction(null), 'recreate');
+});
+
+test('updates a calendar event when its stored device event still exists', () => {
+  assert.equal(getCalendarEventRecoveryAction({ id: 'device-event-123' }), 'update');
 });
