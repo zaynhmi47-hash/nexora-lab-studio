@@ -6,6 +6,7 @@ on:
       - "services/nexora-api/apps/dating_social_professional/**"
       - "services/nexora-api/config/**"
       - "services/nexora-api/requirements/**"
+      - "apps/dating-social-professional/mobile/**"
       - ".github/workflows/day-date-ci.yml"
   push:
     branches:
@@ -14,6 +15,7 @@ on:
       - "services/nexora-api/apps/dating_social_professional/**"
       - "services/nexora-api/config/**"
       - "services/nexora-api/requirements/**"
+      - "apps/dating-social-professional/mobile/**"
       - ".github/workflows/day-date-ci.yml"
 
 permissions:
@@ -124,3 +126,30 @@ jobs:
           ALLOWED_HOSTS: localhost,127.0.0.1
           DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/nexora_test
         run: pytest apps/dating_social_professional/test_date_planner_api.py -q
+
+  date-planner-mobile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.15.0
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Dating mobile typecheck
+        run: pnpm --filter "@nexora/dating-social-professional-mobile" typecheck
+
+      - name: Date Planner mobile unit tests
+        run: node --test apps/dating-social-professional/mobile/src/date-time.test.mjs
