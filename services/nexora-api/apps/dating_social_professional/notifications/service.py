@@ -7,8 +7,6 @@ from django.utils import timezone
 from apps.identity.models import NexoraUser
 
 from ..models import DatingBlock, DatingConversation, DatingConversationPresence, DatingMatch, DatingNotification, DatingNotificationPreference, DatingPushDeliveryOutbox, DatingPushToken
-from .expo import ExpoPushProvider
-from .ports import PushMessage
 
 
 class DatingNotificationService:
