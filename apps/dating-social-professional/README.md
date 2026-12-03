@@ -63,3 +63,13 @@ The cleanup queue lock serializes read/modify/write operations within the active
 Lifecycle-triggered cleanup uses the same durable queue immediately after the backend confirms cancellation or completion. The app first applies an in-memory inactive guard, then persists the plan ID in the SecureStore cleanup queue before attempting device-event deletion. It persists the terminal marker and drains the queue only after the intent is durable. If queue or marker persistence fails, deletion does not begin and the ID remains visible for retry; the next successful server reconciliation can also re-enqueue a terminal plan. This closes the gap where a lifecycle mutation could succeed but the app could close before the next Date Plan refresh populated the cleanup queue.
 
 Durable calendar cleanup queue: terminal Date Plan IDs are merged into a deduplicated SecureStore queue before device-calendar deletion begins. Each ID remains queued if permission is revoked, event lookup/deletion fails, or queue persistence fails. Successfully removed events are dequeued only after the updated queue is persisted. The queue is independent of the current Date Plan API response, so cleanup can still be retried after a match becomes unavailable or a terminal plan is no longer returned by the active-match listing. Queue operations are serialized within the app process; event removal remains idempotent when a prior deletion succeeded but its queue update did not.
+
+## Discovery pagination and recovery
+
+The mobile Discovery screen advances past the final profile on the current page
+before waiting for the next cursor page. If that request fails, the acted-on
+profile is not presented again as an actionable card; the screen exposes a
+retry action and resumes at the next page after a successful retry. Initial
+discovery failures are shown separately from a genuinely exhausted candidate
+list. The API remains authoritative for candidate eligibility, ranking,
+cursor validation, and swipe/match creation.
