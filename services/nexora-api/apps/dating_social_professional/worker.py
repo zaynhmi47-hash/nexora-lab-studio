@@ -84,6 +84,39 @@ def process_pending_media_jobs(*, limit=20, max_attempts=5):
     return completed
 
 
+
+def retry_failed_media_jobs(*, limit=100):
+    """Requeue a bounded number of failed thumbnail jobs for operator recovery."""
+    limit = max(1, min(int(limit), 500))
+    now = timezone.now()
+    retried = 0
+
+    with transaction.atomic():
+        jobs = list(
+            DatingMomentMediaJob.objects.select_for_update(skip_locked=True)
+            .filter(
+                status=DatingMomentMediaJob.Status.FAILED,
+                deleted_at__isnull=True,
+                moment__deleted_at__isnull=True,
+            )
+            .order_by("updated_at", "created_at")[:limit]
+        )
+        for job in jobs:
+            job.status = DatingMomentMediaJob.Status.QUEUED
+            job.attempts = 0
+            job.available_at = now
+            job.locked_at = None
+            job.completed_at = None
+            job.last_error = ""
+            job.save(update_fields=[
+                "status", "attempts", "available_at", "locked_at",
+                "completed_at", "last_error", "updated_at",
+            ])
+            retried += 1
+
+    return retried
+
+
 def process_pending_media_cleanup_jobs(*, limit=20, max_attempts=8):
     """Retry at-least-once object deletion; storage deletes must be idempotent."""
     limit = max(1, min(int(limit), 500))
