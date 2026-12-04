@@ -43,6 +43,7 @@ export type DatingMessage = { id: string; senderId: string; body: string; create
 export type DatingNotification = { id: string; type: string; title: string; body: string; data: Record<string, unknown>; createdAt: string; readAt: string | null };
 export type DatingProfileMedia = { id: string; url: string; mediaType: 'image'; sortOrder: number; isPrimary: boolean };
 export type DatingNotificationPreferences = { push_enabled: boolean; match_push_enabled: boolean; message_push_enabled: boolean; safety_push_enabled: boolean; date_plan_push_enabled: boolean };
+export type DatingAccountSecurity = { account_status: string; risk_level: 'low' | 'medium' | 'high' | 'critical'; risk_profile_updated_at: string | null; security_events: Array<{ type: string; created_at: string }> };
 type WireProfile = { id: string; display_name: string; birth_date: string | null; age: number | null; bio: string; photo_url: string | null; relationship_intent: string; discovery_enabled?: boolean; preferred_min_age: number; preferred_max_age: number; interests?: string[]; education?: string; occupation?: string; location_city?: string; location_country?: string; max_distance_km?: number; profile_completion?: number; compatibility_score?: number; distance_km?: number | null; shared_interests?: string[] };
 
 const mapProfile = (item: WireProfile): DiscoveryProfile => ({ id: item.id, displayName: item.display_name, age: item.age, birthDate: item.birth_date, bio: item.bio, photoUrl: item.photo_url, relationshipIntent: item.relationship_intent, interests: item.interests ?? [], education: item.education ?? "", occupation: item.occupation ?? "", locationCity: item.location_city ?? "", locationCountry: item.location_country ?? "", maxDistanceKm: item.max_distance_km ?? 100, profileCompletion: item.profile_completion ?? 0, compatibilityScore: item.compatibility_score ?? 0, distanceKm: item.distance_km ?? null, sharedInterests: item.shared_interests ?? [] });
@@ -160,6 +161,7 @@ class DatingApi {
     return this.request<{ status: 'accepted'; matched: boolean; match_id: string | null }>('/api/v1/dating/swipes/', { method: 'POST', body: JSON.stringify({ target_profile_id: profileId, action }) });
   }
   getMatches() { return this.request<{ items: Array<{ id: string; userA: string; userB: string; matchedAt: string; counterpart: WireProfile | null; conversationId: string | null; lastMessage: { body: string; createdAt: string; senderId: string } | null; unreadCount: number }> }>('/api/v1/dating/matches/').then((result) => ({ items: result.items.map((item) => ({ ...item, counterpart: item.counterpart ? mapProfile(item.counterpart) : null })) })); }
+  getAccountSecurity() { return this.request<DatingAccountSecurity>('/api/v1/dating/account/security/'); }
   getNotifications() { return this.request<{ items: DatingNotification[]; unreadCount: number }>('/api/v1/dating/notifications/'); }
   markNotificationsRead() { return this.request<{ status: 'read' }>('/api/v1/dating/notifications/', { method: 'POST' }); }
   getNotificationPreferences() { return this.request<DatingNotificationPreferences>('/api/v1/dating/notification-preferences/'); }
