@@ -192,3 +192,38 @@ class DatingMomentMediaCleanupTests(TestCase):
         self.assertEqual(job.attempts, 2)
         self.assertIsNotNone(job.locked_at)
         self.assertIsNone(job.completed_at)
+
+
+    def test_status_command_reports_both_queues_and_overdue_jobs(self):
+        from datetime import timedelta
+        from django.core.management import call_command
+        from django.utils import timezone
+        from io import StringIO
+
+        DatingMomentMediaJob.objects.create(
+            moment=self.moment,
+            status=DatingMomentMediaJob.Status.QUEUED,
+            available_at=timezone.now() - timedelta(minutes=1),
+        )
+        DatingMomentMediaCleanupJob.objects.create(
+            source_moment_id=self.moment.id,
+            object_namespace="dating/moments",
+            object_key="user/status-pending.jpg",
+            status=DatingMomentMediaCleanupJob.Status.PENDING,
+            available_at=timezone.now() - timedelta(minutes=1),
+        )
+        DatingMomentMediaCleanupJob.objects.create(
+            source_moment_id=self.moment.id,
+            object_namespace="dating/moments",
+            object_key="user/status-failed.jpg",
+            status=DatingMomentMediaCleanupJob.Status.FAILED,
+        )
+
+        output = StringIO()
+        call_command("run_moment_media_worker", status=True, stdout=output)
+        report = output.getvalue()
+
+        self.assertIn("thumbnail:", report)
+        self.assertIn("cleanup:", report)
+        self.assertIn("ready=1", report)
+        self.assertIn("failed=1", report)
