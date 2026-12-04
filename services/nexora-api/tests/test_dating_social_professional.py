@@ -2,8 +2,8 @@ import datetime
 
 import pytest
 
-from apps.dating_social_professional.models import DatingProfile, DatingSwipe
-from apps.dating_social_professional.services import DatingSwipeService
+from apps.dating_social_professional.models import DatingBlock, DatingProfile, DatingSwipe
+from apps.dating_social_professional.services import DatingSwipeService, ranked_discovery_for
 from apps.identity.models import NexoraUser
 
 
@@ -82,3 +82,79 @@ def test_block_can_be_listed_and_removed_without_reactivating_old_match():
     assert match.active is False
 
     assert DatingSafetyService.unblock(actor=actor, target_id=target.id) is False
+
+
+@pytest.mark.django_db
+def test_discovery_excludes_profiles_already_swiped_blocked_or_disabled():
+    actor = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="Actor")
+    DatingProfile.objects.create(
+        user=actor,
+        display_name="Actor",
+        birth_date=datetime.date(1995, 6, 1),
+    )
+
+    def make_profile(name, *, discovery_enabled=True):
+        user = NexoraUser.objects.create(
+            status=NexoraUser.Status.ACTIVE,
+            display_name=name,
+        )
+        profile = DatingProfile.objects.create(
+            user=user,
+            display_name=name,
+            birth_date=datetime.date(1998, 6, 1),
+            discovery_enabled=discovery_enabled,
+        )
+        return user, profile
+
+    eligible_user, eligible = make_profile("Eligible")
+    _, already_swiped = make_profile("Already swiped")
+    blocked_user, blocked = make_profile("Blocked")
+    _, disabled = make_profile("Disabled", discovery_enabled=False)
+
+    DatingSwipe.objects.create(
+        actor=actor,
+        target=already_swiped,
+        action=DatingSwipe.Action.PASS,
+    )
+    DatingBlock.objects.create(blocker=actor, blocked=blocked_user)
+
+    ranked = ranked_discovery_for(actor)
+
+    assert [profile.id for _, profile in ranked] == [eligible.id]
+    assert eligible_user.status == NexoraUser.Status.ACTIVE
+    assert disabled.id not in {profile.id for _, profile in ranked}
+
+
+@pytest.mark.django_db
+def test_discovery_enforces_both_participants_age_preferences():
+    actor = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="Actor")
+    DatingProfile.objects.create(
+        user=actor,
+        display_name="Actor",
+        birth_date=datetime.date(1995, 6, 1),
+        preferred_min_age=25,
+        preferred_max_age=35,
+    )
+
+    def make_profile(name, birth_date, minimum=18, maximum=99):
+        user = NexoraUser.objects.create(
+            status=NexoraUser.Status.ACTIVE,
+            display_name=name,
+        )
+        return DatingProfile.objects.create(
+            user=user,
+            display_name=name,
+            birth_date=birth_date,
+            preferred_min_age=minimum,
+            preferred_max_age=maximum,
+        )
+
+    mutual_fit = make_profile("Mutual fit", datetime.date(1998, 6, 1), 25, 40)
+    outside_actor_range = make_profile("Outside actor range", datetime.date(1980, 6, 1))
+    excludes_actor = make_profile("Excludes actor", datetime.date(1998, 6, 1), 18, 24)
+
+    ranked_ids = {profile.id for _, profile in ranked_discovery_for(actor)}
+
+    assert mutual_fit.id in ranked_ids
+    assert outside_actor_range.id not in ranked_ids
+    assert excludes_actor.id not in ranked_ids
