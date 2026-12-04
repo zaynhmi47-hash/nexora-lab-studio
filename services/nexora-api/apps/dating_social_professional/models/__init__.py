@@ -3,7 +3,7 @@ from .date_planner import DatingDatePlan, DatingDatePlanReminder, DatingRelation
 from .conversation import DatingConversation, DatingMessage
 from .match import DatingMatch
 from .moments import DatingMoment
-from .media_processing import DatingMomentMediaJob
+from .media_processing import DatingMomentMediaJob, DatingMomentMediaCleanupJob
 from .moderation import DatingMomentModerationJob
 from .interactions import DatingMomentComment, DatingMomentReaction
 from .notification import DatingNotification
@@ -13,4 +13,4 @@ from .preferences import DatingConversationPresence, DatingNotificationPreferenc
 from .safety import DatingBlock, DatingModerationAppeal, DatingReport, DatingSafetyAuditEvent
 from .swipe import DatingSwipe
 
-__all__ = ["DatingAccountRiskProfile", "DatingAccountSecurityEvent", "DatingDatePlan", "DatingDatePlanReminder", "DatingRelationshipMilestone", "DatingBlock", "DatingModerationAppeal", "DatingSafetyAuditEvent", "DatingMoment", "DatingMomentMediaJob", "DatingMomentModerationJob", "DatingMomentComment", "DatingMomentReaction", "DatingConversation", "DatingConversationPresence", "DatingMatch", "DatingMessage", "DatingNotification", "DatingNotificationPreference", "DatingProfile", "DatingProfileMedia", "DatingPushToken", "DatingPushDeliveryOutbox", "DatingReport", "DatingSwipe"]
+__all__ = ["DatingAccountRiskProfile", "DatingAccountSecurityEvent", "DatingDatePlan", "DatingDatePlanReminder", "DatingRelationshipMilestone", "DatingBlock", "DatingModerationAppeal", "DatingSafetyAuditEvent", "DatingMoment", "DatingMomentMediaJob", "DatingMomentMediaCleanupJob", "DatingMomentModerationJob", "DatingMomentComment", "DatingMomentReaction", "DatingConversation", "DatingConversationPresence", "DatingMatch", "DatingMessage", "DatingNotification", "DatingNotificationPreference", "DatingProfile", "DatingProfileMedia", "DatingPushToken", "DatingPushDeliveryOutbox", "DatingReport", "DatingSwipe"]
