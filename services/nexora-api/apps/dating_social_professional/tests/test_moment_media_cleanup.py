@@ -89,7 +89,7 @@ class DatingMomentMediaCleanupTests(TestCase):
         cleanup_get_or_create.side_effect = RuntimeError("cleanup outbox unavailable")
         upload = SimpleUploadedFile(
             "moment.jpg",
-            b"\\xff\\xd8\\xff" + b"test-image-payload",
+            b"\xff\xd8\xff" + b"test-image-payload",
             content_type="image/jpeg",
         )
         client = APIClient(raise_request_exception=False)
