@@ -355,3 +355,15 @@ submitted details, moderator resolution notes, assignee information, or reports
 submitted by other members. Blocking and unblocking remain scoped to the
 signed-in member, and the mobile client refreshes Discovery and Matches after
 an unblock so newly eligible profiles can be fetched from the server.
+
+
+## Block lifecycle and relationship isolation
+
+Blocking is bilateral for discovery and interaction checks: either member's
+block hides the other profile from Discovery and rejects new swipes. Existing
+matches and conversations are deactivated when the block is created, and active
+presence is cleared. Removing a block does not restore an old match or reopen
+its conversation; members must establish a new eligible relationship through
+the normal Discovery flow. Backend regression coverage exercises both block
+directions and verifies that stale conversations cannot be reopened or used to
+send messages after the block is removed.
