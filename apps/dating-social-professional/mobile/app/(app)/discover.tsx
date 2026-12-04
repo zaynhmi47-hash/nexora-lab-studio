@@ -27,6 +27,7 @@ export default function DiscoverScreen() {
   const { width } = useWindowDimensions();
   const translateX = useSharedValue(0);
   const rotate = useSharedValue(0);
+  const swipeInFlight = useSharedValue(false);
 
   const { data, isLoading, isError, error, isFetchingNextPage, isFetchNextPageError, fetchNextPage, hasNextPage, refetch } = useInfiniteQuery({
     queryKey: ['dating', 'discovery', appliedFilters],
@@ -94,8 +95,18 @@ export default function DiscoverScreen() {
     }
   };
 
+  const resetSwipe = () => {
+    swipeInFlight.value = false;
+    translateX.value = 0;
+    rotate.value = 0;
+    setSwiping(false);
+  };
+
   const submitSwipe = async (action: 'like' | 'pass') => {
-    if (!current) return;
+    if (!current) {
+      resetSwipe();
+      return;
+    }
     try {
       const result = await api.swipe(current.id, action);
       if (result.matched) {
@@ -105,18 +116,18 @@ export default function DiscoverScreen() {
     } catch (error) {
       Alert.alert('Swipe', error instanceof Error ? error.message : 'Unable to process this action.');
     } finally {
-      translateX.value = 0;
-      rotate.value = 0;
-      setSwiping(false);
+      resetSwipe();
     }
   };
 
   const swipe = (action: 'like' | 'pass') => {
-    if (!current || swiping) return;
+    if (!current || swiping || swipeInFlight.value) return;
+    swipeInFlight.value = true;
     setSwiping(true);
     const direction = action === 'like' ? width + 160 : -width - 160;
     translateX.value = withTiming(direction, { duration: 220 }, (finished) => {
       if (finished) runOnJS(submitSwipe)(action);
+      else runOnJS(resetSwipe)();
     });
     rotate.value = withTiming(action === 'like' ? 18 : -18, { duration: 220 });
   };
@@ -130,10 +141,14 @@ export default function DiscoverScreen() {
     .onEnd((event) => {
       const threshold = Math.max(100, width * 0.25);
       if (Math.abs(event.translationX) > threshold || Math.abs(event.velocityX) > 900) {
+        if (swipeInFlight.value) return;
+        swipeInFlight.value = true;
+        runOnJS(setSwiping)(true);
         const action = event.translationX >= 0 ? 'like' : 'pass';
         const direction = action === 'like' ? width + 160 : -width - 160;
         translateX.value = withTiming(direction, { duration: 220 }, (finished) => {
           if (finished) runOnJS(submitSwipe)(action);
+          else runOnJS(resetSwipe)();
         });
         rotate.value = withTiming(action === 'like' ? 18 : -18, { duration: 220 });
       } else {
