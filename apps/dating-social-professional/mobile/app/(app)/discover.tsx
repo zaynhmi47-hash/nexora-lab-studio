@@ -70,7 +70,7 @@ export default function DiscoverScreen() {
   };
 
   const applyFilters = () => {
-    if (distanceFilter.trim() && (!/^\\d+$/.test(distanceFilter.trim()) || Number(distanceFilter) < 1 || Number(distanceFilter) > 500)) {
+    if (distanceFilter.trim() && (!/^\d+$/.test(distanceFilter.trim()) || Number(distanceFilter) < 1 || Number(distanceFilter) > 500)) {
       Alert.alert('Invalid distance', 'Maximum distance must be a whole number from 1 to 500 km.');
       return;
     }
