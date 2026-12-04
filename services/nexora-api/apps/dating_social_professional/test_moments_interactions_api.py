@@ -4,7 +4,7 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 
 from apps.identity.models import NexoraUser
-from .models import DatingMoment, DatingMomentComment, DatingMomentReaction, DatingProfile
+from .models import DatingMoment, DatingMomentComment, DatingMomentReaction, DatingNotification, DatingProfile
 
 
 class DatingMomentCommentApiTests(TestCase):
@@ -74,6 +74,37 @@ class DatingMomentCommentApiTests(TestCase):
         self.comment.refresh_from_db()
         self.assertIsNone(self.comment.deleted_at)
 
+    def test_reply_is_attached_to_a_top_level_comment(self):
+        response = self.client.post(
+            self.comments_url,
+            {"body": "A reply", "parent_id": str(self.comment.id)},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["parent_id"], str(self.comment.id))
+        self.assertTrue(
+            DatingMomentComment.objects.filter(
+                id=response.data["id"], parent=self.comment, moment=self.moment
+            ).exists()
+        )
+
+    def test_reply_cannot_target_a_comment_from_another_moment(self):
+        other_moment = DatingMoment.objects.create(
+            author=self.author,
+            caption="Another Moment",
+            visibility=DatingMoment.Visibility.PUBLIC,
+            moderation_status=DatingMoment.ModerationStatus.APPROVED,
+        )
+
+        response = self.client.post(
+            f"/api/v1/dating/moments/{other_moment.id}/comments/",
+            {"body": "Cross-moment reply", "parent_id": str(self.comment.id)},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+
 
 class DatingMomentReactionApiTests(DatingMomentCommentApiTests):
     def test_like_is_idempotent_and_does_not_duplicate_notifications(self):
@@ -89,6 +120,12 @@ class DatingMomentReactionApiTests(DatingMomentCommentApiTests):
         self.assertEqual(
             DatingMomentReaction.objects.filter(
                 moment=self.moment, user=self.commenter, deleted_at__isnull=True
+            ).count(),
+            1,
+        )
+        self.assertEqual(
+            DatingNotification.objects.filter(
+                recipient=self.author, data__momentId=str(self.moment.id)
             ).count(),
             1,
         )
