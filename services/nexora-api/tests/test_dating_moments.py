@@ -82,3 +82,43 @@ def test_moment_moderation_requires_allowlisted_reviewer_and_approves_content():
     moment.refresh_from_db()
     assert moment.moderation_status == DatingMoment.ModerationStatus.APPROVED
     assert moment.moderation_reviewed_by_id == reviewer.id
+
+
+@pytest.mark.django_db
+def test_moment_moderation_rejects_a_second_decision_and_keeps_first_audit():
+    from apps.dating_social_professional.models import DatingSafetyAuditEvent
+    from apps.dating_social_professional.moderation_api import DatingMomentModerationQueueView
+
+    author = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="Author")
+    first_reviewer = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="First reviewer")
+    second_reviewer = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="Second reviewer")
+    moment = DatingMoment.objects.create(
+        author=author,
+        caption="Review exactly once",
+        moderation_status=DatingMoment.ModerationStatus.PENDING,
+    )
+    factory = APIRequestFactory()
+
+    with override_settings(DATING_MOMENT_MODERATOR_USER_IDS=[str(first_reviewer.id), str(second_reviewer.id)]):
+        first_request = factory.patch(
+            f"/api/v1/dating/moderation/moments/{moment.id}/",
+            {"status": "approved", "reason": "First decision"},
+            format="json",
+        )
+        force_authenticate(first_request, user=first_reviewer)
+        first_response = DatingMomentModerationQueueView.as_view()(first_request, moment_id=moment.id)
+
+        second_request = factory.patch(
+            f"/api/v1/dating/moderation/moments/{moment.id}/",
+            {"status": "rejected", "reason": "Conflicting decision"},
+            format="json",
+        )
+        force_authenticate(second_request, user=second_reviewer)
+        second_response = DatingMomentModerationQueueView.as_view()(second_request, moment_id=moment.id)
+
+    assert first_response.status_code == 200
+    assert second_response.status_code == 409
+    moment.refresh_from_db()
+    assert moment.moderation_status == DatingMoment.ModerationStatus.APPROVED
+    assert moment.moderation_reviewed_by_id == first_reviewer.id
+    assert DatingSafetyAuditEvent.objects.filter(moment=moment, action="moment_moderated").count() == 1

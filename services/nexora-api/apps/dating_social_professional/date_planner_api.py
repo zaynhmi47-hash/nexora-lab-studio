@@ -110,12 +110,35 @@ class DatingDatePlansView(APIView):
         serializer = DatePlanInputSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
         match = serializer.validated_data["match"]
-        partner_id = _partner_for(match, request.user.id)
         with transaction.atomic():
+            # Lock the match row so concurrent invitation requests serialize.
+            locked_match = DatingMatch.objects.select_for_update().filter(
+                id=match.id, active=True
+            ).first()
+            if not locked_match or _active_match_for_user(locked_match.id, request.user) is None:
+                return Response(
+                    {"detail": "Active match not found."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            pending_invitation_exists = DatingDatePlan.objects.filter(
+                match=locked_match,
+                status=DatingDatePlan.Status.PROPOSED,
+            ).exists()
+            if pending_invitation_exists:
+                return Response(
+                    {"detail": "An invitation for this match is already awaiting a response."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            partner_id = _partner_for(locked_match, request.user.id)
             plan = DatingDatePlan.objects.create(
                 organizer=request.user,
+                match=locked_match,
                 status=DatingDatePlan.Status.PROPOSED,
-                **serializer.validated_data,
+                **{
+                    key: value
+                    for key, value in serializer.validated_data.items()
+                    if key != "match"
+                },
             )
             DatingNotificationService.create_and_dispatch(
                 recipient_id=partner_id,
@@ -244,6 +267,7 @@ class DatingDatePlanLifecycleView(APIView):
                 plan.status = DatingDatePlan.Status.COMPLETED
                 plan.completed_at = timezone.now()
                 plan.save(update_fields=("status", "completed_at", "updated_at"))
+                cancel_date_plan_reminders(plan)
                 title, body, event = "Date marked completed", "Your match marked the planned date completed.", "date_plan_completed"
             DatingNotificationService.create_and_dispatch(recipient_id=recipient_id, notification_type="social", title=title, body=body, data={"date_plan_id": str(plan.id), "event": event})
         return Response(_serialize_plan(plan, request.user.id))

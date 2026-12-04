@@ -7,11 +7,31 @@
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
-    "plugins": ["expo-router", "expo-secure-store", "expo-notifications"],
-    "experiments": { "typedRoutes": true },
-    "android": { "package": "com.nexora.dating" },
-    "ios": { "bundleIdentifier": "com.nexora.dating" },
-    "web": { "bundler": "metro" },
-    "extra": { "router": {} }
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-notifications",
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Izinkan Nexora Dating menambahkan rencana kencan yang sudah disepakati ke kalender perangkat Anda."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "android": {
+      "package": "com.nexora.dating"
+    },
+    "ios": {
+      "bundleIdentifier": "com.nexora.dating"
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "extra": {
+      "router": {}
+    }
   }
 }

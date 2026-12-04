@@ -52,6 +52,9 @@ class DatingActiveUserPermission(AuthenticatedNexoraUserPermission):
 
 class DatingProfileSerializer(serializers.ModelSerializer):
     age = serializers.SerializerMethodField()
+    preferred_min_age = serializers.IntegerField(min_value=18, max_value=99)
+    preferred_max_age = serializers.IntegerField(min_value=18, max_value=99)
+    max_distance_km = serializers.IntegerField(min_value=1, max_value=500)
 
     class Meta:
         model = DatingProfile
@@ -100,10 +103,12 @@ class DiscoveryView(APIView):
             )
         if "max_distance_km" in filters:
             try:
-                filters["max_distance_km"] = max(1, int(filters["max_distance_km"]))
+                filters["max_distance_km"] = int(filters["max_distance_km"])
+                if not 1 <= filters["max_distance_km"] <= 500:
+                    raise ValueError("out of range")
             except (TypeError, ValueError):
                 return Response(
-                    {"detail": "max_distance_km must be a positive integer."},
+                    {"detail": "max_distance_km must be an integer between 1 and 500."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
         filter_hash = hashlib.sha256(
@@ -298,8 +303,8 @@ class ProfileMediaView(APIView):
                     profile=locked_profile,
                     url=serializer.validated_data["url"],
                     media_type=serializer.validated_data["media_type"],
-                    sort_order=serializer.validated_data["sort_order"],
-                    is_primary=serializer.validated_data["is_primary"],
+                    sort_order=active_media.count(),
+                    is_primary=(not active_media.exists()) or serializer.validated_data["is_primary"],
                 )
 
         if item.is_primary:
@@ -341,13 +346,37 @@ class ProfileMediaView(APIView):
                         media.sort_order = index
                         media.updated_at = now
                         media.save(update_fields=["sort_order", "updated_at"])
+            replacement = None
             if "is_primary" in request.data:
-                item.is_primary = bool(request.data.get("is_primary"))
+                requested_primary = serializers.BooleanField().run_validation(request.data["is_primary"])
+                if requested_primary:
+                    item.is_primary = True
+                elif item.is_primary:
+                    replacement = DatingProfileMedia.objects.select_for_update().filter(
+                        profile=locked_profile, active=True
+                    ).exclude(id=item.id).order_by("sort_order", "created_at").first()
+                    # Keep exactly one primary item whenever the gallery is non-empty.
+                    item.is_primary = replacement is None
+                    if replacement:
+                        replacement.is_primary = True
+                        replacement.save(update_fields=["is_primary", "updated_at"])
             item.save(update_fields=["is_primary", "updated_at"])
             if item.is_primary:
-                DatingProfileMedia.objects.filter(profile=locked_profile).exclude(id=item.id).update(is_primary=False)
-                locked_profile.photo_url = item.url if not item.storage_key else ""
-                locked_profile.save(update_fields=["photo_url", "updated_at"])
+                DatingProfileMedia.objects.filter(profile=locked_profile, active=True).exclude(id=item.id).update(is_primary=False)
+                primary = item
+            else:
+                primary = DatingProfileMedia.objects.filter(
+                    profile=locked_profile, active=True, is_primary=True
+                ).order_by("sort_order", "created_at").first()
+                if not primary:
+                    primary = DatingProfileMedia.objects.select_for_update().filter(
+                        profile=locked_profile, active=True
+                    ).order_by("sort_order", "created_at").first()
+                    if primary:
+                        primary.is_primary = True
+                        primary.save(update_fields=["is_primary", "updated_at"])
+            locked_profile.photo_url = primary.url if primary and not primary.storage_key else ""
+            locked_profile.save(update_fields=["photo_url", "updated_at"])
         return Response(self._serialize(item, access_url=self._access_url(item)))
 
     def delete(self, request, profile_id):
@@ -367,17 +396,25 @@ class ProfileMediaView(APIView):
             item.active = False
             item.is_primary = False
             item.save(update_fields=["active", "is_primary", "updated_at"])
-            if was_primary:
-                replacement = DatingProfileMedia.objects.select_for_update().filter(
+            remaining = list(DatingProfileMedia.objects.select_for_update().filter(
+                profile=locked_profile, active=True
+            ).order_by("sort_order", "created_at"))
+            for index, media in enumerate(remaining):
+                if media.sort_order != index:
+                    media.sort_order = index
+                    media.save(update_fields=["sort_order", "updated_at"])
+            primary = remaining[0] if was_primary and remaining else next((media for media in remaining if media.is_primary), None)
+            if not primary and remaining:
+                primary = remaining[0]
+                primary.is_primary = True
+                primary.save(update_fields=["is_primary", "updated_at"])
+            # If the deleted item was primary, the first remaining item is promoted.
+            if primary:
+                DatingProfileMedia.objects.filter(
                     profile=locked_profile, active=True
-                ).order_by("sort_order", "created_at").first()
-                if replacement:
-                    replacement.is_primary = True
-                    replacement.save(update_fields=["is_primary", "updated_at"])
-                    locked_profile.photo_url = replacement.url if not replacement.storage_key else ""
-                else:
-                    locked_profile.photo_url = ""
-                locked_profile.save(update_fields=["photo_url", "updated_at"])
+                ).exclude(id=primary.id).update(is_primary=False)
+            locked_profile.photo_url = primary.url if primary and not primary.storage_key else ""
+            locked_profile.save(update_fields=["photo_url", "updated_at"])
         if storage_key:
             try:
                 FirebaseProviderRegistry().storage().delete(
@@ -752,7 +789,26 @@ class NotificationView(APIView):
         return Response({"items": [{"id": str(n.id), "type": n.type, "title": n.title, "body": n.body, "data": n.data, "createdAt": n.created_at.isoformat(), "readAt": n.read_at.isoformat() if n.read_at else None} for n in items], "unreadCount": unread})
 
     def post(self, request):
-        updated = DatingNotification.objects.filter(recipient=request.user, read_at__isnull=True).update(read_at=timezone.now())
+        notification_id = request.data.get("notification_id")
+        if notification_id:
+            serializer = serializers.UUIDField()
+            try:
+                notification_id = serializer.run_validation(notification_id)
+            except serializers.ValidationError:
+                return Response({"detail": "notification_id must be a valid UUID."}, status=status.HTTP_400_BAD_REQUEST)
+            notification = DatingNotification.objects.filter(
+                id=notification_id, recipient=request.user
+            ).first()
+            if not notification:
+                return Response({"detail": "Notification not found."}, status=status.HTTP_404_NOT_FOUND)
+            if notification.read_at is None:
+                notification.read_at = timezone.now()
+                notification.save(update_fields=["read_at", "updated_at"])
+            return Response({"status": "read", "id": str(notification.id)})
+
+        updated = DatingNotification.objects.filter(
+            recipient=request.user, read_at__isnull=True
+        ).update(read_at=timezone.now())
         return Response({"status": "read", "updated": updated})
 
 
@@ -807,44 +863,19 @@ class ConversationPresenceView(APIView):
     permission_classes = [DatingActiveUserPermission]
 
     def post(self, request, conversation_id):
-        conversation = DatingConversation.objects.select_related("match").filter(
-            id=conversation_id,
-            active=True,
-            match__active=True,
-            match__user_a__status=NexoraUser.Status.ACTIVE,
-            match__user_b__status=NexoraUser.Status.ACTIVE,
-        ).first()
-        if not conversation or request.user.id not in {conversation.match.user_a_id, conversation.match.user_b_id}:
-            return Response({"detail": "Conversation not found."}, status=status.HTTP_404_NOT_FOUND)
-        counterpart_id = conversation.match.user_b_id if conversation.match.user_a_id == request.user.id else conversation.match.user_a_id
-        if DatingBlock.objects.filter(
-            Q(blocker_id=request.user.id, blocked_id=counterpart_id) | Q(blocker_id=counterpart_id, blocked_id=request.user.id)
-        ).exists():
-            return Response({"detail": "Conversation not found."}, status=status.HTTP_404_NOT_FOUND)
-        presence, _ = DatingConversationPresence.objects.get_or_create(user=request.user)
-        presence.conversation = conversation
-        presence.active = True
-        presence.last_seen_at = timezone.now()
-        presence.save(update_fields=["conversation", "active", "last_seen_at", "updated_at"])
+        try:
+            DatingConversationService.set_presence(
+                actor=request.user, conversation_id=conversation_id
+            )
+        except ValueError:
+            return Response(
+                {"detail": "Conversation not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
         return Response({"status": "active"})
 
     def delete(self, request, conversation_id):
-        conversation = DatingConversation.objects.select_related("match").filter(
-            id=conversation_id,
-            active=True,
-            match__active=True,
-            match__user_a__status=NexoraUser.Status.ACTIVE,
-            match__user_b__status=NexoraUser.Status.ACTIVE,
-        ).first()
-        if not conversation or request.user.id not in {conversation.match.user_a_id, conversation.match.user_b_id}:
-            return Response({"detail": "Conversation not found."}, status=status.HTTP_404_NOT_FOUND)
-        counterpart_id = conversation.match.user_b_id if conversation.match.user_a_id == request.user.id else conversation.match.user_a_id
-        if DatingBlock.objects.filter(
-            Q(blocker_id=request.user.id, blocked_id=counterpart_id) | Q(blocker_id=counterpart_id, blocked_id=request.user.id)
-        ).exists():
-            return Response({"detail": "Conversation not found."}, status=status.HTTP_404_NOT_FOUND)
-        DatingConversationPresence.objects.filter(
-            user=request.user,
-            conversation_id=conversation_id,
-        ).update(active=False, last_seen_at=timezone.now(), updated_at=timezone.now())
+        DatingConversationService.clear_presence(
+            actor=request.user, conversation_id=conversation_id
+        )
         return Response({"status": "inactive"})

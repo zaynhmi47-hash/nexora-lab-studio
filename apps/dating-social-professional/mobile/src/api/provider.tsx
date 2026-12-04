@@ -33,7 +33,7 @@ export type DatingMoment = {
   moderation_reason?: string;
 };
 
-export type DatingMomentComment = { id: string; author: { id: string; display_name: string }; body: string; created_at: string; replies: DatingMomentComment[] };
+export type DatingMomentComment = { id: string; author: { id: string; display_name: string }; body: string; created_at: string; is_own: boolean; replies: DatingMomentComment[] };
 
 
 export type DiscoveryProfile = { id: string; displayName: string; age: number | null; birthDate: string | null; bio: string; photoUrl: string | null; relationshipIntent: string; interests: string[]; education: string; occupation: string; locationCity: string; locationCountry: string; maxDistanceKm: number; profileCompletion: number; compatibilityScore: number; distanceKm: number | null; sharedInterests: string[] };
@@ -42,28 +42,99 @@ export type Match = { id: string; userA: string; userB: string; matchedAt: strin
 export type DatingMessage = { id: string; senderId: string; body: string; createdAt: string; readAt: string | null };
 export type DatingNotification = { id: string; type: string; title: string; body: string; data: Record<string, unknown>; createdAt: string; readAt: string | null };
 export type DatingProfileMedia = { id: string; url: string; mediaType: 'image'; sortOrder: number; isPrimary: boolean };
-export type DatingNotificationPreferences = { push_enabled: boolean; match_push_enabled: boolean; message_push_enabled: boolean; safety_push_enabled: boolean };
+export type DatingNotificationPreferences = { push_enabled: boolean; match_push_enabled: boolean; message_push_enabled: boolean; safety_push_enabled: boolean; date_plan_push_enabled: boolean };
+export type DatingAccountSecurity = { account_status: string; risk_level: 'low' | 'medium' | 'high' | 'critical'; risk_profile_updated_at: string | null; security_events: Array<{ type: string; created_at: string }> };
+export type DatingSafetyReport = { id: string; reason: string; status: 'open' | 'investigating' | 'action_taken' | 'dismissed'; created_at: string; reviewed_at: string | null };
+export type DatingBlockedUser = { user_id: string; display_name: string; photo_url: string; blocked_at: string };
+export type DatingMomentAppeal = { id: string; moment_id: string; message: string; status: 'open' | 'accepted' | 'rejected'; reviewer_note: string; created_at: string; reviewed_at: string | null };
 type WireProfile = { id: string; display_name: string; birth_date: string | null; age: number | null; bio: string; photo_url: string | null; relationship_intent: string; discovery_enabled?: boolean; preferred_min_age: number; preferred_max_age: number; interests?: string[]; education?: string; occupation?: string; location_city?: string; location_country?: string; max_distance_km?: number; profile_completion?: number; compatibility_score?: number; distance_km?: number | null; shared_interests?: string[] };
 
 const mapProfile = (item: WireProfile): DiscoveryProfile => ({ id: item.id, displayName: item.display_name, age: item.age, birthDate: item.birth_date, bio: item.bio, photoUrl: item.photo_url, relationshipIntent: item.relationship_intent, interests: item.interests ?? [], education: item.education ?? "", occupation: item.occupation ?? "", locationCity: item.location_city ?? "", locationCountry: item.location_country ?? "", maxDistanceKm: item.max_distance_km ?? 100, profileCompletion: item.profile_completion ?? 0, compatibilityScore: item.compatibility_score ?? 0, distanceKm: item.distance_km ?? null, sharedInterests: item.shared_interests ?? [] });
+
+export class DatingApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly payload: unknown,
+  ) {
+    super(message);
+    this.name = 'DatingApiError';
+  }
+}
+
+function apiErrorMessage(payload: unknown, status: number): string {
+  const fallback = `Nexora Dating API request failed (${status}).`;
+  if (!payload || typeof payload !== 'object') {
+    return typeof payload === 'string' && payload.trim() ? payload : fallback;
+  }
+
+  const data = payload as Record<string, unknown>;
+  if (typeof data.detail === 'string' && data.detail.trim()) return data.detail;
+
+  const messages = Object.entries(data).flatMap(([field, value]) => {
+    const label = field.replaceAll('_', ' ');
+    if (typeof value === 'string' && value.trim()) return [`${label}: ${value}`];
+    if (Array.isArray(value)) {
+      return value.filter((item): item is string => typeof item === 'string' && Boolean(item.trim()))
+        .map((item) => `${label}: ${item}`);
+    }
+    return [];
+  });
+  return messages.length ? messages.join(' · ') : fallback;
+}
 
 class DatingApi {
   constructor(private readonly baseUrl: string, private readonly token: string | null) {}
   private async request<T>(path: string, init?: RequestInit): Promise<T> {
     const isFormData = typeof FormData !== 'undefined' && init?.body instanceof FormData;
-    const response = await fetch(this.baseUrl + path, { ...init, headers: { Accept: 'application/json', ...(isFormData ? {} : { 'Content-Type': 'application/json' }), ...(this.token ? { Authorization: 'Bearer ' + this.token } : {}), ...(init?.headers ?? {}) } });
-    if (!response.ok) throw new Error('Nexora Dating API request failed.');
+    let response: Response;
+    try {
+      response = await fetch(this.baseUrl + path, {
+        ...init,
+        headers: {
+          Accept: 'application/json',
+          ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+          ...(this.token ? { Authorization: 'Bearer ' + this.token } : {}),
+          ...(init?.headers ?? {}),
+        },
+      });
+    } catch (error) {
+      if (error instanceof TypeError) {
+        throw new DatingApiError(
+          'Tidak dapat terhubung ke server. Periksa koneksi internet dan coba lagi.',
+          0,
+          error,
+        );
+      }
+      throw error;
+    }
+
+    if (!response.ok) {
+      const body = await response.text();
+      let payload: unknown = body;
+      if (body) {
+        try {
+          payload = JSON.parse(body);
+        } catch {
+          payload = body;
+        }
+      }
+      throw new DatingApiError(apiErrorMessage(payload, response.status), response.status, payload);
+    }
+
     return response.json() as Promise<T>;
   }
   getMoments() { return this.request<{ items: DatingMoment[] }>('/api/v1/dating/moments/'); }
   createMoment(payload: { caption: string; media_url?: string; visibility: 'public' | 'private'; file?: { uri: string; name: string; type: string } }) { if (payload.file) { const form = new FormData(); form.append('caption', payload.caption); form.append('visibility', payload.visibility); form.append('file', payload.file as unknown as Blob); return this.request<DatingMoment>('/api/v1/dating/moments/', { method: 'POST', body: form }); } return this.request<DatingMoment>('/api/v1/dating/moments/', { method: 'POST', body: JSON.stringify({ caption: payload.caption, media_url: payload.media_url, visibility: payload.visibility }) }); }
-  deleteMoment(momentId: string) { return this.request<{ status: 'deleted' }>('/api/v1/dating/moments/?moment_id=' + encodeURIComponent(momentId), { method: 'DELETE' }); }
+  deleteMoment(momentId: string) { return this.request<{ status: 'deleted'; media_cleanup_queued: boolean }>('/api/v1/dating/moments/?moment_id=' + encodeURIComponent(momentId), { method: 'DELETE' }); }
   likeMoment(momentId: string) { return this.request<{ status: 'liked'; reaction_id: string }>('/api/v1/dating/moments/' + momentId + '/reactions/', { method: 'POST' }); }
   unlikeMoment(momentId: string) { return this.request<{ status: 'unliked' }>('/api/v1/dating/moments/' + momentId + '/reactions/', { method: 'DELETE' }); }
   getMomentComments(momentId: string) { return this.request<{ items: DatingMomentComment[] }>('/api/v1/dating/moments/' + momentId + '/comments/'); }
   createMomentComment(momentId: string, body: string, parentId?: string) { return this.request<{ id: string; body: string; moment_id: string; parent_id: string | null; created_at: string }>('/api/v1/dating/moments/' + momentId + '/comments/', { method: 'POST', body: JSON.stringify({ body, ...(parentId ? { parent_id: parentId } : {}) }) }); }
   deleteMomentComment(momentId: string, commentId: string) { return this.request<{ status: 'deleted' }>('/api/v1/dating/moments/' + momentId + '/comments/?comment_id=' + encodeURIComponent(commentId), { method: 'DELETE' }); }
   reportMoment(momentId: string, reason: string, details = '') { return this.request<{ status: 'reported'; report_id: string }>('/api/v1/dating/moments/' + momentId + '/report/', { method: 'POST', body: JSON.stringify({ reason, details }) }); }
+  getMyMomentAppeals() { return this.request<{ items: DatingMomentAppeal[] }>('/api/v1/dating/my-appeals/'); }
+  appealMoment(momentId: string, message: string) { return this.request<{ id: string; moment_id: string; status: 'open' }>('/api/v1/dating/moments/' + momentId + '/appeal/', { method: 'POST', body: JSON.stringify({ message }) }); }
   async getDiscovery(filters: Record<string, string> = {}) {
     const normalized = { ...filters };
     if (normalized.distance && !normalized.max_distance_km) {
@@ -95,8 +166,12 @@ class DatingApi {
     return this.request<{ status: 'accepted'; matched: boolean; match_id: string | null }>('/api/v1/dating/swipes/', { method: 'POST', body: JSON.stringify({ target_profile_id: profileId, action }) });
   }
   getMatches() { return this.request<{ items: Array<{ id: string; userA: string; userB: string; matchedAt: string; counterpart: WireProfile | null; conversationId: string | null; lastMessage: { body: string; createdAt: string; senderId: string } | null; unreadCount: number }> }>('/api/v1/dating/matches/').then((result) => ({ items: result.items.map((item) => ({ ...item, counterpart: item.counterpart ? mapProfile(item.counterpart) : null })) })); }
+  getMyReports() { return this.request<{ items: DatingSafetyReport[] }>('/api/v1/dating/my-reports/'); }
+  getBlockedUsers() { return this.request<{ items: DatingBlockedUser[] }>('/api/v1/dating/blocks/'); }
+  unblockUser(userId: string) { return this.request<{ status: 'unblocked' }>('/api/v1/dating/blocks/?target_user_id=' + encodeURIComponent(userId), { method: 'DELETE' }); }
+  getAccountSecurity() { return this.request<DatingAccountSecurity>('/api/v1/dating/account/security/'); }
   getNotifications() { return this.request<{ items: DatingNotification[]; unreadCount: number }>('/api/v1/dating/notifications/'); }
-  markNotificationsRead() { return this.request<{ status: 'read' }>('/api/v1/dating/notifications/', { method: 'POST' }); }
+  markNotificationsRead(notificationId?: string) { return this.request<{ status: 'read'; id?: string; updated?: number }>('/api/v1/dating/notifications/', { method: 'POST', body: JSON.stringify(notificationId ? { notification_id: notificationId } : {}) }); }
   getNotificationPreferences() { return this.request<DatingNotificationPreferences>('/api/v1/dating/notification-preferences/'); }
   updateNotificationPreferences(payload: Partial<DatingNotificationPreferences>) { return this.request<DatingNotificationPreferences>('/api/v1/dating/notification-preferences/', { method: 'PATCH', body: JSON.stringify(payload) }); }
   setConversationPresence(conversationId: string) { return this.request<{ status: 'active' }>(`/api/v1/dating/conversations/${conversationId}/presence/`, { method: 'POST' }); }

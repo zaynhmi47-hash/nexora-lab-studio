@@ -89,7 +89,9 @@ export default function AppLayout() {
       />
       <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
       <Tabs.Screen name="profile/[profileId]" options={{ href: null, headerShown: false }} />
+      <Tabs.Screen name="account-security" options={{ href: null, headerShown: false }} />
       <Tabs.Screen name="date-planner" options={{ href: null, headerShown: false }} />
+      <Tabs.Screen name="relationship-journey/[matchId]" options={{ href: null, headerShown: false }} />
     </Tabs>
   );
 }

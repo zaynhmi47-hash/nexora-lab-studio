@@ -4,7 +4,7 @@ from .account_risk_api import MyAccountSecurityView, TrustSafetyAccountRiskView
 from .date_planner_api import DatingDatePlansView, DatingDatePlanResponseView, DatingRelationshipMilestonesView, DatingDatePlanLifecycleView, DatingDatePlanRescheduleView
 from .moments_api import DatingMomentView
 from .moderation_api import DatingMomentModerationQueueView
-from .trust_safety_api import TrustSafetyReportsView, DatingMomentAppealView, TrustSafetyAppealsView, TrustSafetyOverviewView, TrustSafetyAuditView
+from .trust_safety_api import TrustSafetyReportsView, DatingMomentAppealView, TrustSafetyAppealsView, TrustSafetyOverviewView, TrustSafetyAuditView, MyDatingReportsView
 from .interactions_api import DatingMomentCommentsView, DatingMomentReactionView, DatingMomentReportView
 from .api import ConversationPresenceView, NotificationPreferencesView, PushTokenView, BlockView, ConversationBlockView, ConversationDetailView, ConversationMessagesView, ConversationReadView, ConversationReportView, ConversationView, DiscoveryView, MatchLifecycleView, ProfileDetailView, MatchesView, NotificationView, MeProfileView, ProfileMediaView, ReportView, SwipeView
 
@@ -50,4 +50,5 @@ urlpatterns = [
     path("conversations/<uuid:conversation_id>/presence/", ConversationPresenceView.as_view(), name="dating-conversation-presence"),
     path("blocks/", BlockView.as_view(), name="dating-block"),
     path("reports/", ReportView.as_view(), name="dating-report"),
+    path("my-reports/", MyDatingReportsView.as_view(), name="dating-my-reports"),
 ]

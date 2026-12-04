@@ -1,0 +1,203 @@
+from unittest.mock import patch
+
+from django.test import TestCase
+from rest_framework.test import APIClient
+
+from apps.identity.models import NexoraUser
+from .conversation_service import DatingConversationService
+from .models import DatingConversationPresence, DatingMatch, DatingMessage
+from .services import DatingSafetyService
+
+
+class DatingConversationApiTests(TestCase):
+    def setUp(self):
+        self.sender = NexoraUser.objects.create(
+            email="conversation-sender@example.test",
+            status=NexoraUser.Status.ACTIVE,
+        )
+        self.partner = NexoraUser.objects.create(
+            email="conversation-partner@example.test",
+            status=NexoraUser.Status.ACTIVE,
+        )
+        self.outsider = NexoraUser.objects.create(
+            email="conversation-outsider@example.test",
+            status=NexoraUser.Status.ACTIVE,
+        )
+        self.match = DatingMatch.objects.create(user_a=self.sender, user_b=self.partner)
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.sender)
+        self.conversation = DatingConversationService.get_or_create_for_user(
+            actor=self.sender, match_id=self.match.id
+        )
+        self.messages_url = (
+            f"/api/v1/dating/conversations/{self.conversation.id}/messages/"
+        )
+
+    def test_matches_summary_reports_unread_incoming_messages(self):
+        DatingMessage.objects.create(
+            conversation=self.conversation, sender=self.partner, body="Incoming"
+        )
+        DatingMessage.objects.create(
+            conversation=self.conversation, sender=self.sender, body="Outgoing"
+        )
+
+        response = self.client.get("/api/v1/dating/matches/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["items"][0]["unreadCount"], 1)
+        self.assertEqual(response.data["items"][0]["lastMessage"]["body"], "Outgoing")
+
+    def test_read_endpoint_marks_only_messages_from_counterpart(self):
+        incoming = DatingMessage.objects.create(
+            conversation=self.conversation, sender=self.partner, body="Incoming"
+        )
+        outgoing = DatingMessage.objects.create(
+            conversation=self.conversation, sender=self.sender, body="Outgoing"
+        )
+
+        response = self.client.post(
+            f"/api/v1/dating/conversations/{self.conversation.id}/read/"
+        )
+
+        incoming.refresh_from_db()
+        outgoing.refresh_from_db()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["updated"], 1)
+        self.assertIsNotNone(incoming.read_at)
+        self.assertIsNone(outgoing.read_at)
+
+    def test_blocked_conversation_rejects_message_send(self):
+        DatingSafetyService.block(actor=self.sender, target=self.partner)
+
+        with patch(
+            "apps.dating_social_professional.conversation_service."
+            "DatingNotificationService.create_and_dispatch"
+        ) as dispatch:
+            response = self.client.post(
+                self.messages_url, {"body": "Should not send"}, format="json"
+            )
+
+        self.assertEqual(response.status_code, 400)
+        dispatch.assert_not_called()
+        self.assertEqual(DatingMessage.objects.filter(conversation=self.conversation).count(), 0)
+
+    def test_unmatched_conversation_rejects_message_send(self):
+        self.match.active = False
+        self.match.save(update_fields=["active", "updated_at"])
+        self.conversation.active = False
+        self.conversation.save(update_fields=["active", "updated_at"])
+
+        with patch(
+            "apps.dating_social_professional.conversation_service."
+            "DatingNotificationService.create_and_dispatch"
+        ) as dispatch:
+            response = self.client.post(
+                self.messages_url, {"body": "Should not send"}, format="json"
+            )
+
+        self.assertEqual(response.status_code, 400)
+        dispatch.assert_not_called()
+        self.assertEqual(DatingMessage.objects.filter(conversation=self.conversation).count(), 0)
+
+    def test_unrelated_user_cannot_read_conversation_messages(self):
+        self.client.force_authenticate(user=self.outsider)
+
+        response = self.client.get(self.messages_url)
+
+        self.assertEqual(response.status_code, 404)
+
+
+    def test_read_receipt_is_rejected_after_block_and_does_not_mark_messages(self):
+        incoming = DatingMessage.objects.create(
+            conversation=self.conversation, sender=self.partner, body="Still unread"
+        )
+        DatingSafetyService.block(actor=self.sender, target=self.partner)
+
+        response = self.client.post(
+            f"/api/v1/dating/conversations/{self.conversation.id}/read/"
+        )
+
+        incoming.refresh_from_db()
+        self.assertEqual(response.status_code, 400)
+        self.assertIsNone(incoming.read_at)
+
+    def test_presence_heartbeat_cannot_restore_presence_after_block(self):
+        presence_url = (
+            f"/api/v1/dating/conversations/{self.conversation.id}/presence/"
+        )
+        active = self.client.post(presence_url)
+        self.assertEqual(active.status_code, 200)
+        self.assertTrue(
+            DatingConversationPresence.objects.get(user=self.sender).active
+        )
+
+        DatingSafetyService.block(actor=self.sender, target=self.partner)
+        heartbeat = self.client.post(presence_url)
+
+        self.assertEqual(heartbeat.status_code, 404)
+        self.assertFalse(
+            DatingConversationPresence.objects.get(user=self.sender).active
+        )
+
+    def test_presence_heartbeat_cannot_restore_presence_after_unmatch(self):
+        presence_url = (
+            f"/api/v1/dating/conversations/{self.conversation.id}/presence/"
+        )
+        active = self.client.post(presence_url)
+        self.assertEqual(active.status_code, 200)
+
+        DatingSafetyService.unmatch(actor=self.sender, match_id=self.match.id)
+        heartbeat = self.client.post(presence_url)
+
+        self.assertEqual(heartbeat.status_code, 404)
+        self.assertFalse(
+            DatingConversationPresence.objects.get(user=self.sender).active
+        )
+
+    def test_presence_cleanup_is_scoped_to_the_requesting_user(self):
+        presence_url = (
+            f"/api/v1/dating/conversations/{self.conversation.id}/presence/"
+        )
+        self.client.post(presence_url)
+        self.client.force_authenticate(user=self.partner)
+        self.client.post(presence_url)
+
+        self.client.force_authenticate(user=self.sender)
+        response = self.client.delete(presence_url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(
+            DatingConversationPresence.objects.get(user=self.sender).active
+        )
+        self.assertTrue(
+            DatingConversationPresence.objects.get(user=self.partner).active
+        )
+
+
+    def test_blocked_relationship_cannot_read_conversation_detail_or_history(self):
+        DatingMessage.objects.create(
+            conversation=self.conversation, sender=self.partner, body="Private history"
+        )
+        DatingSafetyService.block(actor=self.sender, target=self.partner)
+
+        detail = self.client.get(
+            f"/api/v1/dating/conversations/{self.conversation.id}/"
+        )
+        history = self.client.get(self.messages_url)
+
+        self.assertEqual(detail.status_code, 404)
+        self.assertEqual(history.status_code, 404)
+
+    def test_unmatched_relationship_cannot_read_conversation_detail_or_history(self):
+        DatingMessage.objects.create(
+            conversation=self.conversation, sender=self.partner, body="Private history"
+        )
+        DatingSafetyService.unmatch(actor=self.sender, match_id=self.match.id)
+
+        detail = self.client.get(
+            f"/api/v1/dating/conversations/{self.conversation.id}/"
+        )
+        history = self.client.get(self.messages_url)
+
+        self.assertEqual(detail.status_code, 404)
+        self.assertEqual(history.status_code, 404)

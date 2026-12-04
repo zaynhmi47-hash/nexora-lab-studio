@@ -9,28 +9,30 @@ export default function ChatScreen() {
   const api = useDatingApi();
   const client = useQueryClient();
   const [body, setBody] = useState('');
+  const [readSyncError, setReadSyncError] = useState(false);
   const [olderMessages, setOlderMessages] = useState<import('@/src/api/provider').DatingMessage[]>([]);
   const [nextBefore, setNextBefore] = useState<string | null>(null);
   const scrollRef = useRef<ScrollView>(null);
-  const detail = useQuery({ queryKey: ['dating', 'conversation', conversationId], queryFn: () => api.getConversation(conversationId), enabled: Boolean(conversationId), refetchInterval: 5000 });
+  const detail = useQuery({ queryKey: ['dating', 'conversation', conversationId], queryFn: () => api.getConversation(conversationId), enabled: Boolean(conversationId), refetchInterval: (query) => query.state.status === 'error' || query.state.data?.active === false ? false : 5000 });
   const safety = useMutation({ mutationFn: async (action: 'unmatch' | 'block' | 'report') => {
     if (action === 'unmatch') return api.unmatch(detail.data?.matchId ?? '');
     if (action === 'block') return api.blockConversation(conversationId);
     return api.reportConversation(conversationId, 'other', 'Reported from chat.');
   }, onSuccess: (_, action) => {
     client.invalidateQueries({ queryKey: ['dating', 'matches'] });
+    if (action === 'report') client.invalidateQueries({ queryKey: ['dating', 'my-reports'] });
     if (action !== 'report') {
       client.invalidateQueries({ queryKey: ['dating', 'conversation', conversationId] });
       Alert.alert('Chat', action === 'unmatch' ? 'The match has been removed.' : 'The conversation has been blocked.', [{ text: 'OK', onPress: () => router.back() }]);
     } else Alert.alert('Chat', 'Report submitted.');
-  } });
+  }, onError: (error) => Alert.alert('Chat safety', error instanceof Error ? error.message : 'Tindakan tidak dapat diproses.') });
   const openSafety = () => Alert.alert('Chat safety', 'Choose an action', [
     { text: 'Cancel', style: 'cancel' },
     { text: 'Report', onPress: () => safety.mutate('report') },
     { text: 'Block', style: 'destructive', onPress: () => safety.mutate('block') },
     { text: 'Unmatch', style: 'destructive', onPress: () => safety.mutate('unmatch') },
   ]);
-  const query = useQuery({ queryKey: ['dating', 'messages', conversationId], queryFn: () => api.getMessages(conversationId, { limit: 50 }), enabled: Boolean(conversationId), refetchInterval: 5000 });
+  const query = useQuery({ queryKey: ['dating', 'messages', conversationId], queryFn: () => api.getMessages(conversationId, { limit: 50 }), enabled: Boolean(conversationId) && detail.isSuccess && detail.data.active, refetchInterval: () => detail.isSuccess && detail.data.active ? 5000 : false });
   useEffect(() => {
     if (!query.data) return;
     setNextBefore(query.data.next_before);
@@ -50,25 +52,48 @@ export default function ChatScreen() {
       setNextBefore(result.next_before);
     },
   });
-  useEffect(() => { if (conversationId) void api.markConversationRead(conversationId).then(() => client.invalidateQueries({ queryKey: ['dating', 'messages', conversationId] })); }, [conversationId, api, client]);
+  useEffect(() => {
+    const hasUnreadIncoming = query.data?.items.some((message) => message.senderId !== detail.data?.counterpart.id && !message.readAt);
+    if (!conversationId || !detail.isSuccess || !detail.data.active || !query.data || !hasUnreadIncoming) return;
+    let cancelled = false;
+    void api.markConversationRead(conversationId).then(() => {
+      if (cancelled) return;
+      setReadSyncError(false);
+      const readAt = new Date().toISOString();
+      client.setQueryData<{ items: import('@/src/api/provider').DatingMessage[]; next_before: string | null }>(
+        ['dating', 'messages', conversationId],
+        (current) => current ? { ...current, items: current.items.map((message) => message.senderId === detail.data.counterpart.id ? { ...message, readAt: message.readAt ?? readAt } : message) } : current,
+      );
+      void client.invalidateQueries({ queryKey: ['dating', 'matches'] });
+    }).catch(() => {
+      if (!cancelled) setReadSyncError(true);
+    });
+    return () => { cancelled = true; };
+  }, [conversationId, api, client, query.dataUpdatedAt, detail.data?.counterpart.id]);
   useFocusEffect(
     useCallback(() => {
-      if (!conversationId) return undefined;
-      void api.setConversationPresence(conversationId);
-      return () => { void api.clearConversationPresence(conversationId); };
-    }, [api, conversationId]),
+      if (!conversationId || !detail.isSuccess || !detail.data.active) return undefined;
+      const refreshPresence = () => { void api.setConversationPresence(conversationId).catch(() => undefined); };
+      refreshPresence();
+      const heartbeat = setInterval(refreshPresence, 25_000);
+      return () => {
+        clearInterval(heartbeat);
+        void api.clearConversationPresence(conversationId).catch(() => undefined);
+      };
+    }, [api, conversationId, detail.isSuccess, detail.data?.active]),
   );
   const send = useMutation({
     mutationFn: () => api.sendMessage(conversationId, body.trim()),
     onSuccess: () => {
       setBody('');
       client.invalidateQueries({ queryKey: ['dating', 'messages', conversationId] });
+      client.invalidateQueries({ queryKey: ['dating', 'matches'] });
       requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
     },
   });
   const retryMessages = () => { void query.refetch(); };
   const retryConversation = () => { void detail.refetch(); };
-  const canSend = Boolean(body.trim()) && body.trim().length <= 4000 && !send.isPending && detail.data?.active !== false;
+  const canSend = Boolean(body.trim()) && body.trim().length <= 4000 && !send.isPending && detail.isSuccess && detail.data.active;
 
   return <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 0}>
     <View style={styles.header}>
@@ -76,7 +101,7 @@ export default function ChatScreen() {
         <Text style={styles.title}>{detail.data?.counterpart.displayName ?? "Chat"}</Text>
         <Text style={styles.subtitle}>{detail.data?.counterpart.age ? `${detail.data.counterpart.age} years old` : "Nexora Dating"}</Text>
       </View>
-      <Pressable onPress={openSafety} disabled={safety.isPending} style={styles.safety}><Text>•••</Text></Pressable>
+      <Pressable onPress={openSafety} disabled={safety.isPending || !detail.data} style={styles.safety}><Text>•••</Text></Pressable>
     </View>
     {detail.isLoading ? <View style={styles.state}><Text>Loading conversation…</Text></View> :
       detail.isError || !detail.data ? <View style={styles.state}><Text>Could not load this conversation.</Text><Pressable onPress={retryConversation} style={styles.retry}><Text>Retry</Text></Pressable></View> :
@@ -90,10 +115,11 @@ export default function ChatScreen() {
             {loadOlder.isError && <View style={styles.errorBanner}><Text>Could not load older messages.</Text></View>}
           </>}
       </ScrollView>}
-    {send.isError && <View style={styles.errorBanner}><Text>Message failed to send. Check your connection and try again.</Text></View>}
+    {readSyncError && <View style={styles.errorBanner}><Text>Read status could not be synchronized. It will retry when new messages arrive.</Text><Pressable onPress={() => void api.markConversationRead(conversationId).then(() => { setReadSyncError(false); void client.invalidateQueries({ queryKey: ['dating', 'messages', conversationId] }); void client.invalidateQueries({ queryKey: ['dating', 'matches'] }); }).catch(() => setReadSyncError(true))}><Text>Retry read status</Text></Pressable></View>}
+    {send.isError && <View style={styles.errorBanner}><Text>Message failed to send. Check your connection and try again.</Text><Pressable disabled={send.isPending} onPress={() => send.mutate()}><Text>Retry sending</Text></Pressable></View>}
     <View style={styles.composer}>
       <View style={styles.inputWrap}>
-        <TextInput style={styles.input} value={body} onChangeText={setBody} placeholder="Write a message…" multiline maxLength={4000} editable={!send.isPending && detail.data?.active !== false} />
+        <TextInput style={styles.input} value={body} onChangeText={setBody} placeholder="Write a message…" multiline maxLength={4000} editable={!send.isPending && detail.isSuccess && detail.data.active} />
         <Text style={styles.counter}>{body.length}/4000</Text>
       </View>
       <Pressable disabled={!canSend} onPress={() => send.mutate()} style={[styles.send, !canSend && styles.sendDisabled]}><Text>{send.isPending ? "Sending…" : "Send"}</Text></Pressable>

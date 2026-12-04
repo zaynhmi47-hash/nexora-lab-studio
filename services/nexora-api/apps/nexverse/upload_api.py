@@ -5,7 +5,8 @@ from pathlib import PurePath
 from uuid import uuid4
 import re
 
-from django.db import Q, transaction
+from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
@@ -17,7 +18,6 @@ from infrastructure.common.types import ObjectReference
 from infrastructure.firebase.registry import FirebaseProviderRegistry
 
 from .assets import NexverseUploadSession
-from .asset_processing import AssetValidationError, inspect_asset
 from .models import NexverseAssetProcessingJob, NexverseWork
 
 

@@ -4,7 +4,7 @@ from django.utils import timezone
 
 from apps.identity.models import NexoraUser
 
-from .models import DatingBlock, DatingConversation, DatingMatch, DatingMessage
+from .models import DatingBlock, DatingConversation, DatingConversationPresence, DatingMatch, DatingMessage
 from .notifications.service import DatingNotificationService
 
 
@@ -31,10 +31,21 @@ class DatingConversationService:
     @staticmethod
     @transaction.atomic
     def send(*, actor: NexoraUser, conversation_id, body: str) -> DatingMessage:
-        conversation = DatingConversation.objects.select_related("match").filter(id=conversation_id, active=True).first()
+        # Lock in the same order as block/unmatch: match first, then
+        # conversation. A concurrent safety action therefore either commits
+        # before this send (which is rejected) or after this send (which was
+        # valid at the time it was accepted).
+        conversation_ref = DatingConversation.objects.filter(id=conversation_id).values("match_id").first()
+        if not conversation_ref:
+            raise ValueError("Conversation not found.")
+        match = DatingMatch.objects.select_for_update().filter(id=conversation_ref["match_id"]).first()
+        if not match:
+            raise ValueError("Conversation not found.")
+        conversation = DatingConversation.objects.select_for_update().filter(
+            id=conversation_id, match=match, active=True
+        ).first()
         if not conversation:
             raise ValueError("Conversation not found.")
-        match = conversation.match
         if (
             not match.active
             or match.user_a.status != NexoraUser.Status.ACTIVE
@@ -64,15 +75,25 @@ class DatingConversationService:
     @staticmethod
     @transaction.atomic
     def mark_read(*, actor: NexoraUser, conversation_id) -> int:
-        conversation = DatingConversation.objects.select_related("match").filter(id=conversation_id, active=True).first()
-        if not conversation or actor.id not in {conversation.match.user_a_id, conversation.match.user_b_id}:
+        # Match-first locking is shared with send, block, and unmatch. A read
+        # receipt cannot be written after a safety action has committed.
+        conversation_ref = DatingConversation.objects.filter(id=conversation_id).values("match_id").first()
+        if not conversation_ref:
             raise ValueError("Conversation not found.")
-        match = conversation.match
+        match = DatingMatch.objects.select_for_update().filter(
+            id=conversation_ref["match_id"], active=True
+        ).first()
         if (
-            not match.active
+            not match
+            or actor.id not in {match.user_a_id, match.user_b_id}
             or match.user_a.status != NexoraUser.Status.ACTIVE
             or match.user_b.status != NexoraUser.Status.ACTIVE
         ):
+            raise ValueError("Conversation not found.")
+        conversation = DatingConversation.objects.select_for_update().filter(
+            id=conversation_id, match=match, active=True
+        ).first()
+        if not conversation:
             raise ValueError("Conversation not found.")
         counterpart_id = match.user_b_id if actor.id == match.user_a_id else match.user_a_id
         if DatingBlock.objects.filter(
@@ -80,4 +101,50 @@ class DatingConversationService:
             | Q(blocker_id=counterpart_id, blocked_id=actor.id)
         ).exists():
             raise ValueError("Conversation not found.")
-        return DatingMessage.objects.filter(conversation=conversation, read_at__isnull=True).exclude(sender=actor).update(read_at=timezone.now())
+        return DatingMessage.objects.filter(
+            conversation=conversation, read_at__isnull=True
+        ).exclude(sender=actor).update(read_at=timezone.now())
+
+    @staticmethod
+    @transaction.atomic
+    def set_presence(*, actor: NexoraUser, conversation_id) -> None:
+        # Prevent a stale foreground heartbeat from restoring presence after
+        # block/unmatch. Always lock the match before the conversation.
+        conversation_ref = DatingConversation.objects.filter(id=conversation_id).values("match_id").first()
+        if not conversation_ref:
+            raise ValueError("Conversation not found.")
+        match = DatingMatch.objects.select_for_update().filter(
+            id=conversation_ref["match_id"], active=True
+        ).first()
+        if (
+            not match
+            or actor.id not in {match.user_a_id, match.user_b_id}
+            or match.user_a.status != NexoraUser.Status.ACTIVE
+            or match.user_b.status != NexoraUser.Status.ACTIVE
+        ):
+            raise ValueError("Conversation not found.")
+        conversation = DatingConversation.objects.select_for_update().filter(
+            id=conversation_id, match=match, active=True
+        ).first()
+        if not conversation:
+            raise ValueError("Conversation not found.")
+        counterpart_id = match.user_b_id if actor.id == match.user_a_id else match.user_a_id
+        if DatingBlock.objects.filter(
+            Q(blocker_id=actor.id, blocked_id=counterpart_id)
+            | Q(blocker_id=counterpart_id, blocked_id=actor.id)
+        ).exists():
+            raise ValueError("Conversation not found.")
+        presence, _ = DatingConversationPresence.objects.get_or_create(user=actor)
+        presence.conversation = conversation
+        presence.active = True
+        presence.last_seen_at = timezone.now()
+        presence.save(update_fields=["conversation", "active", "last_seen_at", "updated_at"])
+
+    @staticmethod
+    @transaction.atomic
+    def clear_presence(*, actor: NexoraUser, conversation_id) -> None:
+        # Cleanup is scoped to the caller; it remains safe after a terminal
+        # relationship transition and cannot clear another participant.
+        DatingConversationPresence.objects.filter(
+            user=actor, conversation_id=conversation_id, active=True
+        ).update(active=False, last_seen_at=timezone.now(), updated_at=timezone.now())

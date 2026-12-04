@@ -27,8 +27,9 @@ export default function DiscoverScreen() {
   const { width } = useWindowDimensions();
   const translateX = useSharedValue(0);
   const rotate = useSharedValue(0);
+  const swipeInFlight = useSharedValue(false);
 
-  const { data, isLoading, isFetchingNextPage, fetchNextPage, hasNextPage } = useInfiniteQuery({
+  const { data, isLoading, isError, error, isFetchingNextPage, isFetchNextPageError, fetchNextPage, hasNextPage, refetch } = useInfiniteQuery({
     queryKey: ['dating', 'discovery', appliedFilters],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) => api.getDiscovery({
@@ -69,12 +70,16 @@ export default function DiscoverScreen() {
   };
 
   const applyFilters = () => {
+    if (distanceFilter.trim() && (!/^\d+$/.test(distanceFilter.trim()) || Number(distanceFilter) < 1 || Number(distanceFilter) > 500)) {
+      Alert.alert('Invalid distance', 'Maximum distance must be a whole number from 1 to 500 km.');
+      return;
+    }
     setIndex(0);
     setMediaIndex(0);
     setAppliedFilters({ interest: interestFilter.trim(), city: cityFilter.trim(), intent: intentFilter.trim(), education: educationFilter.trim(), occupation: occupationFilter.trim(), distance: distanceFilter.trim() });
   };
 
-  const advance = () => {
+  const advance = async () => {
     setMediaIndex(0);
     if (index < items.length - 1) {
       const nextIndex = index + 1;
@@ -84,13 +89,28 @@ export default function DiscoverScreen() {
       }
       return;
     }
-    if (hasNextPage && !isFetchingNextPage) {
-      void fetchNextPage();
+
+    // The last visible profile has already been acted on. Move past it even
+    // when the next-page request fails, so a failed request cannot expose the
+    // same profile for another like/pass action.
+    setIndex(items.length);
+    if (hasNextPage) {
+      await fetchNextPage();
     }
   };
 
+  const resetSwipe = () => {
+    swipeInFlight.value = false;
+    translateX.value = 0;
+    rotate.value = 0;
+    setSwiping(false);
+  };
+
   const submitSwipe = async (action: 'like' | 'pass') => {
-    if (!current) return;
+    if (!current) {
+      resetSwipe();
+      return;
+    }
     try {
       const result = await api.swipe(current.id, action);
       if (result.matched) {
@@ -100,18 +120,18 @@ export default function DiscoverScreen() {
     } catch (error) {
       Alert.alert('Swipe', error instanceof Error ? error.message : 'Unable to process this action.');
     } finally {
-      translateX.value = 0;
-      rotate.value = 0;
-      setSwiping(false);
+      resetSwipe();
     }
   };
 
   const swipe = (action: 'like' | 'pass') => {
-    if (!current || swiping) return;
+    if (!current || swiping || swipeInFlight.value) return;
+    swipeInFlight.value = true;
     setSwiping(true);
     const direction = action === 'like' ? width + 160 : -width - 160;
     translateX.value = withTiming(direction, { duration: 220 }, (finished) => {
       if (finished) runOnJS(submitSwipe)(action);
+      else runOnJS(resetSwipe)();
     });
     rotate.value = withTiming(action === 'like' ? 18 : -18, { duration: 220 });
   };
@@ -125,10 +145,14 @@ export default function DiscoverScreen() {
     .onEnd((event) => {
       const threshold = Math.max(100, width * 0.25);
       if (Math.abs(event.translationX) > threshold || Math.abs(event.velocityX) > 900) {
+        if (swipeInFlight.value) return;
+        swipeInFlight.value = true;
+        runOnJS(setSwiping)(true);
         const action = event.translationX >= 0 ? 'like' : 'pass';
         const direction = action === 'like' ? width + 160 : -width - 160;
         translateX.value = withTiming(direction, { duration: 220 }, (finished) => {
           if (finished) runOnJS(submitSwipe)(action);
+          else runOnJS(resetSwipe)();
         });
         rotate.value = withTiming(action === 'like' ? 18 : -18, { duration: 220 });
       } else {
@@ -200,7 +224,25 @@ export default function DiscoverScreen() {
 
       {isLoading ? <Text style={styles.helperText}>Finding people for you…</Text> : null}
       {!isLoading && isFetchingNextPage ? <Text>Loading more profiles…</Text> : null}
-      {!isLoading && !current ? (
+      {!isLoading && isError && !isFetchNextPageError && !current ? (
+        <View style={styles.emptyState}>
+          <Text style={styles.emptyTitle}>Couldn't load profiles</Text>
+          <Text style={styles.emptyText}>{error instanceof Error ? error.message : 'Discovery is temporarily unavailable.'}</Text>
+          <Pressable style={styles.refreshButton} onPress={() => void refetch()}>
+            <Text style={styles.refreshText}>Retry</Text>
+          </Pressable>
+        </View>
+      ) : null}
+      {!isLoading && isFetchNextPageError && !current ? (
+        <View style={styles.emptyState}>
+          <Text style={styles.emptyTitle}>Couldn't load more profiles</Text>
+          <Text style={styles.emptyText}>Your previous action was saved. Retry to continue discovering.</Text>
+          <Pressable style={styles.refreshButton} onPress={() => void fetchNextPage()}>
+            <Text style={styles.refreshText}>Retry loading profiles</Text>
+          </Pressable>
+        </View>
+      ) : null}
+      {!isLoading && !isFetchingNextPage && !isError && !isFetchNextPageError && !current ? (
         <View style={styles.emptyState}>
           <Text style={styles.emptyTitle}>No more profiles</Text>
           <Text style={styles.emptyText}>Try changing your filters or refresh discovery to look for new candidates.</Text>

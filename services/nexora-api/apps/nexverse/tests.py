@@ -1,6 +1,6 @@
 from datetime import timedelta
 import json
-from io import BytesIO, StringIO
+from io import StringIO
 from uuid import uuid4
 from unittest.mock import patch
 
@@ -498,28 +498,58 @@ class NexverseAssetProcessingApiTests(APITestCase):
         )
 
         self.assertEqual(response.status_code, 404)
-        self.assertEqual(NexverseAssetProcessingJob.objects.filter(session=session).count(), 1)
+        # Authorization is checked before a processing job is created.
+        self.assertEqual(NexverseAssetProcessingJob.objects.filter(session=session).count(), 0)
 
 
 class NexverseAssetProcessingClaimTests(APITestCase):
-    def test_processing_session_cannot_be_claimed_again(self):
-        user = NexoraUser.objects.create(
+    def setUp(self):
+        self.user = NexoraUser.objects.create(
             email="processing-claim@example.test",
             status=NexoraUser.Status.ACTIVE,
         )
         author = NexverseAuthor.objects.create(
-            user=user,
+            user=self.user,
             slug="processing-claim",
             pen_name="Processing Claim",
         )
-        work = NexverseWork.objects.create(
+        self.work = NexverseWork.objects.create(
             author=author,
             slug="processing-claim-work",
             title="Processing Claim Work",
         )
+        self.client.force_authenticate(user=self.user)
+
+    def make_uploaded_session(self, *, filename="chapter.txt"):
+        return NexverseUploadSession.objects.create(
+            work=self.work,
+            owner=self.user,
+            asset_type=NexverseUploadSession.AssetType.MANUSCRIPT,
+            original_filename=filename,
+            content_type="text/plain",
+            expected_size_bytes=12,
+            uploaded_size_bytes=12,
+            storage_path=f"nexverse/processing-claim/uploads/{filename}",
+            status=NexverseUploadSession.Status.UPLOADED,
+            expires_at=timezone.now() + timedelta(minutes=10),
+            uploaded_at=timezone.now(),
+        )
+
+    def queue_processing(self, session):
+        response = self.client.post(
+            f"/api/v1/nexverse/creator/uploads/{session.id}/process/",
+            data={},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 202, response.data)
+        session.refresh_from_db()
+        self.assertEqual(session.status, NexverseUploadSession.Status.PROCESSING)
+        return NexverseAssetProcessingJob.objects.get(session=session)
+
+    def test_processing_session_cannot_be_claimed_again(self):
         session = NexverseUploadSession.objects.create(
-            work=work,
-            owner=user,
+            work=self.work,
+            owner=self.user,
             asset_type=NexverseUploadSession.AssetType.MANUSCRIPT,
             original_filename="chapter.txt",
             content_type="text/plain",
@@ -529,7 +559,6 @@ class NexverseAssetProcessingClaimTests(APITestCase):
             expires_at=timezone.now() + timedelta(minutes=10),
         )
         NexverseAssetProcessingJob.objects.create(session=session)
-        self.client.force_authenticate(user=user)
 
         response = self.client.post(
             f"/api/v1/nexverse/creator/uploads/{session.id}/process/",
@@ -540,7 +569,7 @@ class NexverseAssetProcessingClaimTests(APITestCase):
         self.assertEqual(response.status_code, 202)
         session.refresh_from_db()
         self.assertEqual(session.status, NexverseUploadSession.Status.PROCESSING)
-        self.assertFalse(NexverseAssetProcessingJob.objects.filter(session=session).exists())
+        self.assertEqual(NexverseAssetProcessingJob.objects.filter(session=session).count(), 1)
 
     def test_queue_inspection_reports_safe_queue_health(self):
         queued_session = self.make_uploaded_session(filename="queued.txt")
@@ -849,8 +878,11 @@ class NexverseManuscriptExtractionQueueTests(APITestCase):
         self.assertGreater(job.result_bytes, 0)
         upload_request = storage.upload.call_args.args[0]
         stored_result = upload_request.content.getvalue()
-        storage.download.return_value = stored_result
-        response = self.client.get(self.endpoint)
+        # The status/result API uses its own registry import, independent of
+        # the worker registry patched above.
+        with patch("apps.nexverse.manuscript_pipeline.FirebaseProviderRegistry") as api_registry:
+            api_registry.return_value.storage.return_value.download.return_value = stored_result
+            response = self.client.get(self.endpoint)
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["totalChapters"], 2)

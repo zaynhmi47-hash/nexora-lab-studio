@@ -105,7 +105,7 @@ class TrustSafetyReportsView(APIView):
 
 
 class DatingMomentAppealInputSerializer(serializers.Serializer):
-    message = serializers.CharField(max_length=2000, trim_whitespace=True)
+    message = serializers.CharField(min_length=10, max_length=2000, trim_whitespace=True)
 
 
 class DatingMomentAppealView(APIView):
@@ -133,10 +133,13 @@ class DatingMomentAppealView(APIView):
         if not moment:
             return Response({"detail": "Only your rejected Moments can be appealed."}, status=status.HTTP_404_NOT_FOUND)
         try:
-            appeal = DatingModerationAppeal.objects.create(
-                moment=moment, appellant=request.user,
-                message=serializer.validated_data["message"],
-            )
+            # Use a savepoint so a uniqueness race does not poison an outer
+            # request transaction when the duplicate is translated to HTTP 409.
+            with transaction.atomic():
+                appeal = DatingModerationAppeal.objects.create(
+                    moment=moment, appellant=request.user,
+                    message=serializer.validated_data["message"],
+                )
         except IntegrityError:
             return Response({"detail": "An appeal already exists for this Moment."}, status=status.HTTP_409_CONFLICT)
         return Response({
@@ -269,3 +272,18 @@ class TrustSafetyAuditView(APIView):
             "note": event.note,
             "created_at": event.created_at.isoformat(),
         } for event in events]})
+
+class MyDatingReportsView(APIView):
+    permission_classes = [DatingActiveUserPermission]
+
+    def get(self, request):
+        reports = DatingReport.objects.filter(
+            reporter=request.user, deleted_at__isnull=True
+        ).select_related("reported").order_by("-created_at")[:50]
+        return Response({"items": [{
+            "id": str(item.id),
+            "reason": item.reason,
+            "status": item.status,
+            "created_at": item.created_at.isoformat(),
+            "reviewed_at": item.reviewed_at.isoformat() if item.reviewed_at else None,
+        } for item in reports]})

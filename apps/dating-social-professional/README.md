@@ -5,3 +5,374 @@ Nexora's dating + professional-social product domain.
 The product owns dating-specific profile, discovery, swipe, match, safety and future conversation workflows. Shared identity, authorization, notifications, audit, files and provider integrations remain owned by Nexora Core.
 
 The product is implemented as a modular domain and is intended to remain service-ready without introducing a microservice prematurely.
+
+
+## Date Planner device calendar
+
+Accepted Date Plans can be synchronized to the device calendar. Concurrent
+calendar mutations for the same plan are serialized to avoid duplicate events
+and conflicting updates; different plans can synchronize independently. A
+settled operation releases its per-plan lock so users can retry after a failure.
+
+
+Calendar mutations for the same plan are serialized in a per-plan queue. This
+covers creation/sync, reschedule updates, and event removal so lifecycle
+operations cannot race each other; different plans remain independent. Failed
+operations do not block later retries, and the per-plan queue is released when
+all pending operations settle.
+
+
+Calendar lifecycle safety: when a Date Plan is cancelled or completed in the
+current app session, its ID is marked inactive before device-calendar cleanup
+is queued. Any stale, not-yet-started sync or reschedule callback for that plan
+is rejected, preventing it from recreating an event after lifecycle cleanup.
+The guard is scoped to that plan and does not block calendar work for other
+plans. The terminal marker is also persisted in SecureStore and checked before
+sync or reschedule updates, so the guard survives ordinary app restarts. The
+in-memory guard is applied before persistence to block callbacks immediately;
+if SecureStore persistence itself fails, the current session remains blocked,
+but restart protection cannot be guaranteed until the marker is successfully
+written.
+
+
+Calendar permission recovery: when device-calendar access is denied or revoked,
+Date Planner keeps the stored event mapping and reports that calendar cleanup or
+sync is incomplete. Permission failures use a distinct error code, so the UI only
+offers device settings for permission problems; SecureStore and unexpected
+Calendar API failures instead offer a retry without incorrectly directing users
+to permission settings. A missing event is treated as a stale mapping only when
+the Calendar API confirms that the event no longer exists. A transient Calendar
+lookup error propagates without clearing SecureStore, preventing a false stale
+result from creating a duplicate event. If the provider confirms absence but SecureStore
+cannot clear the stale mapping, the storage error also propagates and recovery stops;
+the app does not proceed to create a replacement event with an unresolved mapping.
+Regression tests cover confirmed absence, provider lookup failure, and stale-mapping
+cleanup failure.
+
+
+## Date Planner lifecycle reconciliation
+
+When the Date Planner screen is open, returning the app to the foreground invalidates the cached Date Plan query and fetches the server's current lifecycle state. The app uses only server-confirmed `cancelled` or `completed` statuses to persist terminal SecureStore markers and retry removal of linked device-calendar events. This recovers cleanup after the app was suspended or closed before local cleanup finished. Proposed, accepted, and declined plans never create terminal markers. The app does not clear an existing terminal marker based only on missing or stale cached data; terminal lifecycle state remains guarded against stale calendar callbacks. Cleanup failures are retried after a later successful Date Plan refresh or app resume.
+
+
+Calendar cleanup recovery: foreground reconciliation processes terminal plans independently. If writing the terminal marker or deleting the device event fails (including revoked calendar permission), the plan ID remains in a visible retry list in Date Planner. Retrying repeats only marker persistence and removal; it never creates a calendar event. A failed marker write prevents removal from starting, preserving the safety guard. Successful items are cleared from the retry list while other failed items remain available for another attempt.
+
+
+The cleanup queue lock serializes read/modify/write operations within the active JavaScript runtime and is covered by tests for overlapping operations and recovery after a failed operation. It is not a cross-process or cross-device distributed lock; the app currently assumes a single active mobile JS runtime. Queue persistence and idempotent event deletion provide restart recovery, but do not claim atomic coordination across multiple app processes.
+
+Lifecycle-triggered cleanup uses the same durable queue immediately after the backend confirms cancellation or completion. The app first applies an in-memory inactive guard, then persists the plan ID in the SecureStore cleanup queue before attempting device-event deletion. It persists the terminal marker and drains the queue only after the intent is durable. If queue or marker persistence fails, deletion does not begin and the ID remains visible for retry; the next successful server reconciliation can also re-enqueue a terminal plan. This closes the gap where a lifecycle mutation could succeed but the app could close before the next Date Plan refresh populated the cleanup queue.
+
+Durable calendar cleanup queue: terminal Date Plan IDs are merged into a deduplicated SecureStore queue before device-calendar deletion begins. Each ID remains queued if permission is revoked, event lookup/deletion fails, or queue persistence fails. Successfully removed events are dequeued only after the updated queue is persisted. The queue is independent of the current Date Plan API response, so cleanup can still be retried after a match becomes unavailable or a terminal plan is no longer returned by the active-match listing. Queue operations are serialized within the app process; event removal remains idempotent when a prior deletion succeeded but its queue update did not.
+
+## Discovery pagination and recovery
+
+The mobile Discovery screen advances past the final profile on the current page
+before waiting for the next cursor page. If that request fails, the acted-on
+profile is not presented again as an actionable card; the screen exposes a
+retry action and resumes at the next page after a successful retry. Initial
+discovery failures are shown separately from a genuinely exhausted candidate
+list. The API remains authoritative for candidate eligibility, ranking,
+cursor validation, and swipe/match creation.
+
+## Relationship Journey
+
+The mobile app exposes the match-scoped Relationship Journey from each match
+card. Its stages are loaded from the authenticated relationship-milestone API;
+the client does not hardcode the stage catalogue or infer relationship status.
+Each participant can acknowledge a stage independently. The UI distinguishes
+self acknowledgement, partner acknowledgement, and mutual acknowledgement,
+and only the backend response marks a stage as mutually acknowledged. Repeated
+acknowledgements are idempotent. Backend regression tests cover participant
+authorization, inactive matches, invalid stages, repeated acknowledgement,
+and the two-party consent requirement.
+
+
+## Chat and match synchronization
+
+The mobile Matches and Chats lists refresh the server-backed match summary
+periodically so the latest message preview and unread count do not remain stale
+after the app stays open. A failed initial list request is rendered as a
+recoverable error rather than an empty match list.
+
+The conversation screen refreshes messages while open and marks the conversation
+read when newly fetched incoming messages are still unread. After the read API
+confirms the update, the local message cache is reconciled and the shared Matches
+query is invalidated so unread badges update across both list screens. Read-state
+sync failures remain visible and can be retried.
+
+Conversation presence is refreshed every 25 seconds only while the
+conversation detail has been confirmed active and the chat screen is focused.
+A failed conversation-detail request or a terminal/inactive relationship stops
+message polling and presence heartbeats; the screen does not keep polling message
+history after the server denies access. The heartbeat is stopped and the
+current user's presence is cleared when the screen loses focus. Backend
+presence activation locks the match before the conversation and rechecks
+participant, account, active-match, active-conversation, and block state, so a
+late heartbeat cannot restore presence after a committed block or unmatch.
+Presence cleanup is scoped to the requesting user and remains safe after the
+relationship becomes inactive. Message sending continues to expose an explicit
+retry action after a failed request.
+
+Block and unmatch continue to use the server-authoritative safety endpoints.
+The conversation safety action is disabled until conversation details load;
+server errors are surfaced to the user, and successful block/unmatch actions
+invalidate the match list before returning from the conversation.
+
+
+Backend chat safety uses a shared match-row lock for message sends, block, and
+unmatch. Message creation locks the match before the conversation and rechecks
+active account, active match, active conversation, participant membership, and
+block state before persisting the message. Blocking acquires matching rows in a
+stable order before deactivating the match and conversation. This establishes a
+consistent lock order and prevents a message request that starts after a
+committed block/unmatch from writing into the inactive conversation.
+
+Conversation API regression tests cover unread aggregation, marking only
+counterpart messages as read, rejection of message sends and read receipts after
+block/unmatch, non-participant access denial, rejection of stale presence
+heartbeats after block/unmatch, and per-user presence cleanup. Read-receipt and
+presence mutations now acquire the match row before the conversation row, using
+the same lock order as send, block, and unmatch. Database-level race behavior
+still requires the PostgreSQL CI job; SQLite/local success alone would not
+prove row-lock semantics.
+
+
+## Moments interactions
+
+The Moments feed exposes approved public posts and the signed-in user's own
+posts, including moderation state for the owner's pending or rejected content.
+Uploads validate declared MIME type, file signature, and size before storage;
+media processing and moderation assessments are queued separately. Automated
+moderation records recommendations only; publication or rejection remains a
+human review decision. Public feed visibility requires approval.
+
+Moment comments and replies carry an explicit `is_own` flag from the API.
+The mobile UI uses that server-owned flag to expose deletion only for comments
+authored by the current user. The backend remains authoritative and returns
+not-found for deletion attempts against another user's comment. Regression
+tests cover ownership serialization, owner deletion, and denial of another
+user's deletion. Like/unlike interactions update optimistically in the mobile
+feed and roll back to the server-confirmed cache if the request fails. Backend
+tests cover idempotent repeated likes, idempotent unlike, relike after unlike,
+one notification per active like, and blocked-author visibility. Reply tests
+verify that replies attach only to top-level comments belonging to the same
+Moment; cross-Moment reply attempts are rejected.
+
+
+Moderation decisions are serialized with a row lock. The decision and its
+safety-audit event commit in the same database transaction, and only a Moment
+still in the pending state can be decided through the review endpoint. A
+competing or repeated decision receives HTTP 409 instead of silently replacing
+the first reviewer outcome. Regression coverage verifies that the first
+decision and its single audit event remain authoritative.
+
+
+Moment media deletion uses a durable storage-cleanup outbox. The API records
+cleanup intents for both the original upload and generated thumbnail in the
+same transaction that soft-deletes the Moment, then returns without relying on
+a synchronous storage call. The media-processing job is soft-deleted in the
+same transaction so it cannot create a new thumbnail for removed content.
+Run `python manage.py run_moment_media_worker --cleanup --limit 20` on the
+worker schedule to process cleanup intents. Storage failures are retried with
+exponential backoff; stale processing leases are reclaimed after 15 minutes.
+After eight failed attempts the job is marked failed for operator inspection
+rather than being silently discarded. The unique storage-object constraint
+prevents duplicate cleanup jobs for the same object.
+
+
+Failed cleanup recovery is explicit and bounded. Operators can inspect failed
+rows in `dating_moment_media_cleanup_jobs` (including namespace, object key,
+attempt count, and last error), then requeue at most a selected batch with
+`python manage.py run_moment_media_worker --retry-failed-cleanup --limit 100`.
+Requeued jobs have their attempt counter and prior error reset and become
+immediately eligible for the normal cleanup worker. The retry command does not
+delete objects itself and does not expose a public user-facing retry endpoint.
+Regression tests cover attempt exhaustion, stale processing-lease recovery,
+and bounded operator requeue behavior.
+
+
+Worker completion is fenced by the exact lease timestamp acquired at claim
+time. If a slow worker's lease is reclaimed by another worker, the stale
+worker cannot overwrite the newer worker's processing state or retry result.
+Storage operations remain at-least-once across lease expiry, so storage
+deletion must be idempotent for a missing object. The cleanup regression suite
+covers a stale worker attempting to finalize after its lease has been replaced.
+
+
+Queue inspection is available without running or mutating jobs:
+`python manage.py run_moment_media_worker --status`. It reports thumbnail
+and cleanup counts by state, immediately eligible work, and processing leases
+older than the 15-minute recovery threshold. The output contains queue
+aggregates only; object keys and user content are not printed.
+
+
+Moment media worker concurrency: the cleanup worker claims one job under a
+short database transaction and performs storage deletion after releasing the
+row lock. A fresh processing lease prevents another worker from claiming the
+same job; stale leases can be reclaimed after 15 minutes. Completion is fenced
+by the exact lease timestamp, so an older worker cannot overwrite a newer
+claim. A transaction-level regression test runs two worker threads with
+separate database connections and verifies that the second worker skips a job
+while the first holds an active lease. PostgreSQL CI is required to validate
+the production row-lock behavior.
+
+
+Moment deletion versus thumbnail generation: thumbnail processing and Moment
+deletion serialize on the same Moment database row. If thumbnail generation
+holds the lock first, deletion waits and then queues cleanup for both the
+original object and the newly committed thumbnail. If deletion wins first, the
+processor observes the soft-deleted Moment and does not create a thumbnail.
+A transaction-level regression test exercises the first ordering with separate
+database connections and verifies that both storage objects enter the cleanup
+outbox. PostgreSQL CI is required to validate this row-lock guarantee.
+
+
+Cleanup acknowledgement recovery: object deletion is at-least-once. A worker
+can successfully delete an object and lose its database completion update; the
+expired lease is then reclaimed and deletion is attempted again. The Firebase
+storage adapter treats the provider's object-not-found response as successful
+deletion, while other provider failures remain errors and enter the retry
+backoff. This makes a retry safe after the object was already removed without
+masking transient storage failures. Regression tests cover missing-object
+deletion, normal deletion, provider errors, and a lost worker completion
+acknowledgement followed by lease recovery.
+
+
+
+Thumbnail upload acknowledgement recovery: thumbnail objects use a deterministic
+per-Moment key in the `dating/moment-thumbnails` namespace. If the storage upload
+succeeds but the database transaction fails before `thumbnail_key` is committed,
+the next processing attempt writes the same object key rather than creating an
+orphaned second object. This relies on the storage provider's upload operation
+replacing the object at that key. A regression test simulates a database failure
+after upload, retries processing, and verifies both attempts target the same
+namespace/key with identical thumbnail bytes. This does not make the storage
+write and database transaction atomic; it makes the external write repeatable.
+
+
+
+Media worker lifecycle guard: a Moment can be deleted after a thumbnail job is claimed
+but before processing finishes. The deletion flow soft-deletes both the Moment and its
+media job. The worker completion/failure update is fenced by the job lease and excludes
+soft-deleted jobs, so a late worker cannot restore a deleted job to completed or queued.
+A regression test simulates deletion during processing and verifies the job remains
+soft-deleted rather than being resurrected.
+
+
+Thumbnail processing recovery: transient processing failures return the job to
+the queued state with exponential backoff (starting at 30 seconds and capped at
+one hour). After five attempts the job is marked failed and is no longer
+automatically claimed. Operators can inspect the failure and requeue a bounded
+batch with
+`python manage.py run_moment_media_worker --retry-failed-thumbnails --limit 100`.
+The command resets attempts, error, lease, and completion metadata, then makes
+the job immediately eligible for the normal thumbnail worker. It excludes
+soft-deleted jobs and jobs whose Moment has been soft-deleted. This is an
+operator-only recovery path; it does not expose a public retry endpoint.
+Regression tests cover transient backoff, attempt exhaustion, bounded recovery,
+and exclusion of deleted content.
+
+
+If media upload to object storage succeeds but Moment creation or its
+moderation/media-job transaction fails, the API now persists a cleanup-outbox
+entry for the uploaded object. The generated Moment UUID is retained as the
+cleanup source identifier even though the Moment row rolled back. The normal
+cleanup worker can then delete the orphaned object with the same retry,
+lease-fencing, and operator-recovery behavior as ordinary Moment deletion. A
+synchronous storage delete is only a fallback if persisting the cleanup intent
+also fails.
+
+
+Moment composer submission state: while a create request is in flight, the mobile composer locks its caption, media selection, URL, visibility, and collapse controls. This prevents edits made during an upload from being cleared by the earlier request's success handler. The submit control exposes its busy state to assistive technology. If a request fails, the draft remains available for correction or retry. Backend regression coverage also verifies the synchronous object-delete fallback when the cleanup outbox itself is unavailable.
+
+
+Discovery swipe submission safety: button and pan-gesture swipes share a synchronous in-flight guard, so a second gesture cannot submit a duplicate action while the first card animation or API request is running. If an animation is interrupted before its request starts, the guard and card position are reset. Backend discovery regression tests cover exclusion of previously swiped, blocked, and disabled profiles, plus mutual age-preference eligibility (both participants' configured ranges must accept each other).
+
+
+## Profile and Discovery preference validation
+
+Profile updates enforce mutual age preferences and accept maximum distance only as a whole number from 1 to 500 km. The Discovery query uses the same bounds. When precise coordinates are unavailable, a candidate passes the radius fallback only when both profiles have the same non-empty city; missing or different cities do not silently bypass the configured radius. If the signed-in profile has no city or coordinates, the radius cannot be evaluated and the existing unlocated-candidate behavior remains unchanged.
+
+After a profile preference save succeeds, the mobile client invalidates cached Discovery pages so recommendations use server-confirmed age, visibility, and distance preferences. The profile form and Discovery distance filter validate whole-number ranges before sending requests.
+
+
+## Account security screen
+
+The mobile Profile screen now links to an account-security view backed by
+`GET /api/v1/dating/account/security/`. It displays the signed-in account's
+status, the available account-risk level, and the ten most recent security
+events. The view does not expose internal risk scores, reviewer signals,
+security-event metadata, or other users' records. Risk level is informational
+in this screen; it is not an enforcement decision or a guarantee that an
+account is free from abuse.
+
+
+## Moment moderation appeals (member flow)
+
+A member can submit one appeal for each of their own rejected Moments directly
+from the rejected Moment card. The mobile form requires a non-empty explanation
+of at least 10 characters and caps it at 2,000 characters. The backend remains
+authoritative: it accepts appeals only for the authenticated author's rejected,
+non-deleted Moment and enforces one appeal per Moment. Members can open the
+appeal history to see their submission status and the moderator's response;
+private moderation metadata and other members' appeals are not exposed.
+
+
+## Notifications
+
+The in-app notification list supports individual read state as well as a
+separate mark-all-read action. Opening one notification marks only that
+notification as read; the server scopes the mutation to the authenticated
+recipient and returns not-found for another user's notification. Notification
+routing is type-aware: messages open their conversation, matches open Matches,
+social activity opens Moments, Date Plan activity opens Date Planner, and
+safety notices open Account Security. Unknown or incomplete payloads remain
+in the inbox without guessing a destination.
+
+
+## Member account safety
+
+Account Security links to the member's own report history and blocked-account
+list. The report-history endpoint is scoped to the authenticated reporter and
+returns only report category, public workflow status, and timestamps; it never
+returns submitted private details, moderator resolution notes, assignee data,
+or another member's report. The blocked-account screen uses the existing
+authenticated block-list and unblock endpoints, and refreshes Discovery and
+Matches after an unblock.
+
+
+## Profile media consistency
+
+Profile media writes are serialized by the profile row lock. The API assigns
+contiguous sort positions on upload rather than trusting client-provided order,
+keeps one primary photo whenever the gallery is non-empty, promotes a remaining
+photo when the current primary is unset or deleted, and compacts sort positions
+after deletion. The profile-level photo URL is reconciled to the selected
+primary item. Regression tests cover initial primary selection, primary
+replacement, and order compaction.
+
+
+
+## Member-facing Trust & Safety history
+
+Reports submitted from a member profile, a conversation, or a Moment are
+recorded in the same reporter-owned safety history. The mobile Account Security
+area links to the private report-history screen and the blocked-account list.
+The report-history API returns only the signed-in member's own report ID,
+reason, public status, submission time, and review timestamp; it does not expose
+submitted details, moderator resolution notes, assignee information, or reports
+submitted by other members. Blocking and unblocking remain scoped to the
+signed-in member, and the mobile client refreshes Discovery and Matches after
+an unblock so newly eligible profiles can be fetched from the server.
+
+
+## Block lifecycle and relationship isolation
+
+Blocking is bilateral for discovery and interaction checks: either member's
+block hides the other profile from Discovery and rejects new swipes. Existing
+matches and conversations are deactivated when the block is created, and active
+presence is cleared. Removing a block does not restore an old match or reopen
+its conversation; members must establish a new eligible relationship through
+the normal Discovery flow. Backend regression coverage exercises both block
+directions and verifies that stale conversations cannot be reopened or used to
+send messages after the block is removed.
