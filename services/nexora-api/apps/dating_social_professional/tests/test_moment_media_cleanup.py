@@ -88,3 +88,79 @@ class DatingMomentMediaCleanupTests(TestCase):
         self.assertEqual(job.attempts, 1)
         self.assertIn("storage unavailable", job.last_error)
         self.assertIsNotNone(job.available_at)
+
+
+    @patch("apps.dating_social_professional.worker.FirebaseProviderRegistry")
+    def test_cleanup_worker_marks_job_failed_after_attempt_limit(self, registry):
+        job = DatingMomentMediaCleanupJob.objects.create(
+            source_moment_id=self.moment.id,
+            object_namespace="dating/moments",
+            object_key="user/permanent-failure.jpg",
+            attempts=7,
+        )
+        registry.return_value.storage.return_value.delete.side_effect = RuntimeError("permanent storage failure")
+
+        from apps.dating_social_professional.worker import process_pending_media_cleanup_jobs
+
+        self.assertEqual(process_pending_media_cleanup_jobs(limit=1, max_attempts=8), 0)
+        job.refresh_from_db()
+        self.assertEqual(job.status, DatingMomentMediaCleanupJob.Status.FAILED)
+        self.assertEqual(job.attempts, 8)
+        self.assertIsNone(job.locked_at)
+        self.assertIn("permanent storage failure", job.last_error)
+
+    @patch("apps.dating_social_professional.worker.FirebaseProviderRegistry")
+    def test_cleanup_worker_reclaims_stale_processing_lease(self, registry):
+        from datetime import timedelta
+        from django.utils import timezone
+
+        job = DatingMomentMediaCleanupJob.objects.create(
+            source_moment_id=self.moment.id,
+            object_namespace="dating/moments",
+            object_key="user/stale-lease.jpg",
+            status=DatingMomentMediaCleanupJob.Status.PROCESSING,
+            attempts=2,
+            locked_at=timezone.now() - timedelta(minutes=16),
+        )
+
+        from apps.dating_social_professional.worker import process_pending_media_cleanup_jobs
+
+        self.assertEqual(process_pending_media_cleanup_jobs(limit=1), 1)
+        job.refresh_from_db()
+        self.assertEqual(job.status, DatingMomentMediaCleanupJob.Status.COMPLETED)
+        self.assertEqual(job.attempts, 3)
+        self.assertIsNone(job.locked_at)
+
+    def test_operator_can_requeue_failed_cleanup_jobs_with_bounded_limit(self):
+        from django.core.management import call_command
+        from io import StringIO
+
+        failed = [
+            DatingMomentMediaCleanupJob.objects.create(
+                source_moment_id=self.moment.id,
+                object_namespace="dating/moments",
+                object_key=f"user/failed-{index}.jpg",
+                status=DatingMomentMediaCleanupJob.Status.FAILED,
+                attempts=8,
+                last_error="needs operator retry",
+            )
+            for index in range(3)
+        ]
+
+        output = StringIO()
+        call_command("run_moment_media_worker", retry_failed_cleanup=True, limit=2, stdout=output)
+
+        refreshed = [DatingMomentMediaCleanupJob.objects.get(pk=job.pk) for job in failed]
+        self.assertEqual(
+            sum(job.status == DatingMomentMediaCleanupJob.Status.PENDING for job in refreshed),
+            2,
+        )
+        self.assertEqual(
+            sum(job.status == DatingMomentMediaCleanupJob.Status.FAILED for job in refreshed),
+            1,
+        )
+        for job in refreshed:
+            if job.status == DatingMomentMediaCleanupJob.Status.PENDING:
+                self.assertEqual(job.attempts, 0)
+                self.assertEqual(job.last_error, "")
+        self.assertIn("Requeued 2", output.getvalue())
