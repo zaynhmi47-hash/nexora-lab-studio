@@ -206,3 +206,13 @@ claim. A transaction-level regression test runs two worker threads with
 separate database connections and verifies that the second worker skips a job
 while the first holds an active lease. PostgreSQL CI is required to validate
 the production row-lock behavior.
+
+
+Moment deletion versus thumbnail generation: thumbnail processing and Moment
+deletion serialize on the same Moment database row. If thumbnail generation
+holds the lock first, deletion waits and then queues cleanup for both the
+original object and the newly committed thumbnail. If deletion wins first, the
+processor observes the soft-deleted Moment and does not create a thumbnail.
+A transaction-level regression test exercises the first ordering with separate
+database connections and verifies that both storage objects enter the cleanup
+outbox. PostgreSQL CI is required to validate this row-lock guarantee.
