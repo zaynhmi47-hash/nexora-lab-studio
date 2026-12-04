@@ -4,6 +4,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from infrastructure.common.types import ObjectReference
 from infrastructure.firebase.registry import FirebaseProviderRegistry
 from .media_processing import DatingMomentMediaProcessor
 from .models import DatingMomentMediaJob, DatingMomentMediaCleanupJob
