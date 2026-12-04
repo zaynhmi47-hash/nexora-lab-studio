@@ -757,7 +757,26 @@ class NotificationView(APIView):
         return Response({"items": [{"id": str(n.id), "type": n.type, "title": n.title, "body": n.body, "data": n.data, "createdAt": n.created_at.isoformat(), "readAt": n.read_at.isoformat() if n.read_at else None} for n in items], "unreadCount": unread})
 
     def post(self, request):
-        updated = DatingNotification.objects.filter(recipient=request.user, read_at__isnull=True).update(read_at=timezone.now())
+        notification_id = request.data.get("notification_id")
+        if notification_id:
+            serializer = serializers.UUIDField()
+            try:
+                notification_id = serializer.run_validation(notification_id)
+            except serializers.ValidationError:
+                return Response({"detail": "notification_id must be a valid UUID."}, status=status.HTTP_400_BAD_REQUEST)
+            notification = DatingNotification.objects.filter(
+                id=notification_id, recipient=request.user
+            ).first()
+            if not notification:
+                return Response({"detail": "Notification not found."}, status=status.HTTP_404_NOT_FOUND)
+            if notification.read_at is None:
+                notification.read_at = timezone.now()
+                notification.save(update_fields=["read_at", "updated_at"])
+            return Response({"status": "read", "id": str(notification.id)})
+
+        updated = DatingNotification.objects.filter(
+            recipient=request.user, read_at__isnull=True
+        ).update(read_at=timezone.now())
         return Response({"status": "read", "updated": updated})
 
 
