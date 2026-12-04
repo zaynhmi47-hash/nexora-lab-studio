@@ -77,6 +77,8 @@ class Command(BaseCommand):
         )
         for label, model, statuses in queues:
             manager = model.objects.filter(deleted_at__isnull=True)
+            if label == "thumbnail":
+                manager = manager.filter(moment__deleted_at__isnull=True)
             counts = {
                 status.value: manager.filter(status=status).count()
                 for status in statuses
