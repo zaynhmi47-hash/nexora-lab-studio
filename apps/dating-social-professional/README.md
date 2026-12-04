@@ -239,3 +239,12 @@ replacing the object at that key. A regression test simulates a database failure
 after upload, retries processing, and verifies both attempts target the same
 namespace/key with identical thumbnail bytes. This does not make the storage
 write and database transaction atomic; it makes the external write repeatable.
+
+
+
+Media worker lifecycle guard: a Moment can be deleted after a thumbnail job is claimed
+but before processing finishes. The deletion flow soft-deletes both the Moment and its
+media job. The worker completion/failure update is fenced by the job lease and excludes
+soft-deleted jobs, so a late worker cannot restore a deleted job to completed or queued.
+A regression test simulates deletion during processing and verifies the job remains
+soft-deleted rather than being resurrected.
