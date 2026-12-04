@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers, status
 from rest_framework.permissions import BasePermission
@@ -59,28 +60,40 @@ class DatingMomentModerationQueueView(APIView):
         return Response({"items": items})
 
     def patch(self, request, moment_id):
-        moment = DatingMoment.objects.filter(
-            id=moment_id, deleted_at__isnull=True,
-        ).select_related("author", "author__dating_profile").first()
-        if not moment:
-            return Response({"detail": "Moment not found."}, status=status.HTTP_404_NOT_FOUND)
-
         serializer = DatingMomentModerationInputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        previous_status = moment.moderation_status
-        moment.moderation_status = serializer.validated_data["status"]
-        moment.moderation_reason = serializer.validated_data.get("reason", "").strip()
-        moment.moderation_reviewed_at = timezone.now()
-        moment.moderation_reviewed_by = request.user
-        moment.save(update_fields=[
-            "moderation_status", "moderation_reason",
-            "moderation_reviewed_at", "moderation_reviewed_by", "updated_at",
-        ])
-        DatingSafetyAuditEvent.objects.create(
-            actor=request.user, moment=moment, action="moment_moderated",
-            previous_state=previous_status, new_state=moment.moderation_status,
-            note=moment.moderation_reason,
-        )
+
+        # Serialize competing reviewer decisions and keep the state change and
+        # audit record in one transaction. Only pending content can be decided.
+        with transaction.atomic():
+            moment = (
+                DatingMoment.objects.select_for_update()
+                .filter(id=moment_id, deleted_at__isnull=True)
+                .select_related("author", "author__dating_profile")
+                .first()
+            )
+            if not moment:
+                return Response({"detail": "Moment not found."}, status=status.HTTP_404_NOT_FOUND)
+            if moment.moderation_status != DatingMoment.ModerationStatus.PENDING:
+                return Response(
+                    {"detail": "This Moment has already been reviewed."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+            previous_status = moment.moderation_status
+            moment.moderation_status = serializer.validated_data["status"]
+            moment.moderation_reason = serializer.validated_data.get("reason", "").strip()
+            moment.moderation_reviewed_at = timezone.now()
+            moment.moderation_reviewed_by = request.user
+            moment.save(update_fields=[
+                "moderation_status", "moderation_reason",
+                "moderation_reviewed_at", "moderation_reviewed_by", "updated_at",
+            ])
+            DatingSafetyAuditEvent.objects.create(
+                actor=request.user, moment=moment, action="moment_moderated",
+                previous_state=previous_status, new_state=moment.moderation_status,
+                note=moment.moderation_reason,
+            )
         return Response({
             "id": str(moment.id),
             "moderation_status": moment.moderation_status,
