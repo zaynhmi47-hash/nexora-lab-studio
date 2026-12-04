@@ -11,6 +11,7 @@ from apps.dating_social_professional.worker import (
     process_pending_media_cleanup_jobs,
     process_pending_media_jobs,
     retry_failed_media_cleanup_jobs,
+    retry_failed_media_jobs,
 )
 
 
@@ -23,6 +24,11 @@ class Command(BaseCommand):
             "--cleanup",
             action="store_true",
             help="Process pending object-storage cleanup jobs.",
+        )
+        mode.add_argument(
+            "--retry-failed-thumbnails",
+            action="store_true",
+            help="Requeue failed thumbnail jobs for another bounded attempt cycle.",
         )
         mode.add_argument(
             "--retry-failed-cleanup",
@@ -43,6 +49,11 @@ class Command(BaseCommand):
 
         if options["status"]:
             self._report_status()
+        elif options["retry_failed_thumbnails"]:
+            count = retry_failed_media_jobs(limit=limit)
+            self.stdout.write(
+                self.style.SUCCESS(f"Requeued {count} failed thumbnail job(s).")
+            )
         elif options["retry_failed_cleanup"]:
             count = retry_failed_media_cleanup_jobs(limit=limit)
             self.stdout.write(
