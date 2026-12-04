@@ -354,7 +354,7 @@ export default function MomentsScreen() {
             <Text style={styles.sectionTitle}>Bagikan sesuatu</Text>
             <Text style={styles.composerSubtitle}>Punya cerita untuk dibagikan?</Text>
           </View>
-          <Pressable accessibilityRole="button" onPress={() => setComposerExpanded((value) => !value)} style={styles.collapseButton}>
+          <Pressable accessibilityRole="button" disabled={createMoment.isPending} onPress={() => setComposerExpanded((value) => !value)} style={styles.collapseButton}>
             <Text style={styles.collapseButtonText}>{composerExpanded ? 'Tutup' : 'Tulis'}</Text>
           </Pressable>
         </View>
@@ -369,10 +369,12 @@ export default function MomentsScreen() {
           textAlignVertical="top"
           style={styles.captionInput}
           accessibilityLabel="Teks Moment"
+          editable={!createMoment.isPending}
         />
         <Text style={styles.counter}>{caption.length}/2000</Text>
         <View style={styles.mediaPickerRow}>
           <Pressable
+            disabled={createMoment.isPending}
             onPress={async () => {
               const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
               if (!permission.granted) {
@@ -418,7 +420,7 @@ export default function MomentsScreen() {
             <Text style={styles.mediaPickerText}>{selectedMedia ? 'Ganti media' : 'Pilih foto / video'}</Text>
           </Pressable>
           {selectedMedia ? (
-            <Pressable onPress={() => setSelectedMedia(null)}><Text style={styles.removeMediaText}>Hapus pilihan</Text></Pressable>
+            <Pressable disabled={createMoment.isPending} onPress={() => setSelectedMedia(null)}><Text style={styles.removeMediaText}>Hapus pilihan</Text></Pressable>
           ) : null}
         </View>
         {selectedMedia ? (
@@ -429,6 +431,7 @@ export default function MomentsScreen() {
         ) : (
           <TextInput
             value={mediaUrl}
+            editable={!createMoment.isPending}
             onChangeText={setMediaUrl}
             placeholder="Atau masukkan URL media (opsional)"
             placeholderTextColor="#8A8F98"
@@ -440,16 +443,19 @@ export default function MomentsScreen() {
         )}
         <View style={styles.composerFooter}>
           <View style={styles.visibilityGroup}>
-            <Pressable onPress={() => setVisibility('public')} style={[styles.visibilityButton, visibility === 'public' && styles.visibilityActive]}>
+            <Pressable disabled={createMoment.isPending} onPress={() => setVisibility('public')} style={[styles.visibilityButton, visibility === 'public' && styles.visibilityActive]}>
               <Text style={[styles.visibilityText, visibility === 'public' && styles.visibilityTextActive]}>Publik</Text>
             </Pressable>
-            <Pressable onPress={() => setVisibility('private')} style={[styles.visibilityButton, visibility === 'private' && styles.visibilityActive]}>
+            <Pressable disabled={createMoment.isPending} onPress={() => setVisibility('private')} style={[styles.visibilityButton, visibility === 'private' && styles.visibilityActive]}>
               <Text style={[styles.visibilityText, visibility === 'private' && styles.visibilityTextActive]}>Pribadi</Text>
             </Pressable>
           </View>
           <Pressable
             onPress={submit}
             disabled={createMoment.isPending || !caption.trim()}
+            accessibilityRole="button"
+            accessibilityLabel={createMoment.isPending ? 'Mengirim Moment' : 'Posting Moment'}
+            accessibilityState={{ disabled: createMoment.isPending || !caption.trim(), busy: createMoment.isPending }}
             style={[styles.postButton, (createMoment.isPending || !caption.trim()) && styles.disabled]}
           >
             {createMoment.isPending ? <ActivityIndicator color="#FFFFFF" size="small" /> : <Text style={styles.postButtonText}>Posting</Text>}
