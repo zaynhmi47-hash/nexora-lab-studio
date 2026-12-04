@@ -373,6 +373,7 @@ def test_unblocking_does_not_reactivate_conversation_or_allow_old_match_to_reope
     DatingBlock.objects.create(blocker=actor, blocked=target)
     DatingMatch.objects.filter(id=match.id).update(active=False)
     DatingConversation.objects.filter(id=conversation.id).update(active=False)
+    DatingBlock.objects.filter(blocker=actor, blocked=target).delete()
 
     with pytest.raises(ValueError, match="Active match not found"):
         DatingConversationService.get_or_create_for_user(actor=actor, match_id=match.id)
