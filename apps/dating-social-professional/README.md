@@ -195,3 +195,14 @@ Queue inspection is available without running or mutating jobs:
 and cleanup counts by state, immediately eligible work, and processing leases
 older than the 15-minute recovery threshold. The output contains queue
 aggregates only; object keys and user content are not printed.
+
+
+Moment media worker concurrency: the cleanup worker claims one job under a
+short database transaction and performs storage deletion after releasing the
+row lock. A fresh processing lease prevents another worker from claiming the
+same job; stale leases can be reclaimed after 15 minutes. Completion is fenced
+by the exact lease timestamp, so an older worker cannot overwrite a newer
+claim. A transaction-level regression test runs two worker threads with
+separate database connections and verifies that the second worker skips a job
+while the first holds an active lease. PostgreSQL CI is required to validate
+the production row-lock behavior.
