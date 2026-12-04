@@ -60,5 +60,5 @@ class DatingMomentMediaCleanupJob(AuditableBaseModel):
             ),
         ]
         indexes = [
-            models.Index(fields=("status", "available_at"), name="dating_moment_cleanup_queue_idx"),
+            models.Index(fields=("status", "available_at"), name="dating_mom_clean_q_idx"),
         ]
