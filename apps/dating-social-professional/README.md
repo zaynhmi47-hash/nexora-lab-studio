@@ -142,4 +142,9 @@ The mobile UI uses that server-owned flag to expose deletion only for comments
 authored by the current user. The backend remains authoritative and returns
 not-found for deletion attempts against another user's comment. Regression
 tests cover ownership serialization, owner deletion, and denial of another
-user's deletion.
+user's deletion. Like/unlike interactions update optimistically in the mobile
+feed and roll back to the server-confirmed cache if the request fails. Backend
+tests cover idempotent repeated likes, idempotent unlike, relike after unlike,
+one notification per active like, and blocked-author visibility. Reply tests
+verify that replies attach only to top-level comments belonging to the same
+Moment; cross-Moment reply attempts are rejected.
