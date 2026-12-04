@@ -10,7 +10,8 @@ export default function ChatsScreen() {
   type MatchItem = NonNullable<typeof matches.data>['items'][number];
   const open = useMutation({
     mutationFn: async (match: MatchItem) => {
-      return match.conversationId ? { id: match.conversationId } : api.createConversation(match.id);
+      // Resolve the current relationship cycle on the server; never trust a cached conversation ID after rematch.
+      return api.createConversation(match.id);
     },
     onSuccess: (conversation) => router.push(`/chat/${conversation.id}`),
     onError: (error) => Alert.alert('Chat', error instanceof Error ? error.message : 'Tidak dapat membuka percakapan.'),
