@@ -878,8 +878,11 @@ class NexverseManuscriptExtractionQueueTests(APITestCase):
         self.assertGreater(job.result_bytes, 0)
         upload_request = storage.upload.call_args.args[0]
         stored_result = upload_request.content.getvalue()
-        storage.download.return_value = stored_result
-        response = self.client.get(self.endpoint)
+        # The status/result API uses its own registry import, independent of
+        # the worker registry patched above.
+        with patch("apps.nexverse.manuscript_pipeline.FirebaseProviderRegistry") as api_registry:
+            api_registry.return_value.storage.return_value.download.return_value = stored_result
+            response = self.client.get(self.endpoint)
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["totalChapters"], 2)
