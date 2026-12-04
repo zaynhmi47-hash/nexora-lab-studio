@@ -67,10 +67,26 @@ function MomentCard({ item, onDelete }: { item: DatingMoment; onDelete: (id: str
     ]);
   };
 
-  const like = useMutation<{ status: 'liked'; reaction_id: string } | { status: 'unliked' }, Error, void>({
+  const like = useMutation<{ status: 'liked'; reaction_id?: string } | { status: 'unliked' }, Error, void, { previous: DatingMoment[] | undefined }>({
     mutationFn: () => item.is_liked_by_me ? api.unlikeMoment(item.id) : api.likeMoment(item.id),
-    onSuccess: refreshInteractions,
-    onError: (error) => Alert.alert('Interaksi gagal', error instanceof Error ? error.message : 'Silakan coba lagi.'),
+    onMutate: async () => {
+      await queryClient.cancelQueries({ queryKey: ['dating', 'moments'] });
+      const previous = queryClient.getQueryData<{ items: DatingMoment[] }>(['dating', 'moments'])?.items;
+      queryClient.setQueryData<{ items: DatingMoment[] }>(['dating', 'moments'], (current) => current ? ({
+        ...current,
+        items: current.items.map((moment) => moment.id === item.id ? {
+          ...moment,
+          is_liked_by_me: !moment.is_liked_by_me,
+          like_count: Math.max(0, (moment.like_count ?? 0) + (moment.is_liked_by_me ? -1 : 1)),
+        } : moment),
+      }) : current);
+      return { previous };
+    },
+    onError: (error, _variables, context) => {
+      if (context?.previous) queryClient.setQueryData(['dating', 'moments'], { items: context.previous });
+      Alert.alert('Interaksi gagal', error instanceof Error ? error.message : 'Silakan coba lagi.');
+    },
+    onSettled: refreshInteractions,
   });
 
   const addComment = useMutation({
