@@ -100,11 +100,17 @@ confirms the update, the local message cache is reconciled and the shared Matche
 query is invalidated so unread badges update across both list screens. Read-state
 sync failures remain visible and can be retried.
 
-Conversation presence is refreshed every 25 seconds while the chat screen is
-focused. The heartbeat is stopped and presence is cleared when the screen loses
-focus. This keeps the backend's short-lived active-conversation signal current
-during longer conversations, while allowing stale presence to expire after
-navigation away or app termination. Message sending now exposes an explicit
+Conversation presence is refreshed every 25 seconds only while the
+conversation detail has been confirmed active and the chat screen is focused.
+A failed conversation-detail request or a terminal/inactive relationship stops
+message polling and presence heartbeats; the screen does not keep polling message
+history after the server denies access. The heartbeat is stopped and the
+current user's presence is cleared when the screen loses focus. Backend
+presence activation locks the match before the conversation and rechecks
+participant, account, active-match, active-conversation, and block state, so a
+late heartbeat cannot restore presence after a committed block or unmatch.
+Presence cleanup is scoped to the requesting user and remains safe after the
+relationship becomes inactive. Message sending continues to expose an explicit
 retry action after a failed request.
 
 Block and unmatch continue to use the server-authoritative safety endpoints.
@@ -122,10 +128,13 @@ consistent lock order and prevents a message request that starts after a
 committed block/unmatch from writing into the inactive conversation.
 
 Conversation API regression tests cover unread aggregation, marking only
-counterpart messages as read, rejection of message sends after block/unmatch,
-and non-participant access denial. Database-level race behavior still requires
-the PostgreSQL CI job; SQLite/local success alone would not prove row-lock
-semantics.
+counterpart messages as read, rejection of message sends and read receipts after
+block/unmatch, non-participant access denial, rejection of stale presence
+heartbeats after block/unmatch, and per-user presence cleanup. Read-receipt and
+presence mutations now acquire the match row before the conversation row, using
+the same lock order as send, block, and unmatch. Database-level race behavior
+still requires the PostgreSQL CI job; SQLite/local success alone would not
+prove row-lock semantics.
 
 
 ## Moments interactions
