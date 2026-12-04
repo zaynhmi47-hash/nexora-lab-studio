@@ -85,7 +85,7 @@ def process_pending_media_jobs(*, limit=20, max_attempts=5):
 
 
 def process_pending_media_cleanup_jobs(*, limit=20, max_attempts=8):
-    """Retry durable object deletion for soft-deleted Moments."""
+    """Retry at-least-once object deletion; storage deletes must be idempotent."""
     limit = max(1, min(int(limit), 500))
     max_attempts = max(1, min(int(max_attempts), 20))
     storage = FirebaseProviderRegistry().storage()
