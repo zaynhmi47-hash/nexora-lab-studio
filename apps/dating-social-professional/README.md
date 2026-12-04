@@ -330,3 +330,14 @@ returns submitted private details, moderator resolution notes, assignee data,
 or another member's report. The blocked-account screen uses the existing
 authenticated block-list and unblock endpoints, and refreshes Discovery and
 Matches after an unblock.
+
+
+## Profile media consistency
+
+Profile media writes are serialized by the profile row lock. The API assigns
+contiguous sort positions on upload rather than trusting client-provided order,
+keeps one primary photo whenever the gallery is non-empty, promotes a remaining
+photo when the current primary is unset or deleted, and compacts sort positions
+after deletion. The profile-level photo URL is reconciled to the selected
+primary item. Regression tests cover initial primary selection, primary
+replacement, and order compaction.
