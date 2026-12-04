@@ -127,6 +127,7 @@ class DatingConversationApiTests(TestCase):
         response = self.client.get(self.messages_url)
 
         self.assertEqual(response.status_code, 404)
+
     def test_message_history_cursor_is_stable_for_equal_timestamps(self):
         from django.utils import timezone
 
