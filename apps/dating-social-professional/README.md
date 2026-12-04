@@ -156,3 +156,16 @@ still in the pending state can be decided through the review endpoint. A
 competing or repeated decision receives HTTP 409 instead of silently replacing
 the first reviewer outcome. Regression coverage verifies that the first
 decision and its single audit event remain authoritative.
+
+
+Moment media deletion uses a durable storage-cleanup outbox. The API records
+cleanup intents for both the original upload and generated thumbnail in the
+same transaction that soft-deletes the Moment, then returns without relying on
+a synchronous storage call. The media-processing job is soft-deleted in the
+same transaction so it cannot create a new thumbnail for removed content.
+Run `python manage.py run_moment_media_worker --cleanup --limit 20` on the
+worker schedule to process cleanup intents. Storage failures are retried with
+exponential backoff; stale processing leases are reclaimed after 15 minutes.
+After eight failed attempts the job is marked failed for operator inspection
+rather than being silently discarded. The unique storage-object constraint
+prevents duplicate cleanup jobs for the same object.
