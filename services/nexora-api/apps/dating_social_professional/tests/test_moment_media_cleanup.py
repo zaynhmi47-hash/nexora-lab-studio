@@ -167,7 +167,6 @@ class DatingMomentMediaCleanupTests(TestCase):
 
 
     @patch("apps.dating_social_professional.worker.FirebaseProviderRegistry")
-    @patch("apps.dating_social_professional.worker.FirebaseProviderRegistry")
     def test_cleanup_retries_after_storage_delete_succeeds_but_completion_is_not_recorded(self, registry):
         from datetime import timedelta
         from django.utils import timezone
@@ -203,6 +202,28 @@ class DatingMomentMediaCleanupTests(TestCase):
         self.assertEqual(storage.delete.call_count, 2)
         self.assertEqual(job.status, DatingMomentMediaCleanupJob.Status.COMPLETED)
         self.assertEqual(job.attempts, 2)
+
+    @patch("apps.dating_social_professional.worker.DatingMomentMediaProcessor.process")
+    def test_deleted_moment_job_is_not_resurrected_after_worker_claim(self, process):
+        from django.utils import timezone
+        from apps.dating_social_professional.worker import process_pending_media_jobs
+
+        job = self.media_job
+        moment = self.moment
+
+        def delete_during_processing(_job):
+            now = timezone.now()
+            DatingMoment.objects.filter(pk=moment.pk).update(deleted_at=now)
+            DatingMomentMediaJob.objects.filter(pk=job.pk).update(deleted_at=now)
+
+        process.side_effect = delete_during_processing
+
+        self.assertEqual(process_pending_media_jobs(limit=1), 0)
+        job.refresh_from_db()
+        moment.refresh_from_db()
+        self.assertIsNotNone(job.deleted_at)
+        self.assertIsNotNone(moment.deleted_at)
+        self.assertNotEqual(job.status, DatingMomentMediaJob.Status.COMPLETED)
 
     def test_cleanup_worker_does_not_overwrite_a_reclaimed_lease(self, registry):
         from django.utils import timezone
