@@ -9,7 +9,7 @@ from apps.dating_social_professional.models import (
     DatingReport,
     DatingSafetyAuditEvent,
 )
-from apps.dating_social_professional.api import BlockView
+from apps.dating_social_professional.api import BlockView, ReportView
 from apps.dating_social_professional.trust_safety_api import (
     DatingMomentAppealView,
     TrustSafetyAppealsView,
@@ -242,3 +242,39 @@ def test_block_list_is_scoped_to_blocking_account_and_user_can_unblock():
     assert deleted.status_code == 200
     assert not DatingBlock.objects.filter(blocker=owner, blocked=blocked_by_owner).exists()
     assert DatingBlock.objects.filter(blocker=other, blocked=blocked_by_other).exists()
+
+
+
+@pytest.mark.django_db
+def test_report_submitted_from_member_flow_appears_in_private_report_history():
+    reporter = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="Reporter")
+    reported = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="Reported")
+    factory = APIRequestFactory()
+
+    submit_request = factory.post(
+        "/api/v1/dating/reports/",
+        {
+            "target_user_id": str(reported.id),
+            "reason": DatingReport.Reason.IMPERSONATION,
+            "details": "This account is impersonating someone.",
+        },
+        format="json",
+    )
+    force_authenticate(submit_request, user=reporter)
+    submitted = ReportView.as_view()(submit_request)
+
+    assert submitted.status_code == 201
+    report = DatingReport.objects.get(id=submitted.data["report_id"])
+    assert report.reporter_id == reporter.id
+    assert report.reported_id == reported.id
+
+    history_request = factory.get("/api/v1/dating/my-reports/")
+    force_authenticate(history_request, user=reporter)
+    history = MyDatingReportsView.as_view()(history_request)
+
+    assert history.status_code == 200
+    assert [item["id"] for item in history.data["items"]] == [str(report.id)]
+    assert history.data["items"][0]["reason"] == DatingReport.Reason.IMPERSONATION
+    assert history.data["items"][0]["status"] == DatingReport.Status.OPEN
+    assert "details" not in history.data["items"][0]
+    assert "resolution" not in history.data["items"][0]
