@@ -4,6 +4,7 @@ import pytest
 
 from apps.dating_social_professional.models import DatingBlock, DatingProfile, DatingSwipe
 from apps.dating_social_professional.services import DatingSwipeService, ranked_discovery_for
+from apps.dating_social_professional.api import DatingProfileSerializer
 from apps.identity.models import NexoraUser
 
 
@@ -158,3 +159,40 @@ def test_discovery_enforces_both_participants_age_preferences():
     assert mutual_fit.id in ranked_ids
     assert outside_actor_range.id not in ranked_ids
     assert excludes_actor.id not in ranked_ids
+
+
+@pytest.mark.django_db
+def test_discovery_does_not_bypass_radius_for_profiles_without_usable_location():
+    actor = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="Actor")
+    DatingProfile.objects.create(
+        user=actor, display_name="Actor", birth_date=datetime.date(1995, 6, 1),
+        location_city="Kendari", location_latitude="-3.9985",
+        location_longitude="122.5129", max_distance_km=50,
+    )
+
+    def make_profile(name, *, city="", latitude=None, longitude=None):
+        user = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name=name)
+        return DatingProfile.objects.create(
+            user=user, display_name=name, birth_date=datetime.date(1998, 6, 1),
+            location_city=city, location_latitude=latitude, location_longitude=longitude,
+        )
+
+    same_city_without_coordinates = make_profile("Same city", city=" kendari ")
+    unknown_other_city = make_profile("Unknown other city", city="Jakarta")
+    outside_radius = make_profile("Outside radius", city="Makassar", latitude="-5.1477", longitude="119.4327")
+    ranked_ids = {profile.id for _, profile in ranked_discovery_for(actor)}
+    assert same_city_without_coordinates.id in ranked_ids
+    assert unknown_other_city.id not in ranked_ids
+    assert outside_radius.id not in ranked_ids
+
+
+@pytest.mark.django_db
+def test_profile_serializer_rejects_invalid_distance_preferences():
+    user = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="Profile owner")
+    profile = DatingProfile.objects.create(user=user, display_name="Profile owner")
+    for distance in (0, -1, 501):
+        serializer = DatingProfileSerializer(profile, data={"max_distance_km": distance}, partial=True)
+        assert not serializer.is_valid()
+        assert "max_distance_km" in serializer.errors
+    serializer = DatingProfileSerializer(profile, data={"max_distance_km": 500}, partial=True)
+    assert serializer.is_valid(), serializer.errors
