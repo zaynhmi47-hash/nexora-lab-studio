@@ -1,4 +1,5 @@
-import { Alert, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { Alert, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useDatingApi } from '@/src/api/provider';
@@ -6,66 +7,97 @@ import { datingColors, datingRadii, datingShadows, datingSpacing } from '@/src/u
 
 export default function ChatsScreen() {
   const api = useDatingApi();
-  const matches = useQuery({ queryKey: ['dating', 'matches'], queryFn: () => api.getMatches(), refetchInterval: 5_000 });
-  type MatchItem = NonNullable<typeof matches.data>['items'][number];
+  const [search, setSearch] = useState('');
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const inbox = useQuery({
+    queryKey: ['dating', 'conversation-inbox'],
+    queryFn: () => api.getConversationInbox(),
+    refetchInterval: 5_000,
+  });
+  type ConversationItem = NonNullable<typeof inbox.data>['items'][number];
   const open = useMutation({
-    mutationFn: async (match: MatchItem) => {
-      return match.conversationId ? { id: match.conversationId } : api.createConversation(match.id);
-    },
+    mutationFn: (item: ConversationItem) => api.createConversation(item.id),
     onSuccess: (conversation) => router.push(`/chat/${conversation.id}`),
     onError: (error) => Alert.alert('Chat', error instanceof Error ? error.message : 'Tidak dapat membuka percakapan.'),
   });
-  const items = matches.data?.items ?? [];
+  const items = useMemo(() => {
+    const normalized = search.trim().toLocaleLowerCase();
+    return (inbox.data?.items ?? []).filter((item) => {
+      if (unreadOnly && item.unreadCount < 1) return false;
+      if (!normalized) return true;
+      const name = item.counterpart?.displayName ?? '';
+      const preview = item.lastMessage?.body ?? '';
+      return name.toLocaleLowerCase().includes(normalized) || preview.toLocaleLowerCase().includes(normalized);
+    });
+  }, [inbox.data?.items, search, unreadOnly]);
 
   return (
     <ScrollView
       style={styles.screen}
       contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={matches.isFetching} onRefresh={() => void matches.refetch()} tintColor={datingColors.primary} />}
+      keyboardShouldPersistTaps="handled"
+      refreshControl={<RefreshControl refreshing={inbox.isFetching && !inbox.isLoading} onRefresh={() => void inbox.refetch()} tintColor={datingColors.primary} />}
     >
       <View style={styles.header}>
         <Text style={styles.eyebrow}>STAY CONNECTED</Text>
         <Text style={styles.title}>Chats</Text>
-        <Text style={styles.subtitle}>Percakapan yang baik dimulai dengan rasa ingin tahu.</Text>
+        <Text style={styles.subtitle}>Percakapan aktif dari koneksi yang masih terhubung.</Text>
       </View>
 
-      <View style={styles.searchHint}>
+      <View style={styles.searchBox}>
         <Text style={styles.searchIcon}>⌕</Text>
-        <Text style={styles.searchHintText}>Percakapan dengan koneksimu</Text>
+        <TextInput
+          value={search}
+          onChangeText={setSearch}
+          placeholder="Cari nama atau isi pesan"
+          placeholderTextColor={datingColors.textSecondary}
+          returnKeyType="search"
+          style={styles.searchInput}
+          accessibilityLabel="Cari percakapan"
+        />
+        {search ? <Pressable accessibilityRole="button" onPress={() => setSearch('')} hitSlop={8}><Text style={styles.clearSearch}>Hapus</Text></Pressable> : null}
       </View>
 
-      {matches.isLoading ? <View style={styles.emptyCard}><Text style={styles.emptyTitle}>Memuat percakapan…</Text></View> : null}
-      {matches.isError ? <View style={styles.emptyCard}><Text style={styles.emptyTitle}>Percakapan belum dapat dimuat</Text><Text style={styles.emptyText}>Periksa koneksi lalu coba lagi.</Text><Pressable accessibilityRole="button" style={styles.primaryButton} onPress={() => void matches.refetch()}><Text style={styles.primaryButtonText}>Coba lagi</Text></Pressable></View> : null}
-      {!matches.isLoading && !matches.isError && items.length === 0 ? (
+      <View style={styles.filterRow}>
+        <Pressable accessibilityRole="button" accessibilityState={{ selected: !unreadOnly }} onPress={() => setUnreadOnly(false)} style={[styles.filterChip, !unreadOnly && styles.filterChipActive]}>
+          <Text style={[styles.filterText, !unreadOnly && styles.filterTextActive]}>Semua</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityState={{ selected: unreadOnly }} onPress={() => setUnreadOnly((value) => !value)} style={[styles.filterChip, unreadOnly && styles.filterChipActive]}>
+          <Text style={[styles.filterText, unreadOnly && styles.filterTextActive]}>Belum dibaca</Text>
+        </Pressable>
+        <Text style={styles.resultCount}>{items.length} percakapan</Text>
+      </View>
+
+      {inbox.isLoading ? <View style={styles.emptyCard}><Text style={styles.emptyTitle}>Memuat percakapan…</Text></View> : null}
+      {inbox.isError ? <View style={styles.emptyCard}><Text style={styles.emptyTitle}>Percakapan belum dapat dimuat</Text><Text style={styles.emptyText}>Periksa koneksi lalu coba lagi.</Text><Pressable accessibilityRole="button" style={styles.primaryButton} onPress={() => void inbox.refetch()}><Text style={styles.primaryButtonText}>Coba lagi</Text></Pressable></View> : null}
+      {!inbox.isLoading && !inbox.isError && items.length === 0 ? (
         <View style={styles.emptyCard}>
           <View style={styles.emptyIcon}><Text style={styles.emptyBubble}>✉</Text></View>
-          <Text style={styles.emptyTitle}>Belum ada percakapan</Text>
-          <Text style={styles.emptyText}>Setelah match, kamu bisa memulai obrolan dan mengenal satu sama lain lebih dekat.</Text>
-          <Pressable accessibilityRole="button" style={styles.primaryButton} onPress={() => router.push('/discover')}>
-            <Text style={styles.primaryButtonText}>Temukan koneksi</Text>
-          </Pressable>
+          <Text style={styles.emptyTitle}>{search || unreadOnly ? 'Tidak ada hasil' : 'Belum ada percakapan'}</Text>
+          <Text style={styles.emptyText}>{search || unreadOnly ? 'Ubah kata pencarian atau filter untuk melihat percakapan lain.' : 'Setelah match dan percakapan dimulai, percakapan aktif akan muncul di sini.'}</Text>
+          {search || unreadOnly ? <Pressable accessibilityRole="button" style={styles.primaryButton} onPress={() => { setSearch(''); setUnreadOnly(false); }}><Text style={styles.primaryButtonText}>Hapus filter</Text></Pressable> : <Pressable accessibilityRole="button" style={styles.primaryButton} onPress={() => router.push('/discover')}><Text style={styles.primaryButtonText}>Temukan koneksi</Text></Pressable>}
         </View>
       ) : null}
 
-      {items.map((match) => (
+      {items.map((item) => (
         <Pressable
-          key={match.id}
+          key={item.conversationId}
           accessibilityRole="button"
           disabled={open.isPending}
-          onPress={() => open.mutate(match)}
+          onPress={() => open.mutate(item)}
           style={styles.chatRow}
         >
-          {match.counterpart?.photoUrl
-            ? <Image source={{ uri: match.counterpart.photoUrl }} style={styles.avatar} />
-            : <View style={styles.avatarPlaceholder}><Text style={styles.avatarInitial}>{(match.counterpart?.displayName ?? '?').slice(0, 1).toUpperCase()}</Text></View>}
+          {item.counterpart?.photoUrl
+            ? <Image source={{ uri: item.counterpart.photoUrl }} style={styles.avatar} />
+            : <View style={styles.avatarPlaceholder}><Text style={styles.avatarInitial}>{(item.counterpart?.displayName ?? '?').slice(0, 1).toUpperCase()}</Text></View>}
           <View style={styles.chatCopy}>
             <View style={styles.nameLine}>
-              <Text style={styles.name} numberOfLines={1}>{match.counterpart?.displayName ?? 'Your match'}</Text>
-              {match.lastMessage ? <Text style={styles.time}>{new Date(match.lastMessage.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text> : null}
+              <Text style={styles.name} numberOfLines={1}>{item.counterpart?.displayName ?? 'Your match'}</Text>
+              {item.lastMessage ? <Text style={styles.time}>{new Date(item.lastMessage.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text> : null}
             </View>
             <View style={styles.previewLine}>
-              <Text style={styles.preview} numberOfLines={1}>{match.lastMessage?.body ?? 'Kirim sapaan pertamamu ✨'}</Text>
-              {match.unreadCount > 0 ? <View style={styles.unread}><Text style={styles.unreadText}>{match.unreadCount > 99 ? '99+' : match.unreadCount}</Text></View> : null}
+              <Text style={styles.preview} numberOfLines={1}>{item.lastMessage?.body ?? 'Kirim sapaan pertamamu ✨'}</Text>
+              {item.unreadCount > 0 ? <View style={styles.unread}><Text style={styles.unreadText}>{item.unreadCount > 99 ? '99+' : item.unreadCount}</Text></View> : null}
             </View>
           </View>
         </Pressable>
@@ -82,9 +114,16 @@ const styles = StyleSheet.create({
   eyebrow: { color: '#8B7A98', fontSize: 9, fontWeight: '900', letterSpacing: 1.5 },
   title: { color: datingColors.text, fontSize: 30, fontWeight: '900', letterSpacing: -0.8 },
   subtitle: { color: datingColors.textSecondary, fontSize: 13, lineHeight: 19 },
-  searchHint: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: datingRadii.pill, paddingHorizontal: 15, paddingVertical: 12, backgroundColor: datingColors.surface, borderWidth: 1, borderColor: datingColors.border },
+  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: datingRadii.pill, paddingHorizontal: 15, paddingVertical: 7, backgroundColor: datingColors.surface, borderWidth: 1, borderColor: datingColors.border },
   searchIcon: { color: datingColors.primary, fontSize: 21 },
-  searchHintText: { color: datingColors.textSecondary, fontSize: 12 },
+  searchInput: { flex: 1, minHeight: 36, color: datingColors.text, fontSize: 12, paddingVertical: 4 },
+  clearSearch: { color: datingColors.primary, fontSize: 11, fontWeight: '800' },
+  filterRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  filterChip: { borderRadius: datingRadii.pill, paddingHorizontal: 13, paddingVertical: 8, backgroundColor: datingColors.surface, borderWidth: 1, borderColor: datingColors.border },
+  filterChipActive: { backgroundColor: datingColors.primary, borderColor: datingColors.primary },
+  filterText: { color: datingColors.textSecondary, fontSize: 10, fontWeight: '700' },
+  filterTextActive: { color: datingColors.white },
+  resultCount: { color: datingColors.textSecondary, fontSize: 10, marginLeft: 'auto' },
   chatRow: { flexDirection: 'row', alignItems: 'center', gap: 13, padding: 13, backgroundColor: datingColors.surface, borderRadius: datingRadii.lg, borderWidth: 1, borderColor: datingColors.border, ...datingShadows.card },
   avatar: { width: 58, height: 58, borderRadius: 20, backgroundColor: datingColors.surfaceMuted },
   avatarPlaceholder: { width: 58, height: 58, borderRadius: 20, backgroundColor: datingColors.accentSoft, alignItems: 'center', justifyContent: 'center' },

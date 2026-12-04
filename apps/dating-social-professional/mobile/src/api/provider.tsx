@@ -166,6 +166,7 @@ class DatingApi {
     return this.request<{ status: 'accepted'; matched: boolean; match_id: string | null }>('/api/v1/dating/swipes/', { method: 'POST', body: JSON.stringify({ target_profile_id: profileId, action }) });
   }
   getMatches() { return this.request<{ items: Array<{ id: string; userA: string; userB: string; matchedAt: string; counterpart: WireProfile | null; conversationId: string | null; lastMessage: { body: string; createdAt: string; senderId: string } | null; unreadCount: number }> }>('/api/v1/dating/matches/').then((result) => ({ items: result.items.map((item) => ({ ...item, counterpart: item.counterpart ? mapProfile(item.counterpart) : null })) })); }
+  getConversationInbox() { return this.request<{ items: Array<{ id: string; userA: string; userB: string; matchedAt: string; counterpart: WireProfile | null; conversationId: string; lastMessage: { body: string; createdAt: string; senderId: string } | null; unreadCount: number }> }>('/api/v1/dating/conversations/').then((result) => ({ items: result.items.map((item) => ({ ...item, counterpart: item.counterpart ? mapProfile(item.counterpart) : null })) })); }
   getMyReports() { return this.request<{ items: DatingSafetyReport[] }>('/api/v1/dating/my-reports/'); }
   getBlockedUsers() { return this.request<{ items: DatingBlockedUser[] }>('/api/v1/dating/blocks/'); }
   unblockUser(userId: string) { return this.request<{ status: 'unblocked' }>('/api/v1/dating/blocks/?target_user_id=' + encodeURIComponent(userId), { method: 'DELETE' }); }
