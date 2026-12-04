@@ -181,5 +181,10 @@ const styles = StyleSheet.create({
   eventTitle: { color: datingColors.text, fontSize: 13, fontWeight: '700' },
   retry: { borderRadius: datingRadii.md, backgroundColor: datingColors.primary, paddingHorizontal: 18, paddingVertical: 10 },
   retryText: { color: datingColors.white, fontSize: 12, fontWeight: '800' },
-  footer: { color: datingColors.textSecondary, fontSize: 11, lineHeight: 17, marginTop: 6 },\n  actions: { gap: 10, marginTop: 4 },\n  actionCard: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderColor: datingColors.border, borderRadius: datingRadii.lg, padding: 15, backgroundColor: datingColors.surface },\n  actionCopy: { flex: 1, gap: 4 },\n  actionTitle: { color: datingColors.text, fontSize: 14, fontWeight: '800' },\n  mutedLeft: { color: datingColors.textSecondary, fontSize: 11 },
+  footer: { color: datingColors.textSecondary, fontSize: 11, lineHeight: 17, marginTop: 6 },
+  actions: { gap: 10, marginTop: 4 },
+  actionCard: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderColor: datingColors.border, borderRadius: datingRadii.lg, padding: 15, backgroundColor: datingColors.surface },
+  actionCopy: { flex: 1, gap: 4 },
+  actionTitle: { color: datingColors.text, fontSize: 14, fontWeight: '800' },
+  mutedLeft: { color: datingColors.textSecondary, fontSize: 11 },
 });
