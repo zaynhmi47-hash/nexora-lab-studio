@@ -169,3 +169,14 @@ exponential backoff; stale processing leases are reclaimed after 15 minutes.
 After eight failed attempts the job is marked failed for operator inspection
 rather than being silently discarded. The unique storage-object constraint
 prevents duplicate cleanup jobs for the same object.
+
+
+Failed cleanup recovery is explicit and bounded. Operators can inspect failed
+rows in `dating_moment_media_cleanup_jobs` (including namespace, object key,
+attempt count, and last error), then requeue at most a selected batch with
+`python manage.py run_moment_media_worker --retry-failed-cleanup --limit 100`.
+Requeued jobs have their attempt counter and prior error reset and become
+immediately eligible for the normal cleanup worker. The retry command does not
+delete objects itself and does not expose a public user-facing retry endpoint.
+Regression tests cover attempt exhaustion, stale processing-lease recovery,
+and bounded operator requeue behavior.
