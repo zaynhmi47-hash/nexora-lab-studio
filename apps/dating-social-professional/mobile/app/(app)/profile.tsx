@@ -40,8 +40,8 @@ export default function ProfileScreen() {
   const minAgeValue = Number(minAge);
   const maxAgeValue = Number(maxAge);
   const distanceValue = Number(distance);
-  const validAgeRange = /^\\d+$/.test(minAge) && /^\\d+$/.test(maxAge) && Number.isInteger(minAgeValue) && Number.isInteger(maxAgeValue) && minAgeValue >= 18 && maxAgeValue <= 99 && minAgeValue <= maxAgeValue;
-  const validDistance = /^\\d+$/.test(distance) && Number.isInteger(distanceValue) && distanceValue >= 1 && distanceValue <= 500;
+  const validAgeRange = /^\d+$/.test(minAge) && /^\d+$/.test(maxAge) && Number.isInteger(minAgeValue) && Number.isInteger(maxAgeValue) && minAgeValue >= 18 && maxAgeValue <= 99 && minAgeValue <= maxAgeValue;
+  const validDistance = /^\d+$/.test(distance) && Number.isInteger(distanceValue) && distanceValue >= 1 && distanceValue <= 500;
   const valid = displayName.trim().length > 0 && validAgeRange && validDistance;
   return <ScrollView style={s.screen} contentContainerStyle={s.container} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={profile.isRefetching} onRefresh={() => { void profile.refetch(); void media.refetch(); }} tintColor={datingColors.primary} />}>
     <View style={s.top}><View><Text style={s.eyebrow}>NEXORA DATING</Text><Text style={s.title}>Your profile</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Notification settings" onPress={() => router.push('/(app)/settings/notifications')} style={s.icon}><Ionicons name="settings-outline" size={21} color={datingColors.text} /></Pressable></View>
