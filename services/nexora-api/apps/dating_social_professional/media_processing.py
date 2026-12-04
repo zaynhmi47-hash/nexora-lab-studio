@@ -8,6 +8,8 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
+from django.db import transaction
+
 from infrastructure.common.types import ObjectReference
 from infrastructure.storage.ports.object_storage import UploadRequest
 
@@ -30,31 +32,33 @@ class DatingMomentMediaProcessor:
         self.storage = storage
 
     def process(self, job: DatingMomentMediaJob) -> None:
-        moment = job.moment
-        if not moment.storage_key or moment.media_type not in {DatingMoment.MediaType.IMAGE, DatingMoment.MediaType.VIDEO}:
-            raise MediaProcessingError("Moment has no supported uploaded media.")
+        # Hold the Moment row lock through the storage write. Deletion uses the
+        # same lock, so it either happens first (and prevents processing) or
+        # sees the committed thumbnail key and queues both objects for cleanup.
+        with transaction.atomic():
+            moment = DatingMoment.objects.select_for_update().get(id=job.moment_id)
+            if moment.deleted_at is not None:
+                return
+            if not moment.storage_key or moment.media_type not in {DatingMoment.MediaType.IMAGE, DatingMoment.MediaType.VIDEO}:
+                raise MediaProcessingError("Moment has no supported uploaded media.")
 
-        source = ObjectReference(namespace="dating/moments", key=moment.storage_key)
-        original = self.storage.download(source)
-        if moment.media_type == DatingMoment.MediaType.IMAGE:
-            thumbnail = self._image_thumbnail(original)
-            content_type = "image/jpeg"
-            extension = "jpg"
-        else:
-            thumbnail = self._video_thumbnail(original, moment.storage_key)
-            content_type = "image/jpeg"
-            extension = "jpg"
+            source = ObjectReference(namespace="dating/moments", key=moment.storage_key)
+            original = self.storage.download(source)
+            if moment.media_type == DatingMoment.MediaType.IMAGE:
+                thumbnail = self._image_thumbnail(original)
+            else:
+                thumbnail = self._video_thumbnail(original, moment.storage_key)
 
-        key = f"{moment.id}.{extension}"
-        target = ObjectReference(namespace=self.video_thumbnail_namespace, key=key)
-        self.storage.upload(UploadRequest(
-            reference=target,
-            content=thumbnail,
-            content_type=content_type,
-            metadata={"moment_id": str(moment.id), "purpose": "dating-moment-thumbnail"},
-        ))
-        moment.thumbnail_key = key
-        moment.save(update_fields=["thumbnail_key", "updated_at"])
+            key = f"{moment.id}.jpg"
+            target = ObjectReference(namespace=self.video_thumbnail_namespace, key=key)
+            self.storage.upload(UploadRequest(
+                reference=target,
+                content=thumbnail,
+                content_type="image/jpeg",
+                metadata={"moment_id": str(moment.id), "purpose": "dating-moment-thumbnail"},
+            ))
+            moment.thumbnail_key = key
+            moment.save(update_fields=["thumbnail_key", "updated_at"])
 
     @classmethod
     def _image_thumbnail(cls, content: bytes) -> bytes:
