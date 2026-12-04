@@ -7,7 +7,8 @@ from rest_framework.test import APITestCase
 from apps.identity.models import NexoraUser
 from .assets import NexverseUploadSession
 from .manuscript_extraction_worker import process_pending_nexverse_manuscript_extractions
-from .models import NexverseAuthor, NexverseChapter, NexverseManuscriptExtractionJob, NexverseWork
+from .processing_jobs import NexverseManuscriptExtractionJob
+from .models import NexverseAuthor, NexverseChapter, NexverseWork
 
 
 class NexverseManuscriptPipelineTests(APITestCase):
