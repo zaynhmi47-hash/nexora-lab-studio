@@ -15,9 +15,9 @@ export default function MatchesScreen() {
   type MatchItem = NonNullable<typeof data>['items'][number];
   const openConversation = async (match: MatchItem) => {
     try {
-      const conversation = match.conversationId
-        ? { id: match.conversationId }
-        : await api.createConversation(match.id);
+      // Ask the API for the current active conversation so stale match-list
+      // cache cannot route a rematched pair into a previous chat history.
+      const conversation = await api.createConversation(match.id);
       router.push(`/chat/${conversation.id}`);
     } catch (error) {
       Alert.alert('Belum bisa membuka chat', error instanceof Error ? error.message : 'Silakan coba lagi.');
