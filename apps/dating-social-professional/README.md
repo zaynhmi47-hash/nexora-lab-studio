@@ -227,3 +227,15 @@ backoff. This makes a retry safe after the object was already removed without
 masking transient storage failures. Regression tests cover missing-object
 deletion, normal deletion, provider errors, and a lost worker completion
 acknowledgement followed by lease recovery.
+
+
+
+Thumbnail upload acknowledgement recovery: thumbnail objects use a deterministic
+per-Moment key in the `dating/moment-thumbnails` namespace. If the storage upload
+succeeds but the database transaction fails before `thumbnail_key` is committed,
+the next processing attempt writes the same object key rather than creating an
+orphaned second object. This relies on the storage provider's upload operation
+replacing the object at that key. A regression test simulates a database failure
+after upload, retries processing, and verifies both attempts target the same
+namespace/key with identical thumbnail bytes. This does not make the storage
+write and database transaction atomic; it makes the external write repeatable.
