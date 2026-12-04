@@ -296,3 +296,14 @@ events. The view does not expose internal risk scores, reviewer signals,
 security-event metadata, or other users' records. Risk level is informational
 in this screen; it is not an enforcement decision or a guarantee that an
 account is free from abuse.
+
+
+## Moment moderation appeals (member flow)
+
+A member can submit one appeal for each of their own rejected Moments directly
+from the rejected Moment card. The mobile form requires a non-empty explanation
+of at least 10 characters and caps it at 2,000 characters. The backend remains
+authoritative: it accepts appeals only for the authenticated author's rejected,
+non-deleted Moment and enforces one appeal per Moment. Members can open the
+appeal history to see their submission status and the moderator's response;
+private moderation metadata and other members' appeals are not exposed.
