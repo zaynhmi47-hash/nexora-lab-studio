@@ -180,3 +180,11 @@ immediately eligible for the normal cleanup worker. The retry command does not
 delete objects itself and does not expose a public user-facing retry endpoint.
 Regression tests cover attempt exhaustion, stale processing-lease recovery,
 and bounded operator requeue behavior.
+
+
+Worker completion is fenced by the exact lease timestamp acquired at claim
+time. If a slow worker's lease is reclaimed by another worker, the stale
+worker cannot overwrite the newer worker's processing state or retry result.
+Storage operations remain at-least-once across lease expiry, so storage
+deletion must be idempotent for a missing object. The cleanup regression suite
+covers a stale worker attempting to finalize after its lease has been replaced.
