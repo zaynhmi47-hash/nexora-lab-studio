@@ -262,3 +262,13 @@ soft-deleted jobs and jobs whose Moment has been soft-deleted. This is an
 operator-only recovery path; it does not expose a public retry endpoint.
 Regression tests cover transient backoff, attempt exhaustion, bounded recovery,
 and exclusion of deleted content.
+
+
+If media upload to object storage succeeds but Moment creation or its
+moderation/media-job transaction fails, the API now persists a cleanup-outbox
+entry for the uploaded object. The generated Moment UUID is retained as the
+cleanup source identifier even though the Moment row rolled back. The normal
+cleanup worker can then delete the orphaned object with the same retry,
+lease-fencing, and operator-recovery behavior as ordinary Moment deletion. A
+synchronous storage delete is only a fallback if persisting the cleanup intent
+also fails.
