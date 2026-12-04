@@ -547,23 +547,9 @@ class NexverseAssetProcessingClaimTests(APITestCase):
         return NexverseAssetProcessingJob.objects.get(session=session)
 
     def test_processing_session_cannot_be_claimed_again(self):
-        user = NexoraUser.objects.create(
-            email="processing-claim@example.test",
-            status=NexoraUser.Status.ACTIVE,
-        )
-        author = NexverseAuthor.objects.create(
-            user=user,
-            slug="processing-claim",
-            pen_name="Processing Claim",
-        )
-        work = NexverseWork.objects.create(
-            author=author,
-            slug="processing-claim-work",
-            title="Processing Claim Work",
-        )
         session = NexverseUploadSession.objects.create(
-            work=work,
-            owner=user,
+            work=self.work,
+            owner=self.user,
             asset_type=NexverseUploadSession.AssetType.MANUSCRIPT,
             original_filename="chapter.txt",
             content_type="text/plain",
@@ -573,7 +559,6 @@ class NexverseAssetProcessingClaimTests(APITestCase):
             expires_at=timezone.now() + timedelta(minutes=10),
         )
         NexverseAssetProcessingJob.objects.create(session=session)
-        self.client.force_authenticate(user=user)
 
         response = self.client.post(
             f"/api/v1/nexverse/creator/uploads/{session.id}/process/",
@@ -584,7 +569,6 @@ class NexverseAssetProcessingClaimTests(APITestCase):
         self.assertEqual(response.status_code, 202)
         session.refresh_from_db()
         self.assertEqual(session.status, NexverseUploadSession.Status.PROCESSING)
-        # The existing durable job remains queued for the worker; the request must not duplicate it.
         self.assertEqual(NexverseAssetProcessingJob.objects.filter(session=session).count(), 1)
 
     def test_queue_inspection_reports_safe_queue_health(self):
