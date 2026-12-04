@@ -36,19 +36,19 @@ export default function ChatScreen() {
   ]);
   const query = useQuery({ queryKey: ['dating', 'messages', conversationId], queryFn: () => api.getMessages(conversationId, { limit: 50 }), enabled: Boolean(conversationId) && detail.isSuccess && detail.data.active, refetchInterval: () => detail.isSuccess && detail.data.active ? 5000 : false });
   useEffect(() => {
-    // Initialize once: polling refreshes the newest page but must not rewind
-    // the cursor after the user has loaded older history pages.
-    if (!query.data || cursorInitialized.current) return;
-    setNextBefore(query.data.next_before);
-    cursorInitialized.current = true;
-  }, [query.data]);
-  useEffect(() => {
     if (!conversationId) return;
     setOlderMessages([]);
     setNextBefore(null);
     cursorInitialized.current = false;
     nearBottom.current = true;
   }, [conversationId]);
+  useEffect(() => {
+    // Initialize once: polling refreshes the newest page but must not rewind
+    // the cursor after the user has loaded older history pages.
+    if (!query.data || cursorInitialized.current) return;
+    setNextBefore(query.data.next_before);
+    cursorInitialized.current = true;
+  }, [query.data]);
   const loadOlder = useMutation({
     mutationFn: () => api.getMessages(conversationId, { before: nextBefore ?? undefined, limit: 50 }),
     onSuccess: (result) => {
