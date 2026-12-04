@@ -189,9 +189,11 @@ class DatingMomentView(APIView):
                 logger.exception("Dating Moment media upload failed for user %s", request.user.id)
                 return Response({"detail": "Media storage is temporarily unavailable."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
 
+        moment_id = uuid4()
         try:
             with transaction.atomic():
                 moment = DatingMoment.objects.create(
+                    id=moment_id,
                     author=request.user,
                     storage_key=storage_key,
                     media_type=media_type,
@@ -203,10 +205,28 @@ class DatingMomentView(APIView):
                 DatingMomentModerationJob.objects.create(moment=moment)
         except Exception:
             if reference is not None:
+                # Storage upload happens before the DB transaction. If DB work
+                # rolls back, persist cleanup intent instead of relying only on
+                # a best-effort synchronous delete.
                 try:
-                    FirebaseProviderRegistry().storage().delete(reference)
+                    with transaction.atomic():
+                        DatingMomentMediaCleanupJob.objects.get_or_create(
+                            object_namespace=reference.namespace,
+                            object_key=reference.key,
+                            defaults={"source_moment_id": moment_id},
+                        )
                 except Exception:
-                    logger.exception("Failed to clean up orphaned Dating Moment media: %s", storage_key)
+                    logger.exception(
+                        "Could not enqueue orphaned Dating Moment media cleanup: %s",
+                        storage_key,
+                    )
+                    try:
+                        FirebaseProviderRegistry().storage().delete(reference)
+                    except Exception:
+                        logger.exception(
+                            "Immediate fallback cleanup also failed for orphaned Dating Moment media: %s",
+                            storage_key,
+                        )
             raise
         return Response(self.serialize(moment, own=True), status=status.HTTP_201_CREATED)
 
