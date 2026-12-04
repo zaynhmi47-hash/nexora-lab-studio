@@ -1,6 +1,6 @@
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.test import TestCase, TransactionTestCase
 from rest_framework.test import APIClient
 
 from apps.identity.models import NexoraUser
@@ -228,7 +228,7 @@ class DatingMomentMediaCleanupTests(TestCase):
         self.assertIn("failed=1", report)
 
 
-class DatingMomentMediaCleanupConcurrencyTests(__import__("django.test", fromlist=["TransactionTestCase"]).TransactionTestCase):
+class DatingMomentMediaCleanupConcurrencyTests(TransactionTestCase):
     reset_sequences = True
 
     def setUp(self):
