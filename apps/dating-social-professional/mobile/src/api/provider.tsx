@@ -166,7 +166,7 @@ class DatingApi {
   getMatches() { return this.request<{ items: Array<{ id: string; userA: string; userB: string; matchedAt: string; counterpart: WireProfile | null; conversationId: string | null; lastMessage: { body: string; createdAt: string; senderId: string } | null; unreadCount: number }> }>('/api/v1/dating/matches/').then((result) => ({ items: result.items.map((item) => ({ ...item, counterpart: item.counterpart ? mapProfile(item.counterpart) : null })) })); }
   getAccountSecurity() { return this.request<DatingAccountSecurity>('/api/v1/dating/account/security/'); }
   getNotifications() { return this.request<{ items: DatingNotification[]; unreadCount: number }>('/api/v1/dating/notifications/'); }
-  markNotificationsRead() { return this.request<{ status: 'read' }>('/api/v1/dating/notifications/', { method: 'POST' }); }
+  markNotificationsRead(notificationId?: string) { return this.request<{ status: 'read'; id?: string; updated?: number }>('/api/v1/dating/notifications/', { method: 'POST', body: JSON.stringify(notificationId ? { notification_id: notificationId } : {}) }); }
   getNotificationPreferences() { return this.request<DatingNotificationPreferences>('/api/v1/dating/notification-preferences/'); }
   updateNotificationPreferences(payload: Partial<DatingNotificationPreferences>) { return this.request<DatingNotificationPreferences>('/api/v1/dating/notification-preferences/', { method: 'PATCH', body: JSON.stringify(payload) }); }
   setConversationPresence(conversationId: string) { return this.request<{ status: 'active' }>(`/api/v1/dating/conversations/${conversationId}/presence/`, { method: 'POST' }); }
