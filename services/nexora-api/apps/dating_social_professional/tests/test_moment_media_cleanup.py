@@ -412,6 +412,12 @@ class DatingMomentMediaCleanupTests(TestCase):
         DatingMomentMediaJob.objects.filter(pk=deleted_thumbnail.pk).update(
             deleted_at=now,
         )
+        deleted_parent = self._create_second_moment("deleted-parent-status@example.test")
+        DatingMomentMediaJob.objects.create(
+            moment=deleted_parent,
+            status=DatingMomentMediaJob.Status.FAILED,
+        )
+        DatingMoment.objects.filter(pk=deleted_parent.pk).update(deleted_at=now)
         active_failed_cleanup = DatingMomentMediaCleanupJob.objects.create(
             source_moment_id=self.moment.id,
             object_namespace="dating/moments",
