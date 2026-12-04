@@ -312,6 +312,87 @@ class DatingMomentMediaCleanupTests(TestCase):
         self.assertEqual(failed.status, DatingMomentMediaCleanupJob.Status.FAILED)
         self.assertEqual(pending.status, DatingMomentMediaCleanupJob.Status.COMPLETED)
 
+    @patch("apps.dating_social_professional.worker.FirebaseProviderRegistry")
+    @patch("apps.dating_social_professional.worker.DatingMomentMediaProcessor.process")
+    def test_thumbnail_worker_marks_job_failed_after_attempt_limit(self, process, registry):
+        from apps.dating_social_professional.worker import process_pending_media_jobs
+
+        job = self.media_job
+        DatingMomentMediaJob.objects.filter(pk=job.pk).update(attempts=4)
+        process.side_effect = RuntimeError("thumbnail provider permanently unavailable")
+
+        self.assertEqual(process_pending_media_jobs(limit=1, max_attempts=5), 0)
+        job.refresh_from_db()
+        self.assertEqual(job.status, DatingMomentMediaJob.Status.FAILED)
+        self.assertEqual(job.attempts, 5)
+        self.assertIsNone(job.locked_at)
+        self.assertIn("thumbnail provider permanently unavailable", job.last_error)
+
+    @patch("apps.dating_social_professional.worker.FirebaseProviderRegistry")
+    @patch("apps.dating_social_professional.worker.DatingMomentMediaProcessor.process")
+    def test_thumbnail_worker_retries_transient_failure_with_backoff(self, process, registry):
+        from django.utils import timezone
+        from apps.dating_social_professional.worker import process_pending_media_jobs
+
+        process.side_effect = RuntimeError("temporary thumbnail failure")
+        started_at = timezone.now()
+
+        self.assertEqual(process_pending_media_jobs(limit=1, max_attempts=5), 0)
+        self.media_job.refresh_from_db()
+        self.assertEqual(self.media_job.status, DatingMomentMediaJob.Status.QUEUED)
+        self.assertEqual(self.media_job.attempts, 1)
+        self.assertIsNone(self.media_job.locked_at)
+        self.assertIn("temporary thumbnail failure", self.media_job.last_error)
+        self.assertGreaterEqual(self.media_job.available_at, started_at + __import__("datetime").timedelta(seconds=29))
+
+    def test_operator_can_requeue_failed_thumbnail_jobs_with_bounded_limit(self):
+        from django.core.management import call_command
+        from io import StringIO
+        from django.utils import timezone
+
+        valid_moments = [
+            self._create_second_moment(f"thumbnail-retry-{index}@example.test")
+            for index in range(2)
+        ]
+        failed = [
+            DatingMomentMediaJob.objects.create(
+                moment=moment,
+                status=DatingMomentMediaJob.Status.FAILED,
+                attempts=5,
+                last_error="needs operator retry",
+                locked_at=timezone.now(),
+            )
+            for moment in valid_moments
+        ]
+        deleted_moment = self._create_second_moment("deleted-thumbnail-retry@example.test")
+        deleted_job = DatingMomentMediaJob.objects.create(
+            moment=deleted_moment,
+            status=DatingMomentMediaJob.Status.FAILED,
+            attempts=5,
+            last_error="deleted content",
+        )
+        DatingMoment.objects.filter(pk=deleted_moment.pk).update(deleted_at=timezone.now())
+
+        output = StringIO()
+        call_command("run_moment_media_worker", retry_failed_thumbnails=True, limit=1, stdout=output)
+
+        refreshed = [DatingMomentMediaJob.objects.get(pk=job.pk) for job in failed]
+        self.assertEqual(
+            sum(job.status == DatingMomentMediaJob.Status.QUEUED for job in refreshed),
+            1,
+        )
+        self.assertEqual(
+            sum(job.status == DatingMomentMediaJob.Status.FAILED for job in refreshed),
+            1,
+        )
+        requeued = next(job for job in refreshed if job.status == DatingMomentMediaJob.Status.QUEUED)
+        self.assertEqual(requeued.attempts, 0)
+        self.assertEqual(requeued.last_error, "")
+        self.assertIsNone(requeued.locked_at)
+        deleted_job.refresh_from_db()
+        self.assertEqual(deleted_job.status, DatingMomentMediaJob.Status.FAILED)
+        self.assertIn("Requeued 1 failed thumbnail", output.getvalue())
+
     def test_status_command_excludes_soft_deleted_jobs_from_all_counts(self):
         from datetime import timedelta
         from django.core.management import call_command
