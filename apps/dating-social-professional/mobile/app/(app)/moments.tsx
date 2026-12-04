@@ -289,7 +289,12 @@ export default function MomentsScreen() {
 
   const deleteMoment = useMutation({
     mutationFn: (momentId: string) => api.deleteMoment(momentId),
-    onSuccess: async () => queryClient.invalidateQueries({ queryKey: ['dating', 'moments'] }),
+    onSuccess: async (result) => {
+      await queryClient.invalidateQueries({ queryKey: ['dating', 'moments'] });
+      if (result.media_cleanup_queued) {
+        Alert.alert('Moment dihapus', 'Media sedang dibersihkan dari penyimpanan di latar belakang.');
+      }
+    },
     onError: (error) => Alert.alert('Gagal menghapus', error instanceof Error ? error.message : 'Silakan coba lagi.'),
   });
 
