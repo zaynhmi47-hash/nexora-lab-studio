@@ -319,3 +319,14 @@ routing is type-aware: messages open their conversation, matches open Matches,
 social activity opens Moments, Date Plan activity opens Date Planner, and
 safety notices open Account Security. Unknown or incomplete payloads remain
 in the inbox without guessing a destination.
+
+
+## Member account safety
+
+Account Security links to the member's own report history and blocked-account
+list. The report-history endpoint is scoped to the authenticated reporter and
+returns only report category, public workflow status, and timestamps; it never
+returns submitted private details, moderator resolution notes, assignee data,
+or another member's report. The blocked-account screen uses the existing
+authenticated block-list and unblock endpoints, and refreshes Discovery and
+Matches after an unblock.
