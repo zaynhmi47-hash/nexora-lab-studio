@@ -136,3 +136,11 @@ The tokens are a foundation, not a claim that every screen has been migrated. Re
 - Participants can cancel proposed or accepted plans after a confirmation prompt. Accepted plans whose scheduled time has passed can be marked completed.
 - Query state refreshes after lifecycle and reschedule mutations. This UI is wired to the backend contracts but has not yet been typechecked or tested on a device.
 - Durable scheduled reminders are not part of this slice. They require a configured production scheduler/worker and a reliable push-delivery policy; a mobile timer alone would not be dependable.
+
+### Chat history pagination and scroll stability
+
+- The message-history API uses a stable compound ordering by creation time and message ID for cursor pagination so messages sharing a timestamp are not skipped between pages.
+- The chat screen preserves its history cursor across five-second refreshes of the newest message page; polling no longer rewinds the cursor and causes the same older page to repeat.
+- Loading older messages keeps the current visible position instead of forcing the scroll view to jump to the newest message. Automatic scrolling remains enabled while the reader is already near the bottom.
+- Backend regression coverage checks that a history page boundary remains complete and duplicate-free when messages share an identical timestamp.
+- The transport is still polling-based. WebSocket delivery, server-side inbox search, attachment upload, and device-level QA remain separate work.
