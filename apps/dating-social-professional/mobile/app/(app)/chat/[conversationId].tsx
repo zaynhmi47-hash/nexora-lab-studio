@@ -19,7 +19,8 @@ export default function ChatScreen() {
     if (action === 'block') return api.blockConversation(conversationId);
     return api.reportConversation(conversationId, 'other', 'Reported from chat.');
   }, onSuccess: (_, action) => {
-    client.invalidateQueries({ queryKey: ['dating', 'matches'] });\n    if (action === 'report') client.invalidateQueries({ queryKey: ['dating', 'my-reports'] });
+    client.invalidateQueries({ queryKey: ['dating', 'matches'] });
+    if (action === 'report') client.invalidateQueries({ queryKey: ['dating', 'my-reports'] });
     if (action !== 'report') {
       client.invalidateQueries({ queryKey: ['dating', 'conversation', conversationId] });
       Alert.alert('Chat', action === 'unmatch' ? 'The match has been removed.' : 'The conversation has been blocked.', [{ text: 'OK', onPress: () => router.back() }]);
