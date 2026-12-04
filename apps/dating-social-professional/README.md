@@ -188,3 +188,10 @@ worker cannot overwrite the newer worker's processing state or retry result.
 Storage operations remain at-least-once across lease expiry, so storage
 deletion must be idempotent for a missing object. The cleanup regression suite
 covers a stale worker attempting to finalize after its lease has been replaced.
+
+
+Queue inspection is available without running or mutating jobs:
+`python manage.py run_moment_media_worker --status`. It reports thumbnail
+and cleanup counts by state, immediately eligible work, and processing leases
+older than the 15-minute recovery threshold. The output contains queue
+aggregates only; object keys and user content are not printed.
