@@ -10,6 +10,7 @@ from apps.dating_social_professional.models import (
     DatingMoment,
     DatingReport,
     DatingSafetyAuditEvent,
+    DatingProfile,
 )
 from apps.dating_social_professional.api import BlockView, ReportView
 from apps.dating_social_professional.trust_safety_api import (
@@ -19,6 +20,8 @@ from apps.dating_social_professional.trust_safety_api import (
     TrustSafetyReportsView,
 )
 from apps.identity.models import NexoraUser
+from apps.dating_social_professional.conversation_service import DatingConversationService
+from apps.dating_social_professional.services import DatingSwipeService, ranked_discovery_for
 
 
 @pytest.mark.django_db
@@ -318,3 +321,62 @@ def test_block_deactivates_existing_match_and_conversation_and_unblock_does_not_
     conversation.refresh_from_db()
     assert match.active is False
     assert conversation.active is False
+
+
+
+@pytest.mark.django_db
+def test_blocked_profiles_are_excluded_from_discovery_in_both_directions_and_cannot_be_swiped():
+    from datetime import date
+
+    actor = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="Actor")
+    blocked_actor = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="Blocked actor")
+    blocked_target = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="Blocked target")
+    available = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="Available")
+
+    DatingProfile.objects.create(user=actor, display_name="Actor", birth_date=date(1998, 1, 1))
+    blocked_actor_profile = DatingProfile.objects.create(
+        user=blocked_actor, display_name="Blocked actor", birth_date=date(1998, 1, 1)
+    )
+    blocked_target_profile = DatingProfile.objects.create(
+        user=blocked_target, display_name="Blocked target", birth_date=date(1998, 1, 1)
+    )
+    available_profile = DatingProfile.objects.create(
+        user=available, display_name="Available", birth_date=date(1998, 1, 1)
+    )
+    DatingBlock.objects.create(blocker=actor, blocked=blocked_actor)
+    DatingBlock.objects.create(blocker=blocked_target, blocked=actor)
+
+    candidate_ids = {profile.user_id for _, profile in ranked_discovery_for(actor)}
+    assert candidate_ids == {available.id}
+
+    with pytest.raises(ValueError, match="unavailable"):
+        DatingSwipeService.record(
+            actor=actor, target_profile=blocked_actor_profile, action="like"
+        )
+    with pytest.raises(ValueError, match="unavailable"):
+        DatingSwipeService.record(
+            actor=actor, target_profile=blocked_target_profile, action="like"
+        )
+    swipe, match = DatingSwipeService.record(
+        actor=actor, target_profile=available_profile, action="pass"
+    )
+    assert swipe.target_id == available_profile.id
+    assert match is None
+
+
+@pytest.mark.django_db
+def test_unblocking_does_not_reactivate_conversation_or_allow_old_match_to_reopen():
+    actor = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="Actor")
+    target = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="Target")
+    match = DatingMatch.objects.create(user_a=actor, user_b=target, active=True)
+    conversation = DatingConversation.objects.create(match=match, active=True)
+    DatingBlock.objects.create(blocker=actor, blocked=target)
+    DatingMatch.objects.filter(id=match.id).update(active=False)
+    DatingConversation.objects.filter(id=conversation.id).update(active=False)
+
+    with pytest.raises(ValueError, match="Active match not found"):
+        DatingConversationService.get_or_create_for_user(actor=actor, match_id=match.id)
+    with pytest.raises(ValueError, match="Conversation not found"):
+        DatingConversationService.send(
+            actor=actor, conversation_id=conversation.id, body="This should not send"
+        )
