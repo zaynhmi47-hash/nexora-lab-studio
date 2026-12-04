@@ -4,6 +4,8 @@ from rest_framework.test import APIRequestFactory, force_authenticate
 
 from apps.dating_social_professional.models import (
     DatingBlock,
+    DatingConversation,
+    DatingMatch,
     DatingModerationAppeal,
     DatingMoment,
     DatingReport,
@@ -279,3 +281,40 @@ def test_report_submitted_from_member_flow_appears_in_private_report_history():
     assert history.data["items"][0]["status"] == DatingReport.Status.OPEN
     assert "details" not in history.data["items"][0]
     assert "resolution" not in history.data["items"][0]
+
+
+
+@pytest.mark.django_db
+def test_block_deactivates_existing_match_and_conversation_and_unblock_does_not_restore_them():
+    actor = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="Actor")
+    target = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="Target")
+    match = DatingMatch.objects.create(user_a=actor, user_b=target, active=True)
+    conversation = DatingConversation.objects.create(match=match, active=True)
+
+    block_request = APIRequestFactory().post(
+        "/api/v1/dating/blocks/",
+        {"target_user_id": str(target.id)},
+        format="json",
+    )
+    force_authenticate(block_request, user=actor)
+    blocked = BlockView.as_view()(block_request)
+
+    assert blocked.status_code == 200
+    match.refresh_from_db()
+    conversation.refresh_from_db()
+    assert DatingBlock.objects.filter(blocker=actor, blocked=target).exists()
+    assert match.active is False
+    assert conversation.active is False
+
+    unblock_request = APIRequestFactory().delete(
+        f"/api/v1/dating/blocks/?target_user_id={target.id}"
+    )
+    force_authenticate(unblock_request, user=actor)
+    unblocked = BlockView.as_view()(unblock_request)
+
+    assert unblocked.status_code == 200
+    assert not DatingBlock.objects.filter(blocker=actor, blocked=target).exists()
+    match.refresh_from_db()
+    conversation.refresh_from_db()
+    assert match.active is False
+    assert conversation.active is False
