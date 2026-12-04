@@ -55,6 +55,14 @@ function MomentCard({ item, onDelete }: { item: DatingMoment; onDelete: (id: str
   const [replyTo, setReplyTo] = useState<DatingMomentComment | null>(null);
   const [appealDraft, setAppealDraft] = useState('');
 
+  const existingAppeals = useQuery({
+    queryKey: ['dating', 'my-moment-appeals'],
+    queryFn: () => api.getMyMomentAppeals(),
+    enabled: item.is_own && item.moderation_status === 'rejected',
+  });
+
+  const hasAppeal = existingAppeals.data?.items.some((appealItem) => appealItem.moment_id === item.id) ?? false;
+
   const comments = useQuery({
     queryKey: ['dating', 'moments', item.id, 'comments'],
     queryFn: () => api.getMomentComments(item.id),
@@ -182,7 +190,7 @@ function MomentCard({ item, onDelete }: { item: DatingMoment; onDelete: (id: str
         </View>
         {item.is_own ? <Pressable onPress={() => onDelete(item.id)} hitSlop={10}><Text style={styles.deleteText}>Hapus</Text></Pressable> : <Pressable onPress={chooseReportReason} disabled={reportMoment.isPending} hitSlop={10}><Text style={styles.deleteText}>Laporkan</Text></Pressable>}
       </View>
-      {item.is_own && item.moderation_status === 'rejected' ? (
+      {item.is_own && item.moderation_status === 'rejected' && !hasAppeal ? (
         <View style={styles.appealPanel}>
           <Text style={styles.appealHeading}>Ajukan peninjauan ulang</Text>
           <Text style={styles.appealHint}>Jelaskan mengapa Moment ini perlu ditinjau kembali. Banding hanya dapat dikirim satu kali untuk setiap Moment.</Text>
@@ -193,6 +201,8 @@ function MomentCard({ item, onDelete }: { item: DatingMoment; onDelete: (id: str
           </Pressable>
           <Text style={styles.appealHint}>Minimal 10 karakter. Status banding dapat dilihat pada menu Riwayat banding.</Text>
         </View>
+      ) : item.is_own && item.moderation_status === 'rejected' ? (
+        <View style={styles.appealPanel}><Text style={styles.appealHeading}>Banding telah dikirim</Text><Text style={styles.appealHint}>Lihat status dan tanggapan moderator pada Riwayat banding.</Text></View>
       ) : null}
       <Text style={styles.momentCaption}>{item.caption}</Text>
       {item.media_url && item.media_type === 'image' ? (
