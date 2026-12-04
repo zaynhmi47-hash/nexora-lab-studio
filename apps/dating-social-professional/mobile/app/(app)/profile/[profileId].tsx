@@ -1,5 +1,5 @@
 import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 
@@ -7,7 +7,7 @@ import { useDatingApi } from '@/src/api/provider';
 
 export default function ProfileDetailScreen() {
   const api = useDatingApi();
-  const router = useRouter();
+  const router = useRouter();\n  const queryClient = useQueryClient();
   const { profileId } = useLocalSearchParams<{ profileId: string }>();
   const { data, isLoading } = useQuery({
     queryKey: ['dating', 'profile', profileId],
@@ -24,8 +24,8 @@ export default function ProfileDetailScreen() {
   const submitSafety = async (action: 'block' | 'report') => {
     if (!profileId) return;
     try {
-      if (action === 'block') { await api.blockUser(profileId); Alert.alert('Blocked', 'This profile has been blocked.', [{ text: 'OK', onPress: () => router.back() }]); }
-      else { await api.reportUser(profileId, 'other', 'Reported from profile.'); Alert.alert('Report submitted', 'Thank you for helping keep the community safe.'); }
+      if (action === 'block') { await api.blockUser(profileId); void queryClient.invalidateQueries({ queryKey: ['dating', 'blocked-users'] }); void queryClient.invalidateQueries({ queryKey: ['dating', 'discovery'] }); void queryClient.invalidateQueries({ queryKey: ['dating', 'matches'] }); Alert.alert('Blocked', 'This profile has been blocked.', [{ text: 'OK', onPress: () => router.back() }]); }
+      else { await api.reportUser(profileId, 'other', 'Reported from profile.'); void queryClient.invalidateQueries({ queryKey: ['dating', 'my-reports'] }); Alert.alert('Report submitted', 'Thank you for helping keep the community safe.'); }
     } catch (error) { Alert.alert('Safety', error instanceof Error ? error.message : 'Unable to complete this action.'); }
     finally { setSafetyOpen(false); }
   };
