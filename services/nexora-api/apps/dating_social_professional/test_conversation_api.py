@@ -5,7 +5,7 @@ from rest_framework.test import APIClient
 
 from apps.identity.models import NexoraUser
 from .conversation_service import DatingConversationService
-from .models import DatingConversationPresence, DatingMatch, DatingMessage
+from .models import DatingConversationPresence, DatingMatch, DatingMessage, DatingSafetyAuditEvent
 from .services import DatingSafetyService
 
 
@@ -153,6 +153,75 @@ class DatingConversationApiTests(TestCase):
         self.assertFalse(
             DatingConversationPresence.objects.get(user=self.sender).active
         )
+    def test_rematch_creates_a_fresh_conversation_and_keeps_old_history_private(self):
+        old_message = DatingMessage.objects.create(
+            conversation=self.conversation,
+            sender=self.partner,
+            body="Message from the previous match cycle",
+        )
+        DatingSafetyService.block(actor=self.sender, target=self.partner)
+        DatingSafetyService.unblock(actor=self.sender, target_id=self.partner.id)
+
+        # The reciprocal-like flow reactivates the pair's match record.
+        self.match.active = True
+        self.match.save(update_fields=["active", "updated_at"])
+        new_conversation = DatingConversationService.get_or_create_for_user(
+            actor=self.sender, match_id=self.match.id
+        )
+
+        self.assertNotEqual(new_conversation.id, self.conversation.id)
+        self.assertFalse(
+            DatingConversationPresence.objects.filter(
+                conversation=self.conversation, active=True
+            ).exists()
+        )
+        self.assertFalse(
+            __import__("apps.dating_social_professional.models", fromlist=["DatingConversation"]).DatingConversation.objects.get(
+                pk=self.conversation.pk
+            ).active
+        )
+        self.assertEqual(old_message.conversation_id, self.conversation.id)
+
+        old_detail = self.client.get(
+            f"/api/v1/dating/conversations/{self.conversation.id}/"
+        )
+        old_history = self.client.get(
+            f"/api/v1/dating/conversations/{self.conversation.id}/messages/"
+        )
+        new_detail = self.client.get(
+            f"/api/v1/dating/conversations/{new_conversation.id}/"
+        )
+        new_history = self.client.get(
+            f"/api/v1/dating/conversations/{new_conversation.id}/messages/"
+        )
+
+        self.assertEqual(old_detail.status_code, 404)
+        self.assertEqual(old_history.status_code, 404)
+        self.assertEqual(new_detail.status_code, 200)
+        self.assertEqual(new_history.status_code, 200)
+        self.assertEqual(new_history.data["items"], [])
+
+    def test_block_and_unmatch_write_safety_audit_events(self):
+        DatingSafetyService.block(actor=self.sender, target=self.partner)
+        block_event = DatingSafetyAuditEvent.objects.get(action="user_blocked")
+        self.assertEqual(block_event.actor_id, self.sender.id)
+        self.assertEqual(block_event.metadata["target_user_id"], str(self.partner.id))
+        self.assertIn(str(self.match.id), block_event.metadata["match_ids"])
+
+        DatingSafetyService.unblock(actor=self.sender, target_id=self.partner.id)
+        # Unblock alone must not restore the old match.
+        self.match.refresh_from_db()
+        self.assertFalse(self.match.active)
+
+        # Explicitly activate the match to exercise the unmatch audit path.
+        self.match.active = True
+        self.match.save(update_fields=["active", "updated_at"])
+        DatingSafetyService.unmatch(actor=self.sender, match_id=self.match.id)
+        unmatch_event = DatingSafetyAuditEvent.objects.get(action="match_unmatched")
+        self.assertEqual(unmatch_event.actor_id, self.sender.id)
+        self.assertEqual(unmatch_event.previous_state, "active")
+        self.assertEqual(unmatch_event.new_state, "inactive")
+        self.assertEqual(unmatch_event.metadata["match_id"], str(self.match.id))
 
     def test_presence_cleanup_is_scoped_to_the_requesting_user(self):
         presence_url = (
