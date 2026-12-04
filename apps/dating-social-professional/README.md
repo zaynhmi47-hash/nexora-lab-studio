@@ -307,3 +307,15 @@ authoritative: it accepts appeals only for the authenticated author's rejected,
 non-deleted Moment and enforces one appeal per Moment. Members can open the
 appeal history to see their submission status and the moderator's response;
 private moderation metadata and other members' appeals are not exposed.
+
+
+## Notifications
+
+The in-app notification list supports individual read state as well as a
+separate mark-all-read action. Opening one notification marks only that
+notification as read; the server scopes the mutation to the authenticated
+recipient and returns not-found for another user's notification. Notification
+routing is type-aware: messages open their conversation, matches open Matches,
+social activity opens Moments, Date Plan activity opens Date Planner, and
+safety notices open Account Security. Unknown or incomplete payloads remain
+in the inbox without guessing a destination.
