@@ -248,3 +248,17 @@ media job. The worker completion/failure update is fenced by the job lease and e
 soft-deleted jobs, so a late worker cannot restore a deleted job to completed or queued.
 A regression test simulates deletion during processing and verifies the job remains
 soft-deleted rather than being resurrected.
+
+
+Thumbnail processing recovery: transient processing failures return the job to
+the queued state with exponential backoff (starting at 30 seconds and capped at
+one hour). After five attempts the job is marked failed and is no longer
+automatically claimed. Operators can inspect the failure and requeue a bounded
+batch with
+`python manage.py run_moment_media_worker --retry-failed-thumbnails --limit 100`.
+The command resets attempts, error, lease, and completion metadata, then makes
+the job immediately eligible for the normal thumbnail worker. It excludes
+soft-deleted jobs and jobs whose Moment has been soft-deleted. This is an
+operator-only recovery path; it does not expose a public retry endpoint.
+Regression tests cover transient backoff, attempt exhaustion, bounded recovery,
+and exclusion of deleted content.
