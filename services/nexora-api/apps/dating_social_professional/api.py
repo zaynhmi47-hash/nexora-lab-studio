@@ -644,6 +644,16 @@ class ConversationInputSerializer(serializers.Serializer):
 class ConversationView(APIView):
     permission_classes = [DatingActiveUserPermission]
 
+    def get(self, request):
+        # Keep inbox membership server-authoritative: only active, visible matches
+        # with an active conversation are returned. Reuse the same block,
+        # account-status, counterpart, preview, and unread rules as MatchesView.
+        response = MatchesView().get(request)
+        if response.status_code != status.HTTP_200_OK:
+            return response
+        items = response.data.get("items", [])
+        return Response({"items": [item for item in items if item.get("conversationId")]})
+
     def post(self, request):
         serializer = ConversationInputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
