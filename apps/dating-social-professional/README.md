@@ -376,3 +376,17 @@ its conversation; members must establish a new eligible relationship through
 the normal Discovery flow. Backend regression coverage exercises both block
 directions and verifies that stale conversations cannot be reopened or used to
 send messages after the block is removed.
+
+
+## Conversation cycle isolation
+
+A match record may be reactivated after the members independently establish a
+new mutual-like cycle. Each cycle receives a new conversation ID. Previous
+conversations and messages are retained for audit/data-retention purposes but
+remain inactive and are not returned by active conversation detail or history
+endpoints. The mobile Matches and Chats screens resolve the current conversation
+through the API instead of reusing a potentially stale cached conversation ID.
+Block and unmatch actions write a safety-audit event with the acting account,
+relationship identifiers, and state transition metadata; the event does not
+copy message content or report details. PostgreSQL CI must validate the
+migration and transaction/locking behavior before release.
