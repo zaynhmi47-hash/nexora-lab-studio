@@ -391,6 +391,7 @@ class ProfileMediaView(APIView):
             ).first()
             if not item:
                 return Response({"detail": "Media not found."}, status=status.HTTP_404_NOT_FOUND)
+            was_primary = item.is_primary
             storage_key = item.storage_key
             item.active = False
             item.is_primary = False
@@ -402,7 +403,7 @@ class ProfileMediaView(APIView):
                 if media.sort_order != index:
                     media.sort_order = index
                     media.save(update_fields=["sort_order", "updated_at"])
-            primary = next((media for media in remaining if media.is_primary), None)
+            primary = remaining[0] if was_primary and remaining else next((media for media in remaining if media.is_primary), None)
             if not primary and remaining:
                 primary = remaining[0]
                 primary.is_primary = True
