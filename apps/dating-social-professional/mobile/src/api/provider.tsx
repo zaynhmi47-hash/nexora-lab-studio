@@ -44,6 +44,7 @@ export type DatingNotification = { id: string; type: string; title: string; body
 export type DatingProfileMedia = { id: string; url: string; mediaType: 'image'; sortOrder: number; isPrimary: boolean };
 export type DatingNotificationPreferences = { push_enabled: boolean; match_push_enabled: boolean; message_push_enabled: boolean; safety_push_enabled: boolean; date_plan_push_enabled: boolean };
 export type DatingAccountSecurity = { account_status: string; risk_level: 'low' | 'medium' | 'high' | 'critical'; risk_profile_updated_at: string | null; security_events: Array<{ type: string; created_at: string }> };
+export type DatingMomentAppeal = { id: string; moment_id: string; message: string; status: 'open' | 'accepted' | 'rejected'; reviewer_note: string; created_at: string; reviewed_at: string | null };
 type WireProfile = { id: string; display_name: string; birth_date: string | null; age: number | null; bio: string; photo_url: string | null; relationship_intent: string; discovery_enabled?: boolean; preferred_min_age: number; preferred_max_age: number; interests?: string[]; education?: string; occupation?: string; location_city?: string; location_country?: string; max_distance_km?: number; profile_completion?: number; compatibility_score?: number; distance_km?: number | null; shared_interests?: string[] };
 
 const mapProfile = (item: WireProfile): DiscoveryProfile => ({ id: item.id, displayName: item.display_name, age: item.age, birthDate: item.birth_date, bio: item.bio, photoUrl: item.photo_url, relationshipIntent: item.relationship_intent, interests: item.interests ?? [], education: item.education ?? "", occupation: item.occupation ?? "", locationCity: item.location_city ?? "", locationCountry: item.location_country ?? "", maxDistanceKm: item.max_distance_km ?? 100, profileCompletion: item.profile_completion ?? 0, compatibilityScore: item.compatibility_score ?? 0, distanceKm: item.distance_km ?? null, sharedInterests: item.shared_interests ?? [] });
@@ -130,6 +131,8 @@ class DatingApi {
   createMomentComment(momentId: string, body: string, parentId?: string) { return this.request<{ id: string; body: string; moment_id: string; parent_id: string | null; created_at: string }>('/api/v1/dating/moments/' + momentId + '/comments/', { method: 'POST', body: JSON.stringify({ body, ...(parentId ? { parent_id: parentId } : {}) }) }); }
   deleteMomentComment(momentId: string, commentId: string) { return this.request<{ status: 'deleted' }>('/api/v1/dating/moments/' + momentId + '/comments/?comment_id=' + encodeURIComponent(commentId), { method: 'DELETE' }); }
   reportMoment(momentId: string, reason: string, details = '') { return this.request<{ status: 'reported'; report_id: string }>('/api/v1/dating/moments/' + momentId + '/report/', { method: 'POST', body: JSON.stringify({ reason, details }) }); }
+  getMyMomentAppeals() { return this.request<{ items: DatingMomentAppeal[] }>('/api/v1/dating/my-appeals/'); }
+  appealMoment(momentId: string, message: string) { return this.request<{ id: string; moment_id: string; status: 'open' }>('/api/v1/dating/moments/' + momentId + '/appeal/', { method: 'POST', body: JSON.stringify({ message }) }); }
   async getDiscovery(filters: Record<string, string> = {}) {
     const normalized = { ...filters };
     if (normalized.distance && !normalized.max_distance_km) {
