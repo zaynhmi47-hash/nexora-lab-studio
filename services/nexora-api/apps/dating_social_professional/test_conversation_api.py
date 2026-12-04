@@ -172,3 +172,32 @@ class DatingConversationApiTests(TestCase):
         self.assertTrue(
             DatingConversationPresence.objects.get(user=self.partner).active
         )
+
+
+    def test_blocked_relationship_cannot_read_conversation_detail_or_history(self):
+        DatingMessage.objects.create(
+            conversation=self.conversation, sender=self.partner, body="Private history"
+        )
+        DatingSafetyService.block(actor=self.sender, target=self.partner)
+
+        detail = self.client.get(
+            f"/api/v1/dating/conversations/{self.conversation.id}/"
+        )
+        history = self.client.get(self.messages_url)
+
+        self.assertEqual(detail.status_code, 404)
+        self.assertEqual(history.status_code, 404)
+
+    def test_unmatched_relationship_cannot_read_conversation_detail_or_history(self):
+        DatingMessage.objects.create(
+            conversation=self.conversation, sender=self.partner, body="Private history"
+        )
+        DatingSafetyService.unmatch(actor=self.sender, match_id=self.match.id)
+
+        detail = self.client.get(
+            f"/api/v1/dating/conversations/{self.conversation.id}/"
+        )
+        history = self.client.get(self.messages_url)
+
+        self.assertEqual(detail.status_code, 404)
+        self.assertEqual(history.status_code, 404)
