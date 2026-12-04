@@ -181,7 +181,7 @@ def test_appeal_rejects_blank_or_overlong_message():
         author=author, caption="Rejected moment",
         moderation_status=DatingMoment.ModerationStatus.REJECTED,
     )
-    for message in ("   ", "x" * 2001):
+    for message in ("   ", "short", "x" * 2001):
         request = APIRequestFactory().post(
             f"/api/v1/dating/moments/{moment.id}/appeal/",
             {"message": message},
