@@ -127,6 +127,39 @@ class DatingConversationApiTests(TestCase):
         response = self.client.get(self.messages_url)
 
         self.assertEqual(response.status_code, 404)
+    def test_message_history_cursor_is_stable_for_equal_timestamps(self):
+        from django.utils import timezone
+
+        messages = [
+            DatingMessage.objects.create(
+                conversation=self.conversation,
+                sender=self.partner,
+                body=f"Page item {index}",
+            )
+            for index in range(3)
+        ]
+        shared_timestamp = timezone.now()
+        DatingMessage.objects.filter(
+            id__in=[message.id for message in messages]
+        ).update(created_at=shared_timestamp)
+
+        first_page = self.client.get(f"{self.messages_url}?limit=2")
+        self.assertEqual(first_page.status_code, 200)
+        self.assertEqual(len(first_page.data["items"]), 2)
+        self.assertIsNotNone(first_page.data["next_before"])
+
+        cursor = first_page.data["next_before"]
+        second_page = self.client.get(f"{self.messages_url}?limit=2&before={cursor}")
+        self.assertEqual(second_page.status_code, 200)
+        self.assertEqual(len(second_page.data["items"]), 1)
+        self.assertIsNone(second_page.data["next_before"])
+
+        page_ids = [
+            item["id"]
+            for item in first_page.data["items"] + second_page.data["items"]
+        ]
+        self.assertEqual(len(page_ids), 3)
+        self.assertEqual(set(page_ids), {str(message.id) for message in messages})
 
 
     def test_read_receipt_is_rejected_after_block_and_does_not_mark_messages(self):
