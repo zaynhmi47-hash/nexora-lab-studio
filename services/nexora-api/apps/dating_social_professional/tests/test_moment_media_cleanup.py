@@ -200,8 +200,7 @@ class DatingMomentMediaCleanupTests(TestCase):
         from django.utils import timezone
         from io import StringIO
 
-        DatingMomentMediaJob.objects.create(
-            moment=self.moment,
+        DatingMomentMediaJob.objects.filter(pk=self.media_job.pk).update(
             status=DatingMomentMediaJob.Status.QUEUED,
             available_at=timezone.now() - timedelta(minutes=1),
         )
