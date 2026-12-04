@@ -148,3 +148,11 @@ tests cover idempotent repeated likes, idempotent unlike, relike after unlike,
 one notification per active like, and blocked-author visibility. Reply tests
 verify that replies attach only to top-level comments belonging to the same
 Moment; cross-Moment reply attempts are rejected.
+
+
+Moderation decisions are serialized with a row lock. The decision and its
+safety-audit event commit in the same database transaction, and only a Moment
+still in the pending state can be decided through the review endpoint. A
+competing or repeated decision receives HTTP 409 instead of silently replacing
+the first reviewer outcome. Regression coverage verifies that the first
+decision and its single audit event remain authoritative.
