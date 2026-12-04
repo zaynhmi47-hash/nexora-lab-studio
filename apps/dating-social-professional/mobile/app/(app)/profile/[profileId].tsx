@@ -7,7 +7,8 @@ import { useDatingApi } from '@/src/api/provider';
 
 export default function ProfileDetailScreen() {
   const api = useDatingApi();
-  const router = useRouter();\n  const queryClient = useQueryClient();
+  const router = useRouter();
+  const queryClient = useQueryClient();
   const { profileId } = useLocalSearchParams<{ profileId: string }>();
   const { data, isLoading } = useQuery({
     queryKey: ['dating', 'profile', profileId],
