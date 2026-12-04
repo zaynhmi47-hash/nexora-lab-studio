@@ -72,6 +72,45 @@ class DatingMomentMediaCleanupTests(TestCase):
         self.assertIsNotNone(cleanup.source_moment_id)
         registry.return_value.storage.return_value.delete.assert_not_called()
 
+    @patch("apps.dating_social_professional.moments_api.FirebaseProviderRegistry")
+    @patch("apps.dating_social_professional.moments_api.DatingMomentMediaCleanupJob.objects.get_or_create")
+    @patch("apps.dating_social_professional.moments_api.DatingMomentModerationJob.objects.create")
+    def test_failed_cleanup_outbox_insert_uses_synchronous_storage_fallback(
+        self, moderation_create, cleanup_get_or_create, registry
+    ):
+        from datetime import date
+
+        DatingProfile.objects.create(
+            user=self.user,
+            display_name="Moment Owner",
+            birth_date=date(1995, 5, 10),
+        )
+        moderation_create.side_effect = RuntimeError("moderation queue unavailable")
+        cleanup_get_or_create.side_effect = RuntimeError("cleanup outbox unavailable")
+        upload = SimpleUploadedFile(
+            "moment.jpg",
+            b"\\xff\\xd8\\xff" + b"test-image-payload",
+            content_type="image/jpeg",
+        )
+        client = APIClient(raise_request_exception=False)
+        client.force_authenticate(user=self.user)
+
+        response = client.post(
+            "/api/v1/dating/moments/",
+            {"caption": "Fallback cleanup upload", "file": upload},
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, 500)
+        registry.return_value.storage.return_value.upload.assert_called_once()
+        registry.return_value.storage.return_value.delete.assert_called_once()
+        self.assertFalse(
+            DatingMoment.objects.filter(
+                author=self.user,
+                caption="Fallback cleanup upload",
+            ).exists()
+        )
+
     def test_delete_atomically_queues_original_and_thumbnail_cleanup(self):
         response = self.client.delete(
             f"/api/v1/dating/moments/?moment_id={self.moment.id}"
