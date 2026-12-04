@@ -49,5 +49,6 @@ urlpatterns = [
     path("conversations/<uuid:conversation_id>/read/", ConversationReadView.as_view(), name="dating-conversation-read"),
     path("conversations/<uuid:conversation_id>/presence/", ConversationPresenceView.as_view(), name="dating-conversation-presence"),
     path("blocks/", BlockView.as_view(), name="dating-block"),
-    path("reports/", ReportView.as_view(), name="dating-report"),\n    path("my-reports/", MyDatingReportsView.as_view(), name="dating-my-reports"),
+    path("reports/", ReportView.as_view(), name="dating-report"),
+    path("my-reports/", MyDatingReportsView.as_view(), name="dating-my-reports"),
 ]
