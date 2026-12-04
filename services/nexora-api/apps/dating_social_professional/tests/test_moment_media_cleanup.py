@@ -254,6 +254,64 @@ class DatingMomentMediaCleanupTests(TestCase):
         self.assertIsNone(job.completed_at)
 
 
+    @patch("apps.dating_social_professional.worker.FirebaseProviderRegistry")
+    @patch("apps.dating_social_professional.worker.DatingMomentMediaProcessor.process")
+    def test_thumbnail_worker_only_claims_queued_or_expired_processing_jobs(self, process, registry):
+        from apps.dating_social_professional.worker import process_pending_media_jobs
+
+        DatingMomentMediaJob.objects.filter(pk=self.media_job.pk).update(
+            status=DatingMomentMediaJob.Status.COMPLETED,
+        )
+        failed_moment = self._create_second_moment("failed-thumbnail-queue@example.test")
+        failed_job = DatingMomentMediaJob.objects.create(
+            moment=failed_moment,
+            status=DatingMomentMediaJob.Status.FAILED,
+        )
+        queued_moment = self._create_second_moment("queued-thumbnail-queue@example.test")
+        queued_job = DatingMomentMediaJob.objects.create(moment=queued_moment)
+
+        self.assertEqual(process_pending_media_jobs(limit=5), 1)
+        process.assert_called_once()
+        self.media_job.refresh_from_db()
+        failed_job.refresh_from_db()
+        queued_job.refresh_from_db()
+        self.assertEqual(self.media_job.status, DatingMomentMediaJob.Status.COMPLETED)
+        self.assertEqual(failed_job.status, DatingMomentMediaJob.Status.FAILED)
+        self.assertEqual(queued_job.status, DatingMomentMediaJob.Status.COMPLETED)
+
+    @patch("apps.dating_social_professional.worker.FirebaseProviderRegistry")
+    def test_cleanup_worker_does_not_claim_completed_or_failed_jobs(self, registry):
+        from apps.dating_social_professional.worker import process_pending_media_cleanup_jobs
+
+        completed = DatingMomentMediaCleanupJob.objects.create(
+            source_moment_id=self.moment.id,
+            object_namespace="dating/moments",
+            object_key="user/already-completed.jpg",
+            status=DatingMomentMediaCleanupJob.Status.COMPLETED,
+        )
+        failed = DatingMomentMediaCleanupJob.objects.create(
+            source_moment_id=self.moment.id,
+            object_namespace="dating/moments",
+            object_key="user/terminal-failure.jpg",
+            status=DatingMomentMediaCleanupJob.Status.FAILED,
+        )
+        pending = DatingMomentMediaCleanupJob.objects.create(
+            source_moment_id=self.moment.id,
+            object_namespace="dating/moments",
+            object_key="user/pending-only.jpg",
+        )
+
+        self.assertEqual(process_pending_media_cleanup_jobs(limit=5), 1)
+        storage = registry.return_value.storage.return_value
+        storage.delete.assert_called_once()
+        self.assertEqual(storage.delete.call_args.args[0].key, "user/pending-only.jpg")
+        completed.refresh_from_db()
+        failed.refresh_from_db()
+        pending.refresh_from_db()
+        self.assertEqual(completed.status, DatingMomentMediaCleanupJob.Status.COMPLETED)
+        self.assertEqual(failed.status, DatingMomentMediaCleanupJob.Status.FAILED)
+        self.assertEqual(pending.status, DatingMomentMediaCleanupJob.Status.COMPLETED)
+
     def test_status_command_excludes_soft_deleted_jobs_from_all_counts(self):
         from datetime import timedelta
         from django.core.management import call_command
