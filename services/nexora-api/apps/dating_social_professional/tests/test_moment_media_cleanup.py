@@ -395,7 +395,6 @@ class DatingMomentMediaCleanupTests(TestCase):
         self.assertIn("Requeued 1 failed thumbnail", output.getvalue())
 
     def test_status_command_excludes_soft_deleted_jobs_from_all_counts(self):
-        from datetime import timedelta
         from django.core.management import call_command
         from django.utils import timezone
         from io import StringIO
@@ -418,7 +417,7 @@ class DatingMomentMediaCleanupTests(TestCase):
             status=DatingMomentMediaJob.Status.FAILED,
         )
         DatingMoment.objects.filter(pk=deleted_parent.pk).update(deleted_at=now)
-        active_failed_cleanup = DatingMomentMediaCleanupJob.objects.create(
+        DatingMomentMediaCleanupJob.objects.create(
             source_moment_id=self.moment.id,
             object_namespace="dating/moments",
             object_key="user/active-failed-status.jpg",
