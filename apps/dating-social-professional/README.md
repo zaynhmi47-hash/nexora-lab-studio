@@ -216,3 +216,14 @@ processor observes the soft-deleted Moment and does not create a thumbnail.
 A transaction-level regression test exercises the first ordering with separate
 database connections and verifies that both storage objects enter the cleanup
 outbox. PostgreSQL CI is required to validate this row-lock guarantee.
+
+
+Cleanup acknowledgement recovery: object deletion is at-least-once. A worker
+can successfully delete an object and lose its database completion update; the
+expired lease is then reclaimed and deletion is attempted again. The Firebase
+storage adapter treats the provider's object-not-found response as successful
+deletion, while other provider failures remain errors and enter the retry
+backoff. This makes a retry safe after the object was already removed without
+masking transient storage failures. Regression tests cover missing-object
+deletion, normal deletion, provider errors, and a lost worker completion
+acknowledgement followed by lease recovery.
