@@ -272,3 +272,6 @@ cleanup worker can then delete the orphaned object with the same retry,
 lease-fencing, and operator-recovery behavior as ordinary Moment deletion. A
 synchronous storage delete is only a fallback if persisting the cleanup intent
 also fails.
+
+
+Moment composer submission state: while a create request is in flight, the mobile composer locks its caption, media selection, URL, visibility, and collapse controls. This prevents edits made during an upload from being cleared by the earlier request's success handler. The submit control exposes its busy state to assistive technology. If a request fails, the draft remains available for correction or retry. Backend regression coverage also verifies the synchronous object-delete fallback when the cleanup outbox itself is unavailable.
