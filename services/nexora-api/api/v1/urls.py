@@ -4,7 +4,10 @@ from api.v1.app_state import CurrentAppStateView
 from api.v1.health import HealthView, LivenessView, ReadinessView
 from api.v1.identity import CurrentIdentityView
 from api.v1.health_profiles import HealthProfileAccessGrantView, HealthProfileDetailView, HealthProfileListCreateView
-from api.v1.health_medical_records import MedicalRecordDetailView, MedicalRecordListCreateView
+from api.v1.health_medical_records import MedicalRecordDetailView, MedicalRecordListCreateView, MedicalRecordRevisionListView
+from api.v1.health_medical_attachments import HealthMedicalRecordAttachmentListCreateView, HealthMedicalAttachmentDownloadView, HealthMedicalAttachmentDetailView
+from api.v1.health_vital_measurements import HealthVitalMeasurementAPIView
+from api.v1.health_medications import HealthMedicationAPIView, HealthMedicationDetailAPIView, HealthMedicationDoseAPIView
 from apps.finance.api.reporting_views import FinanceCategoryBreakdownView
 from apps.finance.api.summary_views import FinanceSummaryView
 from apps.finance.api.comparison_views import FinancePeriodComparisonView
@@ -32,6 +35,14 @@ urlpatterns = [
     path("health/profiles/<uuid:profile_id>/access-grants/", HealthProfileAccessGrantView.as_view(), name="health-profile-access-grants"),
     path("health/profiles/<uuid:profile_id>/records/", MedicalRecordListCreateView.as_view(), name="health-medical-record-list-create"),
     path("health/profiles/<uuid:profile_id>/records/<uuid:record_id>/", MedicalRecordDetailView.as_view(), name="health-medical-record-detail"),
+    path("health/profiles/<uuid:profile_id>/records/<uuid:record_id>/revisions/", MedicalRecordRevisionListView.as_view(), name="health-medical-record-revisions"),
+    path("health/profiles/<uuid:profile_id>/records/<uuid:record_id>/attachments/", HealthMedicalRecordAttachmentListCreateView.as_view(), name="health-medical-record-attachments"),
+    path("health/profiles/<uuid:profile_id>/attachments/<uuid:attachment_id>/", HealthMedicalAttachmentDetailView.as_view(), name="health-medical-attachment-detail"),
+    path("health/profiles/<uuid:profile_id>/attachments/<uuid:attachment_id>/download/", HealthMedicalAttachmentDownloadView.as_view(), name="health-medical-attachment-download"),
+    path("health/profiles/<uuid:profile_id>/vitals/", HealthVitalMeasurementAPIView.as_view(), name="health-vital-measurement-list-create"),
+    path("health/profiles/<uuid:profile_id>/medications/", HealthMedicationAPIView.as_view(), name="health-medication-list-create"),
+    path("health/profiles/<uuid:profile_id>/medications/<uuid:medication_id>/", HealthMedicationDetailAPIView.as_view(), name="health-medication-detail"),
+    path("health/profiles/<uuid:profile_id>/medications/<uuid:medication_id>/doses/", HealthMedicationDoseAPIView.as_view(), name="health-medication-dose-list-create"),
     path("identity/", include("apps.identity.api.urls")),
     path("identity/me/", CurrentIdentityView.as_view(), name="identity-me"),
     path("app-state/", CurrentAppStateView.as_view(), name="app-state"),

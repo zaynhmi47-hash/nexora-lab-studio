@@ -1,8 +1,9 @@
 from django.db import transaction
+from django.db.models import Max
 from rest_framework.exceptions import NotFound, PermissionDenied
 
 from apps.core.context import get_request_context
-from apps.health.models import HealthAccessAuditEvent, HealthProfile, MedicalRecord
+from apps.health.models import HealthAccessAuditEvent, HealthProfile, MedicalRecord, MedicalRecordRevision
 from apps.health.services.access import can_access_profile
 
 
@@ -59,13 +60,45 @@ def create_medical_record(*, actor, profile, **validated_data):
 
 @transaction.atomic
 def update_medical_record(*, actor, record, changes):
-    if not can_access_profile(actor=actor, profile=record.profile, scope=RECORD_WRITE_SCOPE):
+    locked_record = MedicalRecord.objects.select_for_update().select_related("profile").get(pk=record.pk)
+    if not can_access_profile(actor=actor, profile=locked_record.profile, scope=RECORD_WRITE_SCOPE):
         raise PermissionDenied("Explicit records.write access is required.")
+
+    revision_number = (MedicalRecordRevision.objects.filter(record=locked_record).aggregate(
+        latest=Max("revision_number"),
+    )["latest"] or 0) + 1
+    snapshot = {
+        "recordType": locked_record.record_type,
+        "title": locked_record.title,
+        "description": locked_record.description,
+        "occurredAt": locked_record.occurred_at.isoformat(),
+        "sourceType": locked_record.source_type,
+        "sourceName": locked_record.source_name,
+        "facilityName": locked_record.facility_name,
+        "clinicianName": locked_record.clinician_name,
+        "verificationStatus": locked_record.verification_status,
+        "recordedById": str(locked_record.recorded_by_id),
+        "updatedAt": locked_record.updated_at.isoformat(),
+    }
+    change_reason = changes.pop("change_reason", "")
+    MedicalRecordRevision.objects.create(
+        record=locked_record,
+        revision_number=revision_number,
+        snapshot=snapshot,
+        change_reason=change_reason,
+        changed_by=actor,
+    )
     for field, value in changes.items():
-        setattr(record, field, value)
-    record.save(update_fields=[*changes.keys(), "updated_at"])
-    _audit(actor=actor, profile=record.profile, action=HealthAccessAuditEvent.Action.RECORD_UPDATED, record=record)
-    return record
+        setattr(locked_record, field, value)
+    locked_record.save(update_fields=[*changes.keys(), "updated_at"])
+    _audit(actor=actor, profile=locked_record.profile, action=HealthAccessAuditEvent.Action.RECORD_UPDATED, record=locked_record)
+    return locked_record
+
+
+def get_medical_record_revisions(*, actor, record):
+    if not can_access_profile(actor=actor, profile=record.profile, scope=RECORD_READ_SCOPE):
+        raise NotFound("Medical record is not available.")
+    return MedicalRecordRevision.objects.filter(record=record).select_related("changed_by")
 
 
 @transaction.atomic

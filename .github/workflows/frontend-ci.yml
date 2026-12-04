@@ -120,6 +120,9 @@ jobs:
       max-parallel: 4
       matrix:
         include:
+          - app: Nexora Health mobile
+            package: nexora-health-mobile
+            script: typecheck
           - app: Nexora Core mobile
             package: '@nexora/mobile'
             script: typecheck

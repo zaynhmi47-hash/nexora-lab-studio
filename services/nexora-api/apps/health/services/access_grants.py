@@ -197,3 +197,55 @@ def revoke_profile_access(*, actor: NexoraUser, profile_id, grantee_id) -> bool:
         policy_version=latest_policy_version,
     )
     return True
+
+
+def list_profile_access_grants(*, actor: NexoraUser, profile_id):
+    """List delegated access and consent status for the profile owner only."""
+    _require_active_actor(actor)
+    profile = HealthProfile.objects.filter(
+        pk=profile_id, owner=actor, deleted_at__isnull=True,
+        status=HealthProfile.Status.ACTIVE,
+    ).first()
+    if profile is None:
+        raise PermissionDenied("Only the active health-profile owner may inspect access grants.")
+
+    now = timezone.now()
+    members = HealthProfileMember.objects.filter(
+        profile=profile, deleted_at__isnull=True,
+    ).select_related("user", "granted_by").order_by("created_at")
+    results = []
+    for member in members:
+        latest_consent = HealthConsent.objects.filter(
+            profile=profile,
+            subject_id=profile.owner_id,
+            grantee=member.user,
+            purpose=DELEGATED_ACCESS_PURPOSE,
+            deleted_at__isnull=True,
+        ).order_by("-granted_at", "-created_at").first()
+        is_active = bool(
+            member.revoked_at is None
+            and (member.expires_at is None or member.expires_at > now)
+            and latest_consent is not None
+            and latest_consent.status == HealthConsent.Status.GRANTED
+            and latest_consent.revoked_at is None
+            and (latest_consent.expires_at is None or latest_consent.expires_at > now)
+        )
+        results.append({
+            "granteeId": str(member.user_id),
+            "role": member.role,
+            "scopes": list(member.scopes),
+            "expiresAt": member.expires_at.isoformat() if member.expires_at else None,
+            "revokedAt": member.revoked_at.isoformat() if member.revoked_at else None,
+            "consentId": str(latest_consent.pk) if latest_consent else None,
+            "consentStatus": latest_consent.status if latest_consent else "missing",
+            "policyVersion": latest_consent.policy_version if latest_consent else None,
+            "grantedAt": latest_consent.granted_at.isoformat() if latest_consent else member.created_at.isoformat(),
+            "isActive": is_active,
+        })
+    _record_event(
+        actor=actor, profile=profile, grantee=actor,
+        action=HealthAccessAuditEvent.Action.ACCESS_LISTED,
+        scopes=["access.manage"], policy_version="health-access-policy-v1",
+        purpose="health_access_management",
+    )
+    return results
