@@ -164,3 +164,31 @@ class DatingMomentMediaCleanupTests(TestCase):
                 self.assertEqual(job.attempts, 0)
                 self.assertEqual(job.last_error, "")
         self.assertIn("Requeued 2", output.getvalue())
+
+
+    @patch("apps.dating_social_professional.worker.FirebaseProviderRegistry")
+    def test_cleanup_worker_does_not_overwrite_a_reclaimed_lease(self, registry):
+        from django.utils import timezone
+
+        job = DatingMomentMediaCleanupJob.objects.create(
+            source_moment_id=self.moment.id,
+            object_namespace="dating/moments",
+            object_key="user/reclaimed-lease.jpg",
+        )
+
+        def reclaim_lease(_reference):
+            DatingMomentMediaCleanupJob.objects.filter(pk=job.pk).update(
+                locked_at=timezone.now(),
+                attempts=2,
+            )
+
+        registry.return_value.storage.return_value.delete.side_effect = reclaim_lease
+
+        from apps.dating_social_professional.worker import process_pending_media_cleanup_jobs
+
+        self.assertEqual(process_pending_media_cleanup_jobs(limit=1), 0)
+        job.refresh_from_db()
+        self.assertEqual(job.status, DatingMomentMediaCleanupJob.Status.PROCESSING)
+        self.assertEqual(job.attempts, 2)
+        self.assertIsNotNone(job.locked_at)
+        self.assertIsNone(job.completed_at)
