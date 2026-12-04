@@ -248,6 +248,72 @@ class DatingMomentMediaCleanupConcurrencyTests(TransactionTestCase):
             object_key="user/concurrent-original.jpg",
         )
 
+    def test_delete_waits_for_thumbnail_write_and_queues_both_objects(self):
+        import threading
+        from concurrent.futures import ThreadPoolExecutor
+        from io import BytesIO
+        from django.db import close_old_connections
+        from PIL import Image
+        from rest_framework.test import APIClient
+        from unittest.mock import patch
+
+        media_job = DatingMomentMediaJob.objects.create(moment=self.moment)
+        image_bytes = BytesIO()
+        Image.new("RGB", (32, 32), "white").save(image_bytes, format="PNG")
+        source_bytes = image_bytes.getvalue()
+        upload_started = threading.Event()
+        allow_upload_to_finish = threading.Event()
+        delete_started = threading.Event()
+
+        def upload_and_pause(_request):
+            upload_started.set()
+            if not allow_upload_to_finish.wait(timeout=10):
+                raise TimeoutError("test did not release thumbnail upload")
+
+        def run_processor():
+            close_old_connections()
+            try:
+                from apps.dating_social_professional.media_processing import DatingMomentMediaProcessor
+                storage = type("StorageStub", (), {
+                    "download": lambda _self, _reference: source_bytes,
+                    "upload": lambda _self, request: upload_and_pause(request),
+                })()
+                DatingMomentMediaProcessor(storage).process(media_job)
+            finally:
+                close_old_connections()
+
+        def run_delete():
+            close_old_connections()
+            try:
+                client = APIClient()
+                client.force_authenticate(user=NexoraUser.objects.get(pk=self.user.pk))
+                delete_started.set()
+                return client.delete(f"/api/v1/dating/moments/?moment_id={self.moment.pk}")
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            processor = pool.submit(run_processor)
+            self.assertTrue(upload_started.wait(timeout=5), "thumbnail worker did not reach storage upload")
+            deletion = pool.submit(run_delete)
+            self.assertTrue(delete_started.wait(timeout=5), "delete request did not start")
+            allow_upload_to_finish.set()
+            processor.result(timeout=10)
+            response = deletion.result(timeout=10)
+
+        self.assertEqual(response.status_code, 200)
+        self.moment.refresh_from_db()
+        media_job.refresh_from_db()
+        self.assertIsNotNone(self.moment.deleted_at)
+        self.assertIsNotNone(media_job.deleted_at)
+        self.assertTrue(self.moment.thumbnail_key)
+        cleanup_objects = set(
+            DatingMomentMediaCleanupJob.objects.filter(source_moment_id=self.moment.pk)
+            .values_list("object_namespace", "object_key")
+        )
+        self.assertIn(("dating/moments", "user/concurrent-original.jpg"), cleanup_objects)
+        self.assertIn(("dating/moment-thumbnails", self.moment.thumbnail_key), cleanup_objects)
+
     def test_second_worker_skips_job_while_first_worker_holds_active_lease(self):
         import threading
         from concurrent.futures import ThreadPoolExecutor
