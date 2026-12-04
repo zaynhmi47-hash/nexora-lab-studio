@@ -12,6 +12,7 @@ from apps.dating_social_professional.models import (
 from apps.dating_social_professional.api import BlockView, ReportView
 from apps.dating_social_professional.trust_safety_api import (
     DatingMomentAppealView,
+    MyDatingReportsView,
     TrustSafetyAppealsView,
     TrustSafetyReportsView,
 )
