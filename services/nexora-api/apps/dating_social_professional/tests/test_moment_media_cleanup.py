@@ -203,8 +203,9 @@ class DatingMomentMediaCleanupTests(TestCase):
         self.assertEqual(job.status, DatingMomentMediaCleanupJob.Status.COMPLETED)
         self.assertEqual(job.attempts, 2)
 
+    @patch("apps.dating_social_professional.worker.FirebaseProviderRegistry")
     @patch("apps.dating_social_professional.worker.DatingMomentMediaProcessor.process")
-    def test_deleted_moment_job_is_not_resurrected_after_worker_claim(self, process):
+    def test_deleted_moment_job_is_not_resurrected_after_worker_claim(self, process, registry):
         from django.utils import timezone
         from apps.dating_social_professional.worker import process_pending_media_jobs
 
