@@ -122,7 +122,7 @@ function MomentCard({ item, onDelete }: { item: DatingMoment; onDelete: (id: str
 
   const reportMoment = useMutation({
     mutationFn: (reason: string) => api.reportMoment(item.id, reason),
-    onSuccess: () => Alert.alert('Laporan diterima', 'Terima kasih. Tim keamanan akan meninjau Moment ini.'),
+    onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ['dating', 'my-reports'] }); Alert.alert('Laporan diterima', 'Terima kasih. Tim keamanan akan meninjau Moment ini.'); },
     onError: (error) => Alert.alert('Laporan gagal', error instanceof Error ? error.message : 'Silakan coba lagi.'),
   });
 
