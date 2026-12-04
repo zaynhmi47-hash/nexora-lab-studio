@@ -275,3 +275,6 @@ also fails.
 
 
 Moment composer submission state: while a create request is in flight, the mobile composer locks its caption, media selection, URL, visibility, and collapse controls. This prevents edits made during an upload from being cleared by the earlier request's success handler. The submit control exposes its busy state to assistive technology. If a request fails, the draft remains available for correction or retry. Backend regression coverage also verifies the synchronous object-delete fallback when the cleanup outbox itself is unavailable.
+
+
+Discovery swipe submission safety: button and pan-gesture swipes share a synchronous in-flight guard, so a second gesture cannot submit a duplicate action while the first card animation or API request is running. If an animation is interrupted before its request starts, the guard and card position are reset. Backend discovery regression tests cover exclusion of previously swiped, blocked, and disabled profiles, plus mutual age-preference eligibility (both participants' configured ranges must accept each other).
