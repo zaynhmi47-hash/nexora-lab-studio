@@ -132,6 +132,18 @@ export default function AccountSecurityScreen() {
           <Text style={styles.footer}>
             This screen shows a limited activity summary. It does not display private investigation notes, internal risk signals, or another person's account information.
           </Text>
+          <View style={styles.actions}>
+            <Pressable accessibilityRole="button" onPress={() => router.push('/(app)/blocked-users' as never)} style={styles.actionCard}>
+              <Ionicons name="ban-outline" size={20} color={datingColors.primary} />
+              <View style={styles.actionCopy}><Text style={styles.actionTitle}>Blocked accounts</Text><Text style={styles.mutedLeft}>Review or unblock accounts.</Text></View>
+              <Ionicons name="chevron-forward" size={18} color={datingColors.textSecondary} />
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={() => router.push('/(app)/my-reports' as never)} style={styles.actionCard}>
+              <Ionicons name="flag-outline" size={20} color={datingColors.primary} />
+              <View style={styles.actionCopy}><Text style={styles.actionTitle}>My reports</Text><Text style={styles.mutedLeft}>View report status and submission dates.</Text></View>
+              <Ionicons name="chevron-forward" size={18} color={datingColors.textSecondary} />
+            </Pressable>
+          </View>
         </>
       ) : null}
     </ScrollView>
@@ -169,5 +181,5 @@ const styles = StyleSheet.create({
   eventTitle: { color: datingColors.text, fontSize: 13, fontWeight: '700' },
   retry: { borderRadius: datingRadii.md, backgroundColor: datingColors.primary, paddingHorizontal: 18, paddingVertical: 10 },
   retryText: { color: datingColors.white, fontSize: 12, fontWeight: '800' },
-  footer: { color: datingColors.textSecondary, fontSize: 11, lineHeight: 17, marginTop: 6 },
+  footer: { color: datingColors.textSecondary, fontSize: 11, lineHeight: 17, marginTop: 6 },\n  actions: { gap: 10, marginTop: 4 },\n  actionCard: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderColor: datingColors.border, borderRadius: datingRadii.lg, padding: 15, backgroundColor: datingColors.surface },\n  actionCopy: { flex: 1, gap: 4 },\n  actionTitle: { color: datingColors.text, fontSize: 14, fontWeight: '800' },\n  mutedLeft: { color: datingColors.textSecondary, fontSize: 11 },
 });
