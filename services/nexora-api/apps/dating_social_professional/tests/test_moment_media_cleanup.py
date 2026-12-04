@@ -226,3 +226,63 @@ class DatingMomentMediaCleanupTests(TestCase):
         self.assertIn("cleanup:", report)
         self.assertIn("ready=1", report)
         self.assertIn("failed=1", report)
+
+
+class DatingMomentMediaCleanupConcurrencyTests(__import__("django.test", fromlist=["TransactionTestCase"]).TransactionTestCase):
+    reset_sequences = True
+
+    def setUp(self):
+        self.user = NexoraUser.objects.create(
+            email="moment-cleanup-concurrency@example.test",
+            status=NexoraUser.Status.ACTIVE,
+        )
+        self.moment = DatingMoment.objects.create(
+            author=self.user,
+            caption="Concurrent cleanup",
+            storage_key="user/concurrent-original.jpg",
+            media_type=DatingMoment.MediaType.IMAGE,
+        )
+        self.job = DatingMomentMediaCleanupJob.objects.create(
+            source_moment_id=self.moment.id,
+            object_namespace="dating/moments",
+            object_key="user/concurrent-original.jpg",
+        )
+
+    def test_second_worker_skips_job_while_first_worker_holds_active_lease(self):
+        import threading
+        from concurrent.futures import ThreadPoolExecutor
+        from django.db import close_old_connections
+        from unittest.mock import patch
+
+        started = threading.Event()
+        release = threading.Event()
+        calls = []
+
+        def slow_delete(_reference):
+            calls.append(threading.current_thread().name)
+            started.set()
+            if not release.wait(timeout=10):
+                raise TimeoutError("test did not release storage operation")
+
+        def run_worker():
+            close_old_connections()
+            try:
+                from apps.dating_social_professional.worker import process_pending_media_cleanup_jobs
+                return process_pending_media_cleanup_jobs(limit=1)
+            finally:
+                close_old_connections()
+
+        with patch("apps.dating_social_professional.worker.FirebaseProviderRegistry") as registry:
+            registry.return_value.storage.return_value.delete.side_effect = slow_delete
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                first = pool.submit(run_worker)
+                self.assertTrue(started.wait(timeout=5), "first worker did not claim the cleanup job")
+                second_result = pool.submit(run_worker).result(timeout=5)
+                self.assertEqual(second_result, 0)
+                release.set()
+                self.assertEqual(first.result(timeout=10), 1)
+
+        self.job.refresh_from_db()
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(self.job.status, DatingMomentMediaCleanupJob.Status.COMPLETED)
+        self.assertEqual(self.job.attempts, 1)
