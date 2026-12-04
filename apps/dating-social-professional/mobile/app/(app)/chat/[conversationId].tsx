@@ -13,7 +13,7 @@ export default function ChatScreen() {
   const [olderMessages, setOlderMessages] = useState<import('@/src/api/provider').DatingMessage[]>([]);
   const [nextBefore, setNextBefore] = useState<string | null>(null);
   const scrollRef = useRef<ScrollView>(null);
-  const detail = useQuery({ queryKey: ['dating', 'conversation', conversationId], queryFn: () => api.getConversation(conversationId), enabled: Boolean(conversationId), refetchInterval: 5000 });
+  const detail = useQuery({ queryKey: ['dating', 'conversation', conversationId], queryFn: () => api.getConversation(conversationId), enabled: Boolean(conversationId), refetchInterval: (query) => query.state.status === 'error' || query.state.data?.active === false ? false : 5000 });
   const safety = useMutation({ mutationFn: async (action: 'unmatch' | 'block' | 'report') => {
     if (action === 'unmatch') return api.unmatch(detail.data?.matchId ?? '');
     if (action === 'block') return api.blockConversation(conversationId);
@@ -32,7 +32,7 @@ export default function ChatScreen() {
     { text: 'Block', style: 'destructive', onPress: () => safety.mutate('block') },
     { text: 'Unmatch', style: 'destructive', onPress: () => safety.mutate('unmatch') },
   ]);
-  const query = useQuery({ queryKey: ['dating', 'messages', conversationId], queryFn: () => api.getMessages(conversationId, { limit: 50 }), enabled: Boolean(conversationId), refetchInterval: 5000 });
+  const query = useQuery({ queryKey: ['dating', 'messages', conversationId], queryFn: () => api.getMessages(conversationId, { limit: 50 }), enabled: Boolean(conversationId) && detail.isSuccess && detail.data.active, refetchInterval: () => detail.isSuccess && detail.data.active ? 5000 : false });
   useEffect(() => {
     if (!query.data) return;
     setNextBefore(query.data.next_before);
@@ -54,7 +54,7 @@ export default function ChatScreen() {
   });
   useEffect(() => {
     const hasUnreadIncoming = query.data?.items.some((message) => message.senderId !== detail.data?.counterpart.id && !message.readAt);
-    if (!conversationId || !detail.data || !query.data || !hasUnreadIncoming) return;
+    if (!conversationId || !detail.isSuccess || !detail.data.active || !query.data || !hasUnreadIncoming) return;
     let cancelled = false;
     void api.markConversationRead(conversationId).then(() => {
       if (cancelled) return;
@@ -72,7 +72,7 @@ export default function ChatScreen() {
   }, [conversationId, api, client, query.dataUpdatedAt, detail.data?.counterpart.id]);
   useFocusEffect(
     useCallback(() => {
-      if (!conversationId) return undefined;
+      if (!conversationId || !detail.isSuccess || !detail.data.active) return undefined;
       const refreshPresence = () => { void api.setConversationPresence(conversationId).catch(() => undefined); };
       refreshPresence();
       const heartbeat = setInterval(refreshPresence, 25_000);
@@ -80,7 +80,7 @@ export default function ChatScreen() {
         clearInterval(heartbeat);
         void api.clearConversationPresence(conversationId).catch(() => undefined);
       };
-    }, [api, conversationId]),
+    }, [api, conversationId, detail.isSuccess, detail.data?.active]),
   );
   const send = useMutation({
     mutationFn: () => api.sendMessage(conversationId, body.trim()),
@@ -93,7 +93,7 @@ export default function ChatScreen() {
   });
   const retryMessages = () => { void query.refetch(); };
   const retryConversation = () => { void detail.refetch(); };
-  const canSend = Boolean(body.trim()) && body.trim().length <= 4000 && !send.isPending && detail.data?.active !== false;
+  const canSend = Boolean(body.trim()) && body.trim().length <= 4000 && !send.isPending && detail.isSuccess && detail.data.active;
 
   return <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 0}>
     <View style={styles.header}>
@@ -119,7 +119,7 @@ export default function ChatScreen() {
     {send.isError && <View style={styles.errorBanner}><Text>Message failed to send. Check your connection and try again.</Text><Pressable disabled={send.isPending} onPress={() => send.mutate()}><Text>Retry sending</Text></Pressable></View>}
     <View style={styles.composer}>
       <View style={styles.inputWrap}>
-        <TextInput style={styles.input} value={body} onChangeText={setBody} placeholder="Write a message…" multiline maxLength={4000} editable={!send.isPending && detail.data?.active !== false} />
+        <TextInput style={styles.input} value={body} onChangeText={setBody} placeholder="Write a message…" multiline maxLength={4000} editable={!send.isPending && detail.isSuccess && detail.data.active} />
         <Text style={styles.counter}>{body.length}/4000</Text>
       </View>
       <Pressable disabled={!canSend} onPress={() => send.mutate()} style={[styles.send, !canSend && styles.sendDisabled]}><Text>{send.isPending ? "Sending…" : "Send"}</Text></Pressable>
