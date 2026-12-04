@@ -49,6 +49,8 @@ class DatingMomentMediaProcessor:
             else:
                 thumbnail = self._video_thumbnail(original, moment.storage_key)
 
+            # Stable per-Moment key makes an upload retry overwrite the same object
+            # if storage succeeded but the surrounding database transaction rolled back.
             key = f"{moment.id}.jpg"
             target = ObjectReference(namespace=self.video_thumbnail_namespace, key=key)
             self.storage.upload(UploadRequest(
