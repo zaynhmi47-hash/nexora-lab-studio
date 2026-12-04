@@ -70,6 +70,10 @@ export default function DiscoverScreen() {
   };
 
   const applyFilters = () => {
+    if (distanceFilter.trim() && (!/^\\d+$/.test(distanceFilter.trim()) || Number(distanceFilter) < 1 || Number(distanceFilter) > 500)) {
+      Alert.alert('Invalid distance', 'Maximum distance must be a whole number from 1 to 500 km.');
+      return;
+    }
     setIndex(0);
     setMediaIndex(0);
     setAppliedFilters({ interest: interestFilter.trim(), city: cityFilter.trim(), intent: intentFilter.trim(), education: educationFilter.trim(), occupation: occupationFilter.trim(), distance: distanceFilter.trim() });
