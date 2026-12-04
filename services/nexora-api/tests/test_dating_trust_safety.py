@@ -13,6 +13,7 @@ from apps.dating_social_professional.models import (
     DatingProfile,
 )
 from apps.dating_social_professional.api import BlockView, ReportView
+from apps.dating_social_professional.interactions_api import DatingMomentReportView
 from apps.dating_social_professional.trust_safety_api import (
     DatingMomentAppealView,
     MyDatingReportsView,
@@ -381,3 +382,40 @@ def test_unblocking_does_not_reactivate_conversation_or_allow_old_match_to_reope
         DatingConversationService.send(
             actor=actor, conversation_id=conversation.id, body="This should not send"
         )
+
+
+
+@pytest.mark.django_db
+def test_moment_report_is_visible_in_reporter_history_without_exposing_context_details():
+    from datetime import date
+
+    reporter = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="Reporter")
+    author = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="Moment author")
+    DatingProfile.objects.create(user=reporter, display_name="Reporter", birth_date=date(1995, 1, 1))
+    DatingProfile.objects.create(user=author, display_name="Moment author", birth_date=date(1992, 1, 1))
+    moment = DatingMoment.objects.create(
+        author=author,
+        caption="Public moment",
+        visibility=DatingMoment.Visibility.PUBLIC,
+        moderation_status=DatingMoment.ModerationStatus.APPROVED,
+    )
+
+    submit_request = APIRequestFactory().post(
+        f"/api/v1/dating/moments/{moment.id}/report/",
+        {"reason": DatingReport.Reason.INAPPROPRIATE, "details": "Context attached to the report"},
+        format="json",
+    )
+    force_authenticate(submit_request, user=reporter)
+    submitted = DatingMomentReportView.as_view()(submit_request, moment_id=moment.id)
+    assert submitted.status_code == 201
+
+    history_request = APIRequestFactory().get("/api/v1/dating/my-reports/")
+    force_authenticate(history_request, user=reporter)
+    history = MyDatingReportsView.as_view()(history_request)
+
+    assert history.status_code == 200
+    assert len(history.data["items"]) == 1
+    assert history.data["items"][0]["id"] == submitted.data["report_id"]
+    assert history.data["items"][0]["reason"] == DatingReport.Reason.INAPPROPRIATE
+    assert "details" not in history.data["items"][0]
+    assert "resolution" not in history.data["items"][0]
