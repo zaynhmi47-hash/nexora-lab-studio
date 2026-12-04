@@ -303,8 +303,8 @@ class ProfileMediaView(APIView):
                     profile=locked_profile,
                     url=serializer.validated_data["url"],
                     media_type=serializer.validated_data["media_type"],
-                    sort_order=serializer.validated_data["sort_order"],
-                    is_primary=serializer.validated_data["is_primary"],
+                    sort_order=active_media.count(),
+                    is_primary=(not active_media.exists()) or serializer.validated_data["is_primary"],
                 )
 
         if item.is_primary:
@@ -346,13 +346,37 @@ class ProfileMediaView(APIView):
                         media.sort_order = index
                         media.updated_at = now
                         media.save(update_fields=["sort_order", "updated_at"])
+            replacement = None
             if "is_primary" in request.data:
-                item.is_primary = bool(request.data.get("is_primary"))
+                requested_primary = serializers.BooleanField().run_validation(request.data["is_primary"])
+                if requested_primary:
+                    item.is_primary = True
+                elif item.is_primary:
+                    replacement = DatingProfileMedia.objects.select_for_update().filter(
+                        profile=locked_profile, active=True
+                    ).exclude(id=item.id).order_by("sort_order", "created_at").first()
+                    # Keep exactly one primary item whenever the gallery is non-empty.
+                    item.is_primary = replacement is None
+                    if replacement:
+                        replacement.is_primary = True
+                        replacement.save(update_fields=["is_primary", "updated_at"])
             item.save(update_fields=["is_primary", "updated_at"])
             if item.is_primary:
-                DatingProfileMedia.objects.filter(profile=locked_profile).exclude(id=item.id).update(is_primary=False)
-                locked_profile.photo_url = item.url if not item.storage_key else ""
-                locked_profile.save(update_fields=["photo_url", "updated_at"])
+                DatingProfileMedia.objects.filter(profile=locked_profile, active=True).exclude(id=item.id).update(is_primary=False)
+                primary = item
+            else:
+                primary = DatingProfileMedia.objects.filter(
+                    profile=locked_profile, active=True, is_primary=True
+                ).order_by("sort_order", "created_at").first()
+                if not primary:
+                    primary = DatingProfileMedia.objects.select_for_update().filter(
+                        profile=locked_profile, active=True
+                    ).order_by("sort_order", "created_at").first()
+                    if primary:
+                        primary.is_primary = True
+                        primary.save(update_fields=["is_primary", "updated_at"])
+            locked_profile.photo_url = primary.url if primary and not primary.storage_key else ""
+            locked_profile.save(update_fields=["photo_url", "updated_at"])
         return Response(self._serialize(item, access_url=self._access_url(item)))
 
     def delete(self, request, profile_id):
@@ -367,22 +391,29 @@ class ProfileMediaView(APIView):
             ).first()
             if not item:
                 return Response({"detail": "Media not found."}, status=status.HTTP_404_NOT_FOUND)
-            was_primary = item.is_primary
             storage_key = item.storage_key
             item.active = False
             item.is_primary = False
             item.save(update_fields=["active", "is_primary", "updated_at"])
-            if was_primary:
-                replacement = DatingProfileMedia.objects.select_for_update().filter(
+            remaining = list(DatingProfileMedia.objects.select_for_update().filter(
+                profile=locked_profile, active=True
+            ).order_by("sort_order", "created_at"))
+            for index, media in enumerate(remaining):
+                if media.sort_order != index:
+                    media.sort_order = index
+                    media.save(update_fields=["sort_order", "updated_at"])
+            primary = next((media for media in remaining if media.is_primary), None)
+            if not primary and remaining:
+                primary = remaining[0]
+                primary.is_primary = True
+                primary.save(update_fields=["is_primary", "updated_at"])
+            # If the deleted item was primary, the first remaining item is promoted.
+            if primary:
+                DatingProfileMedia.objects.filter(
                     profile=locked_profile, active=True
-                ).order_by("sort_order", "created_at").first()
-                if replacement:
-                    replacement.is_primary = True
-                    replacement.save(update_fields=["is_primary", "updated_at"])
-                    locked_profile.photo_url = replacement.url if not replacement.storage_key else ""
-                else:
-                    locked_profile.photo_url = ""
-                locked_profile.save(update_fields=["photo_url", "updated_at"])
+                ).exclude(id=primary.id).update(is_primary=False)
+            locked_profile.photo_url = primary.url if primary and not primary.storage_key else ""
+            locked_profile.save(update_fields=["photo_url", "updated_at"])
         if storage_key:
             try:
                 FirebaseProviderRegistry().storage().delete(
