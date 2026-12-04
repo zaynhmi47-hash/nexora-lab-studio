@@ -274,8 +274,16 @@ def _ranked_candidates_for(
         if not _age_matches_preference(actor_age, candidate.preferred_min_age, candidate.preferred_max_age):
             continue
         distance = _distance_km(actor_profile, candidate)
-        if distance is not None and distance > effective_max_distance:
-            continue
+        if distance is not None:
+            if distance > effective_max_distance:
+                continue
+        elif actor_profile.location_city:
+            # Without coordinates, only a same-city fallback is safe. A missing
+            # or different city must not silently bypass the configured radius.
+            actor_city = actor_profile.location_city.strip().casefold()
+            candidate_city = candidate.location_city.strip().casefold()
+            if not candidate_city or candidate_city != actor_city:
+                continue
         ranked.append((_compatibility_score(actor_profile, candidate, today), candidate))
     ranked.sort(key=lambda pair: (-pair[0], -pair[1].updated_at.timestamp(), str(pair[1].id)))
     return ranked
