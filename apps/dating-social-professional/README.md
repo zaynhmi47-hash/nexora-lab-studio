@@ -285,3 +285,14 @@ Discovery swipe submission safety: button and pan-gesture swipes share a synchro
 Profile updates enforce mutual age preferences and accept maximum distance only as a whole number from 1 to 500 km. The Discovery query uses the same bounds. When precise coordinates are unavailable, a candidate passes the radius fallback only when both profiles have the same non-empty city; missing or different cities do not silently bypass the configured radius. If the signed-in profile has no city or coordinates, the radius cannot be evaluated and the existing unlocated-candidate behavior remains unchanged.
 
 After a profile preference save succeeds, the mobile client invalidates cached Discovery pages so recommendations use server-confirmed age, visibility, and distance preferences. The profile form and Discovery distance filter validate whole-number ranges before sending requests.
+
+
+## Account security screen
+
+The mobile Profile screen now links to an account-security view backed by
+`GET /api/v1/dating/account/security/`. It displays the signed-in account's
+status, the available account-risk level, and the ten most recent security
+events. The view does not expose internal risk scores, reviewer signals,
+security-event metadata, or other users' records. Risk level is informational
+in this screen; it is not an enforcement decision or a guarantee that an
+account is free from abuse.
