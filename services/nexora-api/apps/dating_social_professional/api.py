@@ -52,6 +52,9 @@ class DatingActiveUserPermission(AuthenticatedNexoraUserPermission):
 
 class DatingProfileSerializer(serializers.ModelSerializer):
     age = serializers.SerializerMethodField()
+    preferred_min_age = serializers.IntegerField(min_value=18, max_value=99)
+    preferred_max_age = serializers.IntegerField(min_value=18, max_value=99)
+    max_distance_km = serializers.IntegerField(min_value=1, max_value=500)
 
     class Meta:
         model = DatingProfile
@@ -100,10 +103,12 @@ class DiscoveryView(APIView):
             )
         if "max_distance_km" in filters:
             try:
-                filters["max_distance_km"] = max(1, int(filters["max_distance_km"]))
+                filters["max_distance_km"] = int(filters["max_distance_km"])
+                if not 1 <= filters["max_distance_km"] <= 500:
+                    raise ValueError("out of range")
             except (TypeError, ValueError):
                 return Response(
-                    {"detail": "max_distance_km must be a positive integer."},
+                    {"detail": "max_distance_km must be an integer between 1 and 500."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
         filter_hash = hashlib.sha256(
