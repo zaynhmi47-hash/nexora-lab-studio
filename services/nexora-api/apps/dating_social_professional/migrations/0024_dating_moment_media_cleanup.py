@@ -35,6 +35,6 @@ class Migration(migrations.Migration):
         ),
         migrations.AddIndex(
             model_name="datingmomentmediacleanupjob",
-            index=models.Index(fields=["status", "available_at"], name="dating_moment_cleanup_queue_idx"),
+            index=models.Index(fields=["status", "available_at"], name="dating_mom_clean_q_idx"),
         ),
     ]
