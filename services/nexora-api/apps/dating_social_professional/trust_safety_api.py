@@ -272,3 +272,18 @@ class TrustSafetyAuditView(APIView):
             "note": event.note,
             "created_at": event.created_at.isoformat(),
         } for event in events]})
+
+class MyDatingReportsView(APIView):
+    permission_classes = [DatingActiveUserPermission]
+
+    def get(self, request):
+        reports = DatingReport.objects.filter(
+            reporter=request.user, deleted_at__isnull=True
+        ).select_related("reported").order_by("-created_at")[:50]
+        return Response({"items": [{
+            "id": str(item.id),
+            "reason": item.reason,
+            "status": item.status,
+            "created_at": item.created_at.isoformat(),
+            "reviewed_at": item.reviewed_at.isoformat() if item.reviewed_at else None,
+        } for item in reports]})
