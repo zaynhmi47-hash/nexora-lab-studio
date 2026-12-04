@@ -341,3 +341,17 @@ photo when the current primary is unset or deleted, and compacts sort positions
 after deletion. The profile-level photo URL is reconciled to the selected
 primary item. Regression tests cover initial primary selection, primary
 replacement, and order compaction.
+
+
+
+## Member-facing Trust & Safety history
+
+Reports submitted from a member profile, a conversation, or a Moment are
+recorded in the same reporter-owned safety history. The mobile Account Security
+area links to the private report-history screen and the blocked-account list.
+The report-history API returns only the signed-in member's own report ID,
+reason, public status, submission time, and review timestamp; it does not expose
+submitted details, moderator resolution notes, assignee information, or reports
+submitted by other members. Blocking and unblocking remain scoped to the
+signed-in member, and the mobile client refreshes Discovery and Matches after
+an unblock so newly eligible profiles can be fetched from the server.
