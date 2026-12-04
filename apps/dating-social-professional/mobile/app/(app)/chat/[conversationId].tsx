@@ -12,6 +12,8 @@ export default function ChatScreen() {
   const [readSyncError, setReadSyncError] = useState(false);
   const [olderMessages, setOlderMessages] = useState<import('@/src/api/provider').DatingMessage[]>([]);
   const [nextBefore, setNextBefore] = useState<string | null>(null);
+  const cursorInitialized = useRef(false);
+  const nearBottom = useRef(true);
   const scrollRef = useRef<ScrollView>(null);
   const detail = useQuery({ queryKey: ['dating', 'conversation', conversationId], queryFn: () => api.getConversation(conversationId), enabled: Boolean(conversationId), refetchInterval: (query) => query.state.status === 'error' || query.state.data?.active === false ? false : 5000 });
   const safety = useMutation({ mutationFn: async (action: 'unmatch' | 'block' | 'report') => {
@@ -34,13 +36,18 @@ export default function ChatScreen() {
   ]);
   const query = useQuery({ queryKey: ['dating', 'messages', conversationId], queryFn: () => api.getMessages(conversationId, { limit: 50 }), enabled: Boolean(conversationId) && detail.isSuccess && detail.data.active, refetchInterval: () => detail.isSuccess && detail.data.active ? 5000 : false });
   useEffect(() => {
-    if (!query.data) return;
+    // Initialize once: polling refreshes the newest page but must not rewind
+    // the cursor after the user has loaded older history pages.
+    if (!query.data || cursorInitialized.current) return;
     setNextBefore(query.data.next_before);
+    cursorInitialized.current = true;
   }, [query.data]);
   useEffect(() => {
     if (!conversationId) return;
     setOlderMessages([]);
     setNextBefore(null);
+    cursorInitialized.current = false;
+    nearBottom.current = true;
   }, [conversationId]);
   const loadOlder = useMutation({
     mutationFn: () => api.getMessages(conversationId, { before: nextBefore ?? undefined, limit: 50 }),
@@ -105,7 +112,20 @@ export default function ChatScreen() {
     </View>
     {detail.isLoading ? <View style={styles.state}><Text>Loading conversation…</Text></View> :
       detail.isError || !detail.data ? <View style={styles.state}><Text>Could not load this conversation.</Text><Pressable onPress={retryConversation} style={styles.retry}><Text>Retry</Text></Pressable></View> :
-      <ScrollView ref={scrollRef} style={styles.messages} contentContainerStyle={styles.messageList} onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}>
+      <ScrollView
+        ref={scrollRef}
+        style={styles.messages}
+        contentContainerStyle={styles.messageList}
+        maintainVisibleContentPosition={{ minIndexForVisible: 1 }}
+        onScroll={(event) => {
+          const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+          nearBottom.current = contentSize.height - layoutMeasurement.height - contentOffset.y < 100;
+        }}
+        scrollEventThrottle={100}
+        onContentSizeChange={() => {
+          if (nearBottom.current) scrollRef.current?.scrollToEnd({ animated: true });
+        }}
+      >
         {query.isLoading ? <View style={styles.state}><Text>Loading messages…</Text></View> :
           query.isError ? <View style={styles.state}><Text>Could not load messages.</Text><Pressable onPress={retryMessages} style={styles.retry}><Text>Retry</Text></Pressable></View> :
           <>
