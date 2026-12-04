@@ -720,8 +720,12 @@ class ConversationMessagesView(APIView):
                 before_message = DatingMessage.objects.get(id=before, conversation=conversation)
             except (DatingMessage.DoesNotExist, ValueError, TypeError):
                 return Response({"detail": "before must reference a valid message in this conversation."}, status=status.HTTP_400_BAD_REQUEST)
-            queryset = queryset.filter(created_at__lt=before_message.created_at)
-        messages = list(queryset.order_by("-created_at")[:limit])
+            # Stable compound cursor: equal timestamps cannot be skipped.
+            queryset = queryset.filter(
+                Q(created_at__lt=before_message.created_at)
+                | Q(created_at=before_message.created_at, id__lt=before_message.id)
+            )
+        messages = list(queryset.order_by("-created_at", "-id")[:limit])
         messages.reverse()
         next_before = str(messages[0].id) if len(messages) == limit else None
         return Response({"items": [{"id": str(m.id), "senderId": str(m.sender_id), "body": m.body, "createdAt": m.created_at.isoformat(), "readAt": m.read_at.isoformat() if m.read_at else None} for m in messages], "next_before": next_before})
