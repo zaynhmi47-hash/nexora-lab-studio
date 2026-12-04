@@ -47,6 +47,28 @@ class DatingConversationApiTests(TestCase):
         self.assertEqual(response.data["items"][0]["unreadCount"], 1)
         self.assertEqual(response.data["items"][0]["lastMessage"]["body"], "Outgoing")
 
+    def test_conversation_inbox_returns_only_active_conversations(self):
+        DatingMessage.objects.create(
+            conversation=self.conversation, sender=self.partner, body="Inbox preview"
+        )
+        DatingMatch.objects.create(user_a=self.sender, user_b=self.outsider)
+
+        response = self.client.get("/api/v1/dating/conversations/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data["items"]), 1)
+        self.assertEqual(response.data["items"][0]["id"], str(self.match.id))
+        self.assertEqual(response.data["items"][0]["conversationId"], str(self.conversation.id))
+        self.assertEqual(response.data["items"][0]["lastMessage"]["body"], "Inbox preview")
+
+    def test_conversation_inbox_excludes_blocked_relationships(self):
+        DatingSafetyService.block(actor=self.sender, target=self.partner)
+
+        response = self.client.get("/api/v1/dating/conversations/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["items"], [])
+
     def test_read_endpoint_marks_only_messages_from_counterpart(self):
         incoming = DatingMessage.objects.create(
             conversation=self.conversation, sender=self.partner, body="Incoming"
