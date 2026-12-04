@@ -121,3 +121,73 @@ def test_appeal_is_limited_to_authors_own_rejected_moments():
     response = DatingMomentAppealView.as_view()(request, moment_id=moment.id)
     assert response.status_code == 404
     assert DatingModerationAppeal.objects.count() == 0
+
+
+
+@pytest.mark.django_db
+def test_my_appeals_returns_only_current_users_appeals():
+    author = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="Appeal author")
+    other = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="Other author")
+    first_moment = DatingMoment.objects.create(
+        author=author, caption="Rejected moment",
+        moderation_status=DatingMoment.ModerationStatus.REJECTED,
+    )
+    other_moment = DatingMoment.objects.create(
+        author=other, caption="Other rejected moment",
+        moderation_status=DatingMoment.ModerationStatus.REJECTED,
+    )
+    own_appeal = DatingModerationAppeal.objects.create(
+        moment=first_moment, appellant=author, message="Please review this decision.",
+    )
+    DatingModerationAppeal.objects.create(
+        moment=other_moment, appellant=other, message="This belongs to another user.",
+    )
+
+    request = APIRequestFactory().get("/api/v1/dating/my-appeals/")
+    force_authenticate(request, user=author)
+    response = DatingMomentAppealView.as_view()(request)
+
+    assert response.status_code == 200
+    assert [item["id"] for item in response.data["items"]] == [str(own_appeal.id)]
+    assert response.data["items"][0]["moment_id"] == str(first_moment.id)
+
+
+@pytest.mark.django_db
+def test_user_cannot_submit_a_second_appeal_for_same_moment():
+    author = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="Appeal author")
+    moment = DatingMoment.objects.create(
+        author=author, caption="Rejected moment",
+        moderation_status=DatingMoment.ModerationStatus.REJECTED,
+    )
+    DatingModerationAppeal.objects.create(
+        moment=moment, appellant=author, message="First appeal.",
+    )
+    request = APIRequestFactory().post(
+        f"/api/v1/dating/moments/{moment.id}/appeal/",
+        {"message": "A second appeal should be rejected."},
+        format="json",
+    )
+    force_authenticate(request, user=author)
+    response = DatingMomentAppealView.as_view()(request, moment_id=moment.id)
+
+    assert response.status_code == 409
+    assert DatingModerationAppeal.objects.filter(moment=moment).count() == 1
+
+
+@pytest.mark.django_db
+def test_appeal_rejects_blank_or_overlong_message():
+    author = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="Appeal author")
+    moment = DatingMoment.objects.create(
+        author=author, caption="Rejected moment",
+        moderation_status=DatingMoment.ModerationStatus.REJECTED,
+    )
+    for message in ("   ", "x" * 2001):
+        request = APIRequestFactory().post(
+            f"/api/v1/dating/moments/{moment.id}/appeal/",
+            {"message": message},
+            format="json",
+        )
+        force_authenticate(request, user=author)
+        response = DatingMomentAppealView.as_view()(request, moment_id=moment.id)
+        assert response.status_code == 400
+    assert DatingModerationAppeal.objects.count() == 0
