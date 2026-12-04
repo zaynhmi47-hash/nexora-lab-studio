@@ -167,6 +167,43 @@ class DatingMomentMediaCleanupTests(TestCase):
 
 
     @patch("apps.dating_social_professional.worker.FirebaseProviderRegistry")
+    @patch("apps.dating_social_professional.worker.FirebaseProviderRegistry")
+    def test_cleanup_retries_after_storage_delete_succeeds_but_completion_is_not_recorded(self, registry):
+        from datetime import timedelta
+        from django.utils import timezone
+        from unittest.mock import patch
+
+        job = DatingMomentMediaCleanupJob.objects.create(
+            source_moment_id=self.moment.id,
+            object_namespace="dating/moments",
+            object_key="user/delete-ack-lost.jpg",
+        )
+        storage = registry.return_value.storage.return_value
+
+        from apps.dating_social_professional.worker import process_pending_media_cleanup_jobs
+
+        # Simulate a process losing its DB acknowledgement after storage accepted
+        # the delete. The job remains leased and is reclaimed after lease expiry.
+        with patch(
+            "apps.dating_social_professional.worker._finish_if_lease_owned",
+            return_value=0,
+        ):
+            self.assertEqual(process_pending_media_cleanup_jobs(limit=1), 0)
+
+        job.refresh_from_db()
+        self.assertEqual(job.status, DatingMomentMediaCleanupJob.Status.PROCESSING)
+        self.assertEqual(storage.delete.call_count, 1)
+
+        DatingMomentMediaCleanupJob.objects.filter(pk=job.pk).update(
+            locked_at=timezone.now() - timedelta(minutes=16),
+        )
+        self.assertEqual(process_pending_media_cleanup_jobs(limit=1), 1)
+
+        job.refresh_from_db()
+        self.assertEqual(storage.delete.call_count, 2)
+        self.assertEqual(job.status, DatingMomentMediaCleanupJob.Status.COMPLETED)
+        self.assertEqual(job.attempts, 2)
+
     def test_cleanup_worker_does_not_overwrite_a_reclaimed_lease(self, registry):
         from django.utils import timezone
 
