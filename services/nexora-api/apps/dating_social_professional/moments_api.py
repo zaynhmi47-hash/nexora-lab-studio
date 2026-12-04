@@ -16,7 +16,7 @@ from infrastructure.firebase.registry import FirebaseProviderRegistry
 from infrastructure.storage.ports.object_storage import UploadRequest
 
 from .api import DatingActiveUserPermission, DatingActionThrottle
-from .models import DatingBlock, DatingMoment, DatingMomentComment, DatingMomentMediaJob, DatingMomentModerationJob, DatingMomentReaction, DatingProfile
+from .models import DatingBlock, DatingMoment, DatingMomentComment, DatingMomentMediaJob, DatingMomentMediaCleanupJob, DatingMomentModerationJob, DatingMomentReaction, DatingProfile
 
 logger = logging.getLogger(__name__)
 
@@ -214,16 +214,31 @@ class DatingMomentView(APIView):
         moment_id = request.query_params.get("moment_id")
         if not moment_id:
             return Response({"detail": "moment_id is required."}, status=status.HTTP_400_BAD_REQUEST)
-        moment = DatingMoment.objects.filter(id=moment_id, author=request.user).first()
-        if not moment:
-            return Response({"detail": "Moment not found."}, status=status.HTTP_404_NOT_FOUND)
-        storage_key = moment.storage_key
-        moment.soft_delete()
-        if storage_key:
-            try:
-                FirebaseProviderRegistry().storage().delete(
-                    ObjectReference(namespace="dating/moments", key=storage_key)
+        with transaction.atomic():
+            moment = (
+                DatingMoment.objects.select_for_update()
+                .filter(id=moment_id, author=request.user, deleted_at__isnull=True)
+                .first()
+            )
+            if not moment:
+                return Response({"detail": "Moment not found."}, status=status.HTTP_404_NOT_FOUND)
+
+            # Persist deletion intent before touching object storage. The worker
+            # can retry storage failures even after the Moment is hidden.
+            if moment.storage_key:
+                DatingMomentMediaCleanupJob.objects.get_or_create(
+                    object_namespace="dating/moments",
+                    object_key=moment.storage_key,
+                    defaults={"source_moment_id": moment.id},
                 )
-            except Exception:
-                logger.exception("Failed to delete Dating Moment media object: %s", storage_key)
-        return Response({"status": "deleted"})
+            if moment.thumbnail_key:
+                DatingMomentMediaCleanupJob.objects.get_or_create(
+                    object_namespace="dating/moment-thumbnails",
+                    object_key=moment.thumbnail_key,
+                    defaults={"source_moment_id": moment.id},
+                )
+            media_job = DatingMomentMediaJob.objects.filter(moment=moment, deleted_at__isnull=True).first()
+            if media_job:
+                media_job.soft_delete()
+            moment.soft_delete()
+        return Response({"status": "deleted", "media_cleanup_queued": bool(moment.storage_key or moment.thumbnail_key)})
