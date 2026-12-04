@@ -226,6 +226,7 @@ class DatingMomentMediaCleanupTests(TestCase):
         self.assertIsNotNone(moment.deleted_at)
         self.assertNotEqual(job.status, DatingMomentMediaJob.Status.COMPLETED)
 
+    @patch("apps.dating_social_professional.worker.FirebaseProviderRegistry")
     def test_cleanup_worker_does_not_overwrite_a_reclaimed_lease(self, registry):
         from django.utils import timezone
 
@@ -252,6 +253,59 @@ class DatingMomentMediaCleanupTests(TestCase):
         self.assertIsNotNone(job.locked_at)
         self.assertIsNone(job.completed_at)
 
+
+    def test_status_command_excludes_soft_deleted_jobs_from_all_counts(self):
+        from datetime import timedelta
+        from django.core.management import call_command
+        from django.utils import timezone
+        from io import StringIO
+
+        now = timezone.now()
+        DatingMomentMediaJob.objects.filter(pk=self.media_job.pk).update(
+            status=DatingMomentMediaJob.Status.COMPLETED,
+            completed_at=now,
+        )
+        deleted_thumbnail = DatingMomentMediaJob.objects.create(
+            moment=self._create_second_moment("deleted-thumbnail-status@example.test"),
+            status=DatingMomentMediaJob.Status.FAILED,
+        )
+        DatingMomentMediaJob.objects.filter(pk=deleted_thumbnail.pk).update(
+            deleted_at=now,
+        )
+        active_failed_cleanup = DatingMomentMediaCleanupJob.objects.create(
+            source_moment_id=self.moment.id,
+            object_namespace="dating/moments",
+            object_key="user/active-failed-status.jpg",
+            status=DatingMomentMediaCleanupJob.Status.FAILED,
+        )
+        deleted_cleanup = DatingMomentMediaCleanupJob.objects.create(
+            source_moment_id=self.moment.id,
+            object_namespace="dating/moments",
+            object_key="user/deleted-status.jpg",
+            status=DatingMomentMediaCleanupJob.Status.FAILED,
+        )
+        DatingMomentMediaCleanupJob.objects.filter(pk=deleted_cleanup.pk).update(
+            deleted_at=now,
+        )
+
+        output = StringIO()
+        call_command("run_moment_media_worker", status=True, stdout=output)
+        report = output.getvalue()
+
+        self.assertIn("thumbnail: queued=0, processing=0, completed=1, failed=0", report)
+        self.assertIn("cleanup: pending=0, processing=0, completed=0, failed=1", report)
+
+    def _create_second_moment(self, email):
+        user = NexoraUser.objects.create(
+            email=email,
+            status=NexoraUser.Status.ACTIVE,
+        )
+        return DatingMoment.objects.create(
+            author=user,
+            caption="Second Moment for queue status",
+            storage_key="user/second-status.jpg",
+            media_type=DatingMoment.MediaType.IMAGE,
+        )
 
     def test_status_command_reports_both_queues_and_overdue_jobs(self):
         from datetime import timedelta
