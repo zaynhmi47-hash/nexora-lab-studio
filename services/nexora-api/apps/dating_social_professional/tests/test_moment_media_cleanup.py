@@ -331,6 +331,7 @@ class DatingMomentMediaCleanupTests(TestCase):
     @patch("apps.dating_social_professional.worker.FirebaseProviderRegistry")
     @patch("apps.dating_social_professional.worker.DatingMomentMediaProcessor.process")
     def test_thumbnail_worker_retries_transient_failure_with_backoff(self, process, registry):
+        from datetime import timedelta
         from django.utils import timezone
         from apps.dating_social_professional.worker import process_pending_media_jobs
 
@@ -343,7 +344,7 @@ class DatingMomentMediaCleanupTests(TestCase):
         self.assertEqual(self.media_job.attempts, 1)
         self.assertIsNone(self.media_job.locked_at)
         self.assertIn("temporary thumbnail failure", self.media_job.last_error)
-        self.assertGreaterEqual(self.media_job.available_at, started_at + __import__("datetime").timedelta(seconds=29))
+        self.assertGreaterEqual(self.media_job.available_at, started_at + timedelta(seconds=29))
 
     def test_operator_can_requeue_failed_thumbnail_jobs_with_bounded_limit(self):
         from django.core.management import call_command
