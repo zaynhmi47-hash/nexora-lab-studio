@@ -6,7 +6,7 @@ from .match import DatingMatch
 
 
 class DatingConversation(AuditableBaseModel):
-    match = models.OneToOneField(DatingMatch, on_delete=models.PROTECT, related_name="conversation")
+    match = models.ForeignKey(DatingMatch, on_delete=models.PROTECT, related_name="conversations", db_index=True)
     active = models.BooleanField(default=True, db_index=True)
 
     class Meta:
