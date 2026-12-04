@@ -66,9 +66,13 @@ class NexverseManuscriptPipelineTests(APITestCase):
         job.refresh_from_db()
         self.assertEqual(job.status, NexverseManuscriptExtractionJob.Status.COMPLETED)
         upload_request = storage.upload.call_args.args[0]
-        storage.download.return_value = upload_request.content.getvalue()
+        stored_result = upload_request.content.getvalue()
 
-        extracted = self.client.get(extract_url)
+        # The API view has its own imported provider registry; mock that
+        # boundary separately from the worker's storage adapter.
+        with patch("apps.nexverse.manuscript_pipeline.FirebaseProviderRegistry") as api_registry:
+            api_registry.return_value.storage.return_value.download.return_value = stored_result
+            extracted = self.client.get(extract_url)
         self.assertEqual(extracted.status_code, 200, extracted.data)
         self.assertEqual(extracted.data["totalChapters"], 2)
         self.assertEqual(extracted.data["proposals"][0]["title"], "BAB 1")
