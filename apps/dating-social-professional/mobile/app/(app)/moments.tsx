@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { router } from 'expo-router';
 import {
   ActivityIndicator,
   Alert,
@@ -52,6 +53,7 @@ function MomentCard({ item, onDelete }: { item: DatingMoment; onDelete: (id: str
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [commentDraft, setCommentDraft] = useState('');
   const [replyTo, setReplyTo] = useState<DatingMomentComment | null>(null);
+  const [appealDraft, setAppealDraft] = useState('');
 
   const comments = useQuery({
     queryKey: ['dating', 'moments', item.id, 'comments'],
@@ -97,6 +99,17 @@ function MomentCard({ item, onDelete }: { item: DatingMoment; onDelete: (id: str
       await refreshInteractions();
     },
     onError: (error) => Alert.alert('Komentar gagal dikirim', error instanceof Error ? error.message : 'Silakan coba lagi.'),
+  });
+
+  const appeal = useMutation({
+    mutationFn: () => api.appealMoment(item.id, appealDraft.trim()),
+    onSuccess: async () => {
+      setAppealDraft('');
+      await queryClient.invalidateQueries({ queryKey: ['dating', 'my-moment-appeals'] });
+      await queryClient.invalidateQueries({ queryKey: ['dating', 'moments'] });
+      Alert.alert('Banding dikirim', 'Banding Moment Anda telah dikirim untuk peninjauan kedua.');
+    },
+    onError: (error) => Alert.alert('Banding gagal dikirim', error instanceof Error ? error.message : 'Silakan coba lagi.'),
   });
 
   const reportMoment = useMutation({
@@ -169,6 +182,18 @@ function MomentCard({ item, onDelete }: { item: DatingMoment; onDelete: (id: str
         </View>
         {item.is_own ? <Pressable onPress={() => onDelete(item.id)} hitSlop={10}><Text style={styles.deleteText}>Hapus</Text></Pressable> : <Pressable onPress={chooseReportReason} disabled={reportMoment.isPending} hitSlop={10}><Text style={styles.deleteText}>Laporkan</Text></Pressable>}
       </View>
+      {item.is_own && item.moderation_status === 'rejected' ? (
+        <View style={styles.appealPanel}>
+          <Text style={styles.appealHeading}>Ajukan peninjauan ulang</Text>
+          <Text style={styles.appealHint}>Jelaskan mengapa Moment ini perlu ditinjau kembali. Banding hanya dapat dikirim satu kali untuk setiap Moment.</Text>
+          <TextInput value={appealDraft} onChangeText={setAppealDraft} maxLength={2000} multiline textAlignVertical="top" editable={!appeal.isPending} placeholder="Tulis alasan banding (maksimal 2.000 karakter)…" placeholderTextColor="#8A8F98" style={styles.appealInput} accessibilityLabel="Alasan banding Moment" />
+          <Text style={styles.appealCounter}>{appealDraft.length}/2000</Text>
+          <Pressable accessibilityRole="button" disabled={appeal.isPending || appealDraft.trim().length < 10} onPress={() => appeal.mutate()} style={[styles.appealButton, (appeal.isPending || appealDraft.trim().length < 10) && styles.disabled]}>
+            {appeal.isPending ? <ActivityIndicator color="#FFFFFF" size="small" /> : <Text style={styles.appealButtonText}>Kirim banding</Text>}
+          </Pressable>
+          <Text style={styles.appealHint}>Minimal 10 karakter. Status banding dapat dilihat pada menu Riwayat banding.</Text>
+        </View>
+      ) : null}
       <Text style={styles.momentCaption}>{item.caption}</Text>
       {item.media_url && item.media_type === 'image' ? (
         <Image source={{ uri: item.media_url }} style={styles.feedMediaImage} resizeMode="cover" accessibilityLabel="Media Moment" />
@@ -341,6 +366,7 @@ export default function MomentsScreen() {
             <Text style={styles.eyebrow}>NEXORA · SOCIAL</Text>
             <Text style={styles.title}>Moments</Text>
           </View>
+          <Pressable accessibilityRole="button" onPress={() => router.push('/(app)/appeals')} style={styles.appealsLink}><Text style={styles.appealsLinkText}>Riwayat banding</Text></Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Segarkan Moments" onPress={() => void feed.refetch()} style={styles.headerRefresh}>
             <Text style={styles.headerRefreshText}>↻</Text>
           </Pressable>
@@ -547,6 +573,15 @@ const styles = StyleSheet.create({
   retryButton: { backgroundColor: '#7652A5', borderRadius: 10, paddingHorizontal: 16, paddingVertical: 10, marginTop: 4 },
   retryText: { color: '#FFFFFF', fontWeight: '700' },
   momentCard: { backgroundColor: datingColors.surface, borderRadius: datingRadii.lg, padding: datingSpacing.md, borderWidth: 1, borderColor: datingColors.border, gap: 13, ...datingShadows.card },
+  appealsLink: { borderRadius: 10, borderWidth: 1, borderColor: '#E9E5E2', paddingHorizontal: 11, paddingVertical: 9 },
+  appealsLinkText: { color: '#5D3C8C', fontSize: 11, fontWeight: '800' },
+  appealPanel: { borderWidth: 1, borderColor: '#E9DDF5', borderRadius: 14, backgroundColor: '#FBF8FE', padding: 13, gap: 9 },
+  appealHeading: { color: '#342344', fontSize: 13, fontWeight: '900' },
+  appealHint: { color: '#77717D', fontSize: 11, lineHeight: 16 },
+  appealInput: { minHeight: 86, maxHeight: 150, borderRadius: 10, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E9E5E2', padding: 11, color: '#24212A', fontSize: 12, lineHeight: 18 },
+  appealCounter: { color: '#77717D', fontSize: 10, textAlign: 'right', marginTop: -5 },
+  appealButton: { minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: '#7652A5', paddingHorizontal: 14 },
+  appealButtonText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
   authorRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   avatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#E9E5FA', alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: '#5D3C8C', fontSize: 16, fontWeight: '800' },
