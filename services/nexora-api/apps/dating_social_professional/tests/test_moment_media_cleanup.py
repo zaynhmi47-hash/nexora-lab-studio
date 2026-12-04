@@ -1,6 +1,7 @@
 from unittest.mock import patch
 
 from django.test import TestCase, TransactionTestCase
+from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APIClient
 
 from apps.identity.models import NexoraUser
@@ -8,6 +9,8 @@ from apps.dating_social_professional.models import (
     DatingMoment,
     DatingMomentMediaCleanupJob,
     DatingMomentMediaJob,
+    DatingMomentModerationJob,
+    DatingProfile,
 )
 
 
@@ -27,6 +30,42 @@ class DatingMomentMediaCleanupTests(TestCase):
         self.media_job = DatingMomentMediaJob.objects.create(moment=self.moment)
         self.client = APIClient()
         self.client.force_authenticate(user=self.user)
+
+    @patch("apps.dating_social_professional.moments_api.FirebaseProviderRegistry")
+    @patch("apps.dating_social_professional.moments_api.DatingMomentModerationJob.objects.create")
+    def test_failed_moment_database_commit_queues_uploaded_object_cleanup(self, moderation_create, registry):
+        from datetime import date
+
+        DatingProfile.objects.create(
+            user=self.user,
+            display_name="Moment Owner",
+            birth_date=date(1995, 5, 10),
+        )
+        moderation_create.side_effect = RuntimeError("moderation queue unavailable")
+        upload = SimpleUploadedFile(
+            "moment.jpg",
+            b"\\xff\\xd8\\xff" + b"test-image-payload",
+            content_type="image/jpeg",
+        )
+        client = APIClient(raise_request_exception=False)
+        client.force_authenticate(user=self.user)
+
+        response = client.post(
+            "/api/v1/dating/moments/",
+            {"caption": "Upload that must be cleaned up", "file": upload},
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, 500)
+        registry.return_value.storage.return_value.upload.assert_called_once()
+        self.assertEqual(DatingMoment.objects.filter(author=self.user).count(), 0)
+        cleanup = DatingMomentMediaCleanupJob.objects.get(
+            object_namespace="dating/moments",
+        )
+        self.assertEqual(cleanup.status, DatingMomentMediaCleanupJob.Status.PENDING)
+        self.assertTrue(cleanup.object_key.startswith(f"{self.user.id}/"))
+        self.assertIsNotNone(cleanup.source_moment_id)
+        registry.return_value.storage.return_value.delete.assert_not_called()
 
     def test_delete_atomically_queues_original_and_thumbnail_cleanup(self):
         response = self.client.delete(
