@@ -191,3 +191,28 @@ def test_appeal_rejects_blank_or_overlong_message():
         response = DatingMomentAppealView.as_view()(request, moment_id=moment.id)
         assert response.status_code == 400
     assert DatingModerationAppeal.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_member_report_history_is_private_and_excludes_internal_review_notes():
+    reporter = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="Reporter")
+    another_reporter = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="Another reporter")
+    reported = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="Reported")
+    own = DatingReport.objects.create(
+        reporter=reporter, reported=reported, reason=DatingReport.Reason.HARASSMENT,
+        details="Private reporter details", status=DatingReport.Status.INVESTIGATING,
+        resolution="Internal moderator note",
+    )
+    DatingReport.objects.create(
+        reporter=another_reporter, reported=reported, reason=DatingReport.Reason.SCAM,
+    )
+    from apps.dating_social_professional.trust_safety_api import MyDatingReportsView
+    request = APIRequestFactory().get("/api/v1/dating/my-reports/")
+    force_authenticate(request, user=reporter)
+    response = MyDatingReportsView.as_view()(request)
+
+    assert response.status_code == 200
+    assert [item["id"] for item in response.data["items"]] == [str(own.id)]
+    assert response.data["items"][0]["status"] == DatingReport.Status.INVESTIGATING
+    assert "details" not in response.data["items"][0]
+    assert "resolution" not in response.data["items"][0]
