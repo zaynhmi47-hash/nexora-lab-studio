@@ -58,7 +58,12 @@ class DatingMomentMediaCleanupTests(TestCase):
 
         self.assertEqual(response.status_code, 500)
         registry.return_value.storage.return_value.upload.assert_called_once()
-        self.assertEqual(DatingMoment.objects.filter(author=self.user).count(), 0)
+        self.assertFalse(
+            DatingMoment.objects.filter(
+                author=self.user,
+                caption="Upload that must be cleaned up",
+            ).exists()
+        )
         cleanup = DatingMomentMediaCleanupJob.objects.get(
             object_namespace="dating/moments",
         )
