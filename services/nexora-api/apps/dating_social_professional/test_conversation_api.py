@@ -5,7 +5,7 @@ from rest_framework.test import APIClient
 
 from apps.identity.models import NexoraUser
 from .conversation_service import DatingConversationService
-from .models import DatingConversationPresence, DatingMatch, DatingMessage, DatingSafetyAuditEvent
+from .models import DatingConversation, DatingConversationPresence, DatingMatch, DatingMessage, DatingSafetyAuditEvent
 from .services import DatingSafetyService
 
 
@@ -176,9 +176,7 @@ class DatingConversationApiTests(TestCase):
             ).exists()
         )
         self.assertFalse(
-            __import__("apps.dating_social_professional.models", fromlist=["DatingConversation"]).DatingConversation.objects.get(
-                pk=self.conversation.pk
-            ).active
+            DatingConversation.objects.get(pk=self.conversation.pk).active
         )
         self.assertEqual(old_message.conversation_id, self.conversation.id)
 
