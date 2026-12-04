@@ -3,11 +3,13 @@ from django.test import override_settings
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from apps.dating_social_professional.models import (
+    DatingBlock,
     DatingModerationAppeal,
     DatingMoment,
     DatingReport,
     DatingSafetyAuditEvent,
 )
+from apps.dating_social_professional.api import BlockView
 from apps.dating_social_professional.trust_safety_api import (
     DatingMomentAppealView,
     TrustSafetyAppealsView,
@@ -216,3 +218,27 @@ def test_member_report_history_is_private_and_excludes_internal_review_notes():
     assert response.data["items"][0]["status"] == DatingReport.Status.INVESTIGATING
     assert "details" not in response.data["items"][0]
     assert "resolution" not in response.data["items"][0]
+
+@pytest.mark.django_db
+def test_block_list_is_scoped_to_blocking_account_and_user_can_unblock():
+    owner = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="Owner")
+    blocked_by_owner = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="Blocked by owner")
+    blocked_by_other = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="Blocked by other")
+    other = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="Other")
+    DatingBlock.objects.create(blocker=owner, blocked=blocked_by_owner)
+    DatingBlock.objects.create(blocker=other, blocked=blocked_by_other)
+
+    get_request = APIRequestFactory().get("/api/v1/dating/blocks/")
+    force_authenticate(get_request, user=owner)
+    listed = BlockView.as_view()(get_request)
+    assert listed.status_code == 200
+    assert [item["user_id"] for item in listed.data["items"]] == [str(blocked_by_owner.id)]
+
+    delete_request = APIRequestFactory().delete(
+        f"/api/v1/dating/blocks/?target_user_id={blocked_by_owner.id}"
+    )
+    force_authenticate(delete_request, user=owner)
+    deleted = BlockView.as_view()(delete_request)
+    assert deleted.status_code == 200
+    assert not DatingBlock.objects.filter(blocker=owner, blocked=blocked_by_owner).exists()
+    assert DatingBlock.objects.filter(blocker=other, blocked=blocked_by_other).exists()
