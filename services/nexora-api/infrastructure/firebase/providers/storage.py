@@ -52,7 +52,13 @@ class FirebaseObjectStorageProvider:
 
     def delete(self, reference: ObjectReference) -> None:
         try:
+            from google.api_core.exceptions import NotFound
+
             self._blob(reference).delete()
+        except NotFound:
+            # A prior attempt may have deleted the object before its database
+            # completion update failed. Treat an already-missing object as done.
+            return
         except Exception as exc:
             raise ObjectStorageError("Firebase Storage delete failed.", provider=self.provider_name) from exc
 
