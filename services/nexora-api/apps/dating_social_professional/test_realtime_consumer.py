@@ -89,3 +89,40 @@ class DatingRealtimeConsumerReliabilityTests(SimpleTestCase):
         })
 
         consumer.close.assert_awaited_once_with(code=4403)
+
+
+    def test_chat_event_delivers_message_payload_after_access_check(self):
+        consumer = self.build_consumer()
+        payload = {
+            "type": "message.created",
+            "message": {"id": "message-1", "body": "Hello"},
+        }
+
+        async_to_sync(consumer.chat_event)({"payload": payload})
+
+        consumer._can_access.assert_awaited_once()
+        consumer.send_json.assert_awaited_once_with(payload)
+        consumer.close.assert_not_awaited()
+
+    def test_chat_event_closes_socket_when_relationship_is_no_longer_active(self):
+        consumer = self.build_consumer()
+        consumer._can_access = AsyncMock(return_value=False)
+
+        async_to_sync(consumer.chat_event)({
+            "payload": {"type": "message.created", "message": {"id": "private"}},
+        })
+
+        consumer.send_json.assert_not_awaited()
+        consumer.close.assert_awaited_once_with(code=4403)
+
+    def test_safety_revocation_does_not_disclose_reason_to_client(self):
+        consumer = self.build_consumer()
+
+        async_to_sync(consumer.access_revoked)({
+            "user_ids": [str(consumer.user.id)],
+            "reason": "blocked_by_counterpart",
+            "actor_id": "sensitive-actor-id",
+        })
+
+        consumer.close.assert_awaited_once_with(code=4403)
+        consumer.send_json.assert_not_awaited()
