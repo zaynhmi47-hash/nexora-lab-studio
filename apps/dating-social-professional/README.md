@@ -376,3 +376,14 @@ its conversation; members must establish a new eligible relationship through
 the normal Discovery flow. Backend regression coverage exercises both block
 directions and verifies that stale conversations cannot be reopened or used to
 send messages after the block is removed.
+
+
+### Multi-device conversation presence
+
+- Conversation presence is represented by per-installation, per-conversation session leases rather than relying on a single account-wide heartbeat row.
+- The mobile app stores a stable UUID for each conversation in SecureStore and includes it with presence heartbeats and cleanup requests.
+- Clearing one device session does not mark the account offline while another fresh session remains active in the same conversation.
+- The legacy presence row remains as a compatibility projection for existing notification/read paths. Realtime counterpart presence is read from fresh session leases.
+- Heartbeats remain every 25 seconds and expire from the online view after 55 seconds. Abrupt app termination therefore self-heals without requiring a client cleanup request.
+- Block and unmatch revoke all active presence leases for the affected conversation.
+- API clients must send a valid UUID `session_id` when setting or clearing conversation presence.

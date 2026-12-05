@@ -9,7 +9,7 @@ from apps.identity.models import NexoraUser
 from ..models import (
     DatingBlock,
     DatingConversation,
-    DatingConversationPresence,
+    DatingConversationPresenceSession,
     DatingMatch,
     DatingNotification,
     DatingNotificationPreference,
@@ -127,7 +127,7 @@ class DatingNotificationService:
                 )
             ).exists():
                 return 0
-            if DatingConversationPresence.objects.filter(
+            if DatingConversationPresenceSession.objects.filter(
                 user_id=notification.recipient_id,
                 conversation_id=conversation_id,
                 active=True,
