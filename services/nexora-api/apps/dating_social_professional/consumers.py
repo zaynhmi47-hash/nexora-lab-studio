@@ -9,7 +9,7 @@ from django.db.models import Q
 from django.conf import settings
 
 from apps.identity.models import NexoraUser
-from apps.dating_social_professional.models import DatingBlock, DatingConversation, DatingConversationPresence
+from apps.dating_social_professional.models import DatingBlock, DatingConversation, DatingConversationPresenceSession
 from django.utils import timezone
 from datetime import timedelta
 
@@ -96,7 +96,7 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
     def _counterpart_is_online(self):
         conversation = DatingConversation.objects.select_related("match").get(id=self.conversation_id)
         other_id = conversation.match.user_b_id if conversation.match.user_a_id == self.user.id else conversation.match.user_a_id
-        return DatingConversationPresence.objects.filter(
+        return DatingConversationPresenceSession.objects.filter(
             user_id=other_id,
             conversation_id=self.conversation_id,
             active=True,
