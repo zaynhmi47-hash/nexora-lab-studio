@@ -133,6 +133,14 @@ class DatingConversationApiTests(TestCase):
         self.assertEqual(DatingMessage.objects.filter(conversation=self.conversation).count(), 1)
         dispatch.assert_called_once()
 
+    def test_legacy_message_send_without_client_key_remains_supported(self):
+        response = self.client.post(
+            self.messages_url, {"body": "Legacy client message"}, format="json"
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertIsNone(response.data["clientMessageId"])
+        self.assertEqual(DatingMessage.objects.filter(conversation=self.conversation).count(), 1)
+
     def test_message_retry_key_cannot_be_reused_for_different_body(self):
         payload = {
             "body": "Original content",
