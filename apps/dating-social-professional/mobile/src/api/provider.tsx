@@ -48,15 +48,19 @@ let identityDeviceIdPromise: Promise<string> | null = null;
 async function getIdentityDeviceId(): Promise<string> {
   if (!identityDeviceIdPromise) {
     identityDeviceIdPromise = (async () => {
-      const existing = await SecureStore.getItemAsync(IDENTITY_DEVICE_KEY);
-      if (existing && existing.length >= 16) return existing;
-      const generated = Array.from({ length: 4 }, () => Math.random().toString(36).slice(2, 12)).join('').slice(0, 32);
-      await SecureStore.setItemAsync(IDENTITY_DEVICE_KEY, generated);
-      return generated;
-    })().catch((error) => {
-      identityDeviceIdPromise = null;
-      throw error;
-    });
+      const generated = () => Array.from({ length: 4 }, () => Math.random().toString(36).slice(2, 12)).join('').slice(0, 32);
+      if (Platform.OS === 'web') return generated();
+      try {
+        const existing = await SecureStore.getItemAsync(IDENTITY_DEVICE_KEY);
+        if (existing && existing.length >= 16) return existing;
+        const next = generated();
+        await SecureStore.setItemAsync(IDENTITY_DEVICE_KEY, next);
+        return next;
+      } catch {
+        // Device metadata is optional; storage failure must not block normal API access.
+        return generated();
+      }
+    })();
   }
   return identityDeviceIdPromise;
 }
