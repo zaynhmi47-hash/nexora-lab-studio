@@ -172,3 +172,11 @@ The tokens are a foundation, not a claim that every screen has been migrated. Re
 - A restored outbox is retried only while its conversation detail is active. If the old conversation has been deactivated by unmatch/Rematch, the composer remains unable to send; the client does not redirect the old payload to the new cycle.
 - Successful delivery clears the secure local draft/outbox. Block or unmatch clears the local pending payload for that conversation. Storage failures block sending rather than silently losing retry safety.
 - This is foreground-resumable storage, not guaranteed OS background delivery or cross-device draft synchronization.
+
+
+### Integrated realtime chat transport
+
+- Native chat now opens the authenticated WebSocket transport alongside the existing HTTP message query. WebSocket events update message, read-receipt, typing, and presence UI; REST remains authoritative for writes.
+- Polling remains enabled as a recovery path when realtime is unavailable, and browser builds remain polling-only until browser-compatible authenticated WebSocket transport is provided.
+- Mobile presence heartbeats include a runtime-scoped device identifier. Clearing one runtime no longer forces the account offline when another session remains active.
+- The backend rejects sockets when realtime is disabled, revalidates Firebase identity sessions every 60 seconds, and revokes conversation sockets after block/unmatch. Keep production realtime disabled until ASGI workers and Redis are configured.
