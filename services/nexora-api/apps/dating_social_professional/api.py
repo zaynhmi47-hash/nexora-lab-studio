@@ -888,23 +888,35 @@ class PushTokenView(APIView):
 
 class ConversationPresenceView(APIView):
     permission_classes = [DatingActiveUserPermission]
+    throttle_classes = [DatingActionThrottle]
+
+    def _session_id(self, request):
+        serializer = serializers.UUIDField()
+        try:
+            return serializer.run_validation(request.data.get("session_id"))
+        except serializers.ValidationError:
+            return None
 
     def post(self, request, conversation_id):
+        session_id = self._session_id(request)
+        if session_id is None:
+            return Response({"detail": "session_id must be a valid UUID."}, status=status.HTTP_400_BAD_REQUEST)
         try:
             DatingConversationService.set_presence(
-                actor=request.user, conversation_id=conversation_id
+                actor=request.user, conversation_id=conversation_id, session_id=session_id
             )
         except ValueError:
-            return Response(
-                {"detail": "Conversation not found."},
-                status=status.HTTP_404_NOT_FOUND,
-            )
+            return Response({"detail": "Conversation not found."}, status=status.HTTP_404_NOT_FOUND)
         broadcast_conversation_event(conversation_id, {"type": "presence", "userId": str(request.user.id), "online": True})
-        return Response({"status": "active"})
+        return Response({"status": "active", "session_id": str(session_id)})
 
     def delete(self, request, conversation_id):
-        DatingConversationService.clear_presence(
-            actor=request.user, conversation_id=conversation_id
+        session_id = self._session_id(request)
+        if session_id is None:
+            return Response({"detail": "session_id must be a valid UUID."}, status=status.HTTP_400_BAD_REQUEST)
+        still_online = DatingConversationService.clear_presence(
+            actor=request.user, conversation_id=conversation_id, session_id=session_id
         )
-        broadcast_conversation_event(conversation_id, {"type": "presence", "userId": str(request.user.id), "online": False})
-        return Response({"status": "inactive"})
+        if not still_online:
+            broadcast_conversation_event(conversation_id, {"type": "presence", "userId": str(request.user.id), "online": False})
+        return Response({"status": "active" if still_online else "inactive"})
