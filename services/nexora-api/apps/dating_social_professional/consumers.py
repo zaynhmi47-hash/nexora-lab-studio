@@ -67,7 +67,7 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
         revalidation_task = getattr(self, "_identity_revalidation_task", None)
         if revalidation_task and not revalidation_task.done():
             revalidation_task.cancel()
-        if self._registry_reserved:
+        if getattr(self, "_registry_reserved", False):
             try:
                 await release_connection(
                     user_id=str(self.user.id), connection_id=self.channel_name
