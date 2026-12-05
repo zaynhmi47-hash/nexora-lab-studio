@@ -6,11 +6,18 @@ from .match import DatingMatch
 
 
 class DatingConversation(AuditableBaseModel):
-    match = models.OneToOneField(DatingMatch, on_delete=models.PROTECT, related_name="conversation")
+    match = models.ForeignKey(DatingMatch, on_delete=models.PROTECT, related_name="conversations", db_index=True)
     active = models.BooleanField(default=True, db_index=True)
 
     class Meta:
         db_table = "dating_conversations"
+        constraints = [
+            models.UniqueConstraint(
+                fields=("match",),
+                condition=models.Q(active=True),
+                name="dating_one_active_conversation_per_match",
+            )
+        ]
 
 
 class DatingMessage(AuditableBaseModel):
@@ -22,5 +29,5 @@ class DatingMessage(AuditableBaseModel):
 
     class Meta:
         db_table = "dating_messages"
-        indexes = [models.Index(fields=("conversation", "created_at")), models.Index(fields=("conversation", "read_at"))]
         constraints = [models.UniqueConstraint(fields=("conversation", "sender", "client_message_id"), condition=models.Q(client_message_id__isnull=False), name="dating_msg_client_key_uniq")]
+        indexes = [models.Index(fields=("conversation", "created_at")), models.Index(fields=("conversation", "read_at"))]
