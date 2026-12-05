@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from urllib.parse import parse_qs
 
 from channels.db import database_sync_to_async
 from django.contrib.auth.models import AnonymousUser
@@ -21,9 +20,6 @@ class FirebaseWebSocketAuthMiddleware:
         token = ""
         if authorization.lower().startswith("bearer "):
             token = authorization[7:].strip()
-        if not token:
-            query = parse_qs(scope.get("query_string", b"").decode("ascii", errors="ignore"))
-            token = (query.get("access_token") or [""])[0]
         user = await self._authenticate(token) if token else AnonymousUser()
         child_scope = dict(scope)
         child_scope["user"] = user
