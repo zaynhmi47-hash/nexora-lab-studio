@@ -196,3 +196,47 @@ def test_verified_firebase_login_is_recorded_once_per_auth_time_and_linked_to_de
     )
     assert events.count() == 1
     assert events.first().device_id == device.id
+
+
+@pytest.mark.django_db
+def test_device_registration_api_returns_only_safe_device_metadata():
+    user = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE)
+    client = APIClient()
+    client.force_authenticate(user=user)
+    raw_device_id = "mobile-device-id-that-is-long-enough"
+
+    response = client.post(
+        reverse("identity-devices"),
+        {"device_id": raw_device_id, "display_name": "Android device", "platform": "android"},
+        format="json",
+    )
+
+    assert response.status_code == 201
+    assert response.data["data"]["display_name"] == "Android device"
+    assert "fingerprint_hash" not in response.data["data"]
+    assert raw_device_id not in str(response.data)
+
+
+@pytest.mark.django_db
+def test_revoke_all_sessions_endpoint_records_event_without_fabricating_device_revocation():
+    user = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE)
+    device = register_device(user=user, device_id="all-session-device-identifier-long")
+    IdentityProviderAccount.objects.create(
+        user=user, provider="firebase", provider_subject="firebase-user-revoke-all"
+    )
+    client = APIClient()
+    client.force_authenticate(user=user)
+
+    with patch("apps.identity.api.security.FirebaseProviderRegistry") as registry:
+        response = client.post(reverse("identity-sessions-revoke-all"), {}, format="json")
+
+    assert response.status_code == 200
+    assert response.data["scope"] == "all_firebase_sessions"
+    registry.return_value.identity.return_value.revoke_session.assert_called_once_with(
+        "firebase-user-revoke-all"
+    )
+    device.refresh_from_db()
+    assert device.revoked_at is None
+    assert IdentityLoginEvent.objects.filter(
+        user=user, event_type=IdentityLoginEvent.Type.ALL_SESSIONS_REVOKED
+    ).exists()
