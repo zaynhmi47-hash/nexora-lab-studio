@@ -20,4 +20,12 @@ class Migration(migrations.Migration):
                 to="dating_social_professional.datingmatch",
             ),
         ),
+        migrations.AddConstraint(
+            model_name="datingconversation",
+            constraint=models.UniqueConstraint(
+                fields=("match",),
+                condition=models.Q(active=True),
+                name="dating_one_active_conversation_per_match",
+            ),
+        ),
     ]
