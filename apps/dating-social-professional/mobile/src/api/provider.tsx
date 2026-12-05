@@ -197,7 +197,7 @@ class DatingApi {
   }
   createConversation(matchId: string) { return this.request<{ id: string; matchId: string }>('/api/v1/dating/conversations/', { method: 'POST', body: JSON.stringify({ match_id: matchId }) }); }
   getMessages(conversationId: string, options: { before?: string; limit?: number } = {}) { const query = new URLSearchParams(); if (options.before) query.set('before', options.before); if (options.limit) query.set('limit', String(options.limit)); const suffix = query.toString() ? `?${query.toString()}` : ''; return this.request<{ items: DatingMessage[]; next_before: string | null }>(`/api/v1/dating/conversations/${conversationId}/messages/${suffix}`); }
-  sendMessage(conversationId: string, body: string) { return this.request<DatingMessage>(`/api/v1/dating/conversations/${conversationId}/messages/`, { method: 'POST', body: JSON.stringify({ body }) }); }
+  sendMessage(conversationId: string, body: string, clientMessageId: string) { return this.request<DatingMessage & { clientMessageId: string | null }>(`/api/v1/dating/conversations/${conversationId}/messages/`, { method: 'POST', body: JSON.stringify({ body, client_message_id: clientMessageId }) }); }
   markConversationRead(conversationId: string) { return this.request<{ status: 'read'; updated: number }>(`/api/v1/dating/conversations/${conversationId}/read/`, { method: 'POST' }); }
   getConversation(conversationId: string) { return this.request<{ id: string; matchId: string; active: boolean; counterpartUserId: string; counterpart: DiscoveryProfile }>(`/api/v1/dating/conversations/${conversationId}/`); }
   unmatch(matchId: string) { return this.request<{ status: 'unmatched' }>(`/api/v1/dating/matches/${matchId}/unmatch/`, { method: 'POST' }); }
