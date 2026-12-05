@@ -322,3 +322,16 @@ No application runtime code was changed by this audit. Test execution was not pe
 - Added the Dignity mobile TypeScript check to Frontend CI.
 - The Dignity Web auth flow remains demo/local-storage based and is not yet integrated; organization membership and server-side Dignity role authorization are also still pending.
 - Validation is pending the new GitHub Actions run. Firebase project settings and a reachable API URL must be supplied in the local Expo environment before runtime sign-in can be exercised.
+
+
+## Day-Date central Nexora Identity security UI — PR #67
+
+Implemented on the Draft integration branch `feat/day-date-realtime-outbox-integration` (not merged to main):
+
+- Day-Date's authenticated API client sends an opaque `X-Nexora-Device-ID` header.
+- Native clients persist the opaque identifier with Expo SecureStore; web uses a runtime-scoped identifier. Device metadata storage failures do not block normal API calls.
+- Account Security consumes the existing Nexora Identity APIs to show registered devices and recent login/device events.
+- Members can explicitly register the current client. The backend continues to store only a salted HMAC fingerprint and never returns the raw identifier.
+- Session revocation is intentionally not exposed in the mobile UI yet: the current backend operation revokes every Firebase refresh-token session, and the mobile product needs a complete reauthentication/sign-in recovery flow before safely offering it.
+- The feature reuses `apps.identity`; it does not create a second Day-Date device or identity store.
+- GitHub CI on the current integration head has confirmed Day-Date mobile typecheck, Backend CI job, API Guardrails, and Dependency Boundaries success. Date Planner PostgreSQL/mobile-independent checks and the full Frontend CI workflow were still running at the last status check.
