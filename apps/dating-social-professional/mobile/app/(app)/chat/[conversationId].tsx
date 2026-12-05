@@ -92,7 +92,7 @@ export default function ChatScreen() {
   const [remoteTyping, setRemoteTyping] = useState(false);
   const [counterpartOnline, setCounterpartOnline] = useState(false);
   const counterpartPresenceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const realtime = useDatingRealtime(conversationId, useCallback((event) => {
+  const realtime = useDatingRealtime(detail.data?.active ? conversationId : '', useCallback((event) => {
     if (event.type === 'message.created') {
       client.setQueryData<{ items: import('@/src/api/provider').DatingMessage[]; next_before: string | null }>(
         ['dating', 'messages', conversationId],
