@@ -194,3 +194,6 @@ The tokens are a foundation, not a claim that every screen has been migrated. Re
 
 - Realtime now applies shared Redis admission control when REDIS_URL is configured: at most five active sockets per account, with a 120-second renewable lease. Disconnect removes only the current socket lease.
 - Typing and ping quotas are shared across the account's devices and backend workers. The mobile client sends a ping every 30 seconds while the socket is open to renew its Redis connection lease. If Redis governance is unavailable, the socket closes temporarily; REST polling and message delivery remain available.
+
+- Conversation presence now includes a client-runtime `device_id`; the mobile API provider keeps the same identifier for the app runtime and sends it on heartbeat and clear requests.
+- The backend maintains an account-level aggregate for legacy notification consumers. Disconnecting one runtime does not mark the account offline while another unexpired runtime remains active.
