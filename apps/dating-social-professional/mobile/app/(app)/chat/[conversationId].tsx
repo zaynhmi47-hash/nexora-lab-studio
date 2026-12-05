@@ -21,6 +21,7 @@ export default function ChatScreen() {
   const pendingSendKey = useRef<string | null>(null);
   const draftWriteQueue = useRef<Promise<void>>(Promise.resolve());
   const sendStarting = useRef(false);
+  const autoRestoredAttempt = useRef<string | null>(null);
   const [draftHydrated, setDraftHydrated] = useState(false);
   const [draftStorageError, setDraftStorageError] = useState(false);
   const [pendingOutbox, setPendingOutbox] = useState(false);
@@ -177,6 +178,12 @@ export default function ChatScreen() {
     }
   };
   useEffect(() => {
+    const clientMessageId = pendingSendKey.current;
+    if (!pendingOutbox || !draftHydrated || !detail.isSuccess || !detail.data.active || !body.trim() || !clientMessageId || send.isPending || autoRestoredAttempt.current === clientMessageId) return;
+    autoRestoredAttempt.current = clientMessageId;
+    send.mutate({ body: body.trim(), clientMessageId });
+  }, [pendingOutbox, draftHydrated, detail.isSuccess, detail.data?.active, body, send.isPending]);
+  useEffect(() => {
     if (!pendingOutbox || !draftHydrated || !detail.isSuccess || !detail.data.active || !body.trim() || !pendingSendKey.current) return;
     const subscription = AppState.addEventListener('change', (state) => {
       if (state !== 'active' || send.isPending || sendStarting.current) return;
@@ -226,8 +233,8 @@ export default function ChatScreen() {
     {readSyncError && <View style={styles.errorBanner}><Text>Read status could not be synchronized. It will retry when new messages arrive.</Text><Pressable onPress={() => void api.markConversationRead(conversationId).then(() => { setReadSyncError(false); void client.invalidateQueries({ queryKey: ['dating', 'messages', conversationId] }); void client.invalidateQueries({ queryKey: ['dating', 'matches'] }); }).catch(() => setReadSyncError(true))}><Text>Retry read status</Text></Pressable></View>}
     {draftStorageError && <View style={styles.errorBanner}><Text>Secure local draft storage is unavailable. Try again before sending so retry safety is preserved.</Text><Pressable onPress={() => { void persistDraft(body, pendingSendKey.current).then(() => setDraftStorageError(false)).catch(() => setDraftStorageError(true)); }}><Text>Retry saving draft</Text></Pressable></View>}
     {!draftHydrated && <View style={styles.errorBanner}><Text>Restoring your saved draft…</Text></View>}
-    {pendingOutbox && !send.isPending && <View style={styles.errorBanner}><Text>Unsent message saved on this device. It will be retried when the app returns to the foreground.</Text><Pressable onPress={submitMessage}><Text>Send pending message</Text></Pressable></View>}
-    {send.isError && <View style={styles.errorBanner}><Text>Message failed to send. Check your connection and try again.</Text><Pressable disabled={send.isPending} onPress={submitMessage}><Text>Retry sending</Text></Pressable><Pressable onPress={() => { pendingSendKey.current = null; setPendingOutbox(false); send.reset(); void persistDraft(body, null).catch(() => setDraftStorageError(true)); }}><Text>Edit message</Text></Pressable></View>}
+    {pendingOutbox && !send.isPending && !send.isError && <View style={styles.errorBanner}><Text>Unsent message saved on this device. It will be retried when the app returns to the foreground.</Text><Pressable onPress={submitMessage}><Text>Send pending message</Text></Pressable></View>}
+    {send.isError && <View style={styles.errorBanner}><Text>Message failed to send. Check your connection and try again.</Text><Pressable disabled={send.isPending} onPress={submitMessage}><Text>Retry sending</Text></Pressable><Pressable onPress={() => { pendingSendKey.current = null; autoRestoredAttempt.current = null; setPendingOutbox(false); send.reset(); void persistDraft(body, null).catch(() => setDraftStorageError(true)); }}><Text>Edit message</Text></Pressable></View>}
     <View style={styles.composer}>
       <View style={styles.inputWrap}>
         <TextInput style={styles.input} value={body} onChangeText={setBody} placeholder="Write a message…" multiline maxLength={4000} editable={draftHydrated && !send.isPending && !send.isError && detail.isSuccess && detail.data.active} />
