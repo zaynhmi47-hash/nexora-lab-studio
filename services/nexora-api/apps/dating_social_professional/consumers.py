@@ -1,0 +1,86 @@
+from __future__ import annotations
+
+import json
+import re
+
+from channels.db import database_sync_to_async
+from channels.generic.websocket import AsyncJsonWebsocketConsumer
+from django.db.models import Q
+
+from apps.identity.models import NexoraUser
+from apps.dating_social_professional.models import DatingBlock, DatingConversation
+
+
+CONVERSATION_ID = re.compile(r"^[0-9a-fA-F-]{36}$")
+
+
+class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
+    async def connect(self):
+        self.user = self.scope.get("user")
+        self.conversation_id = self.scope["url_route"]["kwargs"]["conversation_id"]
+        if not getattr(self.user, "is_authenticated", False) or not await self._can_access():
+            await self.close(code=4403)
+            return
+        self.group_name = f"dating_conversation_{self.conversation_id.replace('-', '')}"
+        await self.channel_layer.group_add(self.group_name, self.channel_name)
+        await self.accept()
+        await self.channel_layer.group_send(
+            self.group_name,
+            {"type": "chat.event", "payload": {"type": "presence", "userId": str(self.user.id), "online": True}},
+        )
+
+    async def disconnect(self, close_code):
+        if getattr(self, "group_name", None):
+            await self.channel_layer.group_send(
+                self.group_name,
+                {"type": "chat.event", "payload": {"type": "presence", "userId": str(self.user.id), "online": False}},
+            )
+            await self.channel_layer.group_discard(self.group_name, self.channel_name)
+
+    async def receive_json(self, content, **kwargs):
+        if not isinstance(content, dict):
+            await self.close(code=4400)
+            return
+        event_type = content.get("type")
+        if event_type == "typing":
+            await self.channel_layer.group_send(
+                self.group_name,
+                {"type": "chat.event", "payload": {"type": "typing", "userId": str(self.user.id), "active": bool(content.get("active"))}},
+            )
+        elif event_type == "ping":
+            await self.send_json({"type": "pong"})
+        else:
+            await self.send_json({"type": "error", "code": "unsupported_event"})
+
+    async def chat_event(self, event):
+        payload = event.get("payload", {})
+        if payload.get("userId") == str(self.user.id) and payload.get("type") in {"typing", "presence"}:
+            return
+        await self.send_json(payload)
+
+    @database_sync_to_async
+    def _can_access(self):
+        if not CONVERSATION_ID.fullmatch(self.conversation_id):
+            return False
+        conversation = DatingConversation.objects.select_related(
+            "match", "match__user_a", "match__user_b"
+        ).filter(
+            id=self.conversation_id,
+            active=True,
+            match__active=True,
+            match__user_a__status=NexoraUser.Status.ACTIVE,
+            match__user_b__status=NexoraUser.Status.ACTIVE,
+        ).first()
+        if not conversation or self.user.id not in {
+            conversation.match.user_a_id, conversation.match.user_b_id
+        }:
+            return False
+        other_id = (
+            conversation.match.user_b_id
+            if conversation.match.user_a_id == self.user.id
+            else conversation.match.user_a_id
+        )
+        return not DatingBlock.objects.filter(
+            Q(blocker_id=self.user.id, blocked_id=other_id)
+            | Q(blocker_id=other_id, blocked_id=self.user.id)
+        ).exists()
