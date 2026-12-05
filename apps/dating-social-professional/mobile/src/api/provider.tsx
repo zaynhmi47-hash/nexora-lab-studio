@@ -123,7 +123,6 @@ class DatingApi {
           Accept: 'application/json',
           ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
           ...(this.token ? { Authorization: 'Bearer ' + this.token } : {}),
-          'X-Nexora-Device-ID': await getIdentityDeviceId(),
           ...(init?.headers ?? {}),
         },
       });
