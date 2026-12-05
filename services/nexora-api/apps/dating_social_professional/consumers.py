@@ -8,7 +8,8 @@ from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from django.db.models import Q
 from django.conf import settings
 
-from apps.identity.models import NexoraUser
+from apps.identity.models import IdentityProviderAccount, NexoraUser
+from infrastructure.firebase.registry import FirebaseProviderRegistry
 from apps.dating_social_professional.models import DatingBlock, DatingConversation, DatingConversationPresence, DatingDevicePresence
 from django.utils import timezone
 from datetime import timedelta
@@ -22,6 +23,9 @@ from infrastructure.realtime.connection_registry import (
 )
 
 
+IDENTITY_REVALIDATION_INTERVAL_SECONDS = 60
+
+
 CONVERSATION_ID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
 
 
@@ -31,6 +35,7 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
             await self.close(code=4404)
             return
         self.user = self.scope.get("user")
+        self.firebase_id_token = self.scope.get("firebase_id_token")
         self.conversation_id = self.scope["url_route"]["kwargs"]["conversation_id"]
         if not getattr(self.user, "is_authenticated", False) or not await self._can_access():
             await self.close(code=4403)
@@ -51,6 +56,7 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
             self._registry_reserved = True
         self._last_typing_at = 0.0
         self._last_ping_at = 0.0
+        self._last_identity_check = time.monotonic()
         await self.channel_layer.group_add(self.group_name, self.channel_name)
         await self.accept()
         counterpart_online = await self._counterpart_is_online()
@@ -113,6 +119,11 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
             if now - self._last_ping_at < 5:
                 return
             self._last_ping_at = now
+            if now - self._last_identity_check >= IDENTITY_REVALIDATION_INTERVAL_SECONDS:
+                if not self.firebase_id_token or not await self._identity_session_is_valid():
+                    await self.close(code=4401)
+                    return
+                self._last_identity_check = now
             if settings.REDIS_URL:
                 try:
                     await refresh_connection(
@@ -144,6 +155,23 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
         if payload.get("userId") == str(self.user.id) and payload.get("type") in {"typing", "presence"}:
             return
         await self.send_json(payload)
+
+    @database_sync_to_async
+    def _identity_session_is_valid(self):
+        """Re-check Firebase revocation and the linked internal account."""
+        try:
+            claims = FirebaseProviderRegistry().identity().verify_token(self.firebase_id_token)
+        except Exception:
+            return False
+        account = IdentityProviderAccount.objects.select_related("user").filter(
+            provider=claims.provider,
+            provider_subject=claims.provider_subject,
+            deleted_at__isnull=True,
+            user_id=self.user.id,
+            user__deleted_at__isnull=True,
+            user__status=NexoraUser.Status.ACTIVE,
+        ).first()
+        return account is not None
 
     @database_sync_to_async
     def _counterpart_id(self):
