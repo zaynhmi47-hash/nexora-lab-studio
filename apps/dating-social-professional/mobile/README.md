@@ -161,3 +161,13 @@ The tokens are a foundation, not a claim that every screen has been migrated. Re
 - Failed drafts remain in the composer and are locked until the user retries or explicitly chooses Edit message. Editing discards the old retry key and starts a new send identity.
 - Requests without a client key remain supported for older clients. The migration adds a nullable field, so existing message rows are preserved.
 - This improves retry safety over the existing HTTP polling transport; it does not yet provide offline queueing, guaranteed background delivery, or WebSocket realtime.
+
+### Persistent drafts and offline message outbox
+
+- Chat drafts and pending message payloads are stored locally using Expo SecureStore, which uses the platform secure storage facilities rather than an unencrypted application preference store.
+- Message bodies are split into bounded Unicode-safe chunks so a maximum-length draft does not depend on a single oversized secure-storage value. Metadata records the stable client message key, chunk count, and update time.
+- Drafts are restored when the conversation screen is reopened. A pending message is retried once after restoration, and can be retried again when the app returns to the foreground or through the explicit retry action.
+- The same idempotency key is retained for a pending send. The backend remains authoritative and deduplicates retries; local persistence does not claim delivery until the API confirms success.
+- Successful delivery clears the secure local draft/outbox. Failed sends retain the body and key. Users can explicitly edit a failed message to discard its old key and start a new send.
+- If secure storage cannot persist the pending message, the app blocks the send attempt and exposes a save retry instead of sending a message that could not be safely retried.
+- This is a foreground-resumable outbox, not an operating-system background task. Guaranteed background delivery, cross-device draft sync, and server-side offline queueing remain out of scope.
