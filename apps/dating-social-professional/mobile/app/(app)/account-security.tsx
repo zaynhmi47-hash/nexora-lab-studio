@@ -1,9 +1,10 @@
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Stack, router } from 'expo-router';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 
 import { useDatingApi } from '@/src/api/provider';
+import { useDatingSession } from '@/src/auth/session';
 import { datingColors, datingRadii, datingSpacing } from '@/src/ui/tokens';
 
 const riskLabels: Record<string, string> = {
@@ -22,11 +23,18 @@ const eventLabels: Record<string, string> = {
 
 export default function AccountSecurityScreen() {
   const api = useDatingApi();
+  const client = useQueryClient();
+  const session = useDatingSession();
+  const devices = useQuery({ queryKey: ['identity', 'devices'], queryFn: () => api.getIdentityDevices() });
+  const loginHistory = useQuery({ queryKey: ['identity', 'login-history'], queryFn: () => api.getIdentityLoginHistory(30) });
+  const registerDevice = useMutation({ mutationFn: () => api.registerCurrentIdentityDevice(), onSuccess: async () => { await Promise.all([client.invalidateQueries({ queryKey: ['identity', 'devices'] }), client.invalidateQueries({ queryKey: ['identity', 'login-history'] })]); } });
+  const revokeSessions = useMutation({ mutationFn: () => api.revokeAllIdentitySessions(), onSuccess: async () => { await client.clear(); await session.setToken(null); router.replace('/'); } });
   const security = useQuery({
     queryKey: ['dating', 'account-security'],
     queryFn: () => api.getAccountSecurity(),
   });
 
+  const refreshSecurityData = () => { void security.refetch(); void devices.refetch(); void loginHistory.refetch(); };
   const updatedAt = security.data?.risk_profile_updated_at
     ? new Date(security.data.risk_profile_updated_at)
     : null;
@@ -38,7 +46,7 @@ export default function AccountSecurityScreen() {
       refreshControl={
         <RefreshControl
           refreshing={security.isRefetching}
-          onRefresh={() => void security.refetch()}
+          onRefresh={refreshSecurityData}
           tintColor={datingColors.primary}
         />
       }
@@ -129,8 +137,47 @@ export default function AccountSecurityScreen() {
               <Text style={styles.muted}>There are no account-security events to display.</Text>
             </View>
           )}
+          <View style={styles.eventsHeader}>
+            <Text style={styles.sectionTitle}>Nexora devices</Text>
+            <Text style={styles.count}>{devices.data?.items.length ?? 0}</Text>
+          </View>
+          <View style={styles.stateCard}>
+            {devices.isLoading ? <ActivityIndicator color={datingColors.primary} /> : null}
+            {devices.isError ? <Text accessibilityRole="alert" style={styles.muted}>Device registry is unavailable. Pull to refresh or try again.</Text> : null}
+            {devices.data?.items.map((device) => (
+              <View key={device.id} style={styles.eventCard}>
+                <View style={styles.eventIcon}><Ionicons name={device.platform === 'ios' ? 'phone-portrait-outline' : device.platform === 'web' ? 'laptop-outline' : 'phone-portrait-outline'} size={18} color={datingColors.textSecondary} /></View>
+                <View style={styles.eventCopy}>
+                  <Text style={styles.eventTitle}>{device.display_name || device.platform}</Text>
+                  <Text style={styles.timestamp}>Last seen {new Date(device.last_seen_at).toLocaleString()}</Text>
+                  <Text style={styles.timestamp}>{device.is_currently_revoked ? 'Revoked' : device.trusted_at ? 'Trusted device' : 'Not marked as trusted'}</Text>
+                </View>
+              </View>
+            ))}
+            <Pressable accessibilityRole="button" onPress={() => registerDevice.mutate()} disabled={registerDevice.isPending} style={styles.retry}>
+              {registerDevice.isPending ? <ActivityIndicator color={datingColors.white} /> : <Text style={styles.retryText}>Register this device</Text>}
+            </Pressable>
+            {registerDevice.isError ? <Text accessibilityRole="alert" style={styles.errorText}>Could not register this device. Try again.</Text> : null}
+          </View>
+
+          <View style={styles.eventsHeader}>
+            <Text style={styles.sectionTitle}>Login history</Text>
+            <Text style={styles.count}>{loginHistory.data?.items.length ?? 0} / 30</Text>
+          </View>
+          {loginHistory.isLoading ? <ActivityIndicator color={datingColors.primary} /> : null}
+          {loginHistory.isError ? <View style={styles.stateCard}><Text style={styles.muted}>Login history is unavailable.</Text><Pressable onPress={() => void loginHistory.refetch()} style={styles.retry}><Text style={styles.retryText}>Retry</Text></Pressable></View> : null}
+          {loginHistory.data?.items.map((event, index) => {
+            const occurredAt = new Date(event.occurred_at);
+            const label = event.event_type === 'login_verified' ? 'Successful sign-in' : event.event_type === 'device_registered' ? 'Device registered' : event.event_type === 'device_seen' ? 'Device activity' : event.event_type === 'device_trusted' ? 'Device marked trusted' : event.event_type === 'device_revoked' ? 'Device session revoked' : event.event_type === 'all_sessions_revoked' ? 'All sessions revoked' : 'Account activity';
+            return <View key={event.event_type + event.occurred_at + index} style={styles.eventCard}><View style={styles.eventIcon}><Ionicons name="time-outline" size={18} color={datingColors.textSecondary} /></View><View style={styles.eventCopy}><Text style={styles.eventTitle}>{label}</Text><Text style={styles.timestamp}>{Number.isNaN(occurredAt.getTime()) ? 'Date unavailable' : occurredAt.toLocaleString()}</Text><Text style={styles.timestamp}>{event.device?.display_name ?? 'Device not identified'}</Text></View></View>;
+          })}
+          <Pressable accessibilityRole="button" onPress={() => Alert.alert('Sign out all devices?', 'This revokes every Firebase refresh-token session, including this device. You will need to sign in again.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Sign out all', style: 'destructive', onPress: () => revokeSessions.mutate() }])} disabled={revokeSessions.isPending} style={[styles.actionCard, styles.revokeCard]}>
+            {revokeSessions.isPending ? <ActivityIndicator color={datingColors.danger} /> : <Ionicons name="log-out-outline" size={20} color={datingColors.danger} />}
+            <View style={styles.actionCopy}><Text style={styles.revokeTitle}>Sign out all devices</Text><Text style={styles.mutedLeft}>Revoke all Firebase sessions, including this device.</Text></View>
+          </Pressable>
+          {revokeSessions.isError ? <Text accessibilityRole="alert" style={styles.errorText}>{revokeSessions.error instanceof Error ? revokeSessions.error.message : 'Unable to revoke sessions. No local sign-out was performed.'}</Text> : null}
           <Text style={styles.footer}>
-            This screen shows a limited activity summary. It does not display private investigation notes, internal risk signals, or another person's account information.
+            Login history records verified provider sign-ins and registered-device activity. It does not use IP geolocation or infer a physical location. Device revocation currently revokes all Firebase sessions, not one isolated device.
           </Text>
           <View style={styles.actions}>
             <Pressable accessibilityRole="button" onPress={() => router.push('/(app)/blocked-users' as never)} style={styles.actionCard}>
@@ -181,6 +228,9 @@ const styles = StyleSheet.create({
   eventTitle: { color: datingColors.text, fontSize: 13, fontWeight: '700' },
   retry: { borderRadius: datingRadii.md, backgroundColor: datingColors.primary, paddingHorizontal: 18, paddingVertical: 10 },
   retryText: { color: datingColors.white, fontSize: 12, fontWeight: '800' },
+  errorText: { color: datingColors.danger, fontSize: 12, lineHeight: 18 },
+  revokeCard: { borderColor: datingColors.danger },
+  revokeTitle: { color: datingColors.danger, fontSize: 14, fontWeight: '800' },
   footer: { color: datingColors.textSecondary, fontSize: 11, lineHeight: 17, marginTop: 6 },
   actions: { gap: 10, marginTop: 4 },
   actionCard: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderColor: datingColors.border, borderRadius: datingRadii.lg, padding: 15, backgroundColor: datingColors.surface },
