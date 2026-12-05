@@ -185,7 +185,7 @@ def test_unapproved_moment_is_hidden_from_other_users_interactions():
 
 @pytest.mark.django_db
 def test_moments_feed_uses_stable_cursor_without_duplicates_when_timestamps_tie():
-    from datetime import datetime, timezone as datetime_timezone
+    from datetime import datetime as DateTime, timezone as datetime_timezone
     from apps.dating_social_professional.moments_api import DatingMomentView
 
     author = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="Author")
@@ -193,7 +193,7 @@ def test_moments_feed_uses_stable_cursor_without_duplicates_when_timestamps_tie(
     DatingProfile.objects.create(user=author, display_name="Author", birth_date=datetime.date(1998, 1, 1))
     DatingProfile.objects.create(user=reader, display_name="Reader", birth_date=datetime.date(1998, 1, 1))
     moments = [DatingMoment.objects.create(author=author, caption=f"Moment {index}") for index in range(5)]
-    tied_time = datetime(2026, 1, 1, tzinfo=datetime_timezone.utc)
+    tied_time = DateTime(2026, 1, 1, tzinfo=datetime_timezone.utc)
     DatingMoment.objects.filter(id__in=[moment.id for moment in moments]).update(created_at=tied_time)
 
     factory = APIRequestFactory()
