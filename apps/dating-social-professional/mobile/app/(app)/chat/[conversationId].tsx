@@ -194,9 +194,9 @@ export default function ChatScreen() {
   useEffect(() => {
     if (!pendingOutbox || !draftHydrated || !detail.isSuccess || !detail.data.active || !body.trim() || !pendingSendKey.current) return;
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state !== 'active' || send.isPending || sendStarting.current) return;
+      if (state !== 'active' || send.isPending || sendStarting.current || !pendingSendKey.current || !body.trim() || !detail.data?.active) return;
       sendStarting.current = true;
-      send.mutate({ body: body.trim(), clientMessageId: pendingSendKey.current! });
+      send.mutate({ body: body.trim(), clientMessageId: pendingSendKey.current });
     });
     return () => subscription.remove();
   }, [pendingOutbox, draftHydrated, detail.isSuccess, detail.data?.active, body, send.isPending]);
