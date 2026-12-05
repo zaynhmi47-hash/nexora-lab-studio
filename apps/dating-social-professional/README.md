@@ -442,3 +442,8 @@ or expired cursors with HTTP 400. Regression tests cover equal-timestamp page
 boundaries, duplicate-free traversal, cursor tampering, and private owner visibility.
 The mobile screen uses TanStack infinite queries with 20 items per page, a retryable
 load-more control, and cache-wide optimistic like/unlike reconciliation.
+
+
+## Central Nexora identity security
+
+The Day-Date Account Security screen also consumes the shared Nexora Identity device and login-history APIs. The mobile API client sends a stable opaque device identifier in `X-Nexora-Device-ID`; native clients persist it in SecureStore, while web uses a runtime-scoped identifier. The raw identifier is not exposed by the API and the identity service stores only a salted HMAC fingerprint. Members can explicitly register the current device, review registered devices and recent verified sign-in/device events, and revoke all Firebase sessions. The revocation action clearly warns that it includes the current device and signs the app out locally after the server confirms revocation. Current Firebase revocation is account-wide; the UI does not imply that one device can be independently revoked. Login history does not use IP geolocation or infer physical location.
