@@ -34,3 +34,34 @@ class DatingConversationPresence(AuditableBaseModel):
             models.Index(fields=("conversation", "active")),
             models.Index(fields=("user", "active")),
         ]
+
+
+class DatingConversationPresenceSession(AuditableBaseModel):
+    """Presence lease scoped to one authenticated app installation/session."""
+
+    user = models.ForeignKey(
+        NexoraUser,
+        on_delete=models.CASCADE,
+        related_name="dating_conversation_presence_sessions",
+    )
+    session_id = models.UUIDField()
+    conversation = models.ForeignKey(
+        "DatingConversation",
+        on_delete=models.CASCADE,
+        related_name="presence_sessions",
+    )
+    active = models.BooleanField(default=True)
+    last_seen_at = models.DateTimeField()
+
+    class Meta:
+        db_table = "dating_conversation_presence_sessions"
+        constraints = [
+            models.UniqueConstraint(
+                fields=("user", "session_id"),
+                name="dating_presence_user_session_uniq",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=("conversation", "active", "last_seen_at")),
+            models.Index(fields=("user", "active", "last_seen_at")),
+        ]
