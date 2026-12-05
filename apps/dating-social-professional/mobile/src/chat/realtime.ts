@@ -68,6 +68,8 @@ export function useDatingRealtime(conversationId: string, onEvent: (event: Datin
         };
         socket.onerror = () => setConnected(false);
         socket.onclose = (event) => {
+          if (heartbeatTimer) clearInterval(heartbeatTimer);
+          heartbeatTimer = undefined;
           setConnected(false);
           if (!disposed && appActive && event.code !== 4403 && event.code !== 4404 && event.code !== 4429) {
             const delay = Math.min(10000, 500 * (2 ** Math.min(attempts, 5)));
