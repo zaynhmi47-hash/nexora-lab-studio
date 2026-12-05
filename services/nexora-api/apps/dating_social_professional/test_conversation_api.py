@@ -563,3 +563,20 @@ class DatingConversationApiTests(TestCase):
         self.assertFalse(online)
         self.assertEqual(callbacks, [])
         broadcast.assert_not_called()
+
+
+    def test_unmatch_revokes_realtime_group_after_safety_transaction_commits(self):
+        channel_layer = SimpleNamespace(group_send=AsyncMock())
+        with patch(
+            "apps.dating_social_professional.services.get_channel_layer",
+            return_value=channel_layer,
+        ):
+            with self.captureOnCommitCallbacks(execute=True) as callbacks:
+                DatingSafetyService.unmatch(actor=self.sender, match_id=self.match.id)
+
+        self.assertEqual(len(callbacks), 1)
+        channel_layer.group_send.assert_awaited_once()
+        group, event = channel_layer.group_send.await_args.args
+        self.assertEqual(group, f"dating_conversation_{str(self.conversation.id).replace('-', '')}")
+        self.assertEqual(event["type"], "access.revoked")
+        self.assertEqual(set(event["user_ids"]), {str(self.sender.id), str(self.partner.id)})
