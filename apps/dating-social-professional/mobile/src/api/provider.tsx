@@ -218,15 +218,6 @@ class DatingApi {
       body: JSON.stringify({}),
     });
   }
-  getIdentityDevices() { return this.request<{ items: NexoraIdentityDevice[] }>('/api/v1/identity/devices/'); }
-  getIdentityLoginHistory(limit = 30) { return this.request<{ items: NexoraLoginEvent[] }>('/api/v1/identity/login-history/?limit=' + limit); }
-  registerCurrentIdentityDevice() {
-    return getIdentityDeviceId().then((device_id) => this.request<{ data: NexoraIdentityDevice }>('/api/v1/identity/devices/', {
-      method: 'POST',
-      body: JSON.stringify({ device_id, display_name: (Platform.OS === 'ios' ? 'iOS' : Platform.OS === 'android' ? 'Android' : 'Web') + ' device', platform: ['ios', 'android', 'web'].includes(Platform.OS) ? Platform.OS : 'other' }),
-    }));
-  }
-  revokeAllIdentitySessions() { return this.request<{ status: 'revoked'; scope: 'all_firebase_sessions'; message: string }>('/api/v1/identity/sessions/revoke-all/', { method: 'POST', body: JSON.stringify({}) }); }
   getNotifications() { return this.request<{ items: DatingNotification[]; unreadCount: number }>('/api/v1/dating/notifications/'); }
   markNotificationsRead(notificationId?: string) { return this.request<{ status: 'read'; id?: string; updated?: number }>('/api/v1/dating/notifications/', { method: 'POST', body: JSON.stringify(notificationId ? { notification_id: notificationId } : {}) }); }
   getNotificationPreferences() { return this.request<DatingNotificationPreferences>('/api/v1/dating/notification-preferences/'); }
