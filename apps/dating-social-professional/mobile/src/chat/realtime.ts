@@ -77,8 +77,10 @@ export function useDatingRealtime(conversationId: string, onEvent: (event: Datin
           typingTimer.current = null;
           if (event.code === 4403) {
             callbackRef.current({ type: 'error', code: 'access_revoked' });
+          } else if (event.code === 4401) {
+            callbackRef.current({ type: 'error', code: 'session_revoked' });
           }
-          if (!disposed && appActive && event.code !== 4403 && event.code !== 4404) {
+          if (!disposed && appActive && event.code !== 4401 && event.code !== 4403 && event.code !== 4404) {
             const delay = Math.min(10000, 500 * (2 ** Math.min(attempts, 5)));
             attempts += 1;
             retryTimer = setTimeout(connect, delay);

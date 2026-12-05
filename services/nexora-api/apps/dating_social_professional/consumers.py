@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import re
 import time
 
@@ -8,7 +9,8 @@ from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from django.db.models import Q
 from django.conf import settings
 
-from apps.identity.models import NexoraUser
+from apps.identity.models import IdentityProviderAccount, NexoraUser
+from infrastructure.firebase.registry import FirebaseProviderRegistry
 from apps.dating_social_professional.models import DatingBlock, DatingConversation, DatingConversationPresence, DatingDevicePresence
 from django.utils import timezone
 from datetime import timedelta
@@ -22,6 +24,9 @@ from infrastructure.realtime.connection_registry import (
 )
 
 
+IDENTITY_REVALIDATION_INTERVAL_SECONDS = 60
+
+
 CONVERSATION_ID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
 
 
@@ -31,6 +36,7 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
             await self.close(code=4404)
             return
         self.user = self.scope.get("user")
+        self.firebase_id_token = self.scope.get("firebase_id_token")
         self.conversation_id = self.scope["url_route"]["kwargs"]["conversation_id"]
         if not getattr(self.user, "is_authenticated", False) or not await self._can_access():
             await self.close(code=4403)
@@ -53,11 +59,15 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
         self._last_ping_at = 0.0
         await self.channel_layer.group_add(self.group_name, self.channel_name)
         await self.accept()
+        self._identity_revalidation_task = asyncio.create_task(self._identity_revalidation_loop())
         counterpart_online = await self._counterpart_is_online()
         await self.send_json({"type": "presence", "userId": str(await self._counterpart_id()), "online": counterpart_online})
         
     async def disconnect(self, close_code):
-        if self._registry_reserved:
+        revalidation_task = getattr(self, "_identity_revalidation_task", None)
+        if revalidation_task and not revalidation_task.done():
+            revalidation_task.cancel()
+        if getattr(self, "_registry_reserved", False):
             try:
                 await release_connection(
                     user_id=str(self.user.id), connection_id=self.channel_name
@@ -144,6 +154,41 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
         if payload.get("userId") == str(self.user.id) and payload.get("type") in {"typing", "presence"}:
             return
         await self.send_json(payload)
+
+    async def _identity_revalidation_loop(self):
+        """Independently re-check long-lived sockets, even without client pings."""
+        try:
+            while True:
+                await asyncio.sleep(IDENTITY_REVALIDATION_INTERVAL_SECONDS)
+                if not await self._revalidate_identity_session():
+                    self._identity_revalidation_task = None
+                    return
+        except asyncio.CancelledError:
+            raise
+
+    async def _revalidate_identity_session(self):
+        if not self.firebase_id_token or not await self._identity_session_is_valid():
+            await self.close(code=4401)
+            return False
+        return True
+
+    @database_sync_to_async
+    def _identity_session_is_valid(self):
+        """Re-check Firebase revocation and the linked internal account."""
+        try:
+            claims = FirebaseProviderRegistry().identity().verify_token(self.firebase_id_token)
+            account = IdentityProviderAccount.objects.select_related("user").filter(
+                provider=claims.provider,
+                provider_subject=claims.provider_subject,
+                deleted_at__isnull=True,
+                user_id=self.user.id,
+                user__deleted_at__isnull=True,
+                user__status=NexoraUser.Status.ACTIVE,
+            ).first()
+            return account is not None
+        except Exception:
+            # Fail closed on provider, database, or identity lookup failures.
+            return False
 
     @database_sync_to_async
     def _counterpart_id(self):
