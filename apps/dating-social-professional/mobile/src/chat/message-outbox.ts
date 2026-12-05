@@ -3,6 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 const PREFIX = 'nexora.dating.message-outbox';
 const CHUNK_SIZE = 400;
 const MAX_CHUNKS = 10;
+const CLIENT_MESSAGE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 type StoredMessage = {
   clientMessageId: string | null;
@@ -32,8 +33,9 @@ function parseMetadata(raw: string | null): StoredMessage | null {
       !Number.isInteger(value.chunkCount) ||
       (value.chunkCount as number) < 0 ||
       (value.chunkCount as number) > MAX_CHUNKS ||
-      (value.clientMessageId !== null && typeof value.clientMessageId !== 'string') ||
-      typeof value.updatedAt !== 'string'
+      (value.clientMessageId !== null && (typeof value.clientMessageId !== 'string' || !CLIENT_MESSAGE_ID_PATTERN.test(value.clientMessageId))) ||
+      typeof value.updatedAt !== 'string' ||
+      !Number.isFinite(Date.parse(value.updatedAt))
     ) return null;
     return value as StoredMessage;
   } catch {
@@ -67,8 +69,13 @@ export async function loadMessageDraft(conversationId: string): Promise<Restored
     await clearMessageDraft(conversationId);
     return null;
   }
+  const body = chunks.join('');
+  if (body.length > 4000 || chunks.some((chunk) => (chunk?.length ?? 0) > CHUNK_SIZE * 2)) {
+    await clearMessageDraft(conversationId);
+    return null;
+  }
   return {
-    body: chunks.join(''),
+    body,
     clientMessageId: metadata.clientMessageId,
     updatedAt: metadata.updatedAt,
   };
