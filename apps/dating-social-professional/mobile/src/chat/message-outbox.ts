@@ -23,6 +23,23 @@ function chunkKey(conversationId: string, index: number) {
   return `${PREFIX}.${conversationId}.body.${index}`;
 }
 
+function parseMetadata(raw: string | null): StoredMessage | null {
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as Partial<StoredMessage>;
+    if (
+      !Number.isInteger(value.chunkCount) ||
+      (value.chunkCount as number) < 0 ||
+      (value.chunkCount as number) > 10 ||
+      (value.clientMessageId !== null && typeof value.clientMessageId !== 'string') ||
+      typeof value.updatedAt !== 'string'
+    ) return null;
+    return value as StoredMessage;
+  } catch {
+    return null;
+  }
+}
+
 export async function loadMessageDraft(conversationId: string): Promise<RestoredMessageDraft | null> {
   const raw = await SecureStore.getItemAsync(metadataKey(conversationId));
   if (!raw) return null;
@@ -53,7 +70,7 @@ export async function saveMessageDraft(
   clientMessageId: string | null,
 ): Promise<void> {
   const previousRaw = await SecureStore.getItemAsync(metadataKey(conversationId));
-  const previous = previousRaw ? (JSON.parse(previousRaw) as StoredMessage) : null;
+  const previous = parseMetadata(previousRaw);\n  if (previousRaw && !previous) await clearMessageDraft(conversationId);\n  if (body.length > 4000) throw new Error('Draft exceeds the supported message length.');
   const characters = Array.from(body);
   const chunks = Array.from({ length: Math.ceil(characters.length / CHUNK_SIZE) }, (_, index) =>
     characters.slice(index * CHUNK_SIZE, (index + 1) * CHUNK_SIZE).join(''),
