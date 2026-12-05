@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from threading import Barrier
+from uuid import uuid4
 from unittest.mock import patch
 
 from django.db import close_old_connections, connection
@@ -15,7 +16,7 @@ from .models import (
     DatingBlock,
     DatingDatePlan,
     DatingConversation,
-    DatingConversationPresence,
+    DatingConversationPresenceSession,
     DatingDatePlanReminder,
     DatingMatch,
     DatingNotification,
@@ -1143,8 +1144,9 @@ class DatingPushOutboxTests(APITestCase):
             push_token=self.token,
             available_at=timezone.now(),
         )
-        DatingConversationPresence.objects.create(
+        DatingConversationPresenceSession.objects.create(
             user=self.user,
+            session_id=uuid4(),
             conversation=conversation,
             active=True,
             last_seen_at=timezone.now(),
