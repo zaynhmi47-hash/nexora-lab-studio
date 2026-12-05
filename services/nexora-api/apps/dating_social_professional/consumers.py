@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import re
 import time
 
@@ -56,13 +57,16 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
             self._registry_reserved = True
         self._last_typing_at = 0.0
         self._last_ping_at = 0.0
-        self._last_identity_check = time.monotonic()
         await self.channel_layer.group_add(self.group_name, self.channel_name)
         await self.accept()
+        self._identity_revalidation_task = asyncio.create_task(self._identity_revalidation_loop())
         counterpart_online = await self._counterpart_is_online()
         await self.send_json({"type": "presence", "userId": str(await self._counterpart_id()), "online": counterpart_online})
         
     async def disconnect(self, close_code):
+        revalidation_task = getattr(self, "_identity_revalidation_task", None)
+        if revalidation_task and not revalidation_task.done():
+            revalidation_task.cancel()
         if self._registry_reserved:
             try:
                 await release_connection(
@@ -119,11 +123,6 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
             if now - self._last_ping_at < 5:
                 return
             self._last_ping_at = now
-            if now - self._last_identity_check >= IDENTITY_REVALIDATION_INTERVAL_SECONDS:
-                if not self.firebase_id_token or not await self._identity_session_is_valid():
-                    await self.close(code=4401)
-                    return
-                self._last_identity_check = now
             if settings.REDIS_URL:
                 try:
                     await refresh_connection(
@@ -155,6 +154,18 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
         if payload.get("userId") == str(self.user.id) and payload.get("type") in {"typing", "presence"}:
             return
         await self.send_json(payload)
+
+    async def _identity_revalidation_loop(self):
+        """Independently re-check long-lived sockets, even without client pings."""
+        try:
+            while True:
+                await asyncio.sleep(IDENTITY_REVALIDATION_INTERVAL_SECONDS)
+                if not self.firebase_id_token or not await self._identity_session_is_valid():
+                    self._identity_revalidation_task = None
+                    await self.close(code=4401)
+                    return
+        except asyncio.CancelledError:
+            raise
 
     @database_sync_to_async
     def _identity_session_is_valid(self):
