@@ -62,6 +62,6 @@ class DatingConversationPresenceSession(AuditableBaseModel):
             ),
         ]
         indexes = [
-            models.Index(fields=("conversation", "active", "last_seen_at")),
-            models.Index(fields=("user", "active", "last_seen_at")),
+            models.Index(fields=("conversation", "active", "last_seen_at"), name="dating_presence_sess_conv_idx"),
+            models.Index(fields=("user", "active", "last_seen_at"), name="dating_presence_sess_user_idx"),
         ]
