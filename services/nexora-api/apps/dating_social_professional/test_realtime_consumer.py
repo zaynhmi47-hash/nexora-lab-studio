@@ -57,3 +57,36 @@ class DatingRealtimeConsumerReliabilityTests(SimpleTestCase):
         consumer.channel_layer.group_discard.assert_awaited_once_with(
             consumer.group_name, consumer.channel_name
         )
+
+    def test_revoked_identity_session_closes_socket_without_pong(self):
+        consumer = self.build_consumer()
+        consumer.firebase_id_token = "revoked-token"
+        consumer._last_identity_check = time.monotonic() - 61
+        consumer._identity_session_is_valid = AsyncMock(return_value=False)
+
+        async_to_sync(consumer.receive_json)({"type": "ping"})
+
+        consumer._identity_session_is_valid.assert_awaited_once()
+        consumer.close.assert_awaited_once_with(code=4401)
+        consumer.send_json.assert_not_awaited()
+
+    def test_valid_identity_session_is_rechecked_and_socket_stays_open(self):
+        consumer = self.build_consumer()
+        consumer.firebase_id_token = "valid-token"
+        consumer._last_identity_check = time.monotonic() - 61
+        consumer._identity_session_is_valid = AsyncMock(return_value=True)
+
+        async_to_sync(consumer.receive_json)({"type": "ping"})
+
+        consumer._identity_session_is_valid.assert_awaited_once()
+        consumer.close.assert_not_awaited()
+        consumer.send_json.assert_awaited_once_with({"type": "pong"})
+
+    def test_safety_revocation_closes_affected_socket(self):
+        consumer = self.build_consumer()
+
+        async_to_sync(consumer.access_revoked)({
+            "user_ids": [str(consumer.user.id)],
+        })
+
+        consumer.close.assert_awaited_once_with(code=4403)
