@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDatingApi } from '@/src/api/provider';
 import { clearMessageDraft, loadMessageDraft, saveMessageDraft } from '@/src/chat/message-outbox';
 import { useDatingRealtime } from '@/src/chat/realtime';
+import { getPresenceSessionId } from '@/src/chat/presence-session';
 
 function createClientMessageId() {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (character) => {
@@ -184,12 +185,29 @@ export default function ChatScreen() {
   useFocusEffect(
     useCallback(() => {
       if (!conversationId || !detail.isSuccess || !detail.data.active) return undefined;
-      const refreshPresence = () => { void api.setConversationPresence(conversationId).catch(() => undefined); };
-      refreshPresence();
-      const heartbeat = setInterval(refreshPresence, 25_000);
+      let cancelled = false;
+      let sessionId: string | null = null;
+      const sessionPromise = getPresenceSessionId();
+      const refreshPresence = async () => {
+        try {
+          const resolvedSessionId = await sessionPromise;
+          if (cancelled) return;
+          sessionId = resolvedSessionId;
+          await api.setConversationPresence(conversationId, resolvedSessionId);
+        } catch {
+          // Presence is best-effort; message delivery remains independent.
+        }
+      };
+      void refreshPresence();
+      const heartbeat = setInterval(() => { void refreshPresence(); }, 25_000);
       return () => {
+        cancelled = true;
         clearInterval(heartbeat);
-        void api.clearConversationPresence(conversationId).catch(() => undefined);
+        const clear = (resolvedSessionId: string) => {
+          void api.clearConversationPresence(conversationId, resolvedSessionId).catch(() => undefined);
+        };
+        if (sessionId) clear(sessionId);
+        else void sessionPromise.then(clear).catch(() => undefined);
       };
     }, [api, conversationId, detail.isSuccess, detail.data?.active]),
   );
