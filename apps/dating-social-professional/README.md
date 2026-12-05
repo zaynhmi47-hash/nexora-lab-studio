@@ -428,3 +428,17 @@ The rematch/idempotency integration retains the existing inbox and history regre
 ### Realtime regression coverage
 
 Backend regression tests now cover multi-runtime presence, stale heartbeat expiry, transaction-committed message/read-receipt fan-out, safety-triggered socket revocation, and authorization checks before event delivery. Realtime remains best-effort; HTTP APIs and polling are retained as the durable fallback.
+
+
+## Moments feed cursor pagination
+
+The authenticated feed combines approved public Moments with the current user's own
+Moments (including private and moderation-pending/rejected items). Public visibility
+continues to enforce active-account, discovery-enabled, and block exclusions. Feed
+pages use a signed 30-day cursor over descending (created_at, id) ordering; the UUID
+is the deterministic tie-breaker when multiple Moments share a timestamp. The API
+returns limit+1 rows to determine whether another page exists and rejects malformed
+or expired cursors with HTTP 400. Regression tests cover equal-timestamp page
+boundaries, duplicate-free traversal, cursor tampering, and private owner visibility.
+The mobile screen uses TanStack infinite queries with 20 items per page, a retryable
+load-more control, and cache-wide optimistic like/unlike reconciliation.
