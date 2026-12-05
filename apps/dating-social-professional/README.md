@@ -423,3 +423,8 @@ The rematch/idempotency integration retains the existing inbox and history regre
 - Native mobile chat uses authenticated WebSocket events for new messages, receipts, typing, and presence. REST remains authoritative; polling is retained as fallback.
 - Firebase sessions are revalidated during long-lived sockets. Block/unmatch revokes socket access, while the UI stops reconnecting after access or identity revocation.
 - Production realtime is feature-gated and requires ASGI + shared Redis. Presence cleanup requires a scheduled management command; it is not automatically scheduled.
+
+
+### Realtime regression coverage
+
+Backend regression tests now cover multi-runtime presence, stale heartbeat expiry, transaction-committed message/read-receipt fan-out, safety-triggered socket revocation, and authorization checks before event delivery. Realtime remains best-effort; HTTP APIs and polling are retained as the durable fallback.
