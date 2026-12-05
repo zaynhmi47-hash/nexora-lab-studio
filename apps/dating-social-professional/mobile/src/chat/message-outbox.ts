@@ -1,7 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 
 const PREFIX = 'nexora.dating.message-outbox';
-const CHUNK_SIZE = 900;
+const CHUNK_SIZE = 400;
 
 type StoredMessage = {
   clientMessageId: string | null;
@@ -27,7 +27,7 @@ export async function loadMessageDraft(conversationId: string): Promise<Restored
   const raw = await SecureStore.getItemAsync(metadataKey(conversationId));
   if (!raw) return null;
   const metadata = JSON.parse(raw) as StoredMessage;
-  if (!Number.isInteger(metadata.chunkCount) || metadata.chunkCount < 0 || metadata.chunkCount > 5) {
+  if (!Number.isInteger(metadata.chunkCount) || metadata.chunkCount < 0 || metadata.chunkCount > 10) {
     await clearMessageDraft(conversationId);
     return null;
   }
@@ -82,7 +82,7 @@ export async function clearMessageDraft(conversationId: string): Promise<void> {
   if (raw) {
     const metadata = JSON.parse(raw) as StoredMessage;
     await Promise.all(
-      Array.from({ length: Math.min(5, Math.max(0, metadata.chunkCount)) }, (_, index) =>
+      Array.from({ length: Math.min(10, Math.max(0, metadata.chunkCount)) }, (_, index) =>
         SecureStore.deleteItemAsync(chunkKey(conversationId, index)),
       ),
     );
