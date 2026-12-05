@@ -22,10 +22,12 @@ class DatingConversationService:
             | Q(blocker_id=match.user_b_id, blocked_id=match.user_a_id)
         ).exists():
             raise ValueError("This conversation is unavailable.")
-        conversation, _ = DatingConversation.objects.get_or_create(match=match, defaults={"active": True})
-        if not conversation.active:
-            conversation.active = True
-            conversation.save(update_fields=["active", "updated_at"])
+        # A match can be reactivated after an unmatch or unblock. Never reactivate
+        # its previous conversation: create a fresh conversation boundary so old
+        # messages remain attached to the inactive relationship cycle.
+        conversation = DatingConversation.objects.filter(match=match, active=True).order_by("-created_at").first()
+        if conversation is None:
+            conversation = DatingConversation.objects.create(match=match, active=True)
         return conversation
 
     @staticmethod
