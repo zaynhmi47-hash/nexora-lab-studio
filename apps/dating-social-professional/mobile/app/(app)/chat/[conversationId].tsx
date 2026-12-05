@@ -116,6 +116,12 @@ export default function ChatScreen() {
       setCounterpartOnline(event.online);
     }
   }, [client, conversationId, detail.data?.counterpartUserId]));
+  useEffect(() => {
+    if (!realtime.connected) return;
+    void client.invalidateQueries({ queryKey: ['dating', 'messages', conversationId] });
+    void client.invalidateQueries({ queryKey: ['dating', 'conversation-inbox'] });
+    void client.invalidateQueries({ queryKey: ['dating', 'matches'] });
+  }, [realtime.connected, client, conversationId]);
   const query = useQuery({ queryKey: ['dating', 'messages', conversationId], queryFn: () => api.getMessages(conversationId, { limit: 50 }), enabled: Boolean(conversationId) && detail.isSuccess && detail.data.active, refetchInterval: () => detail.isSuccess && detail.data.active && !realtime.connected ? 5000 : false });
   useEffect(() => {
     if (!conversationId) return;
