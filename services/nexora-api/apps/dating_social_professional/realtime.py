@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from uuid import UUID
 
 from channels.db import database_sync_to_async
@@ -44,6 +45,7 @@ def _set_socket_presence(*, user, conversation_id, active: bool):
 
 class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
     async def connect(self):
+        self.last_typing_event_at = 0.0
         self.user = self.scope.get("user")
         self.conversation_id = self.scope["url_route"]["kwargs"]["conversation_id"]
         if not self.user or getattr(self.user, "status", None) != NexoraUser.Status.ACTIVE:
@@ -82,6 +84,10 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
         if event_type not in {"typing.start", "typing.stop"}:
             await self.send_json({"type": "error", "code": "unsupported_event"})
             return
+        now = time.monotonic()
+        if event_type == "typing.start" and now - self.last_typing_event_at < 1.0:
+            return
+        self.last_typing_event_at = now
         await self.channel_layer.group_send(
             self.group_name,
             {
