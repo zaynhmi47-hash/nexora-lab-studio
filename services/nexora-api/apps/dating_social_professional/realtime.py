@@ -80,6 +80,9 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
                 logger.exception("Could not clear dating socket presence.")
 
     async def receive_json(self, content, **kwargs):
+        if not await _can_access_conversation(user_id=self.user.id, conversation_id=self.conversation_id):
+            await self.close(code=4404)
+            return
         event_type = content.get("type") if isinstance(content, dict) else None
         if event_type not in {"typing.start", "typing.stop"}:
             await self.send_json({"type": "error", "code": "unsupported_event"})
@@ -98,6 +101,9 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
         )
 
     async def dating_event(self, event):
+        if not await _can_access_conversation(user_id=self.user.id, conversation_id=self.conversation_id):
+            await self.close(code=4404)
+            return
         if event.get("exclude_channel") == self.channel_name:
             return
         await self.send_json(event["event"])
