@@ -413,3 +413,13 @@ The schema retains the nullable message key and its conditional uniqueness const
 Regression tests cover duplicate retries, mismatched retry content, legacy clients, one-active-conversation enforcement, fresh conversation IDs after rematch, and retry-key isolation between conversation cycles.
 
 The rematch/idempotency integration retains the existing inbox and history regression suite: active-only inbox results, counterpart account identity, blocked-relationship exclusion, unread-count clearing after read receipts, and stable cursor pagination when messages share a timestamp. These checks are kept alongside the new cycle-isolation and retry-key tests so the integration does not reduce coverage from earlier chat stages.
+
+
+### Integrated Rematch-safe realtime messaging
+
+- Rematch creates a new active conversation cycle; old conversations and their message histories remain isolated and inactive.
+- Mobile drafts and pending sends are stored per conversation ID. A pending payload from an old cycle is never redirected to a new conversation.
+- Client message IDs are stable across retries and are deduplicated by the backend per conversation and sender.
+- Native mobile chat uses authenticated WebSocket events for new messages, receipts, typing, and presence. REST remains authoritative; polling is retained as fallback.
+- Firebase sessions are revalidated during long-lived sockets. Block/unmatch revokes socket access, while the UI stops reconnecting after access or identity revocation.
+- Production realtime is feature-gated and requires ASGI + shared Redis. Presence cleanup requires a scheduled management command; it is not automatically scheduled.
