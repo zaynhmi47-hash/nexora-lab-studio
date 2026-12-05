@@ -20,6 +20,7 @@ export function useDatingRealtime(conversationId: string, onEvent: (event: Datin
   const { token } = useDatingSession();
   const [connected, setConnected] = useState(false);
   const socketRef = useRef<WebSocket | null>(null);
+  const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const callbackRef = useRef(onEvent);
   callbackRef.current = onEvent;
 
@@ -32,7 +33,6 @@ export function useDatingRealtime(conversationId: string, onEvent: (event: Datin
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     let socket: WebSocket | null = null;
     let attempts = 0;
-    let typingTimer: ReturnType<typeof setTimeout> | undefined;
     let appActive = AppState.currentState === 'active';
     const apiUrl = process.env.EXPO_PUBLIC_NEXORA_API_URL ?? '';
     const endpoint = apiUrl.replace(/^http:/, 'ws:').replace(/^https:/, 'wss:').replace(/\/$/, '');
@@ -82,6 +82,7 @@ export function useDatingRealtime(conversationId: string, onEvent: (event: Datin
       appActive = state === 'active';
       if (!appActive) {
         if (retryTimer) clearTimeout(retryTimer);
+        if (typingTimer.current) clearTimeout(typingTimer.current);
         socket?.close();
         socket = null;
         socketRef.current = null;
@@ -93,7 +94,7 @@ export function useDatingRealtime(conversationId: string, onEvent: (event: Datin
     return () => {
       disposed = true;
       if (retryTimer) clearTimeout(retryTimer);
-      if (typingTimer) clearTimeout(typingTimer);
+      if (typingTimer.current) clearTimeout(typingTimer.current);
       subscription.remove();
       socket?.close();
       socketRef.current = null;
@@ -102,11 +103,13 @@ export function useDatingRealtime(conversationId: string, onEvent: (event: Datin
   }, [conversationId, token]);
 
   const sendTyping = useCallback((active: boolean) => {
-    if (typingTimer) clearTimeout(typingTimer);
+    if (typingTimer.current) clearTimeout(typingTimer.current);
     if (socketRef.current?.readyState === WebSocket.OPEN) {
       socketRef.current.send(JSON.stringify({ type: 'typing', active }));
-      if (active) typingTimer = setTimeout(() => {
-        if (socketRef.current?.readyState === WebSocket.OPEN) socketRef.current.send(JSON.stringify({ type: 'typing', active: false }));
+      if (active) typingTimer.current = setTimeout(() => {
+        if (socketRef.current?.readyState === WebSocket.OPEN) {
+          socketRef.current.send(JSON.stringify({ type: 'typing', active: false }));
+        }
       }, 1800);
     }
   }, []);
