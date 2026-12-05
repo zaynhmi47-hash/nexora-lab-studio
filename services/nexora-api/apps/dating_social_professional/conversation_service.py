@@ -174,7 +174,7 @@ class DatingConversationService:
     @transaction.atomic
     def clear_presence(*, actor: NexoraUser, conversation_id, device_id: str = "legacy") -> bool:
         now = timezone.now()
-        DatingDevicePresence.objects.filter(
+        cleared = DatingDevicePresence.objects.filter(
             user=actor, conversation_id=conversation_id, device_id=device_id, active=True
         ).update(active=False, last_seen_at=now, updated_at=now)
         still_online = DatingDevicePresence.objects.filter(
@@ -184,5 +184,8 @@ class DatingConversationService:
         DatingConversationPresence.objects.filter(
             user=actor, conversation_id=conversation_id
         ).update(active=still_online, last_seen_at=now, updated_at=now)
-        transaction.on_commit(lambda: broadcast_conversation_event(conversation_id, {"type": "presence", "userId": str(actor.id), "online": still_online}))
+        # An idempotent DELETE for an unknown runtime must not emit a
+        # fabricated presence transition into an arbitrary conversation group.
+        if cleared:
+            transaction.on_commit(lambda: broadcast_conversation_event(conversation_id, {"type": "presence", "userId": str(actor.id), "online": still_online}))
         return still_online
