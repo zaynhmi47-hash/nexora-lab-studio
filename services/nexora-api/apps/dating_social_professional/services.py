@@ -20,7 +20,7 @@ class DatingSafetyService:
             raise ValueError("This account is unavailable.")
         if target.status != NexoraUser.Status.ACTIVE:
             raise ValueError("This profile is unavailable.")
-        block, _ = DatingBlock.objects.get_or_create(blocker=actor, blocked=target)
+        block, created = DatingBlock.objects.get_or_create(blocker=actor, blocked=target)
         # Serialize block against message sends and unmatch by taking the same
         # match-row lock before deactivating conversations.
         matches = list(
@@ -32,8 +32,20 @@ class DatingSafetyService:
         if match_ids:
             DatingMatch.objects.filter(id__in=match_ids).update(active=False)
         conversations = DatingConversation.objects.filter(match_id__in=match_ids)
+        conversation_ids = list(conversations.values_list("id", flat=True))
         conversations.update(active=False)
         DatingConversationPresence.objects.filter(conversation__in=conversations, active=True).update(active=False)
+        if created:
+            DatingSafetyAuditEvent.objects.create(
+                actor=actor,
+                action="user_blocked",
+                new_state="blocked",
+                metadata={
+                    "target_user_id": str(target.id),
+                    "match_ids": [str(value) for value in match_ids],
+                    "conversation_ids": [str(value) for value in conversation_ids],
+                },
+            )
         return block
 
     @staticmethod
@@ -69,11 +81,26 @@ class DatingSafetyService:
             raise ValueError("Match not found.")
         if actor.status != NexoraUser.Status.ACTIVE:
             raise ValueError("This account is unavailable.")
+        was_active = match.active
+        conversations = DatingConversation.objects.filter(match=match)
+        conversation_ids = list(conversations.values_list("id", flat=True))
         match.active = False
         match.save(update_fields=["active", "updated_at"])
-        conversations = DatingConversation.objects.filter(match=match)
         conversations.update(active=False)
         DatingConversationPresence.objects.filter(conversation__in=conversations, active=True).update(active=False)
+        if was_active:
+            counterpart_id = match.user_b_id if actor.id == match.user_a_id else match.user_a_id
+            DatingSafetyAuditEvent.objects.create(
+                actor=actor,
+                action="match_unmatched",
+                previous_state="active",
+                new_state="inactive",
+                metadata={
+                    "match_id": str(match.id),
+                    "counterpart_user_id": str(counterpart_id),
+                    "conversation_ids": [str(value) for value in conversation_ids],
+                },
+            )
         return match
 
 
