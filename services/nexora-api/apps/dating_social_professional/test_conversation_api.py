@@ -547,3 +547,19 @@ class DatingConversationApiTests(TestCase):
         self.assertEqual(group, f"dating_conversation_{str(self.conversation.id).replace('-', '')}")
         self.assertEqual(event["type"], "access.revoked")
         self.assertEqual(set(event["user_ids"]), {str(self.sender.id), str(self.partner.id)})
+
+
+    def test_clearing_unknown_runtime_does_not_broadcast_presence(self):
+        with patch(
+            "apps.dating_social_professional.conversation_service.broadcast_conversation_event"
+        ) as broadcast:
+            with self.captureOnCommitCallbacks(execute=True) as callbacks:
+                online = DatingConversationService.clear_presence(
+                    actor=self.sender,
+                    conversation_id=self.conversation.id,
+                    device_id="unknown-runtime",
+                )
+
+        self.assertFalse(online)
+        self.assertEqual(callbacks, [])
+        broadcast.assert_not_called()
