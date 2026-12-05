@@ -71,6 +71,14 @@ export default function ChatScreen() {
         ['dating', 'messages', conversationId],
         (current) => current ? { ...current, items: current.items.map((message) => message.senderId === detail.data.counterpart.id ? { ...message, readAt: message.readAt ?? readAt } : message) } : current,
       );
+      client.setQueryData<{ items: Array<{ conversationId: string; unreadCount: number }> }>(
+        ['dating', 'conversation-inbox'],
+        (current) => current ? {
+          ...current,
+          items: current.items.map((item) => item.conversationId === conversationId ? { ...item, unreadCount: 0 } : item),
+        } : current,
+      );
+      void client.invalidateQueries({ queryKey: ['dating', 'conversation-inbox'] });
       void client.invalidateQueries({ queryKey: ['dating', 'matches'] });
     }).catch(() => {
       if (!cancelled) setReadSyncError(true);
@@ -94,6 +102,7 @@ export default function ChatScreen() {
     onSuccess: () => {
       setBody('');
       client.invalidateQueries({ queryKey: ['dating', 'messages', conversationId] });
+      client.invalidateQueries({ queryKey: ['dating', 'conversation-inbox'] });
       client.invalidateQueries({ queryKey: ['dating', 'matches'] });
       requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
     },
