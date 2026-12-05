@@ -187,7 +187,7 @@ export default function ChatScreen() {
       if (!conversationId || !detail.isSuccess || !detail.data.active) return undefined;
       let cancelled = false;
       let sessionId: string | null = null;
-      const sessionPromise = getPresenceSessionId();
+      const sessionPromise = getPresenceSessionId(conversationId);
       const refreshPresence = async () => {
         try {
           const resolvedSessionId = await sessionPromise;
