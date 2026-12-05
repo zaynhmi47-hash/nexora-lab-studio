@@ -14,6 +14,7 @@ class DatingRealtimeConsumerReliabilityTests(SimpleTestCase):
         consumer = DatingConversationConsumer()
         consumer.user = SimpleNamespace(id=uuid4())
         consumer.group_name = "dating_conversation_test"
+        consumer.group_joined = True
         consumer.channel_name = "test-channel"
         consumer._can_access = AsyncMock(return_value=True)
         consumer.channel_layer = SimpleNamespace(
