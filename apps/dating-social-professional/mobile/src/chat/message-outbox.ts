@@ -2,6 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 
 const PREFIX = 'nexora.dating.message-outbox';
 const CHUNK_SIZE = 400;
+const MAX_CHUNKS = 10;
 
 type StoredMessage = {
   clientMessageId: string | null;
@@ -30,7 +31,7 @@ function parseMetadata(raw: string | null): StoredMessage | null {
     if (
       !Number.isInteger(value.chunkCount) ||
       (value.chunkCount as number) < 0 ||
-      (value.chunkCount as number) > 10 ||
+      (value.chunkCount as number) > MAX_CHUNKS ||
       (value.clientMessageId !== null && typeof value.clientMessageId !== 'string') ||
       typeof value.updatedAt !== 'string'
     ) return null;
@@ -40,11 +41,20 @@ function parseMetadata(raw: string | null): StoredMessage | null {
   }
 }
 
+export async function clearMessageDraft(conversationId: string): Promise<void> {
+  await Promise.all(
+    Array.from({ length: MAX_CHUNKS }, (_, index) =>
+      SecureStore.deleteItemAsync(chunkKey(conversationId, index)),
+    ),
+  );
+  await SecureStore.deleteItemAsync(metadataKey(conversationId));
+}
+
 export async function loadMessageDraft(conversationId: string): Promise<RestoredMessageDraft | null> {
   const raw = await SecureStore.getItemAsync(metadataKey(conversationId));
   if (!raw) return null;
-  const metadata = JSON.parse(raw) as StoredMessage;
-  if (!Number.isInteger(metadata.chunkCount) || metadata.chunkCount < 0 || metadata.chunkCount > 10) {
+  const metadata = parseMetadata(raw);
+  if (!metadata) {
     await clearMessageDraft(conversationId);
     return null;
   }
@@ -69,25 +79,33 @@ export async function saveMessageDraft(
   body: string,
   clientMessageId: string | null,
 ): Promise<void> {
-  const previousRaw = await SecureStore.getItemAsync(metadataKey(conversationId));
-  const previous = parseMetadata(previousRaw);\n  if (previousRaw && !previous) await clearMessageDraft(conversationId);\n  if (body.length > 4000) throw new Error('Draft exceeds the supported message length.');
+  if (body.length > 4000) throw new Error('Draft exceeds the supported message length.');
+  const metadataStorageKey = metadataKey(conversationId);
+  const previousRaw = await SecureStore.getItemAsync(metadataStorageKey);
+  const previous = parseMetadata(previousRaw);
+  if (previousRaw && !previous) await clearMessageDraft(conversationId);
+
   const characters = Array.from(body);
-  const chunks = Array.from({ length: Math.ceil(characters.length / CHUNK_SIZE) }, (_, index) =>
-    characters.slice(index * CHUNK_SIZE, (index + 1) * CHUNK_SIZE).join(''),
+  const chunks = Array.from(
+    { length: Math.ceil(characters.length / CHUNK_SIZE) },
+    (_, index) => characters.slice(index * CHUNK_SIZE, (index + 1) * CHUNK_SIZE).join(''),
   );
+  if (chunks.length > MAX_CHUNKS) throw new Error('Draft exceeds secure outbox capacity.');
+
   await Promise.all(
     chunks.map((chunk, index) =>
       SecureStore.setItemAsync(chunkKey(conversationId, index), chunk),
     ),
   );
   await SecureStore.setItemAsync(
-    metadataKey(conversationId),
+    metadataStorageKey,
     JSON.stringify({
       clientMessageId,
       chunkCount: chunks.length,
       updatedAt: new Date().toISOString(),
     } satisfies StoredMessage),
   );
+
   if (previous) {
     await Promise.all(
       Array.from({ length: Math.max(0, previous.chunkCount - chunks.length) }, (_, offset) =>
@@ -95,17 +113,4 @@ export async function saveMessageDraft(
       ),
     );
   }
-}
-
-export async function clearMessageDraft(conversationId: string): Promise<void> {
-  const raw = await SecureStore.getItemAsync(metadataKey(conversationId));
-  if (raw) {
-    const metadata = JSON.parse(raw) as StoredMessage;
-    await Promise.all(
-      Array.from({ length: Math.min(10, Math.max(0, metadata.chunkCount)) }, (_, index) =>
-        SecureStore.deleteItemAsync(chunkKey(conversationId, index)),
-      ),
-    );
-  }
-  await SecureStore.deleteItemAsync(metadataKey(conversationId));
 }
