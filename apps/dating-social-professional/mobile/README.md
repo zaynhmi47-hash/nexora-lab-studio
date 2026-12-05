@@ -178,7 +178,7 @@ The tokens are a foundation, not a claim that every screen has been migrated. Re
 - The mobile chat opens `/ws/v1/dating/conversations/<conversation_id>/` over WSS in production and authenticates the handshake with the existing Firebase ID token in the Authorization header.
 - The server verifies the Firebase token through the shared Nexora identity service, then checks active account status, active match/conversation membership, and block state before joining the conversation group.
 - Message-created, read-receipt, and presence transitions are published only after their database transaction commits. Typing events are ephemeral, rate-limited per socket, and are never persisted.
-- The client invalidates its existing TanStack Query caches on realtime events. REST remains the source of truth; message polling falls back to a 15-second interval while the socket is disconnected.
+- The client invalidates its existing TanStack Query caches on realtime events. REST remains the source of truth; message polling falls back to 15 seconds while disconnected and reconciles every 60 seconds while connected.
 - Development may use the in-memory Channels layer. Production requires a shared Redis service configured through `REALTIME_REDIS_URL`; do not run production with the in-memory layer because it cannot fan out across worker processes.
 - WebSocket transport does not accept message-send commands. Message writes continue through the authenticated, throttled, idempotent REST endpoint so existing safety checks and retry semantics remain in force.
 - Deployment must run the ASGI application (not WSGI-only) and provision Redis. Device-level reconnect, multi-worker fan-out, Redis outage, and load tests remain required before production rollout.
