@@ -79,3 +79,12 @@ class DatingRealtimeConsumerReliabilityTests(SimpleTestCase):
 
         consumer.connection_lease.allow_typing.assert_awaited_once()
         consumer.channel_layer.group_send.assert_awaited_once()
+
+    def test_typing_stop_is_not_dropped_by_start_rate_limit(self):
+        consumer = self.build_consumer()
+        consumer._last_typing_at = time.monotonic()
+
+        async_to_sync(consumer.receive_json)({"type": "typing", "active": False})
+
+        consumer.connection_lease.allow_typing.assert_not_awaited()
+        consumer.channel_layer.group_send.assert_awaited_once()
