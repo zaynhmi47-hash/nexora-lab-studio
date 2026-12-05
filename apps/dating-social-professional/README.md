@@ -390,3 +390,11 @@ Block and unmatch actions write a safety-audit event with the acting account,
 relationship identifiers, and state transition metadata; the event does not
 copy message content or report details. PostgreSQL CI must validate the
 migration and transaction/locking behavior before release.
+
+
+### Rematch conversation-cycle integration
+
+- The rematch schema migration is named `0026_conversation_cycles` so it does not collide with `0025_dating_message_idempotency` from the message-delivery branch.
+- Both migrations intentionally depend on `0024_dating_moment_media_cleanup`: they modify independent models/fields and can be applied as sibling migrations.
+- `DatingConversation.match` is a foreign key, allowing one match record to retain multiple historical conversation cycles. Only one cycle is active at a time; a rematch creates a fresh conversation ID and does not reactivate prior message history.
+- Before release, run the complete Django migration graph and PostgreSQL CI with the message-idempotency and rematch changes present together. This repository connector update does not itself execute those tests.
