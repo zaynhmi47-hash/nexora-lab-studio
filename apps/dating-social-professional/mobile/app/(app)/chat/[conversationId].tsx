@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDatingApi } from '@/src/api/provider';
+import { clearMessageDraft, loadMessageDraft, saveMessageDraft } from '@/src/chat/message-outbox';
 
 function createClientMessageId() {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (character) => {
@@ -18,6 +19,45 @@ export default function ChatScreen() {
   const client = useQueryClient();
   const [body, setBody] = useState('');
   const pendingSendKey = useRef<string | null>(null);
+  const draftWriteQueue = useRef<Promise<void>>(Promise.resolve());
+  const sendStarting = useRef(false);
+  const [draftHydrated, setDraftHydrated] = useState(false);
+  const [draftStorageError, setDraftStorageError] = useState(false);
+  const [pendingOutbox, setPendingOutbox] = useState(false);
+  useEffect(() => {
+    let active = true;
+    setDraftHydrated(false);
+    setDraftStorageError(false);
+    setPendingOutbox(false);
+    pendingSendKey.current = null;
+    setBody('');
+    loadMessageDraft(conversationId).then((draft) => {
+      if (!active) return;
+      if (draft) {
+        setBody(draft.body);
+        pendingSendKey.current = draft.clientMessageId;
+        setPendingOutbox(Boolean(draft.clientMessageId));
+      }
+      setDraftHydrated(true);
+    }).catch(() => {
+      if (!active) return;
+      setDraftStorageError(true);
+      setDraftHydrated(true);
+    });
+    return () => { active = false; };
+  }, [conversationId]);
+  const persistDraft = (nextBody: string, clientMessageId: string | null) => {
+    const write = draftWriteQueue.current.then(() => saveMessageDraft(conversationId, nextBody, clientMessageId));
+    draftWriteQueue.current = write.catch(() => undefined);
+    return write;
+  };
+  useEffect(() => {
+    if (!draftHydrated) return;
+    const timer = setTimeout(() => {
+      void persistDraft(body, pendingSendKey.current).then(() => setDraftStorageError(false)).catch(() => setDraftStorageError(true));
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [body, conversationId, draftHydrated, pendingOutbox]);
   const [readSyncError, setReadSyncError] = useState(false);
   const [olderMessages, setOlderMessages] = useState<import('@/src/api/provider').DatingMessage[]>([]);
   const [nextBefore, setNextBefore] = useState<string | null>(null);
@@ -110,23 +150,45 @@ export default function ChatScreen() {
     mutationFn: (payload: { body: string; clientMessageId: string }) => api.sendMessage(conversationId, payload.body, payload.clientMessageId),
     onSuccess: () => {
       pendingSendKey.current = null;
+      setPendingOutbox(false);
       setBody('');
+      void clearMessageDraft(conversationId).catch(() => setDraftStorageError(true));
       client.invalidateQueries({ queryKey: ['dating', 'messages', conversationId] });
       client.invalidateQueries({ queryKey: ['dating', 'conversation-inbox'] });
       client.invalidateQueries({ queryKey: ['dating', 'matches'] });
       requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
     },
   });
-  const submitMessage = () => {
+  const submitMessage = async () => {
     const normalized = body.trim();
-    if (!normalized || send.isPending) return;
+    if (!normalized || send.isPending || sendStarting.current || !draftHydrated) return;
     const clientMessageId = pendingSendKey.current ?? createClientMessageId();
     pendingSendKey.current = clientMessageId;
-    send.mutate({ body: normalized, clientMessageId });
+    sendStarting.current = true;
+    setDraftStorageError(false);
+    try {
+      await persistDraft(normalized, clientMessageId);
+      setPendingOutbox(true);
+      send.mutate({ body: normalized, clientMessageId });
+    } catch {
+      setDraftStorageError(true);
+    } finally {
+      sendStarting.current = false;
+    }
   };
+  useEffect(() => {
+    if (!pendingOutbox || !draftHydrated || !detail.isSuccess || !detail.data.active || !body.trim() || !pendingSendKey.current) return;
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active' || send.isPending || sendStarting.current) return;
+      sendStarting.current = true;
+      send.mutate({ body: body.trim(), clientMessageId: pendingSendKey.current! });
+      sendStarting.current = false;
+    });
+    return () => subscription.remove();
+  }, [pendingOutbox, draftHydrated, detail.isSuccess, detail.data?.active, body, send.isPending]);
   const retryMessages = () => { void query.refetch(); };
   const retryConversation = () => { void detail.refetch(); };
-  const canSend = Boolean(body.trim()) && body.trim().length <= 4000 && !send.isPending && detail.isSuccess && detail.data.active;
+  const canSend = Boolean(body.trim()) && body.trim().length <= 4000 && !send.isPending && !sendStarting.current && draftHydrated && detail.isSuccess && detail.data.active;
 
   return <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 0}>
     <View style={styles.header}>
@@ -162,10 +224,13 @@ export default function ChatScreen() {
           </>}
       </ScrollView>}
     {readSyncError && <View style={styles.errorBanner}><Text>Read status could not be synchronized. It will retry when new messages arrive.</Text><Pressable onPress={() => void api.markConversationRead(conversationId).then(() => { setReadSyncError(false); void client.invalidateQueries({ queryKey: ['dating', 'messages', conversationId] }); void client.invalidateQueries({ queryKey: ['dating', 'matches'] }); }).catch(() => setReadSyncError(true))}><Text>Retry read status</Text></Pressable></View>}
-    {send.isError && <View style={styles.errorBanner}><Text>Message failed to send. Check your connection and try again.</Text><Pressable disabled={send.isPending} onPress={submitMessage}><Text>Retry sending</Text></Pressable><Pressable onPress={() => { pendingSendKey.current = null; send.reset(); }}><Text>Edit message</Text></Pressable></View>}
+    {draftStorageError && <View style={styles.errorBanner}><Text>Secure local draft storage is unavailable. Try again before sending so retry safety is preserved.</Text><Pressable onPress={() => { void persistDraft(body, pendingSendKey.current).then(() => setDraftStorageError(false)).catch(() => setDraftStorageError(true)); }}><Text>Retry saving draft</Text></Pressable></View>}
+    {!draftHydrated && <View style={styles.errorBanner}><Text>Restoring your saved draft…</Text></View>}
+    {pendingOutbox && !send.isPending && <View style={styles.errorBanner}><Text>Unsent message saved on this device. It will be retried when the app returns to the foreground.</Text><Pressable onPress={submitMessage}><Text>Send pending message</Text></Pressable></View>}
+    {send.isError && <View style={styles.errorBanner}><Text>Message failed to send. Check your connection and try again.</Text><Pressable disabled={send.isPending} onPress={submitMessage}><Text>Retry sending</Text></Pressable><Pressable onPress={() => { pendingSendKey.current = null; setPendingOutbox(false); send.reset(); void persistDraft(body, null).catch(() => setDraftStorageError(true)); }}><Text>Edit message</Text></Pressable></View>}
     <View style={styles.composer}>
       <View style={styles.inputWrap}>
-        <TextInput style={styles.input} value={body} onChangeText={setBody} placeholder="Write a message…" multiline maxLength={4000} editable={!send.isPending && !send.isError && detail.isSuccess && detail.data.active} />
+        <TextInput style={styles.input} value={body} onChangeText={setBody} placeholder="Write a message…" multiline maxLength={4000} editable={draftHydrated && !send.isPending && !send.isError && detail.isSuccess && detail.data.active} />
         <Text style={styles.counter}>{body.length}/4000</Text>
       </View>
       <Pressable disabled={!canSend} onPress={submitMessage} style={[styles.send, !canSend && styles.sendDisabled]}><Text>{send.isPending ? "Sending…" : "Send"}</Text></Pressable>
