@@ -5,6 +5,7 @@ from rest_framework.test import APIClient
 
 from apps.identity.models import NexoraUser
 from .conversation_service import DatingConversationService
+from .services import DatingPresenceLifecycleService
 from .models import DatingConversationPresence, DatingDevicePresence, DatingMatch, DatingMessage
 from .services import DatingSafetyService
 
@@ -380,4 +381,65 @@ class DatingConversationApiTests(TestCase):
             DatingDevicePresence.objects.get(
                 user=self.sender, conversation=self.conversation, device_id="phone"
             ).active
+        )
+
+
+    def test_stale_device_presence_is_expired_without_clearing_fresh_device(self):
+        from datetime import timedelta
+        from django.utils import timezone
+
+        now = timezone.now()
+        stale = DatingDevicePresence.objects.create(
+            user=self.sender, conversation=self.conversation,
+            device_id="old-phone", active=True, last_seen_at=now - timedelta(seconds=90),
+        )
+        fresh = DatingDevicePresence.objects.create(
+            user=self.sender, conversation=self.conversation,
+            device_id="active-tablet", active=True, last_seen_at=now - timedelta(seconds=10),
+        )
+        DatingConversationPresence.objects.update_or_create(
+            user=self.sender,
+            defaults={"conversation": self.conversation, "active": True, "last_seen_at": now},
+        )
+
+        expired = DatingPresenceLifecycleService.expire_stale_sessions(now=now)
+
+        stale.refresh_from_db()
+        fresh.refresh_from_db()
+        aggregate = DatingConversationPresence.objects.get(user=self.sender)
+        self.assertEqual(expired, 1)
+        self.assertFalse(stale.active)
+        self.assertTrue(fresh.active)
+        self.assertTrue(aggregate.active)
+
+    def test_block_revokes_all_device_presence_sessions(self):
+        DatingDevicePresence.objects.create(
+            user=self.sender, conversation=self.conversation,
+            device_id="phone", active=True,
+        )
+        DatingDevicePresence.objects.create(
+            user=self.sender, conversation=self.conversation,
+            device_id="tablet", active=True,
+        )
+
+        DatingSafetyService.block(actor=self.sender, target=self.partner)
+
+        self.assertFalse(
+            DatingDevicePresence.objects.filter(
+                conversation=self.conversation, active=True
+            ).exists()
+        )
+
+    def test_unmatch_revokes_all_device_presence_sessions(self):
+        DatingDevicePresence.objects.create(
+            user=self.sender, conversation=self.conversation,
+            device_id="phone", active=True,
+        )
+
+        DatingSafetyService.unmatch(actor=self.sender, match_id=self.match.id)
+
+        self.assertFalse(
+            DatingDevicePresence.objects.filter(
+                conversation=self.conversation, active=True
+            ).exists()
         )

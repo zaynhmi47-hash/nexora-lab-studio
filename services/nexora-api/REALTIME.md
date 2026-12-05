@@ -52,3 +52,11 @@ Run the API with an ASGI server (Daphne/Uvicorn) using `config.asgi:application`
 - The legacy account-level presence row is maintained as an aggregate for existing push-notification consumers. Clearing one device leaves the aggregate online while another unexpired device session remains active.
 - Device sessions are considered online only when their heartbeat is no older than 55 seconds. The mobile client uses one runtime-scoped ID across screen focus and heartbeat renewals.
 - The old presence model and default `legacy` device identifier remain supported for older clients during rollout.
+
+## Presence lifecycle and recovery
+
+- Blocking or unmatching a pair immediately marks all device-scoped presence rows for their conversations inactive in the same database transaction that deactivates the match/conversation.
+- Stale device sessions are expired after the configured heartbeat freshness window. The cleanup service reconciles the legacy aggregate row without clearing another fresh device session.
+- Run `python manage.py cleanup_dating_presence --ttl-seconds 55` from the API service directory on a one-minute scheduler (for example, Celery Beat or the deployment scheduler). The command is safe to rerun and reports the number of expired sessions.
+- The online query still applies the 55-second freshness filter, so stale sessions are not displayed as online even if the periodic cleanup has not run yet.
+- Logout/session revocation should call the presence clear API for the current runtime when the client is able to do so. A force-closed app or lost network is recovered by expiry.

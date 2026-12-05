@@ -1,4 +1,6 @@
-from datetime import date
+from datetime import date, timedelta
+
+from django.utils import timezone
 from math import asin, cos, radians, sin, sqrt
 
 from django.db import IntegrityError, transaction
@@ -6,7 +8,7 @@ from django.db.models import Q, Prefetch
 
 from apps.identity.models import NexoraUser
 
-from .models import DatingBlock, DatingConversation, DatingConversationPresence, DatingMatch, DatingProfile, DatingProfileMedia, DatingReport, DatingSafetyAuditEvent, DatingSwipe
+from .models import DatingBlock, DatingConversation, DatingConversationPresence, DatingDevicePresence, DatingMatch, DatingProfile, DatingProfileMedia, DatingReport, DatingSafetyAuditEvent, DatingSwipe
 from .notifications.service import DatingNotificationService
 
 
@@ -34,6 +36,7 @@ class DatingSafetyService:
         conversations = DatingConversation.objects.filter(match_id__in=match_ids)
         conversations.update(active=False)
         DatingConversationPresence.objects.filter(conversation__in=conversations, active=True).update(active=False)
+        DatingDevicePresence.objects.filter(conversation__in=conversations, active=True).update(active=False, last_seen_at=timezone.now(), updated_at=timezone.now())
         return block
 
     @staticmethod
@@ -74,6 +77,7 @@ class DatingSafetyService:
         conversations = DatingConversation.objects.filter(match=match)
         conversations.update(active=False)
         DatingConversationPresence.objects.filter(conversation__in=conversations, active=True).update(active=False)
+        DatingDevicePresence.objects.filter(conversation__in=conversations, active=True).update(active=False, last_seen_at=timezone.now(), updated_at=timezone.now())
         return match
 
 
@@ -331,3 +335,30 @@ def discovery_for(
         max_distance_km=max_distance_km,
     )
     return [candidate for _, candidate in ranked[:limit]]
+
+
+
+class DatingPresenceLifecycleService:
+    """Expiry and recovery operations for device-scoped presence leases."""
+
+    @staticmethod
+    @transaction.atomic
+    def expire_stale_sessions(*, now=None, ttl_seconds: int = 55) -> int:
+        now = now or timezone.now()
+        cutoff = now - timedelta(seconds=ttl_seconds)
+        stale = DatingDevicePresence.objects.filter(
+            active=True,
+        ).filter(Q(last_seen_at__lt=cutoff) | Q(last_seen_at__isnull=True))
+        affected = list(stale.values_list("user_id", "conversation_id").distinct())
+        updated = stale.update(active=False, updated_at=now)
+        for user_id, conversation_id in affected:
+            still_online = DatingDevicePresence.objects.filter(
+                user_id=user_id,
+                conversation_id=conversation_id,
+                active=True,
+                last_seen_at__gte=cutoff,
+            ).exists()
+            DatingConversationPresence.objects.filter(
+                user_id=user_id, conversation_id=conversation_id
+            ).update(active=still_online, last_seen_at=now, updated_at=now)
+        return updated
