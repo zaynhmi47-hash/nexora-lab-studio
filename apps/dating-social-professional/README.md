@@ -411,3 +411,5 @@ The message API accepts an optional UUID `client_message_id`. Repeating the same
 The schema retains the nullable message key and its conditional uniqueness constraint while changing the conversation-to-match relation from one-to-one to a foreign key. The conversation-cycle migration remains `0026_conversation_cycles`, alongside `0025_dating_message_idempotency`; both are based on the shared `0024_dating_moment_media_cleanup` state. Validate the full migration graph and PostgreSQL row-lock behavior before release.
 
 Regression tests cover duplicate retries, mismatched retry content, legacy clients, one-active-conversation enforcement, fresh conversation IDs after rematch, and retry-key isolation between conversation cycles.
+
+The rematch/idempotency integration retains the existing inbox and history regression suite: active-only inbox results, counterpart account identity, blocked-relationship exclusion, unread-count clearing after read receipts, and stable cursor pagination when messages share a timestamp. These checks are kept alongside the new cycle-isolation and retry-key tests so the integration does not reduce coverage from earlier chat stages.
