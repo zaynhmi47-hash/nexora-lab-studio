@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock
 from uuid import uuid4
 
 from asgiref.sync import async_to_sync
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 
 from apps.dating_social_professional.consumers import DatingConversationConsumer
 
@@ -126,3 +126,12 @@ class DatingRealtimeConsumerReliabilityTests(SimpleTestCase):
 
         consumer.close.assert_awaited_once_with(code=4403)
         consumer.send_json.assert_not_awaited()
+
+
+    @override_settings(DATING_REALTIME_ENABLED=True, DEBUG=False, REDIS_URL="")
+    def test_production_realtime_fails_closed_without_shared_redis(self):
+        consumer = self.build_consumer()
+
+        async_to_sync(consumer.connect)()
+
+        consumer.close.assert_awaited_once_with(code=1013)
