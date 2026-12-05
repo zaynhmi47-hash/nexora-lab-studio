@@ -1,10 +1,11 @@
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
+from datetime import timedelta
 
 from apps.identity.models import NexoraUser
 
-from .models import DatingBlock, DatingConversation, DatingConversationPresence, DatingMatch, DatingMessage
+from .models import DatingBlock, DatingConversation, DatingConversationPresence, DatingDevicePresence, DatingMatch, DatingMessage
 from .notifications.service import DatingNotificationService
 
 
@@ -119,9 +120,9 @@ class DatingConversationService:
 
     @staticmethod
     @transaction.atomic
-    def set_presence(*, actor: NexoraUser, conversation_id) -> None:
-        # Prevent a stale foreground heartbeat from restoring presence after
-        # block/unmatch. Always lock the match before the conversation.
+    def set_presence(*, actor: NexoraUser, conversation_id, device_id: str = "legacy") -> None:
+        # Device leases are independent; the legacy row remains an aggregate
+        # for existing notification consumers during the API transition.
         conversation_ref = DatingConversation.objects.filter(id=conversation_id).values("match_id").first()
         if not conversation_ref:
             raise ValueError("Conversation not found.")
@@ -146,17 +147,29 @@ class DatingConversationService:
             | Q(blocker_id=counterpart_id, blocked_id=actor.id)
         ).exists():
             raise ValueError("Conversation not found.")
-        presence, _ = DatingConversationPresence.objects.get_or_create(user=actor)
-        presence.conversation = conversation
-        presence.active = True
-        presence.last_seen_at = timezone.now()
-        presence.save(update_fields=["conversation", "active", "last_seen_at", "updated_at"])
+        now = timezone.now()
+        DatingDevicePresence.objects.update_or_create(
+            user=actor, conversation=conversation, device_id=device_id,
+            defaults={"active": True, "last_seen_at": now},
+        )
+        aggregate, _ = DatingConversationPresence.objects.get_or_create(user=actor)
+        aggregate.conversation = conversation
+        aggregate.active = True
+        aggregate.last_seen_at = now
+        aggregate.save(update_fields=["conversation", "active", "last_seen_at", "updated_at"])
 
     @staticmethod
     @transaction.atomic
-    def clear_presence(*, actor: NexoraUser, conversation_id) -> None:
-        # Cleanup is scoped to the caller; it remains safe after a terminal
-        # relationship transition and cannot clear another participant.
+    def clear_presence(*, actor: NexoraUser, conversation_id, device_id: str = "legacy") -> bool:
+        now = timezone.now()
+        DatingDevicePresence.objects.filter(
+            user=actor, conversation_id=conversation_id, device_id=device_id, active=True
+        ).update(active=False, last_seen_at=now, updated_at=now)
+        still_online = DatingDevicePresence.objects.filter(
+            user=actor, conversation_id=conversation_id, active=True,
+            last_seen_at__gte=now - timedelta(seconds=55),
+        ).exists()
         DatingConversationPresence.objects.filter(
-            user=actor, conversation_id=conversation_id, active=True
-        ).update(active=False, last_seen_at=timezone.now(), updated_at=timezone.now())
+            user=actor, conversation_id=conversation_id
+        ).update(active=still_online, last_seen_at=now, updated_at=now)
+        return still_online

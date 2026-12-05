@@ -5,7 +5,7 @@ from rest_framework.test import APIClient
 
 from apps.identity.models import NexoraUser
 from .conversation_service import DatingConversationService
-from .models import DatingConversationPresence, DatingMatch, DatingMessage
+from .models import DatingConversationPresence, DatingDevicePresence, DatingMatch, DatingMessage
 from .services import DatingSafetyService
 
 
@@ -331,3 +331,53 @@ class DatingConversationApiTests(TestCase):
 
         self.assertEqual(detail.status_code, 404)
         self.assertEqual(history.status_code, 404)
+
+
+    def test_presence_is_independent_per_device_session(self):
+        DatingConversationService.set_presence(
+            actor=self.sender, conversation_id=self.conversation.id, device_id="phone"
+        )
+        DatingConversationService.set_presence(
+            actor=self.sender, conversation_id=self.conversation.id, device_id="tablet"
+        )
+
+        self.assertEqual(
+            DatingDevicePresence.objects.filter(
+                user=self.sender, conversation=self.conversation, active=True
+            ).count(),
+            2,
+        )
+
+        still_online = DatingConversationService.clear_presence(
+            actor=self.sender, conversation_id=self.conversation.id, device_id="phone"
+        )
+        aggregate = DatingConversationPresence.objects.get(user=self.sender)
+
+        self.assertTrue(still_online)
+        self.assertTrue(aggregate.active)
+        self.assertTrue(
+            DatingDevicePresence.objects.get(
+                user=self.sender, conversation=self.conversation, device_id="tablet"
+            ).active
+        )
+
+        still_online = DatingConversationService.clear_presence(
+            actor=self.sender, conversation_id=self.conversation.id, device_id="tablet"
+        )
+        aggregate.refresh_from_db()
+        self.assertFalse(still_online)
+        self.assertFalse(aggregate.active)
+
+    def test_presence_clear_is_scoped_to_device_id(self):
+        DatingConversationService.set_presence(
+            actor=self.sender, conversation_id=self.conversation.id, device_id="phone"
+        )
+        still_online = DatingConversationService.clear_presence(
+            actor=self.sender, conversation_id=self.conversation.id, device_id="unknown-device"
+        )
+        self.assertTrue(still_online)
+        self.assertTrue(
+            DatingDevicePresence.objects.get(
+                user=self.sender, conversation=self.conversation, device_id="phone"
+            ).active
+        )

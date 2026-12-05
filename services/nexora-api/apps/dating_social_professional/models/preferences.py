@@ -34,3 +34,29 @@ class DatingConversationPresence(AuditableBaseModel):
             models.Index(fields=("conversation", "active")),
             models.Index(fields=("user", "active")),
         ]
+
+
+class DatingDevicePresence(AuditableBaseModel):
+    """Conversation presence scoped to one client runtime/device session."""
+    user = models.ForeignKey(
+        NexoraUser, on_delete=models.CASCADE, related_name="dating_device_presence"
+    )
+    conversation = models.ForeignKey(
+        "DatingConversation", on_delete=models.CASCADE, related_name="device_presence"
+    )
+    device_id = models.CharField(max_length=128)
+    active = models.BooleanField(default=True)
+    last_seen_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "dating_device_presence"
+        constraints = [
+            models.UniqueConstraint(
+                fields=("user", "conversation", "device_id"),
+                name="dating_device_presence_uniq",
+            )
+        ]
+        indexes = [
+            models.Index(fields=("conversation", "user", "active")),
+            models.Index(fields=("user", "active", "last_seen_at")),
+        ]

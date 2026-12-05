@@ -889,10 +889,20 @@ class PushTokenView(APIView):
 class ConversationPresenceView(APIView):
     permission_classes = [DatingActiveUserPermission]
 
+    @staticmethod
+    def _device_id(request):
+        device_id = str(request.data.get("device_id", "legacy")).strip()
+        if not device_id or len(device_id) > 128:
+            return None
+        return device_id
+
     def post(self, request, conversation_id):
+        device_id = self._device_id(request)
+        if device_id is None:
+            return Response({"detail": "device_id must contain 1 to 128 characters."}, status=status.HTTP_400_BAD_REQUEST)
         try:
             DatingConversationService.set_presence(
-                actor=request.user, conversation_id=conversation_id
+                actor=request.user, conversation_id=conversation_id, device_id=device_id
             )
         except ValueError:
             return Response(
@@ -900,11 +910,14 @@ class ConversationPresenceView(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
         broadcast_conversation_event(conversation_id, {"type": "presence", "userId": str(request.user.id), "online": True})
-        return Response({"status": "active"})
+        return Response({"status": "active", "device_id": device_id})
 
     def delete(self, request, conversation_id):
-        DatingConversationService.clear_presence(
-            actor=request.user, conversation_id=conversation_id
+        device_id = self._device_id(request)
+        if device_id is None:
+            return Response({"detail": "device_id must contain 1 to 128 characters."}, status=status.HTTP_400_BAD_REQUEST)
+        still_online = DatingConversationService.clear_presence(
+            actor=request.user, conversation_id=conversation_id, device_id=device_id
         )
-        broadcast_conversation_event(conversation_id, {"type": "presence", "userId": str(request.user.id), "online": False})
-        return Response({"status": "inactive"})
+        broadcast_conversation_event(conversation_id, {"type": "presence", "userId": str(request.user.id), "online": still_online})
+        return Response({"status": "active" if still_online else "inactive"})
