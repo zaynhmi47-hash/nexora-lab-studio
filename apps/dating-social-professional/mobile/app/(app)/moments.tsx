@@ -80,7 +80,7 @@ function MomentCard({ item, onDelete }: { item: DatingMoment; onDelete: (id: str
     ]);
   };
 
-  const like = useMutation<{ status: 'liked'; reaction_id?: string } | { status: 'unliked' }, Error, void, { previous: DatingMoment[] | undefined }>({
+  const like = useMutation<{ status: 'liked'; reaction_id?: string } | { status: 'unliked' }, Error, void, { previous: MomentsFeedData | undefined }>({
     mutationFn: () => item.is_liked_by_me ? api.unlikeMoment(item.id) : api.likeMoment(item.id),
     onMutate: async () => {
       await queryClient.cancelQueries({ queryKey: ['dating', 'moments'] });
@@ -99,7 +99,7 @@ function MomentCard({ item, onDelete }: { item: DatingMoment; onDelete: (id: str
       return { previous };
     },
     onError: (error, _variables, context) => {
-      if (context?.previous) queryClient.setQueryData(['dating', 'moments'], { items: context.previous });
+      if (context?.previous) queryClient.setQueryData<MomentsFeedData>(['dating', 'moments'], context.previous);
       Alert.alert('Interaksi gagal', error instanceof Error ? error.message : 'Silakan coba lagi.');
     },
     onSettled: refreshInteractions,
