@@ -688,6 +688,7 @@ class ConversationDetailView(APIView):
 
 class MessageInputSerializer(serializers.Serializer):
     body = serializers.CharField(max_length=4000, trim_whitespace=True)
+    client_message_id = serializers.UUIDField(required=False)
 
 
 class ConversationMessagesView(APIView):
@@ -731,11 +732,18 @@ class ConversationMessagesView(APIView):
         return Response({"items": [{"id": str(m.id), "senderId": str(m.sender_id), "body": m.body, "createdAt": m.created_at.isoformat(), "readAt": m.read_at.isoformat() if m.read_at else None} for m in messages], "next_before": next_before})
 
     def post(self, request, conversation_id):
+        serializer = MessageInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
         try:
-            message = DatingConversationService.send(actor=request.user, conversation_id=conversation_id, body=str(request.data.get("body", "")))
+            message = DatingConversationService.send(
+                actor=request.user,
+                conversation_id=conversation_id,
+                body=serializer.validated_data["body"],
+                client_message_id=serializer.validated_data.get("client_message_id"),
+            )
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-        return Response({"id": str(message.id), "senderId": str(message.sender_id), "body": message.body, "createdAt": message.created_at.isoformat(), "readAt": message.read_at.isoformat() if message.read_at else None}, status=status.HTTP_201_CREATED)
+        return Response({"id": str(message.id), "senderId": str(message.sender_id), "body": message.body, "createdAt": message.created_at.isoformat(), "readAt": message.read_at.isoformat() if message.read_at else None, "clientMessageId": str(message.client_message_id) if message.client_message_id else None}, status=status.HTTP_201_CREATED)
 
 
 class ConversationReadView(APIView):
