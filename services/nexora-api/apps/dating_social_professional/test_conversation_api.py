@@ -1,5 +1,6 @@
 from unittest.mock import patch
 
+from django.db import IntegrityError, transaction
 from django.test import TestCase
 from rest_framework.test import APIClient
 
@@ -153,6 +154,17 @@ class DatingConversationApiTests(TestCase):
         self.assertFalse(
             DatingConversationPresence.objects.get(user=self.sender).active
         )
+
+    def test_database_rejects_two_active_conversations_for_one_match(self):
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                DatingConversation.objects.create(match=self.match, active=True)
+
+        self.assertEqual(
+            DatingConversation.objects.filter(match=self.match, active=True).count(),
+            1,
+        )
+
     def test_rematch_creates_a_fresh_conversation_and_keeps_old_history_private(self):
         old_message = DatingMessage.objects.create(
             conversation=self.conversation,
