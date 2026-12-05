@@ -75,6 +75,7 @@ class DatingSafetyService:
         conversations = DatingConversation.objects.filter(match=match)
         conversations.update(active=False)
         DatingConversationPresence.objects.filter(conversation__in=conversations, active=True).update(active=False)
+        DatingConversationPresenceSession.objects.filter(conversation__in=conversations, active=True).update(active=False)
         return match
 
 
