@@ -35,6 +35,11 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
         if not settings.DATING_REALTIME_ENABLED:
             await self.close(code=4404)
             return
+        # Production must never silently fall back to process-local channel
+        # state, which would bypass shared connection governance across workers.
+        if not settings.DEBUG and not settings.REDIS_URL:
+            await self.close(code=1013)
+            return
         self.user = self.scope.get("user")
         self.firebase_id_token = self.scope.get("firebase_id_token")
         self.conversation_id = self.scope["url_route"]["kwargs"]["conversation_id"]
