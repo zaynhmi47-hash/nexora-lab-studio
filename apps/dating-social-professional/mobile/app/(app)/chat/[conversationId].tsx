@@ -27,6 +27,8 @@ export default function ChatScreen() {
   const draftWriteQueue = useRef<Promise<void>>(Promise.resolve());
   const sendStarting = useRef(false);
   const autoRestoredAttempt = useRef<string | null>(null);
+  const socketRef = useRef<WebSocket | null>(null);
+  const typingStopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [draftHydrated, setDraftHydrated] = useState(false);
   const [draftStorageError, setDraftStorageError] = useState(false);
   const [pendingOutbox, setPendingOutbox] = useState(false);
@@ -135,6 +137,7 @@ export default function ChatScreen() {
     const connect = () => {
       if (disposed) return;
       socket = new Socket(socketUrl, [], { headers: { Authorization: `Bearer ${token}` } });
+      socketRef.current = socket;
       socket.onopen = () => {
         attempts = 0;
         setRealtimeConnected(true);
@@ -179,6 +182,8 @@ export default function ChatScreen() {
       disposed = true;
       if (retryTimer) clearTimeout(retryTimer);
       socket?.close();
+      if (socketRef.current === socket) socketRef.current = null;
+      if (typingStopTimer.current) clearTimeout(typingStopTimer.current);
       setRealtimeConnected(false);
       setCounterpartTyping(false);
     };
@@ -271,6 +276,17 @@ export default function ChatScreen() {
   }, [pendingOutbox, draftHydrated, detail.isSuccess, detail.data?.active, body, send.isPending]);
   const retryMessages = () => { void query.refetch(); };
   const retryConversation = () => { void detail.refetch(); };
+  const updateDraftBody = (value: string) => {
+    setBody(value);
+    const socket = socketRef.current;
+    if (socket?.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify({ type: 'typing.start' }));
+      if (typingStopTimer.current) clearTimeout(typingStopTimer.current);
+      typingStopTimer.current = setTimeout(() => {
+        if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'typing.stop' }));
+      }, 1800);
+    }
+  };
   const canSend = Boolean(body.trim()) && body.trim().length <= 4000 && !send.isPending && !sendStarting.current && draftHydrated && !pendingOutbox && detail.isSuccess && detail.data.active;
 
   return <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 0}>
@@ -313,7 +329,7 @@ export default function ChatScreen() {
     {send.isError && <View style={styles.errorBanner}><Text>Message failed to send. Check your connection and try again.</Text><Pressable disabled={send.isPending} onPress={submitMessage}><Text>Retry sending</Text></Pressable><Pressable onPress={() => { pendingSendKey.current = null; autoRestoredAttempt.current = null; setPendingOutbox(false); send.reset(); void persistDraft(body, null).catch(() => setDraftStorageError(true)); }}><Text>Edit message</Text></Pressable></View>}
     <View style={styles.composer}>
       <View style={styles.inputWrap}>
-        <TextInput style={styles.input} value={body} onChangeText={setBody} placeholder="Write a message…" multiline maxLength={4000} editable={draftHydrated && !pendingOutbox && !send.isPending && !send.isError && detail.isSuccess && detail.data.active} />
+        <TextInput style={styles.input} value={body} onChangeText={updateDraftBody} placeholder="Write a message…" multiline maxLength={4000} editable={draftHydrated && !pendingOutbox && !send.isPending && !send.isError && detail.isSuccess && detail.data.active} />
         <Text style={styles.counter}>{body.length}/4000</Text>
       </View>
       <Pressable disabled={!canSend} onPress={submitMessage} style={[styles.send, !canSend && styles.sendDisabled]}><Text>{send.isPending ? "Sending…" : "Send"}</Text></Pressable>
