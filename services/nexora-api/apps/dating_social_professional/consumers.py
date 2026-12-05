@@ -42,6 +42,9 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
             await self.channel_layer.group_discard(self.group_name, self.channel_name)
 
     async def receive_json(self, content, **kwargs):
+        if not await self._can_access():
+            await self.close(code=4403)
+            return
         if not isinstance(content, dict):
             await self.close(code=4400)
             return
@@ -57,6 +60,9 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
             await self.send_json({"type": "error", "code": "unsupported_event"})
 
     async def chat_event(self, event):
+        if not await self._can_access():
+            await self.close(code=4403)
+            return
         payload = event.get("payload", {})
         if payload.get("userId") == str(self.user.id) and payload.get("type") in {"typing", "presence"}:
             return
