@@ -223,7 +223,6 @@ export default function ChatScreen() {
   useFocusEffect(
     useCallback(() => {
       if (!conversationId || !detail.isSuccess || !detail.data.active) return undefined;
-      if (realtimeConnected) return undefined;
       const refreshPresence = () => { void api.setConversationPresence(conversationId).catch(() => undefined); };
       refreshPresence();
       const heartbeat = setInterval(refreshPresence, 25_000);
@@ -231,7 +230,7 @@ export default function ChatScreen() {
         clearInterval(heartbeat);
         void api.clearConversationPresence(conversationId).catch(() => undefined);
       };
-    }, [api, conversationId, detail.isSuccess, detail.data?.active, realtimeConnected]),
+    }, [api, conversationId, detail.isSuccess, detail.data?.active]),
   );
   const send = useMutation({
     mutationFn: (payload: { body: string; clientMessageId: string }) => api.sendMessage(conversationId, payload.body, payload.clientMessageId),
