@@ -31,6 +31,7 @@ export function useDatingRealtime(conversationId: string, onEvent: (event: Datin
     }
     let disposed = false;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let pingTimer: ReturnType<typeof setInterval> | undefined;
     let socket: WebSocket | null = null;
     let attempts = 0;
     let appActive = AppState.currentState === 'active';
@@ -52,6 +53,12 @@ export function useDatingRealtime(conversationId: string, onEvent: (event: Datin
           attempts = 0;
           setConnected(true);
           socket?.send(JSON.stringify({ type: 'ping' }));
+          if (pingTimer) clearInterval(pingTimer);
+          pingTimer = setInterval(() => {
+            if (socket?.readyState === WebSocket.OPEN) {
+              socket.send(JSON.stringify({ type: 'ping' }));
+            }
+          }, 30_000);
         };
         socket.onmessage = (message) => {
           try {
@@ -63,6 +70,8 @@ export function useDatingRealtime(conversationId: string, onEvent: (event: Datin
         };
         socket.onerror = () => setConnected(false);
         socket.onclose = (event) => {
+          if (pingTimer) clearInterval(pingTimer);
+          pingTimer = undefined;
           setConnected(false);
           if (!disposed && appActive && event.code !== 4403 && event.code !== 4404) {
             const delay = Math.min(10000, 500 * (2 ** Math.min(attempts, 5)));
@@ -82,6 +91,8 @@ export function useDatingRealtime(conversationId: string, onEvent: (event: Datin
       appActive = state === 'active';
       if (!appActive) {
         if (retryTimer) clearTimeout(retryTimer);
+        if (pingTimer) clearInterval(pingTimer);
+        pingTimer = undefined;
         if (typingTimer.current) clearTimeout(typingTimer.current);
         socket?.close();
         socket = null;
@@ -94,6 +105,8 @@ export function useDatingRealtime(conversationId: string, onEvent: (event: Datin
     return () => {
       disposed = true;
       if (retryTimer) clearTimeout(retryTimer);
+      if (pingTimer) clearInterval(pingTimer);
+      pingTimer = undefined;
       if (typingTimer.current) clearTimeout(typingTimer.current);
       subscription.remove();
       socket?.close();
