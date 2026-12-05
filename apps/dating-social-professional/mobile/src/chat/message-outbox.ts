@@ -54,7 +54,10 @@ export async function saveMessageDraft(
 ): Promise<void> {
   const previousRaw = await SecureStore.getItemAsync(metadataKey(conversationId));
   const previous = previousRaw ? (JSON.parse(previousRaw) as StoredMessage) : null;
-  const characters = Array.from(body);\n  const chunks = Array.from({ length: Math.ceil(characters.length / CHUNK_SIZE) }, (_, index) =>\n    characters.slice(index * CHUNK_SIZE, (index + 1) * CHUNK_SIZE).join(''),\n  );
+  const characters = Array.from(body);
+  const chunks = Array.from({ length: Math.ceil(characters.length / CHUNK_SIZE) }, (_, index) =>
+    characters.slice(index * CHUNK_SIZE, (index + 1) * CHUNK_SIZE).join(''),
+  );
   await Promise.all(
     chunks.map((chunk, index) =>
       SecureStore.setItemAsync(chunkKey(conversationId, index), chunk),
