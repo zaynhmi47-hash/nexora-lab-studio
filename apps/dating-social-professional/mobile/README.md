@@ -151,3 +151,4 @@ The tokens are a foundation, not a claim that every screen has been migrated. Re
 - Sending a message refreshes both the dedicated conversation inbox and match summary so the preview and timestamp remain current.
 - Backend regression coverage verifies that the unread count is visible before marking messages read and becomes zero in the conversation inbox afterward.
 - If the read request fails, the client does not clear the unread badge optimistically; it retains the error and exposes a retry action.
+- Conversation detail responses expose the counterpart's Nexora account ID separately from the dating profile ID. Read-receipt detection compares message sender IDs against the account ID, avoiding profile/account identifier mismatches.
