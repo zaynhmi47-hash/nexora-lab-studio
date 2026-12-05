@@ -9,7 +9,7 @@ from apps.identity.models import NexoraUser
 from ..models import (
     DatingBlock,
     DatingConversation,
-    DatingConversationPresence,
+    DatingConversationPresenceSession,
     DatingDatePlan,
     DatingDatePlanReminder,
     DatingMatch,
@@ -91,7 +91,7 @@ def _delivery_is_still_eligible(delivery):
             )
         ).exists():
             return False
-        if DatingConversationPresence.objects.filter(
+        if DatingConversationPresenceSession.objects.filter(
             user_id=recipient.id,
             conversation_id=conversation.id,
             active=True,
