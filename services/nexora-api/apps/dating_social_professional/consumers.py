@@ -160,12 +160,17 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
         try:
             while True:
                 await asyncio.sleep(IDENTITY_REVALIDATION_INTERVAL_SECONDS)
-                if not self.firebase_id_token or not await self._identity_session_is_valid():
+                if not await self._revalidate_identity_session():
                     self._identity_revalidation_task = None
-                    await self.close(code=4401)
                     return
         except asyncio.CancelledError:
             raise
+
+    async def _revalidate_identity_session(self):
+        if not self.firebase_id_token or not await self._identity_session_is_valid():
+            await self.close(code=4401)
+            return False
+        return True
 
     @database_sync_to_async
     def _identity_session_is_valid(self):
