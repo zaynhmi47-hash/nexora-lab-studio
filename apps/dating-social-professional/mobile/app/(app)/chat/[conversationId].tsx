@@ -3,6 +3,7 @@ import { Alert, AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView,
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDatingApi } from '@/src/api/provider';
+import { useDatingSession } from '@/src/auth/session';
 import { clearMessageDraft, loadMessageDraft, saveMessageDraft } from '@/src/chat/message-outbox';
 
 function createClientMessageId() {
@@ -16,6 +17,10 @@ function createClientMessageId() {
 export default function ChatScreen() {
   const { conversationId } = useLocalSearchParams<{ conversationId: string }>();
   const api = useDatingApi();
+  const { token } = useDatingSession();
+  const [realtimeConnected, setRealtimeConnected] = useState(false);
+  const [counterpartTyping, setCounterpartTyping] = useState(false);
+  const [counterpartOnline, setCounterpartOnline] = useState(false);
   const client = useQueryClient();
   const [body, setBody] = useState('');
   const pendingSendKey = useRef<string | null>(null);
@@ -65,7 +70,7 @@ export default function ChatScreen() {
   const cursorInitialized = useRef(false);
   const nearBottom = useRef(true);
   const scrollRef = useRef<ScrollView>(null);
-  const detail = useQuery({ queryKey: ['dating', 'conversation', conversationId], queryFn: () => api.getConversation(conversationId), enabled: Boolean(conversationId), refetchInterval: (query) => query.state.status === 'error' || query.state.data?.active === false ? false : 5000 });
+  const detail = useQuery({ queryKey: ['dating', 'conversation', conversationId], queryFn: () => api.getConversation(conversationId), enabled: Boolean(conversationId), refetchInterval: (query) => query.state.status === 'error' || query.state.data?.active === false ? false : 15000 });
   const safety = useMutation({ mutationFn: async (action: 'unmatch' | 'block' | 'report') => {
     if (action === 'unmatch') return api.unmatch(detail.data?.matchId ?? '');
     if (action === 'block') return api.blockConversation(conversationId);
@@ -88,7 +93,7 @@ export default function ChatScreen() {
     { text: 'Block', style: 'destructive', onPress: () => safety.mutate('block') },
     { text: 'Unmatch', style: 'destructive', onPress: () => safety.mutate('unmatch') },
   ]);
-  const query = useQuery({ queryKey: ['dating', 'messages', conversationId], queryFn: () => api.getMessages(conversationId, { limit: 50 }), enabled: Boolean(conversationId) && detail.isSuccess && detail.data.active, refetchInterval: () => detail.isSuccess && detail.data.active ? 5000 : false });
+  const query = useQuery({ queryKey: ['dating', 'messages', conversationId], queryFn: () => api.getMessages(conversationId, { limit: 50 }), enabled: Boolean(conversationId) && detail.isSuccess && detail.data.active, refetchInterval: () => detail.isSuccess && detail.data.active && !realtimeConnected ? 15000 : false });
   useEffect(() => {
     if (!conversationId) return;
     setOlderMessages([]);
@@ -113,6 +118,71 @@ export default function ChatScreen() {
       setNextBefore(result.next_before);
     },
   });
+  useEffect(() => {
+    if (!token || !conversationId || !detail.isSuccess || !detail.data.active) {
+      setRealtimeConnected(false);
+      setCounterpartTyping(false);
+      return;
+    }
+    const baseUrl = process.env.EXPO_PUBLIC_NEXORA_API_URL ?? '';
+    if (!baseUrl) return;
+    const socketUrl = baseUrl.replace(/^http:/, 'ws:').replace(/^https:/, 'wss:').replace(/\\/$/, '') + `/ws/v1/dating/conversations/${conversationId}/`;
+    const Socket = WebSocket as unknown as new (url: string, protocols?: string[], options?: { headers: Record<string, string> }) => WebSocket;
+    let socket: WebSocket | null = null;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let attempts = 0;
+    let disposed = false;
+    const connect = () => {
+      if (disposed) return;
+      socket = new Socket(socketUrl, [], { headers: { Authorization: `Bearer ${token}` } });
+      socket.onopen = () => {
+        attempts = 0;
+        setRealtimeConnected(true);
+      };
+      socket.onmessage = (event) => {
+        try {
+          const message = JSON.parse(String(event.data)) as { type?: string; userId?: string };
+          if (message.type === 'connection.ready') {
+            setRealtimeConnected(true);
+          } else if (message.type === 'message.created') {
+            void client.invalidateQueries({ queryKey: ['dating', 'messages', conversationId] });
+            void client.invalidateQueries({ queryKey: ['dating', 'conversation-inbox'] });
+            void client.invalidateQueries({ queryKey: ['dating', 'matches'] });
+          } else if (message.type === 'messages.read') {
+            void client.invalidateQueries({ queryKey: ['dating', 'messages', conversationId] });
+            void client.invalidateQueries({ queryKey: ['dating', 'conversation-inbox'] });
+          } else if (message.type === 'typing.start' && message.userId !== detail.data.counterpartUserId) {
+            setCounterpartTyping(false);
+          } else if (message.type === 'typing.start') {
+            setCounterpartTyping(true);
+          } else if (message.type === 'typing.stop') {
+            setCounterpartTyping(false);
+          } else if (message.type === 'presence.changed' && message.userId === detail.data.counterpartUserId) {
+            setCounterpartOnline(Boolean((message as { online?: boolean }).online));
+          }
+        } catch {
+          // Ignore malformed or unknown server events; REST remains the recovery path.
+        }
+      };
+      socket.onclose = () => {
+        setRealtimeConnected(false);
+        setCounterpartTyping(false);
+        if (!disposed) {
+          attempts += 1;
+          retryTimer = setTimeout(connect, Math.min(30_000, 1000 * 2 ** Math.min(attempts, 5)));
+        }
+      };
+      socket.onerror = () => socket?.close();
+    };
+    connect();
+    return () => {
+      disposed = true;
+      if (retryTimer) clearTimeout(retryTimer);
+      socket?.close();
+      setRealtimeConnected(false);
+      setCounterpartTyping(false);
+    };
+  }, [token, conversationId, detail.isSuccess, detail.data?.active, detail.data?.counterpartUserId, client]);
   useEffect(() => {
     const hasUnreadIncoming = query.data?.items.some((message) => message.senderId !== detail.data?.counterpartUserId && !message.readAt);
     if (!conversationId || !detail.isSuccess || !detail.data.active || !query.data || !hasUnreadIncoming) return;
@@ -142,6 +212,7 @@ export default function ChatScreen() {
   useFocusEffect(
     useCallback(() => {
       if (!conversationId || !detail.isSuccess || !detail.data.active) return undefined;
+      if (realtimeConnected) return undefined;
       const refreshPresence = () => { void api.setConversationPresence(conversationId).catch(() => undefined); };
       refreshPresence();
       const heartbeat = setInterval(refreshPresence, 25_000);
@@ -149,7 +220,7 @@ export default function ChatScreen() {
         clearInterval(heartbeat);
         void api.clearConversationPresence(conversationId).catch(() => undefined);
       };
-    }, [api, conversationId, detail.isSuccess, detail.data?.active]),
+    }, [api, conversationId, detail.isSuccess, detail.data?.active, realtimeConnected]),
   );
   const send = useMutation({
     mutationFn: (payload: { body: string; clientMessageId: string }) => api.sendMessage(conversationId, payload.body, payload.clientMessageId),
@@ -206,7 +277,7 @@ export default function ChatScreen() {
     <View style={styles.header}>
       <View>
         <Text style={styles.title}>{detail.data?.counterpart.displayName ?? "Chat"}</Text>
-        <Text style={styles.subtitle}>{detail.data?.counterpart.age ? `${detail.data.counterpart.age} years old` : "Nexora Dating"}</Text>
+        <Text style={styles.subtitle}>{counterpartTyping ? 'Typing…' : counterpartOnline ? 'Online' : realtimeConnected ? 'Connected' : detail.data?.counterpart.age ? `${detail.data.counterpart.age} years old` : "Nexora Dating"}</Text>
       </View>
       <Pressable onPress={openSafety} disabled={safety.isPending || !detail.data} style={styles.safety}><Text>•••</Text></Pressable>
     </View>
