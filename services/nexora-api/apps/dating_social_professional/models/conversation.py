@@ -11,6 +11,13 @@ class DatingConversation(AuditableBaseModel):
 
     class Meta:
         db_table = "dating_conversations"
+        constraints = [
+            models.UniqueConstraint(
+                fields=("match",),
+                condition=models.Q(active=True),
+                name="dating_one_active_conversation_per_match",
+            )
+        ]
 
 
 class DatingMessage(AuditableBaseModel):
