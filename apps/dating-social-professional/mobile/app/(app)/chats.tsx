@@ -16,6 +16,7 @@ export default function ChatsScreen() {
   });
   type ConversationItem = NonNullable<typeof inbox.data>['items'][number];
   const open = useMutation({
+    // Resolve the active relationship cycle on the server; never reuse a cached conversation ID after rematch.
     mutationFn: (item: ConversationItem) => api.createConversation(item.id),
     onSuccess: (conversation) => router.push(`/chat/${conversation.id}`),
     onError: (error) => Alert.alert('Chat', error instanceof Error ? error.message : 'Tidak dapat membuka percakapan.'),

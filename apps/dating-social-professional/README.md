@@ -376,3 +376,40 @@ its conversation; members must establish a new eligible relationship through
 the normal Discovery flow. Backend regression coverage exercises both block
 directions and verifies that stale conversations cannot be reopened or used to
 send messages after the block is removed.
+
+
+## Conversation cycle isolation
+
+A match record may be reactivated after the members independently establish a
+new mutual-like cycle. Each cycle receives a new conversation ID. Previous
+conversations and messages are retained for audit/data-retention purposes but
+remain inactive and are not returned by active conversation detail or history
+endpoints. The mobile Matches and Chats screens resolve the current conversation
+through the API instead of reusing a potentially stale cached conversation ID.
+Block and unmatch actions write a safety-audit event with the acting account,
+relationship identifiers, and state transition metadata; the event does not
+copy message content or report details. PostgreSQL CI must validate the
+migration and transaction/locking behavior before release.
+
+
+### Rematch conversation-cycle integration
+
+- The rematch schema migration is named `0026_conversation_cycles` so it does not collide with `0025_dating_message_idempotency` from the message-delivery branch.
+- Both migrations intentionally depend on `0024_dating_moment_media_cleanup`: they modify independent models/fields and can be applied as sibling migrations.
+- `DatingConversation.match` is a foreign key, allowing one match record to retain multiple historical conversation cycles. Only one cycle is active at a time; a rematch creates a fresh conversation ID and does not reactivate prior message history.
+- Before release, run the complete Django migration graph and PostgreSQL CI with the message-idempotency and rematch changes present together. This repository connector update does not itself execute those tests.
+
+- The database enforces at most one active conversation per match with a conditional unique constraint. The service also serializes conversation creation by locking the match row; the database constraint is the final integrity guard against duplicate active cycles.
+
+
+## Rematch and idempotent message integration
+
+Conversation identity is scoped to a relationship cycle, while a client retry key is scoped to a conversation and sender. A rematch creates a new conversation ID; a retry key used in the previous cycle therefore cannot resolve to or overwrite a message in the new cycle.
+
+The message API accepts an optional UUID `client_message_id`. Repeating the same key and body in the same conversation returns the existing message and does not dispatch a duplicate notification. Reusing the key with different content is rejected. Legacy clients may omit the key.
+
+The schema retains the nullable message key and its conditional uniqueness constraint while changing the conversation-to-match relation from one-to-one to a foreign key. The conversation-cycle migration remains `0026_conversation_cycles`, alongside `0025_dating_message_idempotency`; both are based on the shared `0024_dating_moment_media_cleanup` state. Validate the full migration graph and PostgreSQL row-lock behavior before release.
+
+Regression tests cover duplicate retries, mismatched retry content, legacy clients, one-active-conversation enforcement, fresh conversation IDs after rematch, and retry-key isolation between conversation cycles.
+
+The rematch/idempotency integration retains the existing inbox and history regression suite: active-only inbox results, counterpart account identity, blocked-relationship exclusion, unread-count clearing after read receipts, and stable cursor pagination when messages share a timestamp. These checks are kept alongside the new cycle-isolation and retry-key tests so the integration does not reduce coverage from earlier chat stages.
