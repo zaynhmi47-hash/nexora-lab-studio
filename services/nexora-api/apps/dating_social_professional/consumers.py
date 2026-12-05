@@ -9,7 +9,7 @@ from django.db.models import Q
 from django.conf import settings
 
 from apps.identity.models import NexoraUser
-from apps.dating_social_professional.models import DatingBlock, DatingConversation, DatingConversationPresence
+from apps.dating_social_professional.models import DatingBlock, DatingConversation, DatingDevicePresence
 from django.utils import timezone
 from datetime import timedelta
 
