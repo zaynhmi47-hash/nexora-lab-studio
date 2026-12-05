@@ -398,3 +398,5 @@ migration and transaction/locking behavior before release.
 - Both migrations intentionally depend on `0024_dating_moment_media_cleanup`: they modify independent models/fields and can be applied as sibling migrations.
 - `DatingConversation.match` is a foreign key, allowing one match record to retain multiple historical conversation cycles. Only one cycle is active at a time; a rematch creates a fresh conversation ID and does not reactivate prior message history.
 - Before release, run the complete Django migration graph and PostgreSQL CI with the message-idempotency and rematch changes present together. This repository connector update does not itself execute those tests.
+
+- The database enforces at most one active conversation per match with a conditional unique constraint. The service also serializes conversation creation by locking the match row; the database constraint is the final integrity guard against duplicate active cycles.
