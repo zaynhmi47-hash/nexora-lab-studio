@@ -43,7 +43,10 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
         self.user = self.scope.get("user")
         self.firebase_id_token = self.scope.get("firebase_id_token")
         self.conversation_id = self.scope["url_route"]["kwargs"]["conversation_id"]
-        if not getattr(self.user, "is_authenticated", False) or not await self._can_access():
+        if not getattr(self.user, "is_authenticated", False):
+            await self.close(code=4401)
+            return
+        if not await self._can_access():
             await self.close(code=4403)
             return
         self.group_name = f"dating_conversation_{self.conversation_id.replace('-', '')}"
