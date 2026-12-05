@@ -161,3 +161,13 @@ The tokens are a foundation, not a claim that every screen has been migrated. Re
 - Failed drafts remain in the composer and are locked until the user retries or explicitly chooses Edit message. Editing discards the old retry key and starts a new send identity.
 - Requests without a client key remain supported for older clients. The migration adds a nullable field, so existing message rows are preserved.
 - This improves retry safety over the existing HTTP polling transport; it does not yet provide offline queueing, guaranteed background delivery, or WebSocket realtime.
+
+
+### Persistent drafts and Rematch-safe message outbox
+
+- Chat drafts and pending message payloads are stored per conversation ID using Expo SecureStore. A pending message from an earlier match cycle therefore remains isolated under its original conversation ID and is never automatically transferred to a new conversation after Rematch.
+- Message bodies are split into bounded Unicode-safe chunks; metadata stores the stable client message key, chunk count, and update time.
+- A pending message is persisted before the send request. Retry reuses the same idempotency key, and the backend remains authoritative for duplicate suppression.
+- A restored outbox is retried only while its conversation detail is active. If the old conversation has been deactivated by unmatch/Rematch, the composer remains unable to send; the client does not redirect the old payload to the new cycle.
+- Successful delivery clears the secure local draft/outbox. Block or unmatch clears the local pending payload for that conversation. Storage failures block sending rather than silently losing retry safety.
+- This is foreground-resumable storage, not guaranteed OS background delivery or cross-device draft synchronization.
