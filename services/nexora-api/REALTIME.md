@@ -34,3 +34,8 @@ Redis is required for multi-worker channel groups and shared connection governan
 - Run `python manage.py cleanup_dating_presence --ttl-seconds 55` from a scheduler to expire abandoned sessions and reconcile aggregate presence. Django does not schedule this command automatically.
 - Mobile chat retains five-second HTTP polling as fallback and cache reconciliation after reconnect.
 - Delivery is not guaranteed while offline or when the socket is disconnected. The persistent mobile outbox plus REST idempotency handles retries; the OS is not being used as a guaranteed background delivery queue.
+
+
+## Regression coverage
+
+The Day-Date API suite covers runtime-scoped presence (including multiple active runtimes), stale-session expiry and aggregate reconciliation, message/read-receipt broadcasts after transaction commit, and safety revocation after commit. Consumer tests cover event delivery authorization, inactive relationship closure, identity-session revocation, and non-disclosure of safety-action details.
