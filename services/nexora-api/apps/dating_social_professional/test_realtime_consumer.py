@@ -24,6 +24,11 @@ class DatingRealtimeConsumerReliabilityTests(SimpleTestCase):
         consumer.send_json = AsyncMock()
         consumer._last_typing_at = 0.0
         consumer._last_ping_at = 0.0
+        consumer.connection_lease = SimpleNamespace(
+            allow_typing=AsyncMock(return_value=True),
+            refresh=AsyncMock(return_value=True),
+            release=AsyncMock(),
+        )
         return consumer
 
     def test_typing_frame_requires_boolean_state(self):
@@ -57,3 +62,20 @@ class DatingRealtimeConsumerReliabilityTests(SimpleTestCase):
         consumer.channel_layer.group_discard.assert_awaited_once_with(
             consumer.group_name, consumer.channel_name
         )
+        consumer.connection_lease.release.assert_awaited_once()
+
+    def test_ping_refreshes_shared_connection_lease(self):
+        consumer = self.build_consumer()
+
+        async_to_sync(consumer.receive_json)({"type": "ping"})
+
+        consumer.connection_lease.refresh.assert_awaited_once()
+        consumer.send_json.assert_awaited_once_with({"type": "pong"})
+
+    def test_typing_uses_shared_per_user_rate_limit(self):
+        consumer = self.build_consumer()
+
+        async_to_sync(consumer.receive_json)({"type": "typing", "active": True})
+
+        consumer.connection_lease.allow_typing.assert_awaited_once()
+        consumer.channel_layer.group_send.assert_awaited_once()
