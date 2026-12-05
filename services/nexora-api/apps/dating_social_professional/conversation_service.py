@@ -6,6 +6,7 @@ from apps.identity.models import NexoraUser
 
 from .models import DatingBlock, DatingConversation, DatingConversationPresence, DatingMatch, DatingMessage
 from .notifications.service import DatingNotificationService
+from infrastructure.realtime.django_channels import publish_conversation_event
 
 
 class DatingConversationService:
@@ -82,6 +83,20 @@ class DatingConversationService:
                 body=normalized[:500],
                 data={"conversation_id": str(conversation.id), "message_id": str(message.id)},
             )
+            transaction.on_commit(lambda: publish_conversation_event(
+                conversation_id=conversation.id,
+                event_type="message.created",
+                payload={
+                    "message": {
+                        "id": str(message.id),
+                        "senderId": str(message.sender_id),
+                        "body": message.body,
+                        "createdAt": message.created_at.isoformat(),
+                        "readAt": None,
+                        "clientMessageId": str(message.client_message_id) if message.client_message_id else None,
+                    }
+                },
+            ))
         return message
 
     @staticmethod
@@ -113,9 +128,17 @@ class DatingConversationService:
             | Q(blocker_id=counterpart_id, blocked_id=actor.id)
         ).exists():
             raise ValueError("Conversation not found.")
-        return DatingMessage.objects.filter(
+        read_at = timezone.now()
+        updated = DatingMessage.objects.filter(
             conversation=conversation, read_at__isnull=True
-        ).exclude(sender=actor).update(read_at=timezone.now())
+        ).exclude(sender=actor).update(read_at=read_at)
+        if updated:
+            transaction.on_commit(lambda: publish_conversation_event(
+                conversation_id=conversation.id,
+                event_type="messages.read",
+                payload={"readerId": str(actor.id), "readAt": read_at.isoformat()},
+            ))
+        return updated
 
     @staticmethod
     @transaction.atomic
