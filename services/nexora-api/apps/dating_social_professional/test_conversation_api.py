@@ -1,13 +1,15 @@
-from unittest.mock import patch
+from datetime import timedelta
+from unittest.mock import AsyncMock, patch
 
 from django.db import IntegrityError, transaction
 from django.test import TestCase
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.identity.models import NexoraUser
 from .conversation_service import DatingConversationService
-from .models import DatingConversation, DatingConversationPresence, DatingMatch, DatingMessage, DatingSafetyAuditEvent
-from .services import DatingSafetyService
+from .models import DatingConversation, DatingConversationPresence, DatingDevicePresence, DatingMatch, DatingMessage, DatingSafetyAuditEvent
+from .services import DatingPresenceLifecycleService, DatingSafetyService
 
 
 class DatingConversationApiTests(TestCase):
@@ -439,3 +441,108 @@ class DatingConversationApiTests(TestCase):
         ]
         self.assertEqual(len(page_ids), 3)
         self.assertEqual(set(page_ids), {str(message.id) for message in messages})
+
+
+    def test_presence_is_scoped_to_runtime_and_clearing_one_keeps_other_online(self):
+        presence_url = f"/api/v1/dating/conversations/{self.conversation.id}/presence/"
+        first = self.client.post(presence_url, {"device_id": "runtime-a"}, format="json")
+        second = self.client.post(presence_url, {"device_id": "runtime-b"}, format="json")
+        cleared = self.client.delete(presence_url, {"device_id": "runtime-a"}, format="json")
+
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(cleared.status_code, 200)
+        self.assertEqual(cleared.data["status"], "active")
+        self.assertFalse(DatingDevicePresence.objects.get(user=self.sender, device_id="runtime-a").active)
+        self.assertTrue(DatingDevicePresence.objects.get(user=self.sender, device_id="runtime-b").active)
+        self.assertTrue(DatingConversationPresence.objects.get(user=self.sender).active)
+
+    def test_presence_cleanup_expires_stale_runtime_and_reconciles_aggregate(self):
+        presence_url = f"/api/v1/dating/conversations/{self.conversation.id}/presence/"
+        self.client.post(presence_url, {"device_id": "stale-runtime"}, format="json")
+        now = timezone.now()
+        DatingDevicePresence.objects.filter(user=self.sender, device_id="stale-runtime").update(
+            last_seen_at=now - timedelta(seconds=90)
+        )
+
+        expired = DatingPresenceLifecycleService.expire_stale_sessions(
+            now=now, ttl_seconds=55
+        )
+
+        self.assertEqual(expired, 1)
+        self.assertFalse(DatingDevicePresence.objects.get(user=self.sender, device_id="stale-runtime").active)
+        self.assertFalse(DatingConversationPresence.objects.get(user=self.sender).active)
+
+    def test_presence_cleanup_keeps_user_online_when_another_runtime_is_fresh(self):
+        presence_url = f"/api/v1/dating/conversations/{self.conversation.id}/presence/"
+        self.client.post(presence_url, {"device_id": "stale-runtime"}, format="json")
+        self.client.post(presence_url, {"device_id": "fresh-runtime"}, format="json")
+        now = timezone.now()
+        DatingDevicePresence.objects.filter(user=self.sender, device_id="stale-runtime").update(
+            last_seen_at=now - timedelta(seconds=90)
+        )
+
+        expired = DatingPresenceLifecycleService.expire_stale_sessions(
+            now=now, ttl_seconds=55
+        )
+
+        self.assertEqual(expired, 1)
+        self.assertFalse(DatingDevicePresence.objects.get(user=self.sender, device_id="stale-runtime").active)
+        self.assertTrue(DatingDevicePresence.objects.get(user=self.sender, device_id="fresh-runtime").active)
+        self.assertTrue(DatingConversationPresence.objects.get(user=self.sender).active)
+
+    def test_message_created_event_is_broadcast_only_after_transaction_commit(self):
+        with patch(
+            "apps.dating_social_professional.conversation_service.DatingNotificationService.create_and_dispatch"
+        ):
+            with patch(
+                "apps.dating_social_professional.conversation_service.broadcast_conversation_event"
+            ) as broadcast:
+                with self.captureOnCommitCallbacks(execute=True) as callbacks:
+                    message = DatingConversationService.send(
+                        actor=self.sender,
+                        conversation_id=self.conversation.id,
+                        body="Realtime event",
+                        client_message_id="9f0a7e2c-7c2b-4c14-9d88-2a6d4c8b0a14",
+                    )
+
+        self.assertEqual(len(callbacks), 1)
+        broadcast.assert_called_once()
+        event = broadcast.call_args.args[1]
+        self.assertEqual(event["type"], "message.created")
+        self.assertEqual(event["message"]["id"], str(message.id))
+
+    def test_read_receipt_event_is_broadcast_only_after_transaction_commit(self):
+        DatingMessage.objects.create(
+            conversation=self.conversation, sender=self.partner, body="Unread"
+        )
+        with patch(
+            "apps.dating_social_professional.conversation_service.broadcast_conversation_event"
+        ) as broadcast:
+            with self.captureOnCommitCallbacks(execute=True) as callbacks:
+                updated = DatingConversationService.mark_read(
+                    actor=self.sender, conversation_id=self.conversation.id
+                )
+
+        self.assertEqual(updated, 1)
+        self.assertEqual(len(callbacks), 1)
+        broadcast.assert_called_once()
+        self.assertEqual(broadcast.call_args.args[1], {
+            "type": "receipt.read", "readerId": str(self.sender.id)
+        })
+
+    def test_block_revokes_realtime_group_after_safety_transaction_commits(self):
+        channel_layer = type("Layer", (), {"group_send": AsyncMock()})()
+        with patch(
+            "apps.dating_social_professional.services.get_channel_layer",
+            return_value=channel_layer,
+        ):
+            with self.captureOnCommitCallbacks(execute=True) as callbacks:
+                DatingSafetyService.block(actor=self.sender, target=self.partner)
+
+        self.assertEqual(len(callbacks), 1)
+        channel_layer.group_send.assert_awaited_once()
+        group, event = channel_layer.group_send.await_args.args
+        self.assertEqual(group, f"dating_conversation_{str(self.conversation.id).replace('-', '')}")
+        self.assertEqual(event["type"], "access.revoked")
+        self.assertEqual(set(event["user_ids"]), {str(self.sender.id), str(self.partner.id)})
