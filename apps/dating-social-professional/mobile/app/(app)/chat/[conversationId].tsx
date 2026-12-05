@@ -156,7 +156,7 @@ export default function ChatScreen() {
           query.isError ? <View style={styles.state}><Text>Could not load messages.</Text><Pressable onPress={retryMessages} style={styles.retry}><Text>Retry</Text></Pressable></View> :
           <>
             {nextBefore && <Pressable disabled={loadOlder.isPending} onPress={() => loadOlder.mutate()} style={styles.loadOlder}><Text>{loadOlder.isPending ? 'Loading…' : 'Load older messages'}</Text></Pressable>}
-            {[...olderMessages, ...(query.data?.items ?? [])].map((message) => <View key={message.id} style={[styles.message, message.senderId === detail.data.counterpart.id ? styles.received : styles.sent]}><Text>{message.body}</Text><Text style={styles.meta}>{new Date(message.createdAt).toLocaleTimeString()}</Text></View>)}
+            {[...olderMessages, ...(query.data?.items ?? [])].map((message) => <View key={message.id} style={[styles.message, message.senderId === detail.data.counterpartUserId ? styles.received : styles.sent]}><Text>{message.body}</Text><Text style={styles.meta}>{new Date(message.createdAt).toLocaleTimeString()}</Text></View>)}
             {!olderMessages.length && !query.data?.items.length && <View style={styles.state}><Text>No messages yet. Start the conversation.</Text></View>}
             {loadOlder.isError && <View style={styles.errorBanner}><Text>Could not load older messages.</Text></View>}
           </>}
