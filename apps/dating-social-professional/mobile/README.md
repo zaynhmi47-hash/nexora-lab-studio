@@ -180,3 +180,6 @@ The tokens are a foundation, not a claim that every screen has been migrated. Re
 - Polling remains enabled as a recovery path when realtime is unavailable, and browser builds remain polling-only until browser-compatible authenticated WebSocket transport is provided.
 - Mobile presence heartbeats include a runtime-scoped device identifier. Clearing one runtime no longer forces the account offline when another session remains active.
 - The backend rejects sockets when realtime is disabled, revalidates Firebase identity sessions every 60 seconds, and revokes conversation sockets after block/unmatch. Keep production realtime disabled until ASGI workers and Redis are configured.
+
+
+- When the native WebSocket is connected, message polling pauses. A five-second REST poll resumes when realtime is disconnected. Each successful reconnect receives a presence snapshot and invalidates message, inbox, and match queries to reconcile events missed while offline.
