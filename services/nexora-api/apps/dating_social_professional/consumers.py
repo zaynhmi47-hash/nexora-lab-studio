@@ -13,6 +13,8 @@ from apps.dating_social_professional.models import DatingBlock, DatingConversati
 from django.utils import timezone
 from datetime import timedelta
 
+from infrastructure.realtime.connection_limits import RealtimeConnectionLease
+
 
 CONVERSATION_ID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
 
@@ -28,6 +30,15 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
             await self.close(code=4403)
             return
         self.group_name = f"dating_conversation_{self.conversation_id.replace('-', '')}"
+        self.connection_lease = RealtimeConnectionLease(str(self.user.id), self.channel_name)
+        try:
+            admitted = await self.connection_lease.acquire()
+        except Exception:
+            await self.close(code=1013)
+            return
+        if not admitted:
+            await self.close(code=4429)
+            return
         self._last_typing_at = 0.0
         self._last_ping_at = 0.0
         await self.channel_layer.group_add(self.group_name, self.channel_name)
@@ -45,6 +56,11 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
                 {"type": "chat.event", "payload": {"type": "typing", "userId": str(self.user.id), "active": False}},
             )
             await self.channel_layer.group_discard(self.group_name, self.channel_name)
+        if getattr(self, "connection_lease", None):
+            try:
+                await self.connection_lease.release()
+            except Exception:
+                pass
 
     async def receive_json(self, content, **kwargs):
         if not await self._can_access():
@@ -65,6 +81,12 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
                 return
             if now - self._last_typing_at < 0.75:
                 return
+            try:
+                if not await self.connection_lease.allow_typing():
+                    return
+            except Exception:
+                await self.close(code=1013)
+                return
             self._last_typing_at = now
             await self.channel_layer.group_send(
                 self.group_name,
@@ -72,6 +94,13 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
             )
         elif event_type == "ping":
             if now - self._last_ping_at < 5:
+                return
+            try:
+                if not await self.connection_lease.refresh():
+                    await self.close(code=1013)
+                    return
+            except Exception:
+                await self.close(code=1013)
                 return
             self._last_ping_at = now
             await self.send_json({"type": "pong"})
