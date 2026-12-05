@@ -37,3 +37,15 @@ Run the API with an ASGI server (Daphne/Uvicorn) using `config.asgi:application`
 - Typing frames are throttled per socket connection (minimum 750 ms between frames), and the payload must contain a real boolean state. Ping frames are throttled to one per five seconds. Frames whose serialized content exceeds 2 KiB are closed.
 - Mobile sends one typing=true event per typing burst and sends typing=false on explicit stop or after an idle timeout. The UI expires stale online state after the 55-second heartbeat freshness window.
 - Per-socket limits protect a single connection but are not a fleet-wide per-user quota. Add Redis-backed user quotas and connection admission limits before broad public rollout.
+
+
+## Multi-device presence and connection governance
+
+- Presence writes require a UUID `session_id`. The mobile client persists a separate identifier per conversation in SecureStore and sends it on heartbeat and cleanup.
+- `DatingConversationPresenceSession` stores one lease per user/session. Clearing one device lease leaves the user online while another fresh lease remains active for that conversation.
+- Online checks and push-notification suppression use session leases with a freshness window; the legacy one-row presence record remains only as a compatibility projection.
+- Block and unmatch revoke all active leases for the affected conversation. Abrupt app termination is handled by the 55-second freshness window.
+- Redis connection admission uses a per-user sorted-set lease shared across ASGI workers. The default maximum is five concurrent sockets per account; excess connections close with code 4429 and the mobile client falls back to REST polling.
+- Socket clients refresh their connection lease with a ping every 30 seconds. The server lease expires after 90 seconds if heartbeats stop, and disconnect removes the lease.
+- Typing events also use a shared Redis per-user throttle (one event per 750 ms) in addition to the per-connection guard. Redis failures fail closed for enabled production realtime connections.
+- Settings: `DATING_REALTIME_MAX_CONNECTIONS_PER_USER` (default 5) and `DATING_REALTIME_CONNECTION_LEASE_SECONDS` (default 90).
