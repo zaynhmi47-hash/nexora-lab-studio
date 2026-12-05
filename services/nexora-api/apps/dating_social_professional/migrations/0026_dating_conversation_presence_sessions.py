@@ -1,14 +1,13 @@
 import uuid
 
 import django.db.models.deletion
-from django.conf import settings
 from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
     dependencies = [
         ("dating_social_professional", "0025_dating_message_idempotency"),
-        migrations.swappable_dependency(settings.AUTH_USER_MODEL),
+        ("identity", "0001_initial"),
     ]
 
     operations = [
@@ -23,7 +22,7 @@ class Migration(migrations.Migration):
                 ("active", models.BooleanField(default=True)),
                 ("last_seen_at", models.DateTimeField()),
                 ("conversation", models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name="presence_sessions", to="dating_social_professional.datingconversation")),
-                ("user", models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name="dating_conversation_presence_sessions", to=settings.AUTH_USER_MODEL)),
+                ("user", models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name="dating_conversation_presence_sessions", to="identity.nexorauser")),
             ],
             options={"db_table": "dating_conversation_presence_sessions"},
         ),
