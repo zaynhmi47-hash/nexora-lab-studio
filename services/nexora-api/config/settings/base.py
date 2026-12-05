@@ -23,6 +23,7 @@ env = environ.Env(
     SECURE_HSTS_INCLUDE_SUBDOMAINS=(bool, False),
     SECURE_HSTS_PRELOAD=(bool, False),
     REALTIME_REDIS_URL=(str, ""),
+    REALTIME_USE_IN_MEMORY=(bool, False),
 )
 environ.Env.read_env(BASE_DIR / ".env")
 
@@ -104,7 +105,7 @@ if REALTIME_REDIS_URL:
             "CONFIG": {"hosts": [REALTIME_REDIS_URL]},
         }
     }
-elif DEBUG:
+elif DEBUG or env("REALTIME_USE_IN_MEMORY"):
     CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
 else:
     raise RuntimeError("REALTIME_REDIS_URL must be configured when DEBUG=False.")
