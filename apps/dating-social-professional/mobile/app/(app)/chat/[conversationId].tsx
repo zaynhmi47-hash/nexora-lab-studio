@@ -95,7 +95,7 @@ export default function ChatScreen() {
     { text: 'Block', style: 'destructive', onPress: () => safety.mutate('block') },
     { text: 'Unmatch', style: 'destructive', onPress: () => safety.mutate('unmatch') },
   ]);
-  const query = useQuery({ queryKey: ['dating', 'messages', conversationId], queryFn: () => api.getMessages(conversationId, { limit: 50 }), enabled: Boolean(conversationId) && detail.isSuccess && detail.data.active, refetchInterval: () => detail.isSuccess && detail.data.active && !realtimeConnected ? 15000 : false });
+  const query = useQuery({ queryKey: ['dating', 'messages', conversationId], queryFn: () => api.getMessages(conversationId, { limit: 50 }), enabled: Boolean(conversationId) && detail.isSuccess && detail.data.active, refetchInterval: () => detail.isSuccess && detail.data.active ? (realtimeConnected ? 60000 : 15000) : false });
   useEffect(() => {
     if (!conversationId) return;
     setOlderMessages([]);
@@ -121,7 +121,7 @@ export default function ChatScreen() {
     },
   });
   useEffect(() => {
-    if (!token || !conversationId || !detail.isSuccess || !detail.data.active) {
+    if (Platform.OS === 'web' || !token || !conversationId || !detail.isSuccess || !detail.data.active) {
       setRealtimeConnected(false);
       setCounterpartTyping(false);
       return;
