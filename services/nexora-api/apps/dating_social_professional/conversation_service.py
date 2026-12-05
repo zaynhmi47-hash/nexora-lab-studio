@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -177,7 +179,7 @@ class DatingConversationService:
         ).update(active=False, last_seen_at=now, updated_at=now)
         still_online = DatingDevicePresence.objects.filter(
             user=actor, conversation_id=conversation_id, active=True,
-            last_seen_at__gte=now - __import__("datetime").timedelta(seconds=55),
+            last_seen_at__gte=now - timedelta(seconds=55),
         ).exists()
         DatingConversationPresence.objects.filter(
             user=actor, conversation_id=conversation_id
