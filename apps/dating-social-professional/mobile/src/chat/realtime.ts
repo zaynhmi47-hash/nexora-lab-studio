@@ -1,0 +1,118 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, Platform } from 'react-native';
+import { useDatingSession } from '@/src/auth/session';
+
+export type DatingRealtimeEvent =
+  | { type: 'message.created'; message: { id: string; senderId: string; body: string; createdAt: string; readAt: string | null } }
+  | { type: 'receipt.read'; readerId: string }
+  | { type: 'typing'; userId: string; active: boolean }
+  | { type: 'presence'; userId: string; online: boolean }
+  | { type: 'pong' }
+  | { type: 'error'; code: string };
+
+type SocketConstructor = new (
+  url: string,
+  protocols?: string[],
+  options?: { headers: Record<string, string> },
+) => WebSocket;
+
+export function useDatingRealtime(conversationId: string, onEvent: (event: DatingRealtimeEvent) => void) {
+  const { token } = useDatingSession();
+  const [connected, setConnected] = useState(false);
+  const socketRef = useRef<WebSocket | null>(null);
+  const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const callbackRef = useRef(onEvent);
+  callbackRef.current = onEvent;
+
+  useEffect(() => {
+    if (Platform.OS === 'web' || !token || !conversationId) {
+      setConnected(false);
+      return;
+    }
+    let disposed = false;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let socket: WebSocket | null = null;
+    let attempts = 0;
+    let appActive = AppState.currentState === 'active';
+    const apiUrl = process.env.EXPO_PUBLIC_NEXORA_API_URL ?? '';
+    const endpoint = apiUrl.replace(/^http:/, 'ws:').replace(/^https:/, 'wss:').replace(/\/$/, '');
+    if (!endpoint.startsWith('ws://') && !endpoint.startsWith('wss://')) return;
+    const Socket = WebSocket as unknown as SocketConstructor;
+
+    const connect = () => {
+      if (disposed || !appActive) return;
+      try {
+        socket = new Socket(
+          endpoint + `/ws/v1/dating/conversations/${encodeURIComponent(conversationId)}/`,
+          [],
+          { headers: { Authorization: `Bearer ${token}` } },
+        );
+        socketRef.current = socket;
+        socket.onopen = () => {
+          attempts = 0;
+          setConnected(true);
+          socket?.send(JSON.stringify({ type: 'ping' }));
+        };
+        socket.onmessage = (message) => {
+          try {
+            const event = JSON.parse(String(message.data)) as DatingRealtimeEvent;
+            callbackRef.current(event);
+          } catch {
+            // Ignore malformed or unknown transport frames.
+          }
+        };
+        socket.onerror = () => setConnected(false);
+        socket.onclose = (event) => {
+          setConnected(false);
+          if (!disposed && appActive && event.code !== 4403 && event.code !== 4404) {
+            const delay = Math.min(10000, 500 * (2 ** Math.min(attempts, 5)));
+            attempts += 1;
+            retryTimer = setTimeout(connect, delay);
+          }
+        };
+      } catch {
+        setConnected(false);
+        if (!disposed && appActive) {
+          retryTimer = setTimeout(connect, Math.min(10000, 500 * (2 ** Math.min(attempts++, 5))));
+        }
+      }
+    };
+    connect();
+    const subscription = AppState.addEventListener('change', (state) => {
+      appActive = state === 'active';
+      if (!appActive) {
+        if (retryTimer) clearTimeout(retryTimer);
+        if (typingTimer.current) clearTimeout(typingTimer.current);
+        socket?.close();
+        socket = null;
+        socketRef.current = null;
+        setConnected(false);
+      } else if (!socket || socket.readyState > WebSocket.OPEN) {
+        connect();
+      }
+    });
+    return () => {
+      disposed = true;
+      if (retryTimer) clearTimeout(retryTimer);
+      if (typingTimer.current) clearTimeout(typingTimer.current);
+      subscription.remove();
+      socket?.close();
+      socketRef.current = null;
+      setConnected(false);
+    };
+  }, [conversationId, token]);
+
+  const sendTyping = useCallback((active: boolean) => {
+    if (typingTimer.current) clearTimeout(typingTimer.current);
+    if (socketRef.current?.readyState === WebSocket.OPEN) {
+      socketRef.current.send(JSON.stringify({ type: 'typing', active }));
+      if (active) typingTimer.current = setTimeout(() => {
+        if (socketRef.current?.readyState === WebSocket.OPEN) {
+          socketRef.current.send(JSON.stringify({ type: 'typing', active: false }));
+        }
+      }, 1800);
+    }
+  }, []);
+
+  return { connected, sendTyping };
+}
