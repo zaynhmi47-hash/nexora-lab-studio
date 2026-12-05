@@ -11,10 +11,11 @@ function createUuid() {
 }
 
 /** Stable per app installation, scoped by the authenticated account on the server. */
-export async function getPresenceSessionId(): Promise<string> {
-  const existing = await SecureStore.getItemAsync(PRESENCE_SESSION_KEY);
+export async function getPresenceSessionId(conversationId: string): Promise<string> {
+  const key = `${PRESENCE_SESSION_KEY}.${conversationId}`;
+  const existing = await SecureStore.getItemAsync(key);
   if (existing) return existing;
   const created = createUuid();
-  await SecureStore.setItemAsync(PRESENCE_SESSION_KEY, created);
+  await SecureStore.setItemAsync(key, created);
   return created;
 }
