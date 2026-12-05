@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import re
 
 from channels.db import database_sync_to_async
