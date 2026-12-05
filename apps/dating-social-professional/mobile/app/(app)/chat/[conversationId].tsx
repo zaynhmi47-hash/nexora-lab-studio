@@ -55,7 +55,7 @@ export default function ChatScreen() {
   useEffect(() => {
     if (!draftHydrated) return;
     const timer = setTimeout(() => {
-      void persistDraft(body, pendingSendKey.current).then(() => setDraftStorageError(false)).catch(() => setDraftStorageError(true));
+      void (body || pendingSendKey.current ? persistDraft(body, pendingSendKey.current) : clearMessageDraft(conversationId)).then(() => setDraftStorageError(false)).catch(() => setDraftStorageError(true));
     }, 350);
     return () => clearTimeout(timer);
   }, [body, conversationId, draftHydrated, pendingOutbox]);
@@ -165,6 +165,7 @@ export default function ChatScreen() {
     if (!normalized || send.isPending || sendStarting.current || !draftHydrated) return;
     const clientMessageId = pendingSendKey.current ?? createClientMessageId();
     pendingSendKey.current = clientMessageId;
+    autoRestoredAttempt.current = clientMessageId;
     sendStarting.current = true;
     setDraftStorageError(false);
     try {
