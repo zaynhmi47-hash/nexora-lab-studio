@@ -181,3 +181,85 @@ def test_unapproved_moment_is_hidden_from_other_users_interactions():
     response = DatingMomentReactionView.as_view()(request, moment_id=moment.id)
     assert response.status_code == 404
     assert DatingMomentReaction.objects.filter(moment=moment, user=reader).count() == 0
+
+
+@pytest.mark.django_db
+def test_moments_feed_uses_stable_cursor_without_duplicates_when_timestamps_tie():
+    from datetime import datetime, timezone as datetime_timezone
+    from apps.dating_social_professional.moments_api import DatingMomentView
+
+    author = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="Author")
+    reader = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="Reader")
+    DatingProfile.objects.create(user=author, display_name="Author", birth_date=datetime.date(1998, 1, 1))
+    DatingProfile.objects.create(user=reader, display_name="Reader", birth_date=datetime.date(1998, 1, 1))
+    moments = [DatingMoment.objects.create(author=author, caption=f"Moment {index}") for index in range(5)]
+    tied_time = datetime(2026, 1, 1, tzinfo=datetime_timezone.utc)
+    DatingMoment.objects.filter(id__in=[moment.id for moment in moments]).update(created_at=tied_time)
+
+    factory = APIRequestFactory()
+    first_request = factory.get("/api/v1/dating/moments/?limit=2")
+    force_authenticate(first_request, user=reader)
+    first = DatingMomentView.as_view()(first_request)
+    assert first.status_code == 200
+    assert len(first.data["items"]) == 2
+    assert first.data["next_cursor"]
+
+    second_request = factory.get(
+        f"/api/v1/dating/moments/?limit=2&cursor={first.data['next_cursor']}"
+    )
+    force_authenticate(second_request, user=reader)
+    second = DatingMomentView.as_view()(second_request)
+    assert second.status_code == 200
+    assert len(second.data["items"]) == 2
+    assert second.data["next_cursor"]
+
+    third_request = factory.get(
+        f"/api/v1/dating/moments/?limit=2&cursor={second.data['next_cursor']}"
+    )
+    force_authenticate(third_request, user=reader)
+    third = DatingMomentView.as_view()(third_request)
+    assert third.status_code == 200
+    assert len(third.data["items"]) == 1
+    assert third.data["next_cursor"] is None
+
+    returned_ids = [
+        item["id"]
+        for page in (first, second, third)
+        for item in page.data["items"]
+    ]
+    assert len(returned_ids) == len(set(returned_ids)) == 5
+    expected = sorted(
+        (str(moment.id) for moment in moments),
+        reverse=True,
+    )
+    assert returned_ids == expected
+
+
+@pytest.mark.django_db
+def test_moments_feed_rejects_tampered_cursor_and_keeps_private_own_posts():
+    from apps.dating_social_professional.moments_api import DatingMomentView
+
+    author = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="Author")
+    reader = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE, display_name="Reader")
+    DatingProfile.objects.create(user=author, display_name="Author", birth_date=datetime.date(1998, 1, 1))
+    DatingProfile.objects.create(user=reader, display_name="Reader", birth_date=datetime.date(1998, 1, 1))
+    private = DatingMoment.objects.create(
+        author=reader, caption="Private moment", visibility=DatingMoment.Visibility.PRIVATE
+    )
+    public = DatingMoment.objects.create(author=author, caption="Public moment")
+    factory = APIRequestFactory()
+
+    invalid_request = factory.get("/api/v1/dating/moments/?cursor=not-a-signed-cursor")
+    force_authenticate(invalid_request, user=reader)
+    invalid = DatingMomentView.as_view()(invalid_request)
+    assert invalid.status_code == 400
+
+    feed_request = factory.get("/api/v1/dating/moments/")
+    force_authenticate(feed_request, user=reader)
+    feed = DatingMomentView.as_view()(feed_request)
+    assert feed.status_code == 200
+    returned = {item["id"]: item for item in feed.data["items"]}
+    assert str(private.id) in returned
+    assert returned[str(private.id)]["visibility"] == "private"
+    assert str(public.id) in returned
+    assert returned[str(public.id)]["visibility"] == "public"
