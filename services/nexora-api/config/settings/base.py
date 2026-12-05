@@ -21,7 +21,8 @@ env = environ.Env(
     SECURE_SSL_REDIRECT=(bool, False),
     SECURE_HSTS_SECONDS=(int, 0),
     SECURE_HSTS_INCLUDE_SUBDOMAINS=(bool, False),
-    SECURE_HSTS_PRELOAD=(bool, False),\n    REALTIME_REDIS_URL=(str, ""),
+    SECURE_HSTS_PRELOAD=(bool, False),
+    REALTIME_REDIS_URL=(str, ""),
 )
 environ.Env.read_env(BASE_DIR / ".env")
 
