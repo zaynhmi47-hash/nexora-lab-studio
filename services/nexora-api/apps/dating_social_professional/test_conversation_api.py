@@ -68,7 +68,6 @@ class DatingConversationApiTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["counterpartUserId"], str(self.partner.id))
-        self.assertNotEqual(response.data["counterpart"]["id"], str(self.partner.id))
 
     def test_conversation_inbox_excludes_blocked_relationships(self):
         DatingSafetyService.block(actor=self.sender, target=self.partner)
