@@ -1,0 +1,91 @@
+import * as SecureStore from 'expo-secure-store';
+
+const PREFIX = 'nexora.dating.message-outbox';
+const CHUNK_SIZE = 900;
+
+type StoredMessage = {
+  clientMessageId: string | null;
+  chunkCount: number;
+  updatedAt: string;
+};
+
+export type RestoredMessageDraft = {
+  body: string;
+  clientMessageId: string | null;
+  updatedAt: string;
+};
+
+function metadataKey(conversationId: string) {
+  return `${PREFIX}.${conversationId}.meta`;
+}
+
+function chunkKey(conversationId: string, index: number) {
+  return `${PREFIX}.${conversationId}.body.${index}`;
+}
+
+export async function loadMessageDraft(conversationId: string): Promise<RestoredMessageDraft | null> {
+  const raw = await SecureStore.getItemAsync(metadataKey(conversationId));
+  if (!raw) return null;
+  const metadata = JSON.parse(raw) as StoredMessage;
+  if (!Number.isInteger(metadata.chunkCount) || metadata.chunkCount < 0 || metadata.chunkCount > 5) {
+    await clearMessageDraft(conversationId);
+    return null;
+  }
+  const chunks = await Promise.all(
+    Array.from({ length: metadata.chunkCount }, (_, index) =>
+      SecureStore.getItemAsync(chunkKey(conversationId, index)),
+    ),
+  );
+  if (chunks.some((chunk) => chunk === null)) {
+    await clearMessageDraft(conversationId);
+    return null;
+  }
+  return {
+    body: chunks.join(''),
+    clientMessageId: metadata.clientMessageId,
+    updatedAt: metadata.updatedAt,
+  };
+}
+
+export async function saveMessageDraft(
+  conversationId: string,
+  body: string,
+  clientMessageId: string | null,
+): Promise<void> {
+  const previousRaw = await SecureStore.getItemAsync(metadataKey(conversationId));
+  const previous = previousRaw ? (JSON.parse(previousRaw) as StoredMessage) : null;
+  const chunks = body.match(/[\s\S]{1,900}/g) ?? [];
+  await Promise.all(
+    chunks.map((chunk, index) =>
+      SecureStore.setItemAsync(chunkKey(conversationId, index), chunk),
+    ),
+  );
+  await SecureStore.setItemAsync(
+    metadataKey(conversationId),
+    JSON.stringify({
+      clientMessageId,
+      chunkCount: chunks.length,
+      updatedAt: new Date().toISOString(),
+    } satisfies StoredMessage),
+  );
+  if (previous) {
+    await Promise.all(
+      Array.from({ length: Math.max(0, previous.chunkCount - chunks.length) }, (_, offset) =>
+        SecureStore.deleteItemAsync(chunkKey(conversationId, chunks.length + offset)),
+      ),
+    );
+  }
+}
+
+export async function clearMessageDraft(conversationId: string): Promise<void> {
+  const raw = await SecureStore.getItemAsync(metadataKey(conversationId));
+  if (raw) {
+    const metadata = JSON.parse(raw) as StoredMessage;
+    await Promise.all(
+      Array.from({ length: Math.min(5, Math.max(0, metadata.chunkCount)) }, (_, index) =>
+        SecureStore.deleteItemAsync(chunkKey(conversationId, index)),
+      ),
+    );
+  }
+  await SecureStore.deleteItemAsync(metadataKey(conversationId));
+}
