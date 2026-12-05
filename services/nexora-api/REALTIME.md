@@ -37,3 +37,11 @@ Run the API with an ASGI server (Daphne/Uvicorn) using `config.asgi:application`
 - Typing frames are throttled per socket connection (minimum 750 ms between frames), and the payload must contain a real boolean state. Ping frames are throttled to one per five seconds. Frames whose serialized content exceeds 2 KiB are closed.
 - Mobile sends one typing=true event per typing burst and sends typing=false on explicit stop or after an idle timeout. The UI expires stale online state after the 55-second heartbeat freshness window.
 - Per-socket limits protect a single connection but are not a fleet-wide per-user quota. Add Redis-backed user quotas and connection admission limits before broad public rollout.
+
+## Shared Redis connection governance
+
+- When Redis is configured, each authenticated socket must reserve a per-user connection slot before joining its conversation group. The current limit is five concurrent sockets per account.
+- Reservations are stored in a Redis sorted set keyed by account ID, expire after 120 seconds, and are refreshed by valid ping frames. Disconnect releases only that socket's reservation; crashed workers are recovered by lease expiry.
+- Typing events share an atomic per-account quota of 20 events per 10 seconds; ping events share a quota of 12 per minute across devices and ASGI workers.
+- Registry failures fail closed with a temporary-service close code. Development without REDIS_URL retains per-socket guards only; production realtime already requires Redis.
+- These limits are conservative defaults and should be tuned from observed traffic before broad rollout.
