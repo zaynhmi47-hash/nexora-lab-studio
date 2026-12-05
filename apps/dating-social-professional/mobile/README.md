@@ -204,3 +204,11 @@ The tokens are a foundation, not a claim that every screen has been migrated. Re
 - A backgrounded or force-closed app may not be able to send a final clear request. The backend expires sessions after the 55-second heartbeat freshness window.
 - Block and unmatch revoke all device presence sessions for the affected conversation immediately on the backend.
 - The current device ID is runtime-scoped, not a permanent installation identifier. Relaunching the app creates a new session ID; the old session is removed by expiry.
+
+### Realtime safety and identity-session revocation
+
+- A block or unmatch closes all sockets for the affected conversation; the chat screen displays a neutral access-revoked message and returns to the previous route.
+- Firebase ID tokens are revalidated by the backend on heartbeat at a bounded 60-second interval. A revoked, expired, or disabled identity closes the socket with code `4401`.
+- The client clears its typing timeout, surfaces a session-revoked message, and does not automatically reconnect after access or identity revocation.
+- REST remains authoritative for message writes and other durable actions. WebSocket revocation does not replace server-side authorization.
+- Device-level QA, Expo typecheck, and live Firebase token-revocation tests remain required before production rollout.
