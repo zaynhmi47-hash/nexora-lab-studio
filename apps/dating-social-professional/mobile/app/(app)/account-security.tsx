@@ -144,6 +144,7 @@ export default function AccountSecurityScreen() {
           <View style={styles.stateCard}>
             {devices.isLoading ? <ActivityIndicator color={datingColors.primary} /> : null}
             {devices.isError ? <Text accessibilityRole="alert" style={styles.muted}>Device registry is unavailable. Pull to refresh or try again.</Text> : null}
+            {devices.data?.items.length === 0 ? <Text style={styles.muted}>No device is registered yet. Register this device to add it to your Nexora account security history.</Text> : null}
             {devices.data?.items.map((device) => (
               <View key={device.id} style={styles.eventCard}>
                 <View style={styles.eventIcon}><Ionicons name={device.platform === 'ios' ? 'phone-portrait-outline' : device.platform === 'web' ? 'laptop-outline' : 'phone-portrait-outline'} size={18} color={datingColors.textSecondary} /></View>
