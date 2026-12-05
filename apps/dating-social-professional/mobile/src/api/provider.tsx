@@ -39,6 +39,8 @@ export type DatingMomentComment = { id: string; author: { id: string; display_na
 export type DiscoveryProfile = { id: string; displayName: string; age: number | null; birthDate: string | null; bio: string; photoUrl: string | null; relationshipIntent: string; interests: string[]; education: string; occupation: string; locationCity: string; locationCountry: string; maxDistanceKm: number; profileCompletion: number; compatibilityScore: number; distanceKm: number | null; sharedInterests: string[] };
 export type DatingProfile = DiscoveryProfile & { discoveryEnabled: boolean; preferredMinAge: number; preferredMaxAge: number };
 export type Match = { id: string; userA: string; userB: string; matchedAt: string; counterpart: DiscoveryProfile | null; conversationId: string | null; lastMessage: { body: string; createdAt: string; senderId: string } | null; unreadCount: number };
+const DEVICE_PRESENCE_ID = `mobile-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+
 export type DatingMessage = { id: string; senderId: string; body: string; createdAt: string; readAt: string | null };
 export type DatingNotification = { id: string; type: string; title: string; body: string; data: Record<string, unknown>; createdAt: string; readAt: string | null };
 export type DatingProfileMedia = { id: string; url: string; mediaType: 'image'; sortOrder: number; isPrimary: boolean };
@@ -124,7 +126,7 @@ class DatingApi {
 
     return response.json() as Promise<T>;
   }
-  getMoments() { return this.request<{ items: DatingMoment[] }>('/api/v1/dating/moments/'); }
+  getMoments(options: { cursor?: string; limit?: number } = {}) { const query = new URLSearchParams(); if (options.cursor) query.set('cursor', options.cursor); if (options.limit) query.set('limit', String(options.limit)); const suffix = query.toString(); return this.request<{ items: DatingMoment[]; next_cursor: string | null }>(`/api/v1/dating/moments/${suffix ? `?${suffix}` : ''}`); }
   createMoment(payload: { caption: string; media_url?: string; visibility: 'public' | 'private'; file?: { uri: string; name: string; type: string } }) { if (payload.file) { const form = new FormData(); form.append('caption', payload.caption); form.append('visibility', payload.visibility); form.append('file', payload.file as unknown as Blob); return this.request<DatingMoment>('/api/v1/dating/moments/', { method: 'POST', body: form }); } return this.request<DatingMoment>('/api/v1/dating/moments/', { method: 'POST', body: JSON.stringify({ caption: payload.caption, media_url: payload.media_url, visibility: payload.visibility }) }); }
   deleteMoment(momentId: string) { return this.request<{ status: 'deleted'; media_cleanup_queued: boolean }>('/api/v1/dating/moments/?moment_id=' + encodeURIComponent(momentId), { method: 'DELETE' }); }
   likeMoment(momentId: string) { return this.request<{ status: 'liked'; reaction_id: string }>('/api/v1/dating/moments/' + momentId + '/reactions/', { method: 'POST' }); }
@@ -175,8 +177,8 @@ class DatingApi {
   markNotificationsRead(notificationId?: string) { return this.request<{ status: 'read'; id?: string; updated?: number }>('/api/v1/dating/notifications/', { method: 'POST', body: JSON.stringify(notificationId ? { notification_id: notificationId } : {}) }); }
   getNotificationPreferences() { return this.request<DatingNotificationPreferences>('/api/v1/dating/notification-preferences/'); }
   updateNotificationPreferences(payload: Partial<DatingNotificationPreferences>) { return this.request<DatingNotificationPreferences>('/api/v1/dating/notification-preferences/', { method: 'PATCH', body: JSON.stringify(payload) }); }
-  setConversationPresence(conversationId: string) { return this.request<{ status: 'active' }>(`/api/v1/dating/conversations/${conversationId}/presence/`, { method: 'POST' }); }
-  clearConversationPresence(conversationId: string) { return this.request<{ status: 'inactive' }>(`/api/v1/dating/conversations/${conversationId}/presence/`, { method: 'DELETE' }); }
+  setConversationPresence(conversationId: string) { return this.request<{ status: 'active'; device_id: string }>(`/api/v1/dating/conversations/${conversationId}/presence/`, { method: 'POST', body: JSON.stringify({ device_id: DEVICE_PRESENCE_ID }) }); }
+  clearConversationPresence(conversationId: string) { return this.request<{ status: 'active' | 'inactive' }>(`/api/v1/dating/conversations/${conversationId}/presence/`, { method: 'DELETE', body: JSON.stringify({ device_id: DEVICE_PRESENCE_ID }) }); }
   registerPushToken(token: string, platform: string) { return this.request<{ id: string; status: 'registered' }>('/api/v1/dating/push-tokens/', { method: 'POST', body: JSON.stringify({ token, platform }) }); }
   unregisterPushToken(token: string) { return this.request<{ status: 'unregistered' }>('/api/v1/dating/push-tokens/', { method: 'DELETE', body: JSON.stringify({ token }) }); }
   getDatePlans() { return this.request<{ items: DatingDatePlan[] }>('/api/v1/dating/date-plans/'); }

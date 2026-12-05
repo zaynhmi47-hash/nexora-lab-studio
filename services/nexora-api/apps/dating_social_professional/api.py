@@ -884,20 +884,28 @@ class PushTokenView(APIView):
 class ConversationPresenceView(APIView):
     permission_classes = [DatingActiveUserPermission]
 
+    @staticmethod
+    def _device_id(request):
+        value = str(request.data.get("device_id", "legacy")).strip()
+        return value if value and len(value) <= 128 else None
+
     def post(self, request, conversation_id):
+        device_id = self._device_id(request)
+        if device_id is None:
+            return Response({"detail": "device_id must contain 1 to 128 characters."}, status=status.HTTP_400_BAD_REQUEST)
         try:
             DatingConversationService.set_presence(
-                actor=request.user, conversation_id=conversation_id
+                actor=request.user, conversation_id=conversation_id, device_id=device_id
             )
         except ValueError:
-            return Response(
-                {"detail": "Conversation not found."},
-                status=status.HTTP_404_NOT_FOUND,
-            )
-        return Response({"status": "active"})
+            return Response({"detail": "Conversation not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response({"status": "active", "device_id": device_id})
 
     def delete(self, request, conversation_id):
-        DatingConversationService.clear_presence(
-            actor=request.user, conversation_id=conversation_id
+        device_id = self._device_id(request)
+        if device_id is None:
+            return Response({"detail": "device_id must contain 1 to 128 characters."}, status=status.HTTP_400_BAD_REQUEST)
+        still_online = DatingConversationService.clear_presence(
+            actor=request.user, conversation_id=conversation_id, device_id=device_id
         )
-        return Response({"status": "inactive"})
+        return Response({"status": "active" if still_online else "inactive"})

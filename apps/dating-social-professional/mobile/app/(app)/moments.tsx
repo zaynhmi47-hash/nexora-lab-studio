@@ -12,7 +12,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useDatingApi, type DatingMoment, type DatingMomentComment } from '@/src/api/provider';
 import { useDatingSession } from '@/src/auth/session';
@@ -20,6 +20,9 @@ import { datingColors, datingRadii, datingShadows, datingSpacing } from '@/src/u
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { useVideoPlayer, VideoView } from 'expo-video';
+
+type MomentsPage = { items: DatingMoment[]; next_cursor: string | null };
+type MomentsFeedData = { pages: MomentsPage[]; pageParams: (string | undefined)[] };
 
 function formatMomentDate(value: string) {
   const date = new Date(value);
@@ -77,23 +80,26 @@ function MomentCard({ item, onDelete }: { item: DatingMoment; onDelete: (id: str
     ]);
   };
 
-  const like = useMutation<{ status: 'liked'; reaction_id?: string } | { status: 'unliked' }, Error, void, { previous: DatingMoment[] | undefined }>({
+  const like = useMutation<{ status: 'liked'; reaction_id?: string } | { status: 'unliked' }, Error, void, { previous: MomentsFeedData | undefined }>({
     mutationFn: () => item.is_liked_by_me ? api.unlikeMoment(item.id) : api.likeMoment(item.id),
     onMutate: async () => {
       await queryClient.cancelQueries({ queryKey: ['dating', 'moments'] });
-      const previous = queryClient.getQueryData<{ items: DatingMoment[] }>(['dating', 'moments'])?.items;
-      queryClient.setQueryData<{ items: DatingMoment[] }>(['dating', 'moments'], (current) => current ? ({
+      const previous = queryClient.getQueryData<MomentsFeedData>(['dating', 'moments']);
+      queryClient.setQueryData<MomentsFeedData>(['dating', 'moments'], (current) => current ? ({
         ...current,
-        items: current.items.map((moment) => moment.id === item.id ? {
-          ...moment,
-          is_liked_by_me: !moment.is_liked_by_me,
-          like_count: Math.max(0, (moment.like_count ?? 0) + (moment.is_liked_by_me ? -1 : 1)),
-        } : moment),
+        pages: current.pages.map((page) => ({
+          ...page,
+          items: page.items.map((moment) => moment.id === item.id ? {
+            ...moment,
+            is_liked_by_me: !moment.is_liked_by_me,
+            like_count: Math.max(0, (moment.like_count ?? 0) + (moment.is_liked_by_me ? -1 : 1)),
+          } : moment),
+        })),
       }) : current);
       return { previous };
     },
     onError: (error, _variables, context) => {
-      if (context?.previous) queryClient.setQueryData(['dating', 'moments'], { items: context.previous });
+      if (context?.previous) queryClient.setQueryData<MomentsFeedData>(['dating', 'moments'], context.previous);
       Alert.alert('Interaksi gagal', error instanceof Error ? error.message : 'Silakan coba lagi.');
     },
     onSettled: refreshInteractions,
@@ -292,9 +298,11 @@ export default function MomentsScreen() {
   const [visibility, setVisibility] = useState<'public' | 'private'>('public');
   const [composerExpanded, setComposerExpanded] = useState(true);
 
-  const feed = useQuery({
+  const feed = useInfiniteQuery({
     queryKey: ['dating', 'moments'],
-    queryFn: () => api.getMoments(),
+    queryFn: ({ pageParam }) => api.getMoments({ cursor: pageParam, limit: 20 }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
     enabled: !sessionLoading && !!token,
     staleTime: 15_000,
   });
@@ -333,7 +341,7 @@ export default function MomentsScreen() {
     onError: (error) => Alert.alert('Gagal menghapus', error instanceof Error ? error.message : 'Silakan coba lagi.'),
   });
 
-  const items = useMemo(() => feed.data?.items ?? [], [feed.data?.items]);
+  const items = useMemo(() => feed.data?.pages.flatMap((page) => page.items) ?? [], [feed.data?.pages]);
   const submit = () => {
     if (!caption.trim()) {
       Alert.alert('Moment masih kosong', 'Tulis sesuatu sebelum memposting.');
@@ -525,7 +533,20 @@ export default function MomentsScreen() {
       ) : null}
 
       {items.map((item) => <MomentCard key={item.id} item={item} onDelete={confirmDelete} />)}
-      {feed.isFetching && !feed.isLoading ? <ActivityIndicator style={styles.loading} /> : null}
+      {feed.hasNextPage ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Muat Moment berikutnya"
+          accessibilityState={{ disabled: feed.isFetchingNextPage, busy: feed.isFetchingNextPage }}
+          disabled={feed.isFetchingNextPage}
+          onPress={() => void feed.fetchNextPage()}
+          style={[styles.loadMoreButton, feed.isFetchingNextPage && styles.disabled]}
+        >
+          {feed.isFetchingNextPage ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Text style={styles.loadMoreText}>{feed.isFetchNextPageError ? 'Coba muat lagi' : 'Muat lebih banyak'}</Text>}
+        </Pressable>
+      ) : null}
+      {feed.isFetchNextPageError ? <Text style={styles.muted}>Halaman berikutnya belum dapat dimuat. Coba lagi.</Text> : null}
+      {feed.isFetching && !feed.isLoading && !feed.isFetchingNextPage ? <ActivityIndicator style={styles.loading} /> : null}
     </ScrollView>
   );
 }
@@ -575,6 +596,8 @@ const styles = StyleSheet.create({
   feedHeadingCopy: { flex: 1, gap: 3 },
   feedSubtitle: { color: '#77717D', fontSize: 11 },
   feedCount: { color: '#8B7A98', fontSize: 9, fontWeight: '900', letterSpacing: 1 },
+  loadMoreButton: { alignSelf: 'center', minWidth: 170, alignItems: 'center', justifyContent: 'center', backgroundColor: '#7652A5', borderRadius: 12, paddingHorizontal: 18, paddingVertical: 12 },
+  loadMoreText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
   refreshText: { color: '#7652A5', fontWeight: '700', fontSize: 13 },
   loading: { padding: 18, gap: 10 },
   muted: { color: '#777E89', fontSize: 13, lineHeight: 19, textAlign: 'center' },

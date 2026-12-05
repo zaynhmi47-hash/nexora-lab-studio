@@ -16,15 +16,16 @@ The current discover screen is intentionally a thin vertical slice. It establish
 
 ## Moments mobile slice
 
-- Added the Moments tab with authenticated feed loading, pull-to-refresh, text composer, public/private selection, optional media URL, and owner-only delete action.
-- TanStack Query owns feed state and invalidates after successful create/delete mutations.
-- Direct media upload, video playback, reactions, comments, pagination, and moderation UI are intentionally deferred; the current API supports a media URL only.
+- Added the Moments tab with authenticated feed loading, pull-to-refresh, text composer, public/private selection, direct image/video upload, optional legacy media URL, and owner-only delete action.
+- Image uploads are resized/compressed on-device; video duration and file size are checked before multipart upload. The backend validates MIME signature and size, stores originals, and queues thumbnail processing.
+- Moment cards support image/video playback, optimistic like/unlike, comments and one-level replies, comment deletion by the owner, reporting, moderation status, and rejected-content appeals.
+- The feed uses signed keyset cursors ordered by creation timestamp and UUID. The mobile client loads 20 items per page and exposes retryable load-more behavior; pull-to-refresh reconciles the loaded feed.
 
 
 ## Moments interaction API client
 
 - Mobile API provider now exposes feed creation/deletion, like/unlike, comment listing/creation/deletion, and the feed interaction counters/liked-by-me state.
-- The current Moments screen still needs the interaction controls and comment thread UI; this commit adds the typed API boundary only.
+- The typed API boundary is wired to the Moments interaction controls and comment thread UI.
 
 
 ## Moments interaction UI
@@ -32,7 +33,7 @@ The current discover screen is intentionally a thin vertical slice. It establish
 - Moment cards now expose like/unlike actions and live interaction counters.
 - Comment threads load on demand, support top-level comments and one-level replies, and refresh feed counters after successful mutations.
 - Comment and reaction requests use the authenticated dating API provider; loading, retry, pending, and error states are surfaced in the UI.
-- The current mobile thread UI does not yet expose comment deletion or reporting controls; these require ownership/session mapping and the next moderation slice.
+- Comment deletion is exposed only for comments marked is_own by the backend; reporting uses the server-authoritative safety pipeline. Rejected Moment owners can submit one appeal and review its status.
 
 
 ## UI/UX foundation — November 2026
@@ -172,3 +173,22 @@ The tokens are a foundation, not a claim that every screen has been migrated. Re
 - A restored outbox is retried only while its conversation detail is active. If the old conversation has been deactivated by unmatch/Rematch, the composer remains unable to send; the client does not redirect the old payload to the new cycle.
 - Successful delivery clears the secure local draft/outbox. Block or unmatch clears the local pending payload for that conversation. Storage failures block sending rather than silently losing retry safety.
 - This is foreground-resumable storage, not guaranteed OS background delivery or cross-device draft synchronization.
+
+
+### Integrated realtime chat transport
+
+- Native chat now opens the authenticated WebSocket transport alongside the existing HTTP message query. WebSocket events update message, read-receipt, typing, and presence UI; REST remains authoritative for writes.
+- Polling remains enabled as a recovery path when realtime is unavailable, and browser builds remain polling-only until browser-compatible authenticated WebSocket transport is provided.
+- Mobile presence heartbeats include a runtime-scoped device identifier. Clearing one runtime no longer forces the account offline when another session remains active.
+- The backend rejects sockets when realtime is disabled, revalidates Firebase identity sessions every 60 seconds, and revokes conversation sockets after block/unmatch. Keep production realtime disabled until ASGI workers and Redis are configured.
+
+
+- When the native WebSocket is connected, message polling pauses. A five-second REST poll resumes when realtime is disconnected. Each successful reconnect receives a presence snapshot and invalidates message, inbox, and match queries to reconcile events missed while offline.
+
+
+## Moments feed pagination
+
+- The backend combines approved public Moments with the signed-in user's own Moments (including private and pending/rejected owner content), while preserving block and account-visibility exclusions for public content.
+- The cursor is signed, expires after 30 days, and uses the compound descending key (created_at, id) so equal timestamps do not skip or duplicate items between pages.
+- Invalid or expired cursors return HTTP 400 with a refresh instruction. The mobile client loads 20 items at a time, keeps all pages in TanStack Query, and offers an explicit retry when loading a later page fails.
+- Optimistic like/unlike updates and rollback operate across all pages in the infinite-query cache.
