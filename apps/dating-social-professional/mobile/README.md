@@ -196,13 +196,13 @@ The tokens are a foundation, not a claim that every screen has been migrated. Re
 
 ## Account security and device activity
 
-Account Security combines the Day-Date risk summary with central Nexora Identity device inventory and login history. Members explicitly register the current client; its opaque identifier is stored in SecureStore on native platforms and sent as `X-Nexora-Device-ID`. Device metadata storage failure does not block normal API requests. The screen does not expose session revocation yet: the current mobile app needs a complete Firebase reauthentication/sign-in recovery flow first. The backend's current Firebase revocation operation is account-wide and cannot revoke one isolated device.
+Account Security combines the Day-Date risk summary with central Nexora Identity device inventory and login history. Members explicitly register the current client; its opaque identifier is stored in SecureStore on native platforms and sent in the authenticated registration request body only. It is not attached to unrelated API requests. Device metadata storage failure does not block normal API requests. Session revocation remains intentionally unavailable in the mobile UI until a complete Firebase reauthentication/sign-in recovery flow exists; the backend revocation operation is account-wide and cannot revoke one isolated device.
 
 
 ### Central Nexora identity security integration
 
 - Account Security now consumes the shared Nexora Identity device registry and login-history APIs rather than creating a second Day-Date device identity store.
 - The mobile client keeps an opaque per-install device identifier in Expo SecureStore and sends it only to the authenticated identity registration endpoint. The backend stores a keyed HMAC fingerprint, not the raw identifier.
-- Users can register/view this device, review their recent login/device activity, and explicitly revoke all Firebase refresh-token sessions. Successful revocation clears the local app session and returns to sign-in.
-- The UI states the actual revocation scope: the current identity provider endpoint revokes all Firebase sessions, not one selected device. It does not expose raw device fingerprints or claim IP-based location tracking.
+- Users can register/view this device and review their recent login/device activity. The mobile UI does not expose session revocation until a central sign-in recovery flow is available.
+- The raw identifier is sent only in the explicit authenticated registration request; it is not attached to unrelated API requests. The API does not expose raw device fingerprints or claim IP-based location tracking.
 - Device trust remains a separate action requiring recent provider reauthentication; this screen does not mark devices trusted automatically.
