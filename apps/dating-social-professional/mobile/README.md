@@ -192,3 +192,8 @@ The tokens are a foundation, not a claim that every screen has been migrated. Re
 - The cursor is signed, expires after 30 days, and uses the compound descending key (created_at, id) so equal timestamps do not skip or duplicate items between pages.
 - Invalid or expired cursors return HTTP 400 with a refresh instruction. The mobile client loads 20 items at a time, keeps all pages in TanStack Query, and offers an explicit retry when loading a later page fails.
 - Optimistic like/unlike updates and rollback operate across all pages in the infinite-query cache.
+
+
+## Account security and device activity
+
+Account Security combines the Day-Date risk summary with central Nexora Identity device inventory and login history. Members explicitly register the current client; its opaque identifier is stored in SecureStore on native platforms and sent as `X-Nexora-Device-ID`. Device metadata storage failure does not block normal API requests. The screen can revoke all Firebase sessions after explicit confirmation; this includes the current device, so the client clears its local session and returns to the sign-in route. Per-device Firebase token revocation is not supported by the current provider integration and is not presented as an available action.
