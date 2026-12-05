@@ -182,3 +182,12 @@ The tokens are a foundation, not a claim that every screen has been migrated. Re
 - Five-second message polling remains enabled whenever the socket is disconnected. Expo Web also retains polling because browser WebSocket authentication headers are not portable across web runtimes in this implementation.
 - The server revalidates conversation membership, active account/match state, and block state during socket activity. A rejected or disabled socket does not disable REST chat.
 - Production rollout is feature-gated with `DATING_REALTIME_ENABLED=True` and requires `REDIS_URL` so channel groups work across multiple ASGI workers. Keep the flag disabled until Redis and an ASGI deployment are provisioned. Development without Redis uses the in-memory channel layer and is single-process only.
+
+
+### Realtime reliability hardening
+
+- WebSocket connect/disconnect no longer broadcasts user online/offline state. A socket is a transport connection and may close while another app session remains active; user presence is driven only by the authenticated REST heartbeat.
+- Disconnect broadcasts a final typing=false event so a counterpart does not retain a stale typing indicator after an abrupt socket close.
+- Typing frames are emitted once per typing burst by the mobile client and throttled per WebSocket connection by the server. Invalid typing payloads are rejected; ping frames are rate-limited and oversized frames are closed.
+- The mobile UI expires an online indicator after the 55-second heartbeat freshness window if an offline event is missed during network loss.
+- Rate limits currently apply per socket connection. A shared per-user Redis quota and fleet-wide connection admission limit remain a deployment hardening task before enabling realtime for large public traffic.
