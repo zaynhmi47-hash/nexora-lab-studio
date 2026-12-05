@@ -74,6 +74,10 @@ export default function ChatScreen() {
     client.invalidateQueries({ queryKey: ['dating', 'matches'] });
     if (action === 'report') client.invalidateQueries({ queryKey: ['dating', 'my-reports'] });
     if (action !== 'report') {
+      pendingSendKey.current = null;
+      setPendingOutbox(false);
+      setBody('');
+      void clearMessageDraft(conversationId).catch(() => setDraftStorageError(true));
       client.invalidateQueries({ queryKey: ['dating', 'conversation', conversationId] });
       Alert.alert('Chat', action === 'unmatch' ? 'The match has been removed.' : 'The conversation has been blocked.', [{ text: 'OK', onPress: () => router.back() }]);
     } else Alert.alert('Chat', 'Report submitted.');
