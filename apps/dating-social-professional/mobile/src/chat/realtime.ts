@@ -32,6 +32,7 @@ export function useDatingRealtime(conversationId: string, onEvent: (event: Datin
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     let socket: WebSocket | null = null;
     let attempts = 0;
+    let typingTimer: ReturnType<typeof setTimeout> | undefined;
     let appActive = AppState.currentState === 'active';
     const apiUrl = process.env.EXPO_PUBLIC_NEXORA_API_URL ?? '';
     const endpoint = apiUrl.replace(/^http:/, 'ws:').replace(/^https:/, 'wss:').replace(/\/$/, '');
@@ -61,9 +62,9 @@ export function useDatingRealtime(conversationId: string, onEvent: (event: Datin
           }
         };
         socket.onerror = () => setConnected(false);
-        socket.onclose = () => {
+        socket.onclose = (event) => {
           setConnected(false);
-          if (!disposed && appActive) {
+          if (!disposed && appActive && event.code !== 4403 && event.code !== 4404) {
             const delay = Math.min(10000, 500 * (2 ** Math.min(attempts, 5)));
             attempts += 1;
             retryTimer = setTimeout(connect, delay);
@@ -92,6 +93,7 @@ export function useDatingRealtime(conversationId: string, onEvent: (event: Datin
     return () => {
       disposed = true;
       if (retryTimer) clearTimeout(retryTimer);
+      if (typingTimer) clearTimeout(typingTimer);
       subscription.remove();
       socket?.close();
       socketRef.current = null;
@@ -100,8 +102,12 @@ export function useDatingRealtime(conversationId: string, onEvent: (event: Datin
   }, [conversationId, token]);
 
   const sendTyping = useCallback((active: boolean) => {
+    if (typingTimer) clearTimeout(typingTimer);
     if (socketRef.current?.readyState === WebSocket.OPEN) {
       socketRef.current.send(JSON.stringify({ type: 'typing', active }));
+      if (active) typingTimer = setTimeout(() => {
+        if (socketRef.current?.readyState === WebSocket.OPEN) socketRef.current.send(JSON.stringify({ type: 'typing', active: false }));
+      }, 1800);
     }
   }, []);
 
