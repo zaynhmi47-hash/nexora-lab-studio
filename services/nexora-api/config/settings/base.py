@@ -18,6 +18,8 @@ env = environ.Env(
     CONTROL_PLANE_AUDIT_RETENTION_DAYS=(int, 0),
     DATING_MOMENT_MODERATOR_USER_IDS=(list, []),
     DATING_MOMENT_MODERATION_PROVIDER=(str, ""),
+    DATING_REALTIME_ENABLED=(bool, False),
+    REDIS_URL=(str, ""),
     SECURE_SSL_REDIRECT=(bool, False),
     SECURE_HSTS_SECONDS=(int, 0),
     SECURE_HSTS_INCLUDE_SUBDOMAINS=(bool, False),
@@ -34,7 +36,7 @@ if not DEBUG and not ALLOWED_HOSTS:
     raise RuntimeError("ALLOWED_HOSTS must be explicitly configured when DEBUG=False.")
 
 INSTALLED_APPS = [
-    "corsheaders",
+    "daphne", "channels", "corsheaders",
     "django.contrib.admin", "django.contrib.auth", "django.contrib.contenttypes", "django.contrib.sessions", "django.contrib.messages", "django.contrib.staticfiles",
     "rest_framework", "apps.core", "apps.control_plane", "apps.identity", "apps.organizations", "apps.access", "apps.products", "apps.capabilities", "apps.learning", "apps.gamification", "apps.quran", "apps.dhikr", "apps.umrah", "apps.profile", "apps.knowledge", "apps.tajwid", "apps.arabic", "apps.fasting", "apps.dua", "apps.calendar", "apps.zakat", "apps.prayer", "apps.qibla", "apps.reminders", "apps.places", "apps.ramadan", "apps.finance", "apps.dating_social_professional", "apps.nexverse", "apps.health",
 ]
@@ -64,6 +66,14 @@ CONTROL_PLANE_LOGIN_RATE_LIMIT = env("CONTROL_PLANE_LOGIN_RATE_LIMIT")
 CONTROL_PLANE_AUDIT_RETENTION_DAYS = env("CONTROL_PLANE_AUDIT_RETENTION_DAYS")
 DATING_MOMENT_MODERATOR_USER_IDS = env("DATING_MOMENT_MODERATOR_USER_IDS")
 DATING_MOMENT_MODERATION_PROVIDER = env("DATING_MOMENT_MODERATION_PROVIDER")
+DATING_REALTIME_ENABLED = env("DATING_REALTIME_ENABLED")
+REDIS_URL = env("REDIS_URL")
+if DATING_REALTIME_ENABLED and not DEBUG and not REDIS_URL:
+    raise RuntimeError("REDIS_URL is required when production dating realtime is enabled.")
+if REDIS_URL:
+    CHANNEL_LAYERS = {"default": {"BACKEND": "channels_redis.core.RedisChannelLayer", "CONFIG": {"hosts": [REDIS_URL]}}}
+else:
+    CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
 SECURE_SSL_REDIRECT = env("SECURE_SSL_REDIRECT")
 SECURE_HSTS_SECONDS = env("SECURE_HSTS_SECONDS")
 SECURE_HSTS_INCLUDE_SUBDOMAINS = env("SECURE_HSTS_INCLUDE_SUBDOMAINS")
