@@ -135,3 +135,20 @@ class DatingRealtimeConsumerReliabilityTests(SimpleTestCase):
         async_to_sync(consumer.connect)()
 
         consumer.close.assert_awaited_once_with(code=1013)
+
+
+    @override_settings(DATING_REALTIME_ENABLED=True, DEBUG=True, REDIS_URL="")
+    def test_missing_identity_closes_socket_with_authentication_code(self):
+        from django.contrib.auth.models import AnonymousUser
+
+        consumer = DatingConversationConsumer()
+        consumer.scope = {
+            "user": AnonymousUser(),
+            "firebase_id_token": None,
+            "url_route": {"kwargs": {"conversation_id": "00000000-0000-4000-8000-000000000001"}},
+        }
+        consumer.close = AsyncMock()
+
+        async_to_sync(consumer.connect)()
+
+        consumer.close.assert_awaited_once_with(code=4401)
