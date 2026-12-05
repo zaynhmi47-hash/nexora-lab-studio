@@ -6,16 +6,20 @@ import re
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from django.db.models import Q
+from django.conf import settings
 
 from apps.identity.models import NexoraUser
 from apps.dating_social_professional.models import DatingBlock, DatingConversation
 
 
-CONVERSATION_ID = re.compile(r"^[0-9a-fA-F-]{36}$")
+CONVERSATION_ID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
 
 
 class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
     async def connect(self):
+        if not settings.DATING_REALTIME_ENABLED:
+            await self.close(code=4404)
+            return
         self.user = self.scope.get("user")
         self.conversation_id = self.scope["url_route"]["kwargs"]["conversation_id"]
         if not getattr(self.user, "is_authenticated", False) or not await self._can_access():
