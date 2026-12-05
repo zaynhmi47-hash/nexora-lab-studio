@@ -899,10 +899,12 @@ class ConversationPresenceView(APIView):
                 {"detail": "Conversation not found."},
                 status=status.HTTP_404_NOT_FOUND,
             )
+        broadcast_conversation_event(conversation_id, {"type": "presence", "userId": str(request.user.id), "online": True})
         return Response({"status": "active"})
 
     def delete(self, request, conversation_id):
         DatingConversationService.clear_presence(
             actor=request.user, conversation_id=conversation_id
         )
+        broadcast_conversation_event(conversation_id, {"type": "presence", "userId": str(request.user.id), "online": False})
         return Response({"status": "inactive"})
