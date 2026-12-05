@@ -174,12 +174,27 @@ class DatingConversationService:
         presence.active = True
         presence.last_seen_at = timezone.now()
         presence.save(update_fields=["conversation", "active", "last_seen_at", "updated_at"])
+        transaction.on_commit(lambda: publish_conversation_event(
+            conversation_id=conversation.id,
+            event_type="presence.changed",
+            payload={"userId": str(actor.id), "online": True, "lastSeenAt": presence.last_seen_at.isoformat()},
+        ))
 
     @staticmethod
     @transaction.atomic
     def clear_presence(*, actor: NexoraUser, conversation_id) -> None:
         # Cleanup is scoped to the caller; it remains safe after a terminal
         # relationship transition and cannot clear another participant.
-        DatingConversationPresence.objects.filter(
+        presence = DatingConversationPresence.objects.filter(
             user=actor, conversation_id=conversation_id, active=True
-        ).update(active=False, last_seen_at=timezone.now(), updated_at=timezone.now())
+        ).first()
+        if presence:
+            last_seen_at = timezone.now()
+            DatingConversationPresence.objects.filter(id=presence.id).update(
+                active=False, last_seen_at=last_seen_at, updated_at=last_seen_at
+            )
+            transaction.on_commit(lambda: publish_conversation_event(
+                conversation_id=conversation_id,
+                event_type="presence.changed",
+                payload={"userId": str(actor.id), "online": False, "lastSeenAt": last_seen_at.isoformat()},
+            ))
