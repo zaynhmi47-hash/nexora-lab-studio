@@ -45,3 +45,10 @@ Run the API with an ASGI server (Daphne/Uvicorn) using `config.asgi:application`
 - Typing events share an atomic per-account quota of 20 events per 10 seconds; ping events share a quota of 12 per minute across devices and ASGI workers.
 - Registry failures fail closed with a temporary-service close code. Development without REDIS_URL retains per-socket guards only; production realtime already requires Redis.
 - These limits are conservative defaults and should be tuned from observed traffic before broad rollout.
+
+## Device-scoped conversation presence
+
+- Presence heartbeats now accept a `device_id` (1–128 characters) and persist one row per account, conversation, and client runtime.
+- The legacy account-level presence row is maintained as an aggregate for existing push-notification consumers. Clearing one device leaves the aggregate online while another unexpired device session remains active.
+- Device sessions are considered online only when their heartbeat is no older than 55 seconds. The mobile client uses one runtime-scoped ID across screen focus and heartbeat renewals.
+- The old presence model and default `legacy` device identifier remain supported for older clients during rollout.
