@@ -177,17 +177,18 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
         """Re-check Firebase revocation and the linked internal account."""
         try:
             claims = FirebaseProviderRegistry().identity().verify_token(self.firebase_id_token)
+            account = IdentityProviderAccount.objects.select_related("user").filter(
+                provider=claims.provider,
+                provider_subject=claims.provider_subject,
+                deleted_at__isnull=True,
+                user_id=self.user.id,
+                user__deleted_at__isnull=True,
+                user__status=NexoraUser.Status.ACTIVE,
+            ).first()
+            return account is not None
         except Exception:
+            # Fail closed on provider, database, or identity lookup failures.
             return False
-        account = IdentityProviderAccount.objects.select_related("user").filter(
-            provider=claims.provider,
-            provider_subject=claims.provider_subject,
-            deleted_at__isnull=True,
-            user_id=self.user.id,
-            user__deleted_at__isnull=True,
-            user__status=NexoraUser.Status.ACTIVE,
-        ).first()
-        return account is not None
 
     @database_sync_to_async
     def _counterpart_id(self):
