@@ -153,6 +153,9 @@ export default function ChatScreen() {
   );
   const send = useMutation({
     mutationFn: (payload: { body: string; clientMessageId: string }) => api.sendMessage(conversationId, payload.body, payload.clientMessageId),
+    onSettled: () => {
+      sendStarting.current = false;
+    },
     onSuccess: () => {
       pendingSendKey.current = null;
       setPendingOutbox(false);
@@ -177,15 +180,15 @@ export default function ChatScreen() {
       setPendingOutbox(true);
       send.mutate({ body: normalized, clientMessageId });
     } catch {
-      setDraftStorageError(true);
-    } finally {
       sendStarting.current = false;
+      setDraftStorageError(true);
     }
   };
   useEffect(() => {
     const clientMessageId = pendingSendKey.current;
     if (!pendingOutbox || !draftHydrated || !detail.isSuccess || !detail.data.active || !body.trim() || !clientMessageId || send.isPending || autoRestoredAttempt.current === clientMessageId) return;
     autoRestoredAttempt.current = clientMessageId;
+    sendStarting.current = true;
     send.mutate({ body: body.trim(), clientMessageId });
   }, [pendingOutbox, draftHydrated, detail.isSuccess, detail.data?.active, body, send.isPending]);
   useEffect(() => {
@@ -194,7 +197,6 @@ export default function ChatScreen() {
       if (state !== 'active' || send.isPending || sendStarting.current) return;
       sendStarting.current = true;
       send.mutate({ body: body.trim(), clientMessageId: pendingSendKey.current! });
-      sendStarting.current = false;
     });
     return () => subscription.remove();
   }, [pendingOutbox, draftHydrated, detail.isSuccess, detail.data?.active, body, send.isPending]);
