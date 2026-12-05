@@ -175,8 +175,8 @@ class DatingApi {
   markNotificationsRead(notificationId?: string) { return this.request<{ status: 'read'; id?: string; updated?: number }>('/api/v1/dating/notifications/', { method: 'POST', body: JSON.stringify(notificationId ? { notification_id: notificationId } : {}) }); }
   getNotificationPreferences() { return this.request<DatingNotificationPreferences>('/api/v1/dating/notification-preferences/'); }
   updateNotificationPreferences(payload: Partial<DatingNotificationPreferences>) { return this.request<DatingNotificationPreferences>('/api/v1/dating/notification-preferences/', { method: 'PATCH', body: JSON.stringify(payload) }); }
-  setConversationPresence(conversationId: string) { return this.request<{ status: 'active' }>(`/api/v1/dating/conversations/${conversationId}/presence/`, { method: 'POST' }); }
-  clearConversationPresence(conversationId: string) { return this.request<{ status: 'inactive' }>(`/api/v1/dating/conversations/${conversationId}/presence/`, { method: 'DELETE' }); }
+  setConversationPresence(conversationId: string, sessionId: string) { return this.request<{ status: 'active'; session_id: string }>(`/api/v1/dating/conversations/${conversationId}/presence/`, { method: 'POST', body: JSON.stringify({ session_id: sessionId }) }); }
+  clearConversationPresence(conversationId: string, sessionId: string) { return this.request<{ status: 'active' | 'inactive' }>(`/api/v1/dating/conversations/${conversationId}/presence/`, { method: 'DELETE', body: JSON.stringify({ session_id: sessionId }) }); }
   registerPushToken(token: string, platform: string) { return this.request<{ id: string; status: 'registered' }>('/api/v1/dating/push-tokens/', { method: 'POST', body: JSON.stringify({ token, platform }) }); }
   unregisterPushToken(token: string) { return this.request<{ status: 'unregistered' }>('/api/v1/dating/push-tokens/', { method: 'DELETE', body: JSON.stringify({ token }) }); }
   getDatePlans() { return this.request<{ items: DatingDatePlan[] }>('/api/v1/dating/date-plans/'); }
