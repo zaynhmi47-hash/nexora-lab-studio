@@ -355,3 +355,87 @@ class DatingConversationApiTests(TestCase):
 
         self.assertEqual(detail.status_code, 404)
         self.assertEqual(history.status_code, 404)
+
+    # Restored regression coverage retained from the inbox and pagination work.
+    def test_conversation_inbox_returns_only_active_conversations(self):
+        DatingMessage.objects.create(
+            conversation=self.conversation, sender=self.partner, body="Inbox preview"
+        )
+        DatingMatch.objects.create(user_a=self.sender, user_b=self.outsider)
+
+        response = self.client.get("/api/v1/dating/conversations/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data["items"]), 1)
+        self.assertEqual(response.data["items"][0]["id"], str(self.match.id))
+        self.assertEqual(response.data["items"][0]["conversationId"], str(self.conversation.id))
+        self.assertEqual(response.data["items"][0]["lastMessage"]["body"], "Inbox preview")
+
+    def test_conversation_detail_exposes_counterpart_account_identity(self):
+        response = self.client.get(
+            f"/api/v1/dating/conversations/{self.conversation.id}/"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["counterpartUserId"], str(self.partner.id))
+
+    def test_conversation_inbox_excludes_blocked_relationships(self):
+        DatingSafetyService.block(actor=self.sender, target=self.partner)
+
+        response = self.client.get("/api/v1/dating/conversations/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["items"], [])
+
+    def test_conversation_inbox_unread_count_clears_after_read(self):
+        DatingMessage.objects.create(
+            conversation=self.conversation, sender=self.partner, body="Unread inbox item"
+        )
+        inbox_url = "/api/v1/dating/conversations/"
+        read_url = f"/api/v1/dating/conversations/{self.conversation.id}/read/"
+
+        before = self.client.get(inbox_url)
+        self.assertEqual(before.status_code, 200)
+        self.assertEqual(before.data["items"][0]["unreadCount"], 1)
+
+        marked = self.client.post(read_url)
+        after = self.client.get(inbox_url)
+
+        self.assertEqual(marked.status_code, 200)
+        self.assertEqual(marked.data["updated"], 1)
+        self.assertEqual(after.status_code, 200)
+        self.assertEqual(after.data["items"][0]["unreadCount"], 0)
+
+    def test_message_history_cursor_is_stable_for_equal_timestamps(self):
+        from django.utils import timezone
+
+        messages = [
+            DatingMessage.objects.create(
+                conversation=self.conversation,
+                sender=self.partner,
+                body=f"Page item {index}",
+            )
+            for index in range(3)
+        ]
+        shared_timestamp = timezone.now()
+        DatingMessage.objects.filter(
+            id__in=[message.id for message in messages]
+        ).update(created_at=shared_timestamp)
+
+        first_page = self.client.get(f"{self.messages_url}?limit=2")
+        self.assertEqual(first_page.status_code, 200)
+        self.assertEqual(len(first_page.data["items"]), 2)
+        self.assertIsNotNone(first_page.data["next_before"])
+
+        cursor = first_page.data["next_before"]
+        second_page = self.client.get(f"{self.messages_url}?limit=2&before={cursor}")
+        self.assertEqual(second_page.status_code, 200)
+        self.assertEqual(len(second_page.data["items"]), 1)
+        self.assertIsNone(second_page.data["next_before"])
+
+        page_ids = [
+            item["id"]
+            for item in first_page.data["items"] + second_page.data["items"]
+        ]
+        self.assertEqual(len(page_ids), 3)
+        self.assertEqual(set(page_ids), {str(message.id) for message in messages})
