@@ -60,7 +60,7 @@ export default function ChatScreen() {
     },
   });
   useEffect(() => {
-    const hasUnreadIncoming = query.data?.items.some((message) => message.senderId !== detail.data?.counterpart.id && !message.readAt);
+    const hasUnreadIncoming = query.data?.items.some((message) => message.senderId !== detail.data?.counterpartUserId && !message.readAt);
     if (!conversationId || !detail.isSuccess || !detail.data.active || !query.data || !hasUnreadIncoming) return;
     let cancelled = false;
     void api.markConversationRead(conversationId).then(() => {
@@ -69,7 +69,7 @@ export default function ChatScreen() {
       const readAt = new Date().toISOString();
       client.setQueryData<{ items: import('@/src/api/provider').DatingMessage[]; next_before: string | null }>(
         ['dating', 'messages', conversationId],
-        (current) => current ? { ...current, items: current.items.map((message) => message.senderId === detail.data.counterpart.id ? { ...message, readAt: message.readAt ?? readAt } : message) } : current,
+        (current) => current ? { ...current, items: current.items.map((message) => message.senderId === detail.data.counterpartUserId ? { ...message, readAt: message.readAt ?? readAt } : message) } : current,
       );
       client.setQueryData<{ items: Array<{ conversationId: string; unreadCount: number }> }>(
         ['dating', 'conversation-inbox'],
@@ -84,7 +84,7 @@ export default function ChatScreen() {
       if (!cancelled) setReadSyncError(true);
     });
     return () => { cancelled = true; };
-  }, [conversationId, api, client, query.dataUpdatedAt, detail.data?.counterpart.id]);
+  }, [conversationId, api, client, query.dataUpdatedAt, detail.data?.counterpartUserId]);
   useFocusEffect(
     useCallback(() => {
       if (!conversationId || !detail.isSuccess || !detail.data.active) return undefined;
