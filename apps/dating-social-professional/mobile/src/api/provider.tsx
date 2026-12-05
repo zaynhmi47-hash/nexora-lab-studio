@@ -126,7 +126,7 @@ class DatingApi {
 
     return response.json() as Promise<T>;
   }
-  getMoments() { return this.request<{ items: DatingMoment[] }>('/api/v1/dating/moments/'); }
+  getMoments(options: { cursor?: string; limit?: number } = {}) { const query = new URLSearchParams(); if (options.cursor) query.set('cursor', options.cursor); if (options.limit) query.set('limit', String(options.limit)); const suffix = query.toString(); return this.request<{ items: DatingMoment[]; next_cursor: string | null }>(`/api/v1/dating/moments/${suffix ? `?${suffix}` : ''}`); }
   createMoment(payload: { caption: string; media_url?: string; visibility: 'public' | 'private'; file?: { uri: string; name: string; type: string } }) { if (payload.file) { const form = new FormData(); form.append('caption', payload.caption); form.append('visibility', payload.visibility); form.append('file', payload.file as unknown as Blob); return this.request<DatingMoment>('/api/v1/dating/moments/', { method: 'POST', body: form }); } return this.request<DatingMoment>('/api/v1/dating/moments/', { method: 'POST', body: JSON.stringify({ caption: payload.caption, media_url: payload.media_url, visibility: payload.visibility }) }); }
   deleteMoment(momentId: string) { return this.request<{ status: 'deleted'; media_cleanup_queued: boolean }>('/api/v1/dating/moments/?moment_id=' + encodeURIComponent(momentId), { method: 'DELETE' }); }
   likeMoment(momentId: string) { return this.request<{ status: 'liked'; reaction_id: string }>('/api/v1/dating/moments/' + momentId + '/reactions/', { method: 'POST' }); }
