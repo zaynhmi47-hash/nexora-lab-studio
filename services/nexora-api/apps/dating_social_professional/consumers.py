@@ -199,7 +199,7 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
     def _counterpart_is_online(self):
         conversation = DatingConversation.objects.select_related("match").get(id=self.conversation_id)
         other_id = conversation.match.user_b_id if conversation.match.user_a_id == self.user.id else conversation.match.user_a_id
-        return DatingConversationPresence.objects.filter(
+        return DatingDevicePresence.objects.filter(
             user_id=other_id,
             conversation_id=self.conversation_id,
             active=True,
