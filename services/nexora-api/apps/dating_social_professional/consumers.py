@@ -79,15 +79,16 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
             if not isinstance(active, bool):
                 await self.close(code=4400)
                 return
-            if now - self._last_typing_at < 0.75:
-                return
-            try:
-                if not await self.connection_lease.allow_typing():
+            if active:
+                if now - self._last_typing_at < 0.75:
                     return
-            except Exception:
-                await self.close(code=1013)
-                return
-            self._last_typing_at = now
+                try:
+                    if not await self.connection_lease.allow_typing():
+                        return
+                except Exception:
+                    await self.close(code=1013)
+                    return
+                self._last_typing_at = now
             await self.channel_layer.group_send(
                 self.group_name,
                 {"type": "chat.event", "payload": {"type": "typing", "userId": str(self.user.id), "active": active}},
