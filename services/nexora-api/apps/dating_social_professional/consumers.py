@@ -13,6 +13,14 @@ from apps.dating_social_professional.models import DatingBlock, DatingConversati
 from django.utils import timezone
 from datetime import timedelta
 
+from infrastructure.realtime.connection_registry import (
+    ConnectionRegistryUnavailable,
+    allow_event,
+    refresh_connection,
+    release_connection,
+    reserve_connection,
+)
+
 
 CONVERSATION_ID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
 
@@ -28,6 +36,19 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
             await self.close(code=4403)
             return
         self.group_name = f"dating_conversation_{self.conversation_id.replace('-', '')}"
+        self._registry_reserved = False
+        if settings.REDIS_URL:
+            try:
+                admitted = await reserve_connection(
+                    user_id=str(self.user.id), connection_id=self.channel_name
+                )
+            except ConnectionRegistryUnavailable:
+                await self.close(code=1013)
+                return
+            if not admitted:
+                await self.close(code=4429)
+                return
+            self._registry_reserved = True
         self._last_typing_at = 0.0
         self._last_ping_at = 0.0
         await self.channel_layer.group_add(self.group_name, self.channel_name)
@@ -36,6 +57,14 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
         await self.send_json({"type": "presence", "userId": str(await self._counterpart_id()), "online": counterpart_online})
         
     async def disconnect(self, close_code):
+        if self._registry_reserved:
+            try:
+                await release_connection(
+                    user_id=str(self.user.id), connection_id=self.channel_name
+                )
+            except ConnectionRegistryUnavailable:
+                # The lease expires automatically; do not mask socket cleanup.
+                pass
         if getattr(self, "group_name", None):
             # A socket closing does not mean the user is offline: another
             # device or app session may still be active. Presence is driven
@@ -66,6 +95,16 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
             if now - self._last_typing_at < 0.75:
                 return
             self._last_typing_at = now
+            if settings.REDIS_URL:
+                try:
+                    if not await allow_event(
+                        user_id=str(self.user.id), event="typing",
+                        window_seconds=10, limit=20,
+                    ):
+                        return
+                except ConnectionRegistryUnavailable:
+                    await self.close(code=1013)
+                    return
             await self.channel_layer.group_send(
                 self.group_name,
                 {"type": "chat.event", "payload": {"type": "typing", "userId": str(self.user.id), "active": active}},
@@ -74,6 +113,19 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
             if now - self._last_ping_at < 5:
                 return
             self._last_ping_at = now
+            if settings.REDIS_URL:
+                try:
+                    await refresh_connection(
+                        user_id=str(self.user.id), connection_id=self.channel_name
+                    )
+                    if not await allow_event(
+                        user_id=str(self.user.id), event="ping",
+                        window_seconds=60, limit=12,
+                    ):
+                        return
+                except ConnectionRegistryUnavailable:
+                    await self.close(code=1013)
+                    return
             await self.send_json({"type": "pong"})
         else:
             await self.send_json({"type": "error", "code": "unsupported_event"})

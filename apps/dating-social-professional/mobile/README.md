@@ -191,3 +191,6 @@ The tokens are a foundation, not a claim that every screen has been migrated. Re
 - Typing frames are emitted once per typing burst by the mobile client and throttled per WebSocket connection by the server. Invalid typing payloads are rejected; ping frames are rate-limited and oversized frames are closed.
 - The mobile UI expires an online indicator after the 55-second heartbeat freshness window if an offline event is missed during network loss.
 - Rate limits currently apply per socket connection. A shared per-user Redis quota and fleet-wide connection admission limit remain a deployment hardening task before enabling realtime for large public traffic.
+
+- Realtime now applies shared Redis admission control when REDIS_URL is configured: at most five active sockets per account, with a 120-second renewable lease. Disconnect removes only the current socket lease.
+- Typing and ping quotas are shared across the account's devices and backend workers. The mobile client sends a ping every 30 seconds while the socket is open to renew its Redis connection lease. If Redis governance is unavailable, the socket closes temporarily; REST polling and message delivery remain available.
