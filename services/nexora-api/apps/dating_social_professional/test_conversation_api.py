@@ -1,6 +1,7 @@
 from unittest.mock import patch
 
 from django.test import TestCase
+from uuid import uuid4
 from rest_framework.test import APIClient
 
 from apps.identity.models import NexoraUser
@@ -255,14 +256,15 @@ class DatingConversationApiTests(TestCase):
         presence_url = (
             f"/api/v1/dating/conversations/{self.conversation.id}/presence/"
         )
-        active = self.client.post(presence_url)
+        session_id = uuid4()
+        active = self.client.post(presence_url, {"session_id": str(session_id)}, format="json")
         self.assertEqual(active.status_code, 200)
         self.assertTrue(
             DatingConversationPresence.objects.get(user=self.sender).active
         )
 
         DatingSafetyService.block(actor=self.sender, target=self.partner)
-        heartbeat = self.client.post(presence_url)
+        heartbeat = self.client.post(presence_url, {"session_id": str(session_id)}, format="json")
 
         self.assertEqual(heartbeat.status_code, 404)
         self.assertFalse(
@@ -273,27 +275,45 @@ class DatingConversationApiTests(TestCase):
         presence_url = (
             f"/api/v1/dating/conversations/{self.conversation.id}/presence/"
         )
-        active = self.client.post(presence_url)
+        session_id = uuid4()
+        active = self.client.post(presence_url, {"session_id": str(session_id)}, format="json")
         self.assertEqual(active.status_code, 200)
 
         DatingSafetyService.unmatch(actor=self.sender, match_id=self.match.id)
-        heartbeat = self.client.post(presence_url)
+        heartbeat = self.client.post(presence_url, {"session_id": str(session_id)}, format="json")
 
         self.assertEqual(heartbeat.status_code, 404)
         self.assertFalse(
             DatingConversationPresence.objects.get(user=self.sender).active
         )
 
+    def test_presence_cleanup_keeps_user_online_while_another_device_session_is_active(self):
+        presence_url = f"/api/v1/dating/conversations/{self.conversation.id}/presence/"
+        first_device = uuid4()
+        second_device = uuid4()
+        self.client.post(presence_url, {"session_id": str(first_device)}, format="json")
+        self.client.post(presence_url, {"session_id": str(second_device)}, format="json")
+
+        response = self.client.delete(
+            presence_url, {"session_id": str(first_device)}, format="json"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["status"], "active")
+        self.assertTrue(DatingConversationPresence.objects.get(user=self.sender).active)
+
     def test_presence_cleanup_is_scoped_to_the_requesting_user(self):
         presence_url = (
             f"/api/v1/dating/conversations/{self.conversation.id}/presence/"
         )
-        self.client.post(presence_url)
+        sender_session = uuid4()
+        partner_session = uuid4()
+        self.client.post(presence_url, {"session_id": str(sender_session)}, format="json")
         self.client.force_authenticate(user=self.partner)
-        self.client.post(presence_url)
+        self.client.post(presence_url, {"session_id": str(partner_session)}, format="json")
 
         self.client.force_authenticate(user=self.sender)
-        response = self.client.delete(presence_url)
+        response = self.client.delete(presence_url, {"session_id": str(sender_session)}, format="json")
 
         self.assertEqual(response.status_code, 200)
         self.assertFalse(
