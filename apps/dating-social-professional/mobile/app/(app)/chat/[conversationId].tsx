@@ -128,7 +128,7 @@ export default function ChatScreen() {
     }
     const baseUrl = process.env.EXPO_PUBLIC_NEXORA_API_URL ?? '';
     if (!baseUrl) return;
-    const socketUrl = baseUrl.replace(/^http:/, 'ws:').replace(/^https:/, 'wss:').replace(/\\/$/, '') + `/ws/v1/dating/conversations/${conversationId}/`;
+    const socketUrl = baseUrl.replace(/^http:/, 'ws:').replace(/^https:/, 'wss:').replace(/\\/+$/, '') + `/ws/v1/dating/conversations/${conversationId}/`;
     const Socket = WebSocket as unknown as new (url: string, protocols?: string[], options?: { headers: Record<string, string> }) => WebSocket;
     let socket: WebSocket | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
