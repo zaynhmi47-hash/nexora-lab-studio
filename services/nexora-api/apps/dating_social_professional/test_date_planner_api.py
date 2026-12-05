@@ -1230,8 +1230,9 @@ class DatingPushOutboxTests(APITestCase):
             push_token=self.token,
             available_at=timezone.now(),
         )
-        DatingConversationPresence.objects.create(
+        DatingConversationPresenceSession.objects.create(
             user=self.user,
+            session_id=uuid4(),
             conversation=conversation,
             active=True,
             last_seen_at=timezone.now() - timedelta(seconds=61),
