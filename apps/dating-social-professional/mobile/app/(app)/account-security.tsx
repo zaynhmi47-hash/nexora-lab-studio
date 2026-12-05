@@ -134,7 +134,10 @@ export default function AccountSecurityScreen() {
               <Text style={styles.muted}>There are no account-security events to display.</Text>
             </View>
           )}
-          <View style={styles.eventsHeader}>
+          </View>
+        </>
+      ) : null}
+      <View style={styles.eventsHeader}>
             <Text style={styles.sectionTitle}>Nexora devices</Text>
             <Text style={styles.count}>{devices.data?.items.length ?? 0}</Text>
           </View>
@@ -183,8 +186,6 @@ export default function AccountSecurityScreen() {
               <Ionicons name="chevron-forward" size={18} color={datingColors.textSecondary} />
             </Pressable>
           </View>
-        </>
-      ) : null}
     </ScrollView>
   );
 }
