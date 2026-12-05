@@ -9,7 +9,9 @@ from django.db.models import Q
 from django.conf import settings
 
 from apps.identity.models import NexoraUser
-from apps.dating_social_professional.models import DatingBlock, DatingConversation
+from apps.dating_social_professional.models import DatingBlock, DatingConversation, DatingConversationPresence
+from django.utils import timezone
+from datetime import timedelta
 
 
 CONVERSATION_ID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
@@ -28,6 +30,8 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
         self.group_name = f"dating_conversation_{self.conversation_id.replace('-', '')}"
         await self.channel_layer.group_add(self.group_name, self.channel_name)
         await self.accept()
+        counterpart_online = await self._counterpart_is_online()
+        await self.send_json({"type": "presence", "userId": str(await self._counterpart_id()), "online": counterpart_online})
         await self.channel_layer.group_send(
             self.group_name,
             {"type": "chat.event", "payload": {"type": "presence", "userId": str(self.user.id), "online": True}},
@@ -67,6 +71,22 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
         if payload.get("userId") == str(self.user.id) and payload.get("type") in {"typing", "presence"}:
             return
         await self.send_json(payload)
+
+    @database_sync_to_async
+    def _counterpart_id(self):
+        conversation = DatingConversation.objects.select_related("match").get(id=self.conversation_id)
+        return conversation.match.user_b_id if conversation.match.user_a_id == self.user.id else conversation.match.user_a_id
+
+    @database_sync_to_async
+    def _counterpart_is_online(self):
+        conversation = DatingConversation.objects.select_related("match").get(id=self.conversation_id)
+        other_id = conversation.match.user_b_id if conversation.match.user_a_id == self.user.id else conversation.match.user_a_id
+        return DatingConversationPresence.objects.filter(
+            user_id=other_id,
+            conversation_id=self.conversation_id,
+            active=True,
+            last_seen_at__gte=timezone.now() - timedelta(seconds=55),
+        ).exists()
 
     @database_sync_to_async
     def _can_access(self):
