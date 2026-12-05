@@ -3,6 +3,7 @@ import { Alert, AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView,
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDatingApi } from '@/src/api/provider';
+import { useDatingSession } from '@/src/auth/session';
 import { clearMessageDraft, loadMessageDraft, saveMessageDraft } from '@/src/chat/message-outbox';
 
 function createClientMessageId() {
@@ -16,12 +17,19 @@ function createClientMessageId() {
 export default function ChatScreen() {
   const { conversationId } = useLocalSearchParams<{ conversationId: string }>();
   const api = useDatingApi();
+  const { token } = useDatingSession();
+  const [realtimeConnected, setRealtimeConnected] = useState(false);
+  const [counterpartTyping, setCounterpartTyping] = useState(false);
+  const [counterpartOnline, setCounterpartOnline] = useState(false);
   const client = useQueryClient();
   const [body, setBody] = useState('');
   const pendingSendKey = useRef<string | null>(null);
   const draftWriteQueue = useRef<Promise<void>>(Promise.resolve());
   const sendStarting = useRef(false);
   const autoRestoredAttempt = useRef<string | null>(null);
+  const socketRef = useRef<WebSocket | null>(null);
+  const typingStopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const counterpartTypingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [draftHydrated, setDraftHydrated] = useState(false);
   const [draftStorageError, setDraftStorageError] = useState(false);
   const [pendingOutbox, setPendingOutbox] = useState(false);
@@ -65,7 +73,7 @@ export default function ChatScreen() {
   const cursorInitialized = useRef(false);
   const nearBottom = useRef(true);
   const scrollRef = useRef<ScrollView>(null);
-  const detail = useQuery({ queryKey: ['dating', 'conversation', conversationId], queryFn: () => api.getConversation(conversationId), enabled: Boolean(conversationId), refetchInterval: (query) => query.state.status === 'error' || query.state.data?.active === false ? false : 5000 });
+  const detail = useQuery({ queryKey: ['dating', 'conversation', conversationId], queryFn: () => api.getConversation(conversationId), enabled: Boolean(conversationId), refetchInterval: (query) => query.state.status === 'error' || query.state.data?.active === false ? false : 15000 });
   const safety = useMutation({ mutationFn: async (action: 'unmatch' | 'block' | 'report') => {
     if (action === 'unmatch') return api.unmatch(detail.data?.matchId ?? '');
     if (action === 'block') return api.blockConversation(conversationId);
@@ -88,7 +96,7 @@ export default function ChatScreen() {
     { text: 'Block', style: 'destructive', onPress: () => safety.mutate('block') },
     { text: 'Unmatch', style: 'destructive', onPress: () => safety.mutate('unmatch') },
   ]);
-  const query = useQuery({ queryKey: ['dating', 'messages', conversationId], queryFn: () => api.getMessages(conversationId, { limit: 50 }), enabled: Boolean(conversationId) && detail.isSuccess && detail.data.active, refetchInterval: () => detail.isSuccess && detail.data.active ? 5000 : false });
+  const query = useQuery({ queryKey: ['dating', 'messages', conversationId], queryFn: () => api.getMessages(conversationId, { limit: 50 }), enabled: Boolean(conversationId) && detail.isSuccess && detail.data.active, refetchInterval: () => detail.isSuccess && detail.data.active ? (realtimeConnected ? 60000 : 15000) : false });
   useEffect(() => {
     if (!conversationId) return;
     setOlderMessages([]);
@@ -113,6 +121,79 @@ export default function ChatScreen() {
       setNextBefore(result.next_before);
     },
   });
+  useEffect(() => {
+    if (Platform.OS === 'web' || !token || !conversationId || !detail.isSuccess || !detail.data.active) {
+      setRealtimeConnected(false);
+      setCounterpartTyping(false);
+      return;
+    }
+    const baseUrl = process.env.EXPO_PUBLIC_NEXORA_API_URL ?? '';
+    if (!baseUrl) return;
+    const normalizedBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
+    const socketUrl = normalizedBaseUrl.replace(/^http:/, 'ws:').replace(/^https:/, 'wss:') + `/ws/v1/dating/conversations/${conversationId}/`;
+    const Socket = WebSocket as unknown as new (url: string, protocols?: string[], options?: { headers: Record<string, string> }) => WebSocket;
+    let socket: WebSocket | null = null;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let attempts = 0;
+    let disposed = false;
+    const connect = () => {
+      if (disposed) return;
+      socket = new Socket(socketUrl, [], { headers: { Authorization: `Bearer ${token}` } });
+      socketRef.current = socket;
+      socket.onopen = () => {
+        attempts = 0;
+        setRealtimeConnected(true);
+      };
+      socket.onmessage = (event) => {
+        try {
+          const message = JSON.parse(String(event.data)) as { type?: string; userId?: string };
+          if (message.type === 'connection.ready') {
+            setRealtimeConnected(true);
+          } else if (message.type === 'message.created') {
+            void client.invalidateQueries({ queryKey: ['dating', 'messages', conversationId] });
+            void client.invalidateQueries({ queryKey: ['dating', 'conversation-inbox'] });
+            void client.invalidateQueries({ queryKey: ['dating', 'matches'] });
+          } else if (message.type === 'messages.read') {
+            void client.invalidateQueries({ queryKey: ['dating', 'messages', conversationId] });
+            void client.invalidateQueries({ queryKey: ['dating', 'conversation-inbox'] });
+          } else if (message.type === 'typing.start' && message.userId === detail.data.counterpartUserId) {
+            setCounterpartTyping(true);
+            if (counterpartTypingTimer.current) clearTimeout(counterpartTypingTimer.current);
+            counterpartTypingTimer.current = setTimeout(() => setCounterpartTyping(false), 3500);
+          } else if (message.type === 'typing.stop' && message.userId === detail.data.counterpartUserId) {
+            setCounterpartTyping(false);
+            if (counterpartTypingTimer.current) clearTimeout(counterpartTypingTimer.current);
+          } else if (message.type === 'presence.changed' && message.userId === detail.data.counterpartUserId) {
+            setCounterpartOnline(Boolean((message as { online?: boolean }).online));
+          }
+        } catch {
+          // Ignore malformed or unknown server events; REST remains the recovery path.
+        }
+      };
+      socket.onclose = () => {
+        setRealtimeConnected(false);
+        setCounterpartTyping(false);
+        setCounterpartOnline(false);
+        if (counterpartTypingTimer.current) clearTimeout(counterpartTypingTimer.current);
+        if (!disposed) {
+          attempts += 1;
+          retryTimer = setTimeout(connect, Math.min(30_000, 1000 * 2 ** Math.min(attempts, 5)));
+        }
+      };
+      socket.onerror = () => socket?.close();
+    };
+    connect();
+    return () => {
+      disposed = true;
+      if (retryTimer) clearTimeout(retryTimer);
+      socket?.close();
+      if (socketRef.current === socket) socketRef.current = null;
+      if (typingStopTimer.current) clearTimeout(typingStopTimer.current);
+      if (counterpartTypingTimer.current) clearTimeout(counterpartTypingTimer.current);
+      setRealtimeConnected(false);
+      setCounterpartTyping(false);
+    };
+  }, [token, conversationId, detail.isSuccess, detail.data?.active, detail.data?.counterpartUserId, client]);
   useEffect(() => {
     const hasUnreadIncoming = query.data?.items.some((message) => message.senderId !== detail.data?.counterpartUserId && !message.readAt);
     if (!conversationId || !detail.isSuccess || !detail.data.active || !query.data || !hasUnreadIncoming) return;
@@ -200,13 +281,24 @@ export default function ChatScreen() {
   }, [pendingOutbox, draftHydrated, detail.isSuccess, detail.data?.active, body, send.isPending]);
   const retryMessages = () => { void query.refetch(); };
   const retryConversation = () => { void detail.refetch(); };
+  const updateDraftBody = (value: string) => {
+    setBody(value);
+    const socket = socketRef.current;
+    if (socket?.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify({ type: 'typing.start' }));
+      if (typingStopTimer.current) clearTimeout(typingStopTimer.current);
+      typingStopTimer.current = setTimeout(() => {
+        if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'typing.stop' }));
+      }, 1800);
+    }
+  };
   const canSend = Boolean(body.trim()) && body.trim().length <= 4000 && !send.isPending && !sendStarting.current && draftHydrated && !pendingOutbox && detail.isSuccess && detail.data.active;
 
   return <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 0}>
     <View style={styles.header}>
       <View>
         <Text style={styles.title}>{detail.data?.counterpart.displayName ?? "Chat"}</Text>
-        <Text style={styles.subtitle}>{detail.data?.counterpart.age ? `${detail.data.counterpart.age} years old` : "Nexora Dating"}</Text>
+        <Text style={styles.subtitle}>{counterpartTyping ? 'Typing…' : counterpartOnline ? 'Online' : realtimeConnected ? 'Connected' : detail.data?.counterpart.age ? `${detail.data.counterpart.age} years old` : "Nexora Dating"}</Text>
       </View>
       <Pressable onPress={openSafety} disabled={safety.isPending || !detail.data} style={styles.safety}><Text>•••</Text></Pressable>
     </View>
@@ -242,7 +334,7 @@ export default function ChatScreen() {
     {send.isError && <View style={styles.errorBanner}><Text>Message failed to send. Check your connection and try again.</Text><Pressable disabled={send.isPending} onPress={submitMessage}><Text>Retry sending</Text></Pressable><Pressable onPress={() => { pendingSendKey.current = null; autoRestoredAttempt.current = null; setPendingOutbox(false); send.reset(); void persistDraft(body, null).catch(() => setDraftStorageError(true)); }}><Text>Edit message</Text></Pressable></View>}
     <View style={styles.composer}>
       <View style={styles.inputWrap}>
-        <TextInput style={styles.input} value={body} onChangeText={setBody} placeholder="Write a message…" multiline maxLength={4000} editable={draftHydrated && !pendingOutbox && !send.isPending && !send.isError && detail.isSuccess && detail.data.active} />
+        <TextInput style={styles.input} value={body} onChangeText={updateDraftBody} placeholder="Write a message…" multiline maxLength={4000} editable={draftHydrated && !pendingOutbox && !send.isPending && !send.isError && detail.isSuccess && detail.data.active} />
         <Text style={styles.counter}>{body.length}/4000</Text>
       </View>
       <Pressable disabled={!canSend} onPress={submitMessage} style={[styles.send, !canSend && styles.sendDisabled]}><Text>{send.isPending ? "Sending…" : "Send"}</Text></Pressable>

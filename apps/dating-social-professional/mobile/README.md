@@ -73,7 +73,7 @@ The tokens are a foundation, not a claim that every screen has been migrated. Re
 - The Chats screen now reads from the dedicated authenticated `GET /api/v1/dating/conversations/` inbox endpoint. The endpoint returns only active conversations and reuses server-authoritative match visibility, account-status, block, last-message, and unread-count rules.
 - Chats now supports client-side search over the loaded conversation names/message previews and an unread-only filter. These are presentation filters over the server-returned inbox, not server-side search or pagination.
 - Opening a conversation always asks the API to resolve the active conversation for its match, avoiding stale cached conversation IDs across rematch cycles.
-- Live message delivery remains polling-based; WebSocket/realtime delivery, server-side search, and cursor pagination for the inbox are still future work.
+- Message delivery now has an authenticated WebSocket event channel; REST remains authoritative and a 15-second polling fallback recovers missed events. Server-side inbox search and cursor pagination remain future work.
 
 
 ### Profile UI/UX overhaul
@@ -171,3 +171,14 @@ The tokens are a foundation, not a claim that every screen has been migrated. Re
 - Successful delivery clears the secure local draft/outbox. Failed sends retain the body and key. Users can explicitly edit a failed message to discard its old key and start a new send.
 - If secure storage cannot persist the pending message, the app blocks the send attempt and exposes a save retry instead of sending a message that could not be safely retried.
 - This is a foreground-resumable outbox, not an operating-system background task. Guaranteed background delivery, cross-device draft sync, and server-side offline queueing remain out of scope.
+
+
+### Realtime chat transport
+
+- The mobile chat opens `/ws/v1/dating/conversations/<conversation_id>/` over WSS in production and authenticates the handshake with the existing Firebase ID token in the Authorization header.
+- The server verifies the Firebase token through the shared Nexora identity service, then checks active account status, active match/conversation membership, and block state before joining the conversation group.
+- Message-created, read-receipt, and presence transitions are published only after their database transaction commits. Typing events are ephemeral, rate-limited per socket, and are never persisted.
+- The client invalidates its existing TanStack Query caches on realtime events. REST remains the source of truth; message polling falls back to 15 seconds while disconnected and reconciles every 60 seconds while connected.
+- Development may use the in-memory Channels layer. Production requires a shared Redis service configured through `REALTIME_REDIS_URL`; do not run production with the in-memory layer because it cannot fan out across worker processes.
+- WebSocket transport does not accept message-send commands. Message writes continue through the authenticated, throttled, idempotent REST endpoint so existing safety checks and retry semantics remain in force.
+- Deployment must run the ASGI application (not WSGI-only) and provision Redis. Device-level reconnect, multi-worker fan-out, Redis outage, and load tests remain required before production rollout.

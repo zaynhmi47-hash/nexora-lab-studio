@@ -22,6 +22,8 @@ env = environ.Env(
     SECURE_HSTS_SECONDS=(int, 0),
     SECURE_HSTS_INCLUDE_SUBDOMAINS=(bool, False),
     SECURE_HSTS_PRELOAD=(bool, False),
+    REALTIME_REDIS_URL=(str, ""),
+    REALTIME_USE_IN_MEMORY=(bool, False),
 )
 environ.Env.read_env(BASE_DIR / ".env")
 
@@ -36,7 +38,7 @@ if not DEBUG and not ALLOWED_HOSTS:
 INSTALLED_APPS = [
     "corsheaders",
     "django.contrib.admin", "django.contrib.auth", "django.contrib.contenttypes", "django.contrib.sessions", "django.contrib.messages", "django.contrib.staticfiles",
-    "rest_framework", "apps.core", "apps.control_plane", "apps.identity", "apps.organizations", "apps.access", "apps.products", "apps.capabilities", "apps.learning", "apps.gamification", "apps.quran", "apps.dhikr", "apps.umrah", "apps.profile", "apps.knowledge", "apps.tajwid", "apps.arabic", "apps.fasting", "apps.dua", "apps.calendar", "apps.zakat", "apps.prayer", "apps.qibla", "apps.reminders", "apps.places", "apps.ramadan", "apps.finance", "apps.dating_social_professional", "apps.nexverse", "apps.health",
+    "channels", "rest_framework", "apps.core", "apps.control_plane", "apps.identity", "apps.organizations", "apps.access", "apps.products", "apps.capabilities", "apps.learning", "apps.gamification", "apps.quran", "apps.dhikr", "apps.umrah", "apps.profile", "apps.knowledge", "apps.tajwid", "apps.arabic", "apps.fasting", "apps.dua", "apps.calendar", "apps.zakat", "apps.prayer", "apps.qibla", "apps.reminders", "apps.places", "apps.ramadan", "apps.finance", "apps.dating_social_professional", "apps.nexverse", "apps.health",
 ]
 
 MIDDLEWARE = [
@@ -91,3 +93,19 @@ STATIC_URL = "static/"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+
+# Realtime transport. Production must use a shared Redis channel layer;
+# the in-memory layer is development/test-only and is not multi-process safe.
+REALTIME_REDIS_URL = env("REALTIME_REDIS_URL")
+if REALTIME_REDIS_URL:
+    CHANNEL_LAYERS = {
+        "default": {
+            "BACKEND": "channels_redis.core.RedisChannelLayer",
+            "CONFIG": {"hosts": [REALTIME_REDIS_URL]},
+        }
+    }
+elif DEBUG or env("REALTIME_USE_IN_MEMORY"):
+    CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
+else:
+    raise RuntimeError("REALTIME_REDIS_URL must be configured when DEBUG=False.")
