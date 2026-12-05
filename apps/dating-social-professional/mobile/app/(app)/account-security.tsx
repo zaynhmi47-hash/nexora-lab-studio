@@ -1,6 +1,6 @@
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Stack, router } from 'expo-router';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 
 import { useDatingApi } from '@/src/api/provider';
@@ -22,6 +22,7 @@ const eventLabels: Record<string, string> = {
 
 export default function AccountSecurityScreen() {
   const api = useDatingApi();
+  const client = useQueryClient();
   const devices = useQuery({ queryKey: ['identity', 'devices'], queryFn: () => api.getIdentityDevices() });
   const loginHistory = useQuery({ queryKey: ['identity', 'login-history'], queryFn: () => api.getIdentityLoginHistory(30) });
   const registerDevice = useMutation({ mutationFn: () => api.registerCurrentIdentityDevice(), onSuccess: async () => { await Promise.all([client.invalidateQueries({ queryKey: ['identity', 'devices'] }), client.invalidateQueries({ queryKey: ['identity', 'login-history'] })]); } });
