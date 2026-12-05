@@ -42,12 +42,13 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
         self._last_typing_at = 0.0
         self._last_ping_at = 0.0
         await self.channel_layer.group_add(self.group_name, self.channel_name)
+        self.group_joined = True
         await self.accept()
         counterpart_online = await self._counterpart_is_online()
         await self.send_json({"type": "presence", "userId": str(await self._counterpart_id()), "online": counterpart_online})
         
     async def disconnect(self, close_code):
-        if getattr(self, "group_name", None):
+        if getattr(self, "group_joined", False):
             # A socket closing does not mean the user is offline: another
             # device or app session may still be active. Presence is driven
             # only by the authenticated REST heartbeat.
