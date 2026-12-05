@@ -61,6 +61,14 @@ class DatingConversationApiTests(TestCase):
         self.assertEqual(response.data["items"][0]["conversationId"], str(self.conversation.id))
         self.assertEqual(response.data["items"][0]["lastMessage"]["body"], "Inbox preview")
 
+    def test_conversation_detail_exposes_counterpart_account_identity(self):
+        response = self.client.get(
+            f"/api/v1/dating/conversations/{self.conversation.id}/"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["counterpartUserId"], str(self.partner.id))
+
     def test_conversation_inbox_excludes_blocked_relationships(self):
         DatingSafetyService.block(actor=self.sender, target=self.partner)
 
@@ -87,6 +95,25 @@ class DatingConversationApiTests(TestCase):
         self.assertEqual(response.data["updated"], 1)
         self.assertIsNotNone(incoming.read_at)
         self.assertIsNone(outgoing.read_at)
+
+    def test_conversation_inbox_unread_count_clears_after_read(self):
+        DatingMessage.objects.create(
+            conversation=self.conversation, sender=self.partner, body="Unread inbox item"
+        )
+        inbox_url = "/api/v1/dating/conversations/"
+        read_url = f"/api/v1/dating/conversations/{self.conversation.id}/read/"
+
+        before = self.client.get(inbox_url)
+        self.assertEqual(before.status_code, 200)
+        self.assertEqual(before.data["items"][0]["unreadCount"], 1)
+
+        marked = self.client.post(read_url)
+        after = self.client.get(inbox_url)
+
+        self.assertEqual(marked.status_code, 200)
+        self.assertEqual(marked.data["updated"], 1)
+        self.assertEqual(after.status_code, 200)
+        self.assertEqual(after.data["items"][0]["unreadCount"], 0)
 
     def test_blocked_conversation_rejects_message_send(self):
         DatingSafetyService.block(actor=self.sender, target=self.partner)

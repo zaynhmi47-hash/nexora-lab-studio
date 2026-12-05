@@ -683,7 +683,7 @@ class ConversationDetailView(APIView):
         ).exists():
             return Response({"detail": "Conversation not found."}, status=status.HTTP_404_NOT_FOUND)
         profile = DatingProfile.objects.filter(user=counterpart).first()
-        return Response({"id": str(conversation.id), "matchId": str(conversation.match_id), "active": conversation.active, "counterpart": DatingProfileSerializer(profile).data if profile else None})
+        return Response({"id": str(conversation.id), "matchId": str(conversation.match_id), "active": conversation.active, "counterpartUserId": str(counterpart.id), "counterpart": DatingProfileSerializer(profile).data if profile else None})
 
 
 class MessageInputSerializer(serializers.Serializer):

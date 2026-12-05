@@ -144,3 +144,11 @@ The tokens are a foundation, not a claim that every screen has been migrated. Re
 - Loading older messages keeps the current visible position instead of forcing the scroll view to jump to the newest message. Automatic scrolling remains enabled while the reader is already near the bottom.
 - Backend regression coverage checks that a history page boundary remains complete and duplicate-free when messages share an identical timestamp.
 - The transport is still polling-based. WebSocket delivery, server-side inbox search, attachment upload, and device-level QA remain separate work.
+
+### Inbox unread-count synchronization
+
+- Opening a conversation and successfully marking incoming messages as read immediately clears that conversation's unread badge in the local inbox cache, then refreshes the server-authoritative inbox and matches summaries.
+- Sending a message refreshes both the dedicated conversation inbox and match summary so the preview and timestamp remain current.
+- Backend regression coverage verifies that the unread count is visible before marking messages read and becomes zero in the conversation inbox afterward.
+- If the read request fails, the client does not clear the unread badge optimistically; it retains the error and exposes a retry action.
+- Conversation detail responses expose the counterpart's Nexora account ID separately from the dating profile ID. Read-receipt detection compares message sender IDs against the account ID, avoiding profile/account identifier mismatches.
