@@ -29,6 +29,7 @@ export default function ChatScreen() {
   const autoRestoredAttempt = useRef<string | null>(null);
   const socketRef = useRef<WebSocket | null>(null);
   const typingStopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const counterpartTypingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [draftHydrated, setDraftHydrated] = useState(false);
   const [draftStorageError, setDraftStorageError] = useState(false);
   const [pendingOutbox, setPendingOutbox] = useState(false);
@@ -155,12 +156,13 @@ export default function ChatScreen() {
           } else if (message.type === 'messages.read') {
             void client.invalidateQueries({ queryKey: ['dating', 'messages', conversationId] });
             void client.invalidateQueries({ queryKey: ['dating', 'conversation-inbox'] });
-          } else if (message.type === 'typing.start' && message.userId !== detail.data.counterpartUserId) {
-            setCounterpartTyping(false);
-          } else if (message.type === 'typing.start') {
+          } else if (message.type === 'typing.start' && message.userId === detail.data.counterpartUserId) {
             setCounterpartTyping(true);
-          } else if (message.type === 'typing.stop') {
+            if (counterpartTypingTimer.current) clearTimeout(counterpartTypingTimer.current);
+            counterpartTypingTimer.current = setTimeout(() => setCounterpartTyping(false), 3500);
+          } else if (message.type === 'typing.stop' && message.userId === detail.data.counterpartUserId) {
             setCounterpartTyping(false);
+            if (counterpartTypingTimer.current) clearTimeout(counterpartTypingTimer.current);
           } else if (message.type === 'presence.changed' && message.userId === detail.data.counterpartUserId) {
             setCounterpartOnline(Boolean((message as { online?: boolean }).online));
           }
@@ -171,6 +173,8 @@ export default function ChatScreen() {
       socket.onclose = () => {
         setRealtimeConnected(false);
         setCounterpartTyping(false);
+        setCounterpartOnline(false);
+        if (counterpartTypingTimer.current) clearTimeout(counterpartTypingTimer.current);
         if (!disposed) {
           attempts += 1;
           retryTimer = setTimeout(connect, Math.min(30_000, 1000 * 2 ** Math.min(attempts, 5)));
@@ -185,6 +189,7 @@ export default function ChatScreen() {
       socket?.close();
       if (socketRef.current === socket) socketRef.current = null;
       if (typingStopTimer.current) clearTimeout(typingStopTimer.current);
+      if (counterpartTypingTimer.current) clearTimeout(counterpartTypingTimer.current);
       setRealtimeConnected(false);
       setCounterpartTyping(false);
     };
