@@ -1,4 +1,5 @@
 from datetime import timedelta
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from django.db import IntegrityError, transaction
@@ -532,7 +533,7 @@ class DatingConversationApiTests(TestCase):
         })
 
     def test_block_revokes_realtime_group_after_safety_transaction_commits(self):
-        channel_layer = type("Layer", (), {"group_send": AsyncMock()})()
+        channel_layer = SimpleNamespace(group_send=AsyncMock())
         with patch(
             "apps.dating_social_professional.services.get_channel_layer",
             return_value=channel_layer,
