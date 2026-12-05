@@ -191,3 +191,11 @@ The tokens are a foundation, not a claim that every screen has been migrated. Re
 - Typing frames are emitted once per typing burst by the mobile client and throttled per WebSocket connection by the server. Invalid typing payloads are rejected; ping frames are rate-limited and oversized frames are closed.
 - The mobile UI expires an online indicator after the 55-second heartbeat freshness window if an offline event is missed during network loss.
 - Rate limits currently apply per socket connection. A shared per-user Redis quota and fleet-wide connection admission limit remain a deployment hardening task before enabling realtime for large public traffic.
+
+
+### Multi-device presence and realtime connection governance
+
+- Presence heartbeats now include a stable SecureStore UUID scoped to the conversation and app installation. Cleanup releases only that session, so another active device session keeps the counterpart online.
+- The backend stores per-session leases and evaluates freshness independently of the WebSocket lifecycle. Block and unmatch revoke all leases for the affected conversation.
+- Native sockets send a ping every 30 seconds to renew their Redis connection lease. The server allows up to five concurrent connections per Nexora account by default; an admission rejection stops automatic reconnect and REST polling remains the fallback.
+- Typing events are throttled per account through Redis as well as per socket. The realtime transport still does not replace REST message writes or read receipts.
