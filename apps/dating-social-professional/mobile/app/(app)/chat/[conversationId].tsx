@@ -114,6 +114,11 @@ export default function ChatScreen() {
     } else if (event.type === 'typing' && event.userId === detail.data?.counterpartUserId) {
       setRemoteTyping(event.active);
     } else if (event.type === 'presence' && event.userId === detail.data?.counterpartUserId) {
+      // The consumer sends a presence snapshot immediately after every
+      // successful connection. Reconcile missed messages after reconnect.
+      void client.invalidateQueries({ queryKey: ['dating', 'messages', conversationId] });
+      void client.invalidateQueries({ queryKey: ['dating', 'conversation-inbox'] });
+      void client.invalidateQueries({ queryKey: ['dating', 'matches'] });
       if (counterpartPresenceTimer.current) clearTimeout(counterpartPresenceTimer.current);
       setCounterpartOnline(event.online);
       if (event.online) counterpartPresenceTimer.current = setTimeout(() => setCounterpartOnline(false), 55_000);
@@ -129,7 +134,7 @@ export default function ChatScreen() {
   useEffect(() => () => {
     if (counterpartPresenceTimer.current) clearTimeout(counterpartPresenceTimer.current);
   }, [conversationId]);
-  const query = useQuery({ queryKey: ['dating', 'messages', conversationId], queryFn: () => api.getMessages(conversationId, { limit: 50 }), enabled: Boolean(conversationId) && detail.isSuccess && detail.data.active, refetchInterval: () => detail.isSuccess && detail.data.active ? 5000 : false });
+  const query = useQuery({ queryKey: ['dating', 'messages', conversationId], queryFn: () => api.getMessages(conversationId, { limit: 50 }), enabled: Boolean(conversationId) && detail.isSuccess && detail.data.active, refetchInterval: () => detail.isSuccess && detail.data.active && !realtime.connected ? 5000 : false });
   useEffect(() => {
     if (!conversationId) return;
     setOlderMessages([]);
