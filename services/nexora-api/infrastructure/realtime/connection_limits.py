@@ -96,5 +96,5 @@ class RealtimeConnectionLease:
 
     async def close(self) -> None:
         if self.client is not None:
-            await self.client.aclose()
+            await self.client.close()
             self.client = None
