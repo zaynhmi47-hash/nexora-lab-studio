@@ -6,7 +6,7 @@ from django.db.models import Q, Prefetch
 
 from apps.identity.models import NexoraUser
 
-from .models import DatingBlock, DatingConversation, DatingConversationPresence, DatingMatch, DatingProfile, DatingProfileMedia, DatingReport, DatingSafetyAuditEvent, DatingSwipe
+from .models import DatingBlock, DatingConversation, DatingConversationPresence, DatingConversationPresenceSession, DatingMatch, DatingProfile, DatingProfileMedia, DatingReport, DatingSafetyAuditEvent, DatingSwipe
 from .notifications.service import DatingNotificationService
 
 
@@ -34,6 +34,7 @@ class DatingSafetyService:
         conversations = DatingConversation.objects.filter(match_id__in=match_ids)
         conversations.update(active=False)
         DatingConversationPresence.objects.filter(conversation__in=conversations, active=True).update(active=False)
+        DatingConversationPresenceSession.objects.filter(conversation__in=conversations, active=True).update(active=False)
         return block
 
     @staticmethod
