@@ -4,7 +4,7 @@ from django.utils import timezone
 
 from apps.identity.models import NexoraUser
 
-from .models import DatingBlock, DatingConversation, DatingConversationPresence, DatingMatch, DatingMessage
+from .models import DatingBlock, DatingConversation, DatingConversationPresence, DatingConversationPresenceSession, DatingMatch, DatingMessage
 from .notifications.service import DatingNotificationService
 
 
@@ -119,9 +119,9 @@ class DatingConversationService:
 
     @staticmethod
     @transaction.atomic
-    def set_presence(*, actor: NexoraUser, conversation_id) -> None:
-        # Prevent a stale foreground heartbeat from restoring presence after
-        # block/unmatch. Always lock the match before the conversation.
+    def set_presence(*, actor: NexoraUser, conversation_id, session_id) -> bool:
+        # Each app installation owns an independent heartbeat lease. The
+        # legacy row remains a compatibility projection for existing readers.
         conversation_ref = DatingConversation.objects.filter(id=conversation_id).values("match_id").first()
         if not conversation_ref:
             raise ValueError("Conversation not found.")
@@ -140,23 +140,40 @@ class DatingConversationService:
         ).first()
         if not conversation:
             raise ValueError("Conversation not found.")
-        counterpart_id = match.user_b_id if actor.id == match.user_a_id else match.user_a_id
+        counterpart_id = match.user_b_id if match.user_a_id == actor.id else match.user_a_id
         if DatingBlock.objects.filter(
             Q(blocker_id=actor.id, blocked_id=counterpart_id)
             | Q(blocker_id=counterpart_id, blocked_id=actor.id)
         ).exists():
             raise ValueError("Conversation not found.")
+        now = timezone.now()
+        DatingConversationPresenceSession.objects.update_or_create(
+            user=actor,
+            session_id=session_id,
+            defaults={"conversation": conversation, "active": True, "last_seen_at": now},
+        )
         presence, _ = DatingConversationPresence.objects.get_or_create(user=actor)
         presence.conversation = conversation
         presence.active = True
-        presence.last_seen_at = timezone.now()
+        presence.last_seen_at = now
         presence.save(update_fields=["conversation", "active", "last_seen_at", "updated_at"])
+        return True
 
     @staticmethod
     @transaction.atomic
-    def clear_presence(*, actor: NexoraUser, conversation_id) -> None:
-        # Cleanup is scoped to the caller; it remains safe after a terminal
-        # relationship transition and cannot clear another participant.
-        DatingConversationPresence.objects.filter(
-            user=actor, conversation_id=conversation_id, active=True
-        ).update(active=False, last_seen_at=timezone.now(), updated_at=timezone.now())
+    def clear_presence(*, actor: NexoraUser, conversation_id, session_id) -> bool:
+        now = timezone.now()
+        DatingConversationPresenceSession.objects.filter(
+            user=actor, conversation_id=conversation_id, session_id=session_id, active=True
+        ).update(active=False, last_seen_at=now, updated_at=now)
+        still_online = DatingConversationPresenceSession.objects.filter(
+            user=actor,
+            conversation_id=conversation_id,
+            active=True,
+            last_seen_at__gte=now - timezone.timedelta(seconds=55),
+        ).exists()
+        if not still_online:
+            DatingConversationPresence.objects.filter(
+                user=actor, conversation_id=conversation_id, active=True
+            ).update(active=False, last_seen_at=now, updated_at=now)
+        return still_online
