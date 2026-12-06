@@ -11,6 +11,11 @@ class NexoraUser(AuditableBaseModel):
         PENDING = "pending", "Pending"
         DELETED = "deleted", "Deleted"
 
+    class BirthDateSource(models.TextChoices):
+        SELF_DECLARED = "self_declared", "Self declared"
+        LEGACY_IMPORT = "legacy_import", "Legacy import"
+        VERIFIED_CORRECTION = "verified_correction", "Verified correction"
+
     email = models.EmailField(blank=True, null=True)
     display_name = models.CharField(max_length=255, blank=True)
     avatar_url = models.URLField(max_length=2048, blank=True)
@@ -20,7 +25,7 @@ class NexoraUser(AuditableBaseModel):
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING, db_index=True)
     last_login_at = models.DateTimeField(null=True, blank=True)
     birth_date = models.DateField(null=True, blank=True)
-    birth_date_source = models.CharField(max_length=32, blank=True)
+    birth_date_source = models.CharField(max_length=32, choices=BirthDateSource.choices, blank=True)
     birth_date_recorded_at = models.DateTimeField(null=True, blank=True)
     birth_date_verified_at = models.DateTimeField(null=True, blank=True)
 
