@@ -75,6 +75,19 @@ class DatingDiscoveryEligibilityTests(TestCase):
 
         self.assertEqual([profile.id for _, profile in results], [same_city.id])
 
+    def test_underage_identity_cannot_access_day_date_rest_but_can_read_identity_status(self):
+        self.actor.birth_date = date(2010, 1, 1)
+        self.actor.save(update_fields=["birth_date", "updated_at"])
+        client = APIClient()
+        client.force_authenticate(user=self.actor)
+
+        dating_response = client.get("/api/v1/dating/profile/me/")
+        identity_response = client.get("/api/v1/identity/birth-date/")
+
+        self.assertEqual(dating_response.status_code, 403)
+        self.assertIn("18 or older", dating_response.data["detail"])
+        self.assertEqual(identity_response.status_code, 200)
+
     def test_actor_without_minimum_complete_profile_cannot_browse_discovery(self):
         DatingProfileMedia.objects.filter(profile=self.actor_profile).delete()
 
