@@ -279,6 +279,28 @@ def _compatibility_score(actor: DatingProfile, candidate: DatingProfile, today: 
     return round(min(score, 100.0), 2)
 
 
+def _is_discovery_eligible(profile: DatingProfile, today: date) -> bool:
+    """Require a minimally complete, adult profile before it can enter Discovery.
+
+    Education, occupation, interests and precise coordinates remain optional.
+    A profile photo may be stored as a legacy URL or active managed media.
+    """
+    age = _age_on_date(profile.birth_date, today)
+    if age is None or age < 18:
+        return False
+    if not profile.display_name.strip() or not profile.bio.strip():
+        return False
+    if profile.relationship_intent not in DatingProfile.RelationshipIntent.values:
+        return False
+    active_media = getattr(profile, "_active_media", None)
+    has_managed_photo = (
+        bool(active_media)
+        if active_media is not None
+        else DatingProfileMedia.objects.filter(profile=profile, active=True).exists()
+    )
+    return bool(profile.photo_url.strip()) or has_managed_photo
+
+
 def _ranked_candidates_for(
     actor: NexoraUser,
     *,
@@ -290,6 +312,11 @@ def _ranked_candidates_for(
     max_distance_km: int | None = None,
 ):
     actor_profile = DatingProfile.objects.filter(user=actor).first()
+    today = date.today()
+    # Do not expose candidates to accounts that have not established the
+    # minimum adult, complete dating profile required by the product.
+    if not actor_profile or not _is_discovery_eligible(actor_profile, today):
+        return []
     excluded = DatingSwipe.objects.filter(actor=actor).values_list("target_id", flat=True)
     blocked_pairs = DatingBlock.objects.filter(Q(blocker=actor) | Q(blocked=actor)).values_list("blocker_id", "blocked_id")
     blocked_user_ids = {user_id for pair in blocked_pairs for user_id in pair}
@@ -300,11 +327,10 @@ def _ranked_candidates_for(
         .exclude(id__in=excluded)
         .filter(user__status=NexoraUser.Status.ACTIVE)
     )
-    if actor_profile:
-        effective_intent = intent or actor_profile.relationship_intent
-        if effective_intent:
-            queryset = queryset.filter(relationship_intent=effective_intent)
-        queryset = queryset.filter(birth_date__isnull=False)
+    effective_intent = intent or actor_profile.relationship_intent
+    if effective_intent:
+        queryset = queryset.filter(relationship_intent=effective_intent)
+    queryset = queryset.filter(birth_date__isnull=False)
     if education:
         queryset = queryset.filter(education__icontains=education)
     if occupation:
@@ -330,14 +356,12 @@ def _ranked_candidates_for(
             "location_latitude", "location_longitude", "max_distance_km", "updated_at",
         )
     )
-    if not actor_profile:
-        return [(0.0, candidate) for candidate in candidates]
-
-    today = date.today()
     ranked = []
     actor_age = _age_on_date(actor_profile.birth_date, today)
     effective_max_distance = max_distance_km if max_distance_km is not None else actor_profile.max_distance_km
     for candidate in candidates:
+        if not _is_discovery_eligible(candidate, today):
+            continue
         candidate_age = _age_on_date(candidate.birth_date, today)
         if candidate_age is None:
             continue
@@ -349,12 +373,13 @@ def _ranked_candidates_for(
         if distance is not None:
             if distance > effective_max_distance:
                 continue
-        elif actor_profile.location_city:
-            # Without coordinates, only a same-city fallback is safe. A missing
-            # or different city must not silently bypass the configured radius.
+        else:
+            # Never treat missing coordinates as unlimited distance. Use a
+            # coarse same-city fallback; if city is unavailable, omit the
+            # candidate rather than collecting or inferring precise location.
             actor_city = actor_profile.location_city.strip().casefold()
             candidate_city = candidate.location_city.strip().casefold()
-            if not candidate_city or candidate_city != actor_city:
+            if not actor_city or not candidate_city or candidate_city != actor_city:
                 continue
         ranked.append((_compatibility_score(actor_profile, candidate, today), candidate))
     ranked.sort(key=lambda pair: (-pair[0], -pair[1].updated_at.timestamp(), str(pair[1].id)))
