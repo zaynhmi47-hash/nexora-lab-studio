@@ -229,3 +229,29 @@ class DatingDiscoveryEligibilityTests(TestCase):
             response.data["photo_url"],
             "https://images.example.test/primary.jpg",
         )
+
+    def test_profile_api_rejects_unverified_birth_date_change(self):
+        client = APIClient()
+        client.force_authenticate(user=self.actor)
+
+        response = client.patch(
+            "/api/v1/dating/profile/me/",
+            {"birth_date": "1996-02-02"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("birth_date", response.data)
+
+    def test_profile_api_accepts_unchanged_birth_date(self):
+        client = APIClient()
+        client.force_authenticate(user=self.actor)
+
+        response = client.patch(
+            "/api/v1/dating/profile/me/",
+            {"birth_date": "1995-01-01"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["birth_date"], "1995-01-01")
