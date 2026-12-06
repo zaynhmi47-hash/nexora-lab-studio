@@ -14,7 +14,7 @@ class NexoraUser(AuditableBaseModel):
     class BirthDateSource(models.TextChoices):
         SELF_DECLARED = "self_declared", "Self declared"
         LEGACY_IMPORT = "legacy_import", "Legacy import"
-        VERIFIED_CORRECTION = "verified_correction", "Verified correction"
+        REVIEWED_CORRECTION = "reviewed_correction", "Reviewed correction"
 
     email = models.EmailField(blank=True, null=True)
     display_name = models.CharField(max_length=255, blank=True)
