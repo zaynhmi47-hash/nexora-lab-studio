@@ -122,7 +122,7 @@ describe('contexts/chat-context', () => {
 
     const { result } = renderHook(() => useChat(), { wrapper });
 
-    await waitFor(() => expect(result.current.loading).toBe(false));
+    await waitFor(() => expect(result.current.groups).toHaveLength(1));
 
     await act(async () => {
       await result.current.loadMessages('g1', 1, 10);
@@ -137,7 +137,7 @@ describe('contexts/chat-context', () => {
   });
 
   it('markAsRead sets unreadCount to 0 and marks messages as read', async () => {
-    mockedApi.getChatGroups.mockResolvedValueOnce({
+    mockedApi.getChatGroups.mockResolvedValue({
       groups: [
         {
           id: 'g1',
