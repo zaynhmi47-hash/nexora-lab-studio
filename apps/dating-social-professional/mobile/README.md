@@ -197,3 +197,10 @@ The tokens are a foundation, not a claim that every screen has been migrated. Re
 
 - Conversation presence now includes a client-runtime `device_id`; the mobile API provider keeps the same identifier for the app runtime and sends it on heartbeat and clear requests.
 - The backend maintains an account-level aggregate for legacy notification consumers. Disconnecting one runtime does not mark the account offline while another unexpired runtime remains active.
+
+### Presence lifecycle and recovery
+
+- Presence requests carry the current mobile runtime's device ID; leaving a conversation clears only that runtime's session.
+- A backgrounded or force-closed app may not be able to send a final clear request. The backend expires sessions after the 55-second heartbeat freshness window.
+- Block and unmatch revoke all device presence sessions for the affected conversation immediately on the backend.
+- The current device ID is runtime-scoped, not a permanent installation identifier. Relaunching the app creates a new session ID; the old session is removed by expiry.
