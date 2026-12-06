@@ -571,3 +571,9 @@ session payloads.
 This is a manual internal review workflow, not automated government-ID or
 document verification. Evidence upload, document retention policy, and
 specialist verification integration remain separate future work.
+
+
+Exact birth dates are now redacted from public profile, Discovery, Matches,
+Chats, and conversation counterpart serializers. The full value is returned
+only by the authenticated user's own profile endpoint and the dedicated
+Identity birth-date endpoint. Other users receive the calculated age only.
