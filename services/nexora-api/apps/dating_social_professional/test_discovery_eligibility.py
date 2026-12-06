@@ -78,17 +78,19 @@ class DatingDiscoveryEligibilityTests(TestCase):
     def test_underage_identity_cannot_access_day_date_rest_but_can_read_identity_status(self):
         self.actor.birth_date = date(2010, 1, 1)
         self.actor.save(update_fields=["birth_date", "updated_at"])
-        self.actor_profile.birth_date = date(2010, 1, 1)
-        self.actor_profile.save(update_fields=["birth_date", "updated_at"])
+        self.actor_profile.delete()
         client = APIClient()
         client.force_authenticate(user=self.actor)
 
         own_profile = client.get("/api/v1/dating/profile/me/")
         discovery_response = client.get("/api/v1/dating/discovery/")
         identity_response = client.get("/api/v1/identity/birth-date/")
+        mirrored_profile = DatingProfile.objects.get(user=self.actor)
 
         self.assertEqual(own_profile.status_code, 200)
         self.assertEqual(own_profile.data["age"], 16)
+        self.assertEqual(mirrored_profile.birth_date, date(2010, 1, 1))
+        self.assertFalse(mirrored_profile.discovery_enabled)
         self.assertEqual(discovery_response.status_code, 403)
         self.assertIn("18 or older", discovery_response.data["detail"])
         self.assertEqual(identity_response.status_code, 200)
