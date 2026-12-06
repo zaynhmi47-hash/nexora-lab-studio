@@ -85,3 +85,10 @@ conversations, cancels pending date plans and reminders, clears associated prese
 access-revocation events after commit. Day-Date REST and WebSocket checks enforce
 the same adult gate. Nexora Identity status and correction endpoints remain
 available to the account owner.
+
+Initial Day-Date onboarding stores an accurate past birth date even when it
+indicates an under-18 account. In that case the dating profile mirror is created
+with Discovery disabled; dating REST and realtime access are blocked, while the
+account owner can still read their own profile and use Identity status/correction
+endpoints. This avoids rejecting an accurate date and accidentally encouraging
+users to enter a false adult date.
