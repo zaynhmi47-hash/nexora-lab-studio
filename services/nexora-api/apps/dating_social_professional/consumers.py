@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import time
 
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
@@ -27,20 +28,21 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
             await self.close(code=4403)
             return
         self.group_name = f"dating_conversation_{self.conversation_id.replace('-', '')}"
+        self._last_typing_at = 0.0
+        self._last_ping_at = 0.0
         await self.channel_layer.group_add(self.group_name, self.channel_name)
         await self.accept()
         counterpart_online = await self._counterpart_is_online()
         await self.send_json({"type": "presence", "userId": str(await self._counterpart_id()), "online": counterpart_online})
-        await self.channel_layer.group_send(
-            self.group_name,
-            {"type": "chat.event", "payload": {"type": "presence", "userId": str(self.user.id), "online": True}},
-        )
-
+        
     async def disconnect(self, close_code):
         if getattr(self, "group_name", None):
+            # A socket closing does not mean the user is offline: another
+            # device or app session may still be active. Presence is driven
+            # only by the authenticated REST heartbeat.
             await self.channel_layer.group_send(
                 self.group_name,
-                {"type": "chat.event", "payload": {"type": "presence", "userId": str(self.user.id), "online": False}},
+                {"type": "chat.event", "payload": {"type": "typing", "userId": str(self.user.id), "active": False}},
             )
             await self.channel_layer.group_discard(self.group_name, self.channel_name)
 
@@ -51,13 +53,27 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
         if not isinstance(content, dict):
             await self.close(code=4400)
             return
+        if len(str(content)) > 2048:
+            await self.close(code=4400)
+            return
         event_type = content.get("type")
+        now = time.monotonic()
         if event_type == "typing":
+            active = content.get("active")
+            if not isinstance(active, bool):
+                await self.close(code=4400)
+                return
+            if now - self._last_typing_at < 0.75:
+                return
+            self._last_typing_at = now
             await self.channel_layer.group_send(
                 self.group_name,
-                {"type": "chat.event", "payload": {"type": "typing", "userId": str(self.user.id), "active": bool(content.get("active"))}},
+                {"type": "chat.event", "payload": {"type": "typing", "userId": str(self.user.id), "active": active}},
             )
         elif event_type == "ping":
+            if now - self._last_ping_at < 5:
+                return
+            self._last_ping_at = now
             await self.send_json({"type": "pong"})
         else:
             await self.send_json({"type": "error", "code": "unsupported_event"})

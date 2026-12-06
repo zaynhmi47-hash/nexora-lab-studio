@@ -28,6 +28,7 @@ export default function ChatScreen() {
   const [pendingOutbox, setPendingOutbox] = useState(false);
   const [remoteTyping, setRemoteTyping] = useState(false);
   const [counterpartOnline, setCounterpartOnline] = useState(false);
+  const counterpartPresenceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     let active = true;
     setDraftHydrated(false);
@@ -113,9 +114,16 @@ export default function ChatScreen() {
     } else if (event.type === 'typing' && event.userId === detail.data?.counterpartUserId) {
       setRemoteTyping(event.active);
     } else if (event.type === 'presence' && event.userId === detail.data?.counterpartUserId) {
+      if (counterpartPresenceTimer.current) clearTimeout(counterpartPresenceTimer.current);
       setCounterpartOnline(event.online);
+      if (event.online) {
+        counterpartPresenceTimer.current = setTimeout(() => setCounterpartOnline(false), 55_000);
+      }
     }
   }, [client, conversationId, detail.data?.counterpartUserId]));
+  useEffect(() => () => {
+    if (counterpartPresenceTimer.current) clearTimeout(counterpartPresenceTimer.current);
+  }, [conversationId]);
   useEffect(() => {
     if (!realtime.connected) return;
     void client.invalidateQueries({ queryKey: ['dating', 'messages', conversationId] });

@@ -29,3 +29,11 @@ Run the API with an ASGI server (Daphne/Uvicorn) using `config.asgi:application`
 - Typing and socket presence are ephemeral; presence UI is hydrated from the existing heartbeat record and can be stale for up to its expiry window.
 - Browser WebSocket auth headers are not portable, so Expo Web uses REST polling in this version.
 - No background push or offline guarantee is implied by a connected socket. Push delivery and the persistent local outbox remain separate systems.
+
+
+## Reliability and abuse controls
+
+- A WebSocket connect/disconnect is not a user-presence transition. Multiple devices or reconnecting sessions can share the same account; only the authenticated REST heartbeat controls the stored presence state. Disconnect sends a final typing=false event, then removes that socket from the conversation group.
+- Typing frames are throttled per socket connection (minimum 750 ms between frames), and the payload must contain a real boolean state. Ping frames are throttled to one per five seconds. Frames whose serialized content exceeds 2 KiB are closed.
+- Mobile sends one typing=true event per typing burst and sends typing=false on explicit stop or after an idle timeout. The UI expires stale online state after the 55-second heartbeat freshness window.
+- Per-socket limits protect a single connection but are not a fleet-wide per-user quota. Add Redis-backed user quotas and connection admission limits before broad public rollout.

@@ -103,14 +103,28 @@ export function useDatingRealtime(conversationId: string, onEvent: (event: Datin
   }, [conversationId, token]);
 
   const sendTyping = useCallback((active: boolean) => {
-    if (typingTimer.current) clearTimeout(typingTimer.current);
-    if (socketRef.current?.readyState === WebSocket.OPEN) {
-      socketRef.current.send(JSON.stringify({ type: 'typing', active }));
-      if (active) typingTimer.current = setTimeout(() => {
+    const socket = socketRef.current;
+    if (active) {
+      // Emit one "typing" frame at the start of a typing burst, not for
+      // every keystroke. Keep extending the local expiry window.
+      if (!typingTimer.current && socket?.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type: 'typing', active: true }));
+      }
+      if (typingTimer.current) clearTimeout(typingTimer.current);
+      typingTimer.current = setTimeout(() => {
         if (socketRef.current?.readyState === WebSocket.OPEN) {
           socketRef.current.send(JSON.stringify({ type: 'typing', active: false }));
         }
+        typingTimer.current = null;
       }, 1800);
+      return;
+    }
+    if (typingTimer.current) {
+      clearTimeout(typingTimer.current);
+      typingTimer.current = null;
+      if (socket?.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type: 'typing', active: false }));
+      }
     }
   }, []);
 
