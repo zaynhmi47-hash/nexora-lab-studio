@@ -65,3 +65,11 @@ decision state; it deliberately excludes current/requested birth dates, free-tex
 reasons, evidence, and credentials. The review record itself retains the
 reviewer, decision, note, and timestamp. The Control Plane dashboard provides the
 security-admin review queue and refreshes the audit timeline after a decision.
+
+A security-admin decision is a **manual review**, not identity-document verification.
+Approved corrections are marked `reviewed_correction`; the
+`birth_date_verified_at` field remains empty until a future trusted verification
+provider or documented evidence workflow actually verifies the date. If a
+correction changes the account age below 18, Day-Date Discovery visibility is
+automatically disabled. The review queue currently captures a reason and
+reviewer note only; it does not collect or validate identity documents.
