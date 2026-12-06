@@ -32,10 +32,21 @@ class IdentityBirthDateView(APIView):
 
     def get(self, request):
         user = request.user
-        pending = IdentityBirthDateCorrectionRequest.objects.filter(
-            user=user, status=IdentityBirthDateCorrectionRequest.Status.PENDING,
-            deleted_at__isnull=True,
-        ).first()
+        latest_correction = IdentityBirthDateCorrectionRequest.objects.filter(
+            user=user, deleted_at__isnull=True,
+        ).order_by("-created_at").first()
+        pending = (
+            latest_correction
+            if latest_correction and latest_correction.status == IdentityBirthDateCorrectionRequest.Status.PENDING
+            else None
+        )
+        correction_summary = {
+            "id": str(latest_correction.id),
+            "status": latest_correction.status,
+            "requested_birth_date": latest_correction.requested_birth_date.isoformat(),
+            "created_at": latest_correction.created_at.isoformat(),
+            "reviewed_at": latest_correction.reviewed_at.isoformat() if latest_correction.reviewed_at else None,
+        } if latest_correction else None
         return Response({
             "birth_date": user.birth_date.isoformat() if user.birth_date else None,
             "source": user.birth_date_source or None,
@@ -46,6 +57,7 @@ class IdentityBirthDateView(APIView):
                 "requested_birth_date": pending.requested_birth_date.isoformat(),
                 "created_at": pending.created_at.isoformat(),
             } if pending else None,
+            "latest_correction": correction_summary,
         })
 
     @transaction.atomic
