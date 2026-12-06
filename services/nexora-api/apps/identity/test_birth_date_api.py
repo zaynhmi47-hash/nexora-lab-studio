@@ -203,6 +203,10 @@ class IdentityBirthDateGovernanceTests(TestCase):
         correction.refresh_from_db()
         self.assertEqual(self.user.birth_date, date(1995, 1, 1))
         self.assertEqual(correction.status, IdentityBirthDateCorrectionRequest.Status.REJECTED)
+        owner_status = self.client.get("/api/v1/identity/birth-date/")
+        self.assertEqual(owner_status.status_code, 200)
+        self.assertEqual(owner_status.data["latest_correction"]["status"], "rejected")
+        self.assertIsNone(owner_status.data["pending_correction"])
 
     def test_day_date_onboarding_writes_birth_date_to_canonical_identity(self):
         new_user = NexoraUser.objects.create(
