@@ -523,7 +523,7 @@ class MeProfileView(APIView):
             user=identity_user,
             defaults={"display_name": getattr(identity_user, "display_name", "") or "Nexora User"},
         )
-        serializer = DatingProfileSerializer(profile, data=request.data, partial=True)
+        serializer = DatingProfileSerializer(profile, data=request.data, partial=True, context={"request": request})
         serializer.is_valid(raise_exception=True)
         submitted_birth_date = serializer.validated_data.get("birth_date")
         if submitted_birth_date:
