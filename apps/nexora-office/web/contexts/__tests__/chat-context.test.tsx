@@ -188,7 +188,9 @@ describe('contexts/chat-context', () => {
 
     const { result } = renderHook(() => useChat(), { wrapper });
 
-    await waitFor(() => expect(result.current.loading).toBe(false));
+    // `loading` starts false before the async initialization effect runs.
+    // Wait for the actual group data before selecting the first group.
+    await waitFor(() => expect(result.current.groups).toHaveLength(1));
 
     await act(async () => {
       result.current.setActiveGroup(result.current.groups[0]);
