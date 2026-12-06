@@ -39,6 +39,7 @@ class IdentityBirthDateGovernanceTests(TestCase):
         self.assertEqual(response.data["birth_date"], "1995-01-01")
         self.assertFalse(response.data["verified"])
         self.assertIsNone(response.data["pending_correction"])
+        self.assertIsNone(response.data["latest_correction"])
 
     def test_correction_request_requires_recent_reauthentication(self):
         self.provider.claims = {"auth_time": int((timezone.now() - timedelta(hours=1)).timestamp())}
