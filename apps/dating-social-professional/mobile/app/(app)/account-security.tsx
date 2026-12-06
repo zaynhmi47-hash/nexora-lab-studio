@@ -1,10 +1,9 @@
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 
 import { useDatingApi } from '@/src/api/provider';
-import { useDatingSession } from '@/src/auth/session';
 import { datingColors, datingRadii, datingSpacing } from '@/src/ui/tokens';
 
 const riskLabels: Record<string, string> = {
@@ -24,18 +23,9 @@ const eventLabels: Record<string, string> = {
 export default function AccountSecurityScreen() {
   const api = useDatingApi();
   const client = useQueryClient();
-  const session = useDatingSession();
   const devices = useQuery({ queryKey: ['identity', 'devices'], queryFn: () => api.getIdentityDevices() });
   const loginHistory = useQuery({ queryKey: ['identity', 'login-history'], queryFn: () => api.getIdentityLoginHistory(30) });
   const registerDevice = useMutation({ mutationFn: () => api.registerCurrentIdentityDevice(), onSuccess: async () => { await Promise.all([client.invalidateQueries({ queryKey: ['identity', 'devices'] }), client.invalidateQueries({ queryKey: ['identity', 'login-history'] })]); } });
-  const revokeSessions = useMutation({
-    mutationFn: () => api.revokeAllIdentitySessions(),
-    onSuccess: async () => {
-      await client.clear();
-      await session.setToken(null);
-      router.replace('/');
-    },
-  });
   const security = useQuery({
     queryKey: ['dating', 'account-security'],
     queryFn: () => api.getAccountSecurity(),
@@ -184,33 +174,7 @@ export default function AccountSecurityScreen() {
           <Text style={styles.footer}>
             Login history records verified provider sign-ins and registered-device activity. It does not use IP geolocation or infer a physical location. Device revocation currently revokes all Firebase sessions, not one isolated device.
           </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Sign out all devices"
-            disabled={revokeSessions.isPending}
-            onPress={() => Alert.alert(
-              'Sign out all devices?',
-              'This revokes all Firebase refresh-token sessions, including this device. You will need to sign in again.',
-              [
-                { text: 'Cancel', style: 'cancel' },
-                { text: 'Sign out all', style: 'destructive', onPress: () => revokeSessions.mutate() },
-              ],
-            )}
-            style={[styles.actionCard, styles.revokeCard]}
-          >
-            {revokeSessions.isPending
-              ? <ActivityIndicator color={datingColors.danger} />
-              : <Ionicons name="log-out-outline" size={20} color={datingColors.danger} />}
-            <View style={styles.actionCopy}>
-              <Text style={styles.revokeTitle}>Sign out all devices</Text>
-              <Text style={styles.mutedLeft}>Revoke every Firebase session, including this device.</Text>
-            </View>
-          </Pressable>
-          {revokeSessions.isError ? (
-            <Text accessibilityRole="alert" style={styles.errorText}>
-              {revokeSessions.error instanceof Error ? revokeSessions.error.message : 'Could not revoke sessions. You have not been signed out locally.'}
-            </Text>
-          ) : null}
+}
           <View style={styles.actions}>
             <Pressable accessibilityRole="button" onPress={() => router.push('/(app)/blocked-users' as never)} style={styles.actionCard}>
               <Ionicons name="ban-outline" size={20} color={datingColors.primary} />
@@ -260,9 +224,6 @@ const styles = StyleSheet.create({
   retryText: { color: datingColors.white, fontSize: 12, fontWeight: '800' },
   errorText: { color: datingColors.danger, fontSize: 12, lineHeight: 18 },
   footer: { color: datingColors.textSecondary, fontSize: 11, lineHeight: 17, marginTop: 6 },
-  errorText: { color: datingColors.danger, fontSize: 12, lineHeight: 18 },
-  revokeCard: { borderColor: datingColors.danger },
-  revokeTitle: { color: datingColors.danger, fontSize: 14, fontWeight: '800' },
   actions: { gap: 10, marginTop: 4 },
   actionCard: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderColor: datingColors.border, borderRadius: datingRadii.lg, padding: 15, backgroundColor: datingColors.surface },
   actionCopy: { flex: 1, gap: 4 },
