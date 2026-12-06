@@ -269,7 +269,7 @@ class ProfileMediaView(APIView):
                     width, height = image.size
                     image.verify()
                 upload.seek(0)
-            except (UnidentifiedImageError, OSError, ValueError):
+            except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
                 return Response({"detail": "The uploaded file is not a valid image."}, status=status.HTTP_400_BAD_REQUEST)
             if actual_format != expected_format:
                 return Response({"detail": "Image content does not match the declared file type."}, status=status.HTTP_400_BAD_REQUEST)
