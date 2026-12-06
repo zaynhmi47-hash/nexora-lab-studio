@@ -164,7 +164,7 @@ class DatingProfileSerializer(serializers.ModelSerializer):
     def get_age(self, obj):
         if not obj.birth_date:
             return None
-        today = date.today()
+        today = timezone.localdate()
         return today.year - obj.birth_date.year - ((today.month, today.day) < (obj.birth_date.month, obj.birth_date.day))
 
 
@@ -243,7 +243,7 @@ class DiscoveryView(APIView):
                     {str(value).strip() for value in (profile.interests or []) if str(value).strip() and str(value).strip().casefold() in actor_interests},
                     key=str.casefold,
                 )
-                item["compatibility_score"] = _compatibility_score(actor_profile, profile, date.today())
+                item["compatibility_score"] = _compatibility_score(actor_profile, profile, timezone.localdate())
                 item["distance_km"] = round(distance, 1) if distance is not None else None
                 item["shared_interests"] = shared_interests
             else:
@@ -262,7 +262,7 @@ class ProfileDetailView(APIView):
             id=profile_id,
             user__status=NexoraUser.Status.ACTIVE,
         ).first()
-        if not profile or (profile.user_id != request.user.id and (not profile.discovery_enabled or not _is_discovery_eligible(profile, date.today()))):
+        if not profile or (profile.user_id != request.user.id and (not profile.discovery_enabled or not _is_discovery_eligible(profile, timezone.localdate()))):
             return Response({"detail": "Profile not found."}, status=status.HTTP_404_NOT_FOUND)
         if profile.user_id == request.user.id:
             return Response(DatingProfileSerializer(profile).data)
@@ -313,7 +313,7 @@ class ProfileMediaView(APIView):
             id=profile_id,
             user__status=NexoraUser.Status.ACTIVE,
         ).first()
-        if not profile or (profile.user_id != request.user.id and (not profile.discovery_enabled or not _is_discovery_eligible(profile, date.today()))):
+        if not profile or (profile.user_id != request.user.id and (not profile.discovery_enabled or not _is_discovery_eligible(profile, timezone.localdate()))):
             return Response({"detail": "Profile not found."}, status=status.HTTP_404_NOT_FOUND)
         if profile.user_id != request.user.id and DatingBlock.objects.filter(
             Q(blocker=request.user, blocked=profile.user) | Q(blocker=profile.user, blocked=request.user)
@@ -579,7 +579,7 @@ class SwipeView(APIView):
                 discovery_enabled=True,
                 user__status=NexoraUser.Status.ACTIVE,
             )
-            if not _is_discovery_eligible(target, date.today()):
+            if not _is_discovery_eligible(target, timezone.localdate()):
                 raise DatingProfile.DoesNotExist
             swipe, match = DatingSwipeService.record(actor=request.user, target_profile=target, action=serializer.validated_data["action"])
         except ValueError as exc:
