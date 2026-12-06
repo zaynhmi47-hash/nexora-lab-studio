@@ -27,7 +27,7 @@ from apps.identity.models import NexoraUser
 from .models import DatingBlock, DatingConversation, DatingConversationPresence, DatingMatch, DatingMessage, DatingNotification, DatingNotificationPreference, DatingProfile, DatingProfileMedia, DatingPushToken, DatingSwipe
 from .models.safety import DatingReport
 from .conversation_service import DatingConversationService
-from .services import DatingSafetyService, DatingSwipeService, _compatibility_score, _distance_km, ranked_discovery_for
+from .services import DatingSafetyService, DatingSwipeService, _compatibility_score, _distance_km, _is_discovery_eligible, ranked_discovery_for
 
 
 logger = logging.getLogger(__name__)
@@ -185,7 +185,7 @@ class ProfileDetailView(APIView):
             id=profile_id,
             user__status=NexoraUser.Status.ACTIVE,
         ).first()
-        if not profile or (profile.user_id != request.user.id and not profile.discovery_enabled):
+        if not profile or (profile.user_id != request.user.id and (not profile.discovery_enabled or not _is_discovery_eligible(profile, date.today()))):
             return Response({"detail": "Profile not found."}, status=status.HTTP_404_NOT_FOUND)
         if profile.user_id == request.user.id:
             return Response(DatingProfileSerializer(profile).data)
@@ -236,7 +236,7 @@ class ProfileMediaView(APIView):
             id=profile_id,
             user__status=NexoraUser.Status.ACTIVE,
         ).first()
-        if not profile or (profile.user_id != request.user.id and not profile.discovery_enabled):
+        if not profile or (profile.user_id != request.user.id and (not profile.discovery_enabled or not _is_discovery_eligible(profile, date.today()))):
             return Response({"detail": "Profile not found."}, status=status.HTTP_404_NOT_FOUND)
         if profile.user_id != request.user.id and DatingBlock.objects.filter(
             Q(blocker=request.user, blocked=profile.user) | Q(blocker=profile.user, blocked=request.user)
@@ -485,6 +485,8 @@ class SwipeView(APIView):
                 discovery_enabled=True,
                 user__status=NexoraUser.Status.ACTIVE,
             )
+            if not _is_discovery_eligible(target, date.today()):
+                raise DatingProfile.DoesNotExist
             swipe, match = DatingSwipeService.record(actor=request.user, target_profile=target, action=serializer.validated_data["action"])
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
