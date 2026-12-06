@@ -77,6 +77,8 @@ describe('contexts/chat-context', () => {
   };
 
   beforeEach(() => {
+    (chatService.connect as Mock).mockReset().mockResolvedValue(true);
+    (chatService.on as Mock).mockClear();
     mockedUseAuth.mockReturnValue({ user: { id: 'u1' } });
     mockedUseNotifications.mockReturnValue({ notifications: [], loading: false });
 
