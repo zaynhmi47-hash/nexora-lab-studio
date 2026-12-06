@@ -9,7 +9,7 @@ from django.db.models import Q, Prefetch
 
 from apps.identity.models import NexoraUser
 
-from .models import DatingBlock, DatingConversation, DatingConversationPresence, DatingDevicePresence, DatingMatch, DatingProfile, DatingProfileMedia, DatingReport, DatingSafetyAuditEvent, DatingSwipe
+from .models import DatingBlock, DatingConversation, DatingConversationPresence, DatingDatePlan, DatingDatePlanReminder, DatingDevicePresence, DatingMatch, DatingProfile, DatingProfileMedia, DatingReport, DatingSafetyAuditEvent, DatingSwipe
 from .notifications.service import DatingNotificationService
 
 
@@ -38,8 +38,28 @@ def suspend_dating_access_for_user(*, user: NexoraUser) -> dict[str, int]:
     conversation_ids = list(
         DatingConversation.objects.filter(match__in=matches, active=True).values_list("id", flat=True)
     )
+    plan_ids = list(
+        DatingDatePlan.objects.filter(match__in=matches)
+        .exclude(status__in=[DatingDatePlan.Status.CANCELLED, DatingDatePlan.Status.COMPLETED])
+        .values_list("id", flat=True)
+    )
+    now = timezone.now()
+    if plan_ids:
+        DatingDatePlan.objects.filter(id__in=plan_ids).update(
+            status=DatingDatePlan.Status.CANCELLED,
+            cancelled_by=user,
+            cancelled_at=now,
+            updated_at=now,
+        )
+        DatingDatePlanReminder.objects.filter(
+            date_plan_id__in=plan_ids,
+            status__in=[
+                DatingDatePlanReminder.Status.PENDING,
+                DatingDatePlanReminder.Status.PROCESSING,
+                DatingDatePlanReminder.Status.FAILED,
+            ],
+        ).update(status=DatingDatePlanReminder.Status.CANCELLED, updated_at=now)
     if conversation_ids:
-        now = timezone.now()
         DatingConversation.objects.filter(id__in=conversation_ids).update(
             active=False, updated_at=now
         )
@@ -50,8 +70,12 @@ def suspend_dating_access_for_user(*, user: NexoraUser) -> dict[str, int]:
             conversation_id__in=conversation_ids, active=True
         ).update(active=False, last_seen_at=now, updated_at=now)
         _schedule_conversation_access_revocation(conversation_ids, participant_ids)
-    match_count = matches.update(active=False, updated_at=timezone.now())
-    return {"matches_deactivated": match_count, "conversations_deactivated": len(conversation_ids)}
+    match_count = matches.update(active=False, updated_at=now)
+    return {
+        "matches_deactivated": match_count,
+        "conversations_deactivated": len(conversation_ids),
+        "date_plans_cancelled": len(plan_ids),
+    }
 
 
 class DatingSafetyService:
