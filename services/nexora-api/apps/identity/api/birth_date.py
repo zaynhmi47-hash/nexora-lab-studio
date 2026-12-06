@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework import serializers, status
 from rest_framework.permissions import IsAuthenticated
@@ -78,7 +78,7 @@ class IdentityBirthDateView(APIView):
                 requested_birth_date=requested_date,
                 reason=serializer.validated_data["reason"],
             )
-        except Exception as exc:
+        except IntegrityError:
             if IdentityBirthDateCorrectionRequest.objects.filter(
                 user=user, status=IdentityBirthDateCorrectionRequest.Status.PENDING,
                 deleted_at__isnull=True,
@@ -87,7 +87,7 @@ class IdentityBirthDateView(APIView):
                     {"detail": "A birth-date correction request is already pending."},
                     status=status.HTTP_409_CONFLICT,
                 )
-            raise exc
+            raise
         return Response({
             "id": str(correction.id),
             "status": correction.status,
