@@ -112,3 +112,30 @@ class DatingDiscoveryEligibilityTests(TestCase):
 
         self.assertEqual(detail.status_code, 404)
         self.assertEqual(swipe.status_code, 404)
+
+    def test_api_cannot_enable_discovery_for_incomplete_profile(self):
+        client = APIClient()
+        client.force_authenticate(user=self.actor)
+        DatingProfileMedia.objects.filter(profile=self.actor_profile).delete()
+
+        response = client.patch(
+            "/api/v1/dating/profile/me/",
+            {"discovery_enabled": True},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("discovery_enabled", response.data)
+
+    def test_api_allows_discovery_after_profile_meets_minimum_requirements(self):
+        client = APIClient()
+        client.force_authenticate(user=self.actor)
+
+        response = client.patch(
+            "/api/v1/dating/profile/me/",
+            {"discovery_enabled": True},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data["discovery_enabled"])
