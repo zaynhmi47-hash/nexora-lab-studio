@@ -141,6 +141,9 @@ class IdentityBirthDateGovernanceTests(TestCase):
         )
         self.assertEqual(audit.actor_id, reviewer.id)
         self.assertEqual(audit.metadata["decision"], "approve")
+        owner_status = self.client.get("/api/v1/identity/birth-date/")
+        self.assertEqual(owner_status.data["latest_correction"]["status"], "approved")
+        self.assertIsNotNone(owner_status.data["latest_correction"]["reviewed_at"])
 
     def test_approved_correction_to_minor_disables_day_date_discovery(self):
         profile = DatingProfile.objects.create(
