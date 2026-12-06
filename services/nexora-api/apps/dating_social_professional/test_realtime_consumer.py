@@ -1,4 +1,5 @@
 import time
+from datetime import date
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -6,10 +7,15 @@ from uuid import uuid4
 from asgiref.sync import async_to_sync
 from django.test import SimpleTestCase, override_settings
 
-from apps.dating_social_professional.consumers import DatingConversationConsumer
+from apps.dating_social_professional.consumers import DatingConversationConsumer, _is_adult_birth_date
 
 
 class DatingRealtimeConsumerReliabilityTests(SimpleTestCase):
+    def test_realtime_requires_known_adult_birth_date(self):
+        self.assertTrue(_is_adult_birth_date(date(1995, 1, 1)))
+        self.assertFalse(_is_adult_birth_date(date(2010, 1, 1)))
+        self.assertFalse(_is_adult_birth_date(None))
+
     def build_consumer(self):
         consumer = DatingConversationConsumer()
         consumer.user = SimpleNamespace(id=uuid4())
