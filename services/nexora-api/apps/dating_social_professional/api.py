@@ -88,12 +88,13 @@ class DatingProfileSerializer(serializers.ModelSerializer):
                 "birth_date": "Birth date cannot be changed from Day-Date. Submit a correction request through the Nexora Identity section of your profile."
             })
         if birth_date:
-            today = date.today()
+            today = timezone.localdate()
             age = today.year - birth_date.year - ((today.month, today.day) < (birth_date.month, birth_date.day))
-            if age < 18:
-                raise serializers.ValidationError({"birth_date": "Dating profiles require an age of at least 18."})
             if birth_date > today:
                 raise serializers.ValidationError({"birth_date": "Birth date cannot be in the future."})
+            if age < 18:
+                # Preserve the accurate canonical date, but never make a minor discoverable.
+                attrs["discovery_enabled"] = False
 
         minimum = attrs.get("preferred_min_age", getattr(self.instance, "preferred_min_age", 18))
         maximum = attrs.get("preferred_max_age", getattr(self.instance, "preferred_max_age", 99))
