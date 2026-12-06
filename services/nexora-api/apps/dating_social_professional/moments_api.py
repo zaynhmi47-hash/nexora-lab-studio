@@ -1,7 +1,10 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from uuid import UUID
 import logging
 from uuid import uuid4
 
+from django.core import signing
+from django.core.signing import BadSignature
 from django.db import transaction
 from django.db.models import Count, Exists, OuterRef, Q
 from django.utils import timezone
@@ -125,34 +128,82 @@ class DatingMomentView(APIView):
             raise serializers.ValidationError({"file": "The uploaded file does not match its declared media format."})
         return media_type, extension, content_type
 
+    cursor_salt = "dating.moments.feed.cursor"
+    cursor_max_age_seconds = 60 * 60 * 24 * 30
+
     def get(self, request):
         try:
             limit = min(30, max(1, int(request.query_params.get("limit", "20"))))
         except (TypeError, ValueError):
             return Response({"detail": "limit must be an integer."}, status=status.HTTP_400_BAD_REQUEST)
 
+        cursor_value = request.query_params.get("cursor")
+        cursor_created_at = None
+        cursor_id = None
+        if cursor_value:
+            try:
+                payload = signing.loads(
+                    cursor_value,
+                    salt=self.cursor_salt,
+                    max_age=self.cursor_max_age_seconds,
+                )
+                cursor_created_at = datetime.fromisoformat(payload["created_at"])
+                cursor_id = UUID(payload["id"])
+                if timezone.is_naive(cursor_created_at):
+                    raise ValueError("Cursor timestamp must include a timezone.")
+            except (BadSignature, KeyError, TypeError, ValueError, OverflowError):
+                return Response(
+                    {"detail": "The feed cursor is invalid or expired. Refresh the feed and try again."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
         blocked = DatingBlock.objects.filter(Q(blocker=request.user) | Q(blocked=request.user))
         blocked_ids = blocked.values_list("blocker_id", flat=True)
         blocked_targets = blocked.values_list("blocked_id", flat=True)
-        queryset = DatingMoment.objects.select_related("author", "author__dating_profile").annotate(
+        public_visibility = (
+            Q(
+                visibility=DatingMoment.Visibility.PUBLIC,
+                moderation_status=DatingMoment.ModerationStatus.APPROVED,
+                author__status=NexoraUser.Status.ACTIVE,
+                author__dating_profile__discovery_enabled=True,
+            )
+            & ~Q(author_id__in=blocked_ids)
+            & ~Q(author_id__in=blocked_targets)
+        )
+        queryset = DatingMoment.objects.select_related(
+            "author", "author__dating_profile"
+        ).annotate(
             like_count=Count("reactions", filter=Q(reactions__deleted_at__isnull=True), distinct=True),
             comment_count=Count("comments", filter=Q(comments__deleted_at__isnull=True), distinct=True),
-            is_liked_by_me=Exists(DatingMomentReaction.objects.filter(moment_id=OuterRef("pk"), user=request.user, deleted_at__isnull=True)),
+            is_liked_by_me=Exists(
+                DatingMomentReaction.objects.filter(
+                    moment_id=OuterRef("pk"), user=request.user, deleted_at__isnull=True
+                )
+            ),
         ).filter(
-            visibility=DatingMoment.Visibility.PUBLIC,
-            moderation_status=DatingMoment.ModerationStatus.APPROVED,
-            author__status=NexoraUser.Status.ACTIVE,
-            author__dating_profile__discovery_enabled=True,
-        ).exclude(author_id__in=blocked_ids).exclude(author_id__in=blocked_targets)
-        own_items = DatingMoment.objects.select_related("author", "author__dating_profile").annotate(
-            like_count=Count("reactions", filter=Q(reactions__deleted_at__isnull=True), distinct=True),
-            comment_count=Count("comments", filter=Q(comments__deleted_at__isnull=True), distinct=True),
-            is_liked_by_me=Exists(DatingMomentReaction.objects.filter(moment_id=OuterRef("pk"), user=request.user, deleted_at__isnull=True)),
-        ).filter(author=request.user)
-        public_items = list(queryset.exclude(author=request.user).order_by("-created_at")[:limit])
-        own_items = list(own_items.order_by("-created_at")[:limit])
-        merged = sorted(public_items + own_items, key=lambda item: item.created_at, reverse=True)[:limit]
-        return Response({"items": [self.serialize(item, own=item.author_id == request.user.id) for item in merged]})
+            Q(author=request.user) | public_visibility,
+            deleted_at__isnull=True,
+        )
+        if cursor_created_at is not None and cursor_id is not None:
+            queryset = queryset.filter(
+                Q(created_at__lt=cursor_created_at)
+                | Q(created_at=cursor_created_at, id__lt=cursor_id)
+            )
+
+        rows = list(queryset.order_by("-created_at", "-id")[: limit + 1])
+        has_more = len(rows) > limit
+        page = rows[:limit]
+        next_cursor = None
+        if has_more and page:
+            last = page[-1]
+            next_cursor = signing.dumps(
+                {"created_at": last.created_at.isoformat(), "id": str(last.id)},
+                salt=self.cursor_salt,
+            )
+        return Response({
+            "items": [self.serialize(item, own=item.author_id == request.user.id) for item in page],
+            "next_cursor": next_cursor,
+        })
 
     def post(self, request):
         profile = DatingProfile.objects.filter(user=request.user).first()

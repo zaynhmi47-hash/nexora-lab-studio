@@ -413,3 +413,37 @@ The schema retains the nullable message key and its conditional uniqueness const
 Regression tests cover duplicate retries, mismatched retry content, legacy clients, one-active-conversation enforcement, fresh conversation IDs after rematch, and retry-key isolation between conversation cycles.
 
 The rematch/idempotency integration retains the existing inbox and history regression suite: active-only inbox results, counterpart account identity, blocked-relationship exclusion, unread-count clearing after read receipts, and stable cursor pagination when messages share a timestamp. These checks are kept alongside the new cycle-isolation and retry-key tests so the integration does not reduce coverage from earlier chat stages.
+
+
+### Integrated Rematch-safe realtime messaging
+
+- Rematch creates a new active conversation cycle; old conversations and their message histories remain isolated and inactive.
+- Mobile drafts and pending sends are stored per conversation ID. A pending payload from an old cycle is never redirected to a new conversation.
+- Client message IDs are stable across retries and are deduplicated by the backend per conversation and sender.
+- Native mobile chat uses authenticated WebSocket events for new messages, receipts, typing, and presence. REST remains authoritative; polling is retained as fallback.
+- Firebase sessions are revalidated during long-lived sockets. Block/unmatch revokes socket access, while the UI stops reconnecting after access or identity revocation.
+- Production realtime is feature-gated and requires ASGI + shared Redis. Presence cleanup requires a scheduled management command; it is not automatically scheduled.
+
+
+### Realtime regression coverage
+
+Backend regression tests now cover multi-runtime presence, stale heartbeat expiry, transaction-committed message/read-receipt fan-out, safety-triggered socket revocation, and authorization checks before event delivery. Realtime remains best-effort; HTTP APIs and polling are retained as the durable fallback.
+
+
+## Moments feed cursor pagination
+
+The authenticated feed combines approved public Moments with the current user's own
+Moments (including private and moderation-pending/rejected items). Public visibility
+continues to enforce active-account, discovery-enabled, and block exclusions. Feed
+pages use a signed 30-day cursor over descending (created_at, id) ordering; the UUID
+is the deterministic tie-breaker when multiple Moments share a timestamp. The API
+returns limit+1 rows to determine whether another page exists and rejects malformed
+or expired cursors with HTTP 400. Regression tests cover equal-timestamp page
+boundaries, duplicate-free traversal, cursor tampering, and private owner visibility.
+The mobile screen uses TanStack infinite queries with 20 items per page, a retryable
+load-more control, and cache-wide optimistic like/unlike reconciliation.
+
+
+## Central Nexora identity security
+
+The Day-Date Account Security screen also consumes the shared Nexora Identity device and login-history APIs. The mobile API client sends a stable opaque device identifier only in the explicit authenticated device-registration request; native clients persist it in SecureStore, while web uses a runtime-scoped identifier. The raw identifier is not exposed by the API and the identity service stores only a salted HMAC fingerprint. Members can explicitly register the current device and review registered devices and recent verified sign-in/device events. Session revocation is not exposed in the mobile UI yet because the product still needs a complete Firebase reauthentication/sign-in recovery flow; the underlying Firebase revocation endpoint is account-wide and affects every device, not one isolated device. Login history does not use IP geolocation or infer physical location.

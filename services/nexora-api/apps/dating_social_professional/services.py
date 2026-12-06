@@ -1,4 +1,7 @@
-from datetime import date
+from datetime import date, timedelta
+from django.utils import timezone
+from asgiref.sync import async_to_sync
+from channels.layers import get_channel_layer
 from math import asin, cos, radians, sin, sqrt
 
 from django.db import IntegrityError, transaction
@@ -6,8 +9,22 @@ from django.db.models import Q, Prefetch
 
 from apps.identity.models import NexoraUser
 
-from .models import DatingBlock, DatingConversation, DatingConversationPresence, DatingMatch, DatingProfile, DatingProfileMedia, DatingReport, DatingSafetyAuditEvent, DatingSwipe
+from .models import DatingBlock, DatingConversation, DatingConversationPresence, DatingDevicePresence, DatingMatch, DatingProfile, DatingProfileMedia, DatingReport, DatingSafetyAuditEvent, DatingSwipe
 from .notifications.service import DatingNotificationService
+
+
+
+def _schedule_conversation_access_revocation(conversation_ids, user_ids):
+    """Close realtime access after the safety transaction commits."""
+    channel_layer = get_channel_layer()
+    if not channel_layer:
+        return
+    for conversation_id in conversation_ids:
+        group_name = f"dating_conversation_{str(conversation_id).replace('-', '')}"
+        payload = {"type": "access.revoked", "user_ids": [str(value) for value in user_ids]}
+        transaction.on_commit(
+            lambda group=group_name, event=payload: async_to_sync(channel_layer.group_send)(group, event)
+        )
 
 
 class DatingSafetyService:
@@ -34,6 +51,8 @@ class DatingSafetyService:
         conversations = DatingConversation.objects.filter(match_id__in=match_ids)
         conversation_ids = list(conversations.values_list("id", flat=True))
         conversations.update(active=False)
+        _schedule_conversation_access_revocation(conversation_ids, [actor.id, target.id])
+        DatingDevicePresence.objects.filter(conversation__in=conversations, active=True).update(active=False, last_seen_at=timezone.now(), updated_at=timezone.now())
         DatingConversationPresence.objects.filter(conversation__in=conversations, active=True).update(active=False)
         if created:
             DatingSafetyAuditEvent.objects.create(
@@ -87,6 +106,8 @@ class DatingSafetyService:
         match.active = False
         match.save(update_fields=["active", "updated_at"])
         conversations.update(active=False)
+        _schedule_conversation_access_revocation(conversation_ids, [match.user_a_id, match.user_b_id])
+        DatingDevicePresence.objects.filter(conversation__in=conversations, active=True).update(active=False, last_seen_at=timezone.now(), updated_at=timezone.now())
         DatingConversationPresence.objects.filter(conversation__in=conversations, active=True).update(active=False)
         if was_active:
             counterpart_id = match.user_b_id if actor.id == match.user_a_id else match.user_a_id
@@ -102,6 +123,30 @@ class DatingSafetyService:
                 },
             )
         return match
+
+
+
+class DatingPresenceLifecycleService:
+    """Expire stale runtime-scoped sessions and reconcile aggregate presence."""
+
+    @staticmethod
+    def expire_stale_sessions(*, now=None, ttl_seconds: int = 55) -> int:
+        now = now or timezone.now()
+        cutoff = now - timedelta(seconds=ttl_seconds)
+        stale = DatingDevicePresence.objects.filter(active=True).filter(
+            Q(last_seen_at__lt=cutoff) | Q(last_seen_at__isnull=True)
+        )
+        affected = list(stale.values_list("user_id", "conversation_id").distinct())
+        updated = stale.update(active=False, updated_at=now)
+        for user_id, conversation_id in affected:
+            still_online = DatingDevicePresence.objects.filter(
+                user_id=user_id, conversation_id=conversation_id, active=True,
+                last_seen_at__gte=cutoff,
+            ).exists()
+            DatingConversationPresence.objects.filter(
+                user_id=user_id, conversation_id=conversation_id
+            ).update(active=still_online, last_seen_at=now, updated_at=now)
+        return updated
 
 
 class DatingSwipeService:

@@ -1,5 +1,7 @@
 import { createContext, useContext, useMemo, type PropsWithChildren } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
 
 import { useDatingSession } from '@/src/auth/session';
 
@@ -39,11 +41,37 @@ export type DatingMomentComment = { id: string; author: { id: string; display_na
 export type DiscoveryProfile = { id: string; displayName: string; age: number | null; birthDate: string | null; bio: string; photoUrl: string | null; relationshipIntent: string; interests: string[]; education: string; occupation: string; locationCity: string; locationCountry: string; maxDistanceKm: number; profileCompletion: number; compatibilityScore: number; distanceKm: number | null; sharedInterests: string[] };
 export type DatingProfile = DiscoveryProfile & { discoveryEnabled: boolean; preferredMinAge: number; preferredMaxAge: number };
 export type Match = { id: string; userA: string; userB: string; matchedAt: string; counterpart: DiscoveryProfile | null; conversationId: string | null; lastMessage: { body: string; createdAt: string; senderId: string } | null; unreadCount: number };
+const DEVICE_PRESENCE_ID = `mobile-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+const IDENTITY_DEVICE_KEY = 'nexora.identity.device-id';
+let identityDeviceIdPromise: Promise<string> | null = null;
+
+async function getIdentityDeviceId(): Promise<string> {
+  if (!identityDeviceIdPromise) {
+    identityDeviceIdPromise = (async () => {
+      const generated = () => Array.from({ length: 4 }, () => Math.random().toString(36).slice(2, 12)).join('').slice(0, 32);
+      if (Platform.OS === 'web') return generated();
+      try {
+        const existing = await SecureStore.getItemAsync(IDENTITY_DEVICE_KEY);
+        if (existing && existing.length >= 16) return existing;
+        const next = generated();
+        await SecureStore.setItemAsync(IDENTITY_DEVICE_KEY, next);
+        return next;
+      } catch {
+        // Device metadata is optional; storage failure must not block normal API access.
+        return generated();
+      }
+    })();
+  }
+  return identityDeviceIdPromise;
+}
+
 export type DatingMessage = { id: string; senderId: string; body: string; createdAt: string; readAt: string | null };
 export type DatingNotification = { id: string; type: string; title: string; body: string; data: Record<string, unknown>; createdAt: string; readAt: string | null };
 export type DatingProfileMedia = { id: string; url: string; mediaType: 'image'; sortOrder: number; isPrimary: boolean };
 export type DatingNotificationPreferences = { push_enabled: boolean; match_push_enabled: boolean; message_push_enabled: boolean; safety_push_enabled: boolean; date_plan_push_enabled: boolean };
 export type DatingAccountSecurity = { account_status: string; risk_level: 'low' | 'medium' | 'high' | 'critical'; risk_profile_updated_at: string | null; security_events: Array<{ type: string; created_at: string }> };
+export type NexoraIdentityDevice = { id: string; display_name: string; platform: string; first_seen_at: string; last_seen_at: string; trusted_at: string | null; revoked_at: string | null; is_currently_revoked: boolean };
+export type NexoraLoginEvent = { event_type: string; occurred_at: string; device: { display_name: string; platform: string } | null };
 export type DatingSafetyReport = { id: string; reason: string; status: 'open' | 'investigating' | 'action_taken' | 'dismissed'; created_at: string; reviewed_at: string | null };
 export type DatingBlockedUser = { user_id: string; display_name: string; photo_url: string; blocked_at: string };
 export type DatingMomentAppeal = { id: string; moment_id: string; message: string; status: 'open' | 'accepted' | 'rejected'; reviewer_note: string; created_at: string; reviewed_at: string | null };
@@ -124,7 +152,7 @@ class DatingApi {
 
     return response.json() as Promise<T>;
   }
-  getMoments() { return this.request<{ items: DatingMoment[] }>('/api/v1/dating/moments/'); }
+  getMoments(options: { cursor?: string; limit?: number } = {}) { const query = new URLSearchParams(); if (options.cursor) query.set('cursor', options.cursor); if (options.limit) query.set('limit', String(options.limit)); const suffix = query.toString(); return this.request<{ items: DatingMoment[]; next_cursor: string | null }>(`/api/v1/dating/moments/${suffix ? `?${suffix}` : ''}`); }
   createMoment(payload: { caption: string; media_url?: string; visibility: 'public' | 'private'; file?: { uri: string; name: string; type: string } }) { if (payload.file) { const form = new FormData(); form.append('caption', payload.caption); form.append('visibility', payload.visibility); form.append('file', payload.file as unknown as Blob); return this.request<DatingMoment>('/api/v1/dating/moments/', { method: 'POST', body: form }); } return this.request<DatingMoment>('/api/v1/dating/moments/', { method: 'POST', body: JSON.stringify({ caption: payload.caption, media_url: payload.media_url, visibility: payload.visibility }) }); }
   deleteMoment(momentId: string) { return this.request<{ status: 'deleted'; media_cleanup_queued: boolean }>('/api/v1/dating/moments/?moment_id=' + encodeURIComponent(momentId), { method: 'DELETE' }); }
   likeMoment(momentId: string) { return this.request<{ status: 'liked'; reaction_id: string }>('/api/v1/dating/moments/' + momentId + '/reactions/', { method: 'POST' }); }
@@ -171,12 +199,24 @@ class DatingApi {
   getBlockedUsers() { return this.request<{ items: DatingBlockedUser[] }>('/api/v1/dating/blocks/'); }
   unblockUser(userId: string) { return this.request<{ status: 'unblocked' }>('/api/v1/dating/blocks/?target_user_id=' + encodeURIComponent(userId), { method: 'DELETE' }); }
   getAccountSecurity() { return this.request<DatingAccountSecurity>('/api/v1/dating/account/security/'); }
+  getIdentityDevices() { return this.request<{ items: NexoraIdentityDevice[] }>('/api/v1/identity/devices/'); }
+  getIdentityLoginHistory(limit = 30) { return this.request<{ items: NexoraLoginEvent[] }>('/api/v1/identity/login-history/?limit=' + limit); }
+  registerCurrentIdentityDevice() {
+    return getIdentityDeviceId().then((device_id) => this.request<{ data: NexoraIdentityDevice }>('/api/v1/identity/devices/', {
+      method: 'POST',
+      body: JSON.stringify({
+        device_id,
+        display_name: (Platform.OS === 'ios' ? 'iOS' : Platform.OS === 'android' ? 'Android' : 'Web') + ' device',
+        platform: ['ios', 'android', 'web'].includes(Platform.OS) ? Platform.OS : 'other',
+      }),
+    }));
+  }
   getNotifications() { return this.request<{ items: DatingNotification[]; unreadCount: number }>('/api/v1/dating/notifications/'); }
   markNotificationsRead(notificationId?: string) { return this.request<{ status: 'read'; id?: string; updated?: number }>('/api/v1/dating/notifications/', { method: 'POST', body: JSON.stringify(notificationId ? { notification_id: notificationId } : {}) }); }
   getNotificationPreferences() { return this.request<DatingNotificationPreferences>('/api/v1/dating/notification-preferences/'); }
   updateNotificationPreferences(payload: Partial<DatingNotificationPreferences>) { return this.request<DatingNotificationPreferences>('/api/v1/dating/notification-preferences/', { method: 'PATCH', body: JSON.stringify(payload) }); }
-  setConversationPresence(conversationId: string) { return this.request<{ status: 'active' }>(`/api/v1/dating/conversations/${conversationId}/presence/`, { method: 'POST' }); }
-  clearConversationPresence(conversationId: string) { return this.request<{ status: 'inactive' }>(`/api/v1/dating/conversations/${conversationId}/presence/`, { method: 'DELETE' }); }
+  setConversationPresence(conversationId: string) { return this.request<{ status: 'active'; device_id: string }>(`/api/v1/dating/conversations/${conversationId}/presence/`, { method: 'POST', body: JSON.stringify({ device_id: DEVICE_PRESENCE_ID }) }); }
+  clearConversationPresence(conversationId: string) { return this.request<{ status: 'active' | 'inactive' }>(`/api/v1/dating/conversations/${conversationId}/presence/`, { method: 'DELETE', body: JSON.stringify({ device_id: DEVICE_PRESENCE_ID }) }); }
   registerPushToken(token: string, platform: string) { return this.request<{ id: string; status: 'registered' }>('/api/v1/dating/push-tokens/', { method: 'POST', body: JSON.stringify({ token, platform }) }); }
   unregisterPushToken(token: string) { return this.request<{ status: 'unregistered' }>('/api/v1/dating/push-tokens/', { method: 'DELETE', body: JSON.stringify({ token }) }); }
   getDatePlans() { return this.request<{ items: DatingDatePlan[] }>('/api/v1/dating/date-plans/'); }

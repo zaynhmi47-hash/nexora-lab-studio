@@ -18,6 +18,8 @@ env = environ.Env(
     CONTROL_PLANE_AUDIT_RETENTION_DAYS=(int, 0),
     DATING_MOMENT_MODERATOR_USER_IDS=(list, []),
     DATING_MOMENT_MODERATION_PROVIDER=(str, ""),
+    DATING_REALTIME_ENABLED=(bool, False),
+    REDIS_URL=(str, ""),
     SECURE_SSL_REDIRECT=(bool, False),
     SECURE_HSTS_SECONDS=(int, 0),
     SECURE_HSTS_INCLUDE_SUBDOMAINS=(bool, False),
@@ -36,7 +38,7 @@ if not DEBUG and not ALLOWED_HOSTS:
 INSTALLED_APPS = [
     "corsheaders",
     "django.contrib.admin", "django.contrib.auth", "django.contrib.contenttypes", "django.contrib.sessions", "django.contrib.messages", "django.contrib.staticfiles",
-    "rest_framework", "apps.core", "apps.control_plane", "apps.identity", "apps.organizations", "apps.access", "apps.products", "apps.capabilities", "apps.learning", "apps.gamification", "apps.quran", "apps.dhikr", "apps.umrah", "apps.profile", "apps.knowledge", "apps.tajwid", "apps.arabic", "apps.fasting", "apps.dua", "apps.calendar", "apps.zakat", "apps.prayer", "apps.qibla", "apps.reminders", "apps.places", "apps.ramadan", "apps.finance", "apps.dating_social_professional", "apps.nexverse", "apps.health",
+    "channels", "rest_framework", "apps.core", "apps.control_plane", "apps.identity", "apps.organizations", "apps.access", "apps.products", "apps.capabilities", "apps.learning", "apps.gamification", "apps.quran", "apps.dhikr", "apps.umrah", "apps.profile", "apps.knowledge", "apps.tajwid", "apps.arabic", "apps.fasting", "apps.dua", "apps.calendar", "apps.zakat", "apps.prayer", "apps.qibla", "apps.reminders", "apps.places", "apps.ramadan", "apps.finance", "apps.dating_social_professional", "apps.nexverse", "apps.health",
 ]
 
 MIDDLEWARE = [
@@ -52,6 +54,12 @@ ROOT_URLCONF = "config.urls"
 TEMPLATES = [{"BACKEND": "django.template.backends.django.DjangoTemplates", "DIRS": [], "APP_DIRS": True, "OPTIONS": {"context_processors": ["django.template.context_processors.request", "django.contrib.auth.context_processors.auth", "django.contrib.messages.context_processors.messages"]}}]
 WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
+DATING_REALTIME_ENABLED = env("DATING_REALTIME_ENABLED")
+REDIS_URL = env("REDIS_URL")
+if REDIS_URL:
+    CHANNEL_LAYERS = {"default": {"BACKEND": "channels_redis.core.RedisChannelLayer", "CONFIG": {"hosts": [REDIS_URL]}}}
+else:
+    CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
 
 DATABASES = {"default": {**env.db("DATABASE_URL"), "CONN_MAX_AGE": env("DATABASE_CONN_MAX_AGE"), "CONN_HEALTH_CHECKS": env("DATABASE_CONN_HEALTH_CHECKS")}}
 CSRF_TRUSTED_ORIGINS = env("CSRF_TRUSTED_ORIGINS")
