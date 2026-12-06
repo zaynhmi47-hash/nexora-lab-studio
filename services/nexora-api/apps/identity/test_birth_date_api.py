@@ -6,7 +6,13 @@ from rest_framework.test import APIClient
 
 from apps.control_plane.audit import ControlPlaneAuditEvent, ControlPlaneAuditEventType
 from apps.control_plane.models import ControlPlanePrincipal, ControlPlaneRole
-from apps.dating_social_professional.models import DatingProfile
+from apps.dating_social_professional.models import (
+    DatingConversation,
+    DatingConversationPresence,
+    DatingDevicePresence,
+    DatingMatch,
+    DatingProfile,
+)
 from apps.identity.models import (
     IdentityBirthDateCorrectionRequest,
     IdentityProviderAccount,
@@ -143,6 +149,20 @@ class IdentityBirthDateGovernanceTests(TestCase):
             birth_date=self.user.birth_date,
             discovery_enabled=True,
         )
+        counterpart = NexoraUser.objects.create(
+            email="dating-counterpart@example.test",
+            status=NexoraUser.Status.ACTIVE,
+            birth_date=date(1990, 1, 1),
+        )
+        match = DatingMatch.objects.create(user_a=self.user, user_b=counterpart)
+        conversation = DatingConversation.objects.create(match=match)
+        DatingConversationPresence.objects.create(
+            user=self.user, conversation=conversation, active=True, last_seen_at=timezone.now()
+        )
+        device_presence = DatingDevicePresence.objects.create(
+            user=self.user, conversation=conversation, device_id="runtime-minor-test",
+            active=True, last_seen_at=timezone.now(),
+        )
         correction = IdentityBirthDateCorrectionRequest.objects.create(
             user=self.user,
             previous_birth_date=self.user.birth_date,
@@ -170,8 +190,14 @@ class IdentityBirthDateGovernanceTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         profile.refresh_from_db()
+        match.refresh_from_db()
+        conversation.refresh_from_db()
+        device_presence.refresh_from_db()
         self.assertEqual(profile.birth_date, correction.requested_birth_date)
         self.assertFalse(profile.discovery_enabled)
+        self.assertFalse(match.active)
+        self.assertFalse(conversation.active)
+        self.assertFalse(device_presence.active)
 
     def test_rejected_correction_does_not_change_birth_date(self):
         correction = IdentityBirthDateCorrectionRequest.objects.create(
