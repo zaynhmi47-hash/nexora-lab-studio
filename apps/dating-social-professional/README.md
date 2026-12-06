@@ -511,3 +511,36 @@ people's age ranges must accept the other person) and coordinate-based radius
 filtering when both profiles already have coordinates. The implementation
 continues to avoid requesting device location; coordinates are optional profile
 data and city fallback remains coarse-grained.
+
+
+### Primary photo consistency across Discovery, Matches and Chats
+
+The profile serializer now resolves photo_url from the active primary gallery
+item before falling back to the legacy profile URL. For managed object-storage
+media, it uses the same short-lived access-reference mechanism as the profile
+media endpoint. Discovery continues to load the full ordered gallery from the
+media endpoint, while Matches, Chats and conversation details can use the
+resolved primary avatar from the shared profile payload.
+
+Profile and media mutations invalidate the Matches and conversation-inbox
+queries as well as Profile and Discovery, so a primary-photo change is reflected
+across the app without waiting for a later periodic refresh.
+
+### Birth-date integrity and Identity dependency
+
+Day-Date accepts the initial birth date during profile onboarding, but an
+already populated birth date cannot be changed through the dating profile API.
+A change requires a verified correction workflow; the mobile profile editor
+does not expose a free-form birth-date field.
+
+The current Nexora Identity user model and API do not yet expose a canonical
+birth date, verification state, or birth-date correction endpoint. Therefore
+this PR does not claim that the correction flow is already integrated. The
+remaining platform task is to establish the canonical Identity attribute,
+verification/review process, audit history, and a narrowly scoped correction
+API before Day-Date can consume it. Existing adult-age checks continue to
+enforce Discovery eligibility in the meantime.
+
+Regression coverage verifies that the profile API rejects a changed birth date
+while allowing the existing value to be submitted unchanged, and that profile
+serialization returns the selected primary gallery photo.
