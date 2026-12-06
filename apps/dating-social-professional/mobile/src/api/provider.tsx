@@ -211,12 +211,6 @@ class DatingApi {
       }),
     }));
   }
-  revokeAllIdentitySessions() {
-    return this.request<{ status: 'revoked'; scope: 'all_firebase_sessions'; message: string }>(
-      '/api/v1/identity/sessions/revoke-all/',
-      { method: 'POST', body: JSON.stringify({}) },
-    );
-  }
   getNotifications() { return this.request<{ items: DatingNotification[]; unreadCount: number }>('/api/v1/dating/notifications/'); }
   markNotificationsRead(notificationId?: string) { return this.request<{ status: 'read'; id?: string; updated?: number }>('/api/v1/dating/notifications/', { method: 'POST', body: JSON.stringify(notificationId ? { notification_id: notificationId } : {}) }); }
   getNotificationPreferences() { return this.request<DatingNotificationPreferences>('/api/v1/dating/notification-preferences/'); }
