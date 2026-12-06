@@ -122,6 +122,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     const [groupOnline, setGroupOnline] = useState<Record<string, string[]>>({});
     const [isPanelOpen, setIsPanelOpen] = useState(false);
     const groupsRef = useRef<ChatGroup[]>([]);
+    const initializePromiseRef = useRef<Promise<boolean> | null>(null);
 
     const openPanel = (group?: ChatGroup) => {
         if (group) setActiveGroup(group);
@@ -191,28 +192,38 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         }
     }, []);
 
-    const initializeChat = useCallback(async () => {
-        if (!user) return;
-        try {
-            setLoading(true);
-            const connected = await chatService.connect(user.id);
-            setIsConnected(Boolean(connected));
-            if (!connected) {
-                return;
-            }
+    const initializeChat = useCallback((): Promise<boolean> => {
+        if (!user) return Promise.resolve(false);
+        if (initializePromiseRef.current) return initializePromiseRef.current;
 
-            if (!listenersReadyRef.current) {
-                setupEventListeners();
-                listenersReadyRef.current = true;
-            }
+        const task = (async () => {
+            try {
+                setLoading(true);
+                const connected = await chatService.connect(user.id);
+                setIsConnected(Boolean(connected));
+                if (!connected) return false;
 
-            await refreshGroups();
-        } catch (e) {
-            console.error('Failed to initialize chat:', e);
-            toast.error('Nu s-a putut conecta la chat');
-        } finally {
-            setLoading(false);
-        }
+                if (!listenersReadyRef.current) {
+                    setupEventListeners();
+                    listenersReadyRef.current = true;
+                }
+
+                await refreshGroups();
+                return true;
+            } catch (e) {
+                console.error('Failed to initialize chat:', e);
+                toast.error('Nu s-a putut conectar la chat');
+                return false;
+            } finally {
+                setLoading(false);
+            }
+        })();
+
+        initializePromiseRef.current = task;
+        void task.finally(() => {
+            if (initializePromiseRef.current === task) initializePromiseRef.current = null;
+        });
+        return task;
     }, [user, refreshGroups]);
 
     useEffect(() => {
@@ -488,15 +499,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         }
     }, []);
 
-    const connect = async (): Promise<boolean> => {
-        if (!user) return false;
-        try {
-            return await chatService.connect(user.id);
-        } catch (e) {
-            console.error('Failed to connect to chat:', e);
-            return false;
-        }
-    };
+    const connect = async (): Promise<boolean> => initializeChat();
 
     const disconnect = () => {
         chatService.disconnect();
