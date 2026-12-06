@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -14,7 +14,7 @@ export default function ProfileScreen() {
   const client = useQueryClient();
   const profile = useQuery({ queryKey: ['dating', 'profile'], queryFn: () => api.getMyProfile() });
   const data = profile.data;
-  const identityBirthDate = useQuery({ queryKey: ['identity', 'birth-date'], queryFn: () => api.getIdentityBirthDate() });
+  const identityBirthDate = useQuery({ queryKey: ['identity', 'birth-date'], queryFn: () => api.getIdentityBirthDate(), refetchInterval: (query) => query.state.data?.pending_correction ? 30_000 : false });
   const media = useQuery({ queryKey: ['dating', 'profile-media', data?.id], queryFn: () => api.getProfileMedia(data!.id), enabled: !!data?.id });
   const [mediaUrl, setMediaUrl] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -40,6 +40,19 @@ export default function ProfileScreen() {
     await client.invalidateQueries({ queryKey: ['dating', 'matches'] });
     await client.invalidateQueries({ queryKey: ['dating', 'conversation-inbox'] });
   };
+  const lastIdentityBirthDateSync = useRef<string | null>(null);
+  useEffect(() => {
+    const canonicalBirthDate = identityBirthDate.data?.birth_date;
+    if (!data || !canonicalBirthDate || data.birthDate === canonicalBirthDate) {
+      if (canonicalBirthDate && data?.birthDate === canonicalBirthDate) {
+        lastIdentityBirthDateSync.current = canonicalBirthDate;
+      }
+      return;
+    }
+    if (lastIdentityBirthDateSync.current === canonicalBirthDate) return;
+    lastIdentityBirthDateSync.current = canonicalBirthDate;
+    void refreshDiscoveryAfterProfileChange();
+  }, [identityBirthDate.data?.birth_date, data?.birthDate]);
   const save = useMutation({ mutationFn: () => api.updateMyProfile({ display_name: displayName.trim(), bio: bio.trim(), relationship_intent: intent, preferred_min_age: Number(minAge), preferred_max_age: Number(maxAge), interests: interests.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 20), education: education.trim(), occupation: occupation.trim(), location_city: city.trim(), max_distance_km: Number(distance), discovery_enabled: visible && discoveryReady, ...(!identityBirthDate.data?.birth_date && initialBirthDate.trim() ? { birth_date: initialBirthDate.trim() } : {}) }), onSuccess: async (next) => { client.setQueryData(['dating', 'profile'], next); setInitialBirthDate(''); await client.invalidateQueries({ queryKey: ['identity', 'birth-date'] }); await client.invalidateQueries({ queryKey: ['dating', 'discovery'] }); await client.invalidateQueries({ queryKey: ['dating', 'discovery-media'] }); await client.invalidateQueries({ queryKey: ['dating', 'matches'] }); await client.invalidateQueries({ queryKey: ['dating', 'conversation-inbox'] }); } });
   const birthDateCorrection = useMutation({
     mutationFn: () => api.requestIdentityBirthDateCorrection({
@@ -85,11 +98,12 @@ export default function ProfileScreen() {
       <Text style={s.heading}>Date of birth · Nexora Identity</Text>
       {identityBirthDate.isLoading ? <ActivityIndicator color={datingColors.primary} /> : null}
       {identityBirthDate.isError ? <Pressable onPress={() => identityBirthDate.refetch()}><Text style={s.link}>Unable to load identity details · Retry</Text></Pressable> : null}
-      <Text style={s.helper}>Current date: {identityBirthDate.data?.birth_date ?? 'Not set'} · {identityBirthDate.data?.verified ? 'Verified correction' : 'Not verified'}</Text>
+      <Text style={s.helper}>Current date: {identityBirthDate.data?.birth_date ?? 'Not set'} · {identityBirthDate.data?.source === 'reviewed_correction' ? 'Manually reviewed; not independently verified' : identityBirthDate.data?.source === 'legacy_import' ? 'Imported from legacy Day-Date profile; not verified' : identityBirthDate.data?.source === 'self_declared' ? 'Self-declared; not verified' : identityBirthDate.data?.verified ? 'Verified' : 'Not verified'}</Text>
       {!identityBirthDate.data?.birth_date ? <>
         <Text style={s.helper}>Add your date of birth to complete account onboarding. Day-Date requires users to be at least 18. This value is saved to Nexora Identity and cannot be edited directly afterward.</Text>
         <TextInput value={initialBirthDate} onChangeText={setInitialBirthDate} placeholder="YYYY-MM-DD" placeholderTextColor={datingColors.textSecondary} autoCapitalize="none" style={s.input} />
-      </> : identityBirthDate.data?.pending_correction ? <Text style={s.helper}>A correction request for {identityBirthDate.data.pending_correction.requested_birth_date} is pending review.</Text> : <>
+      </> : <>
+        {identityBirthDate.data?.pending_correction ? <Text style={s.helper}>Correction request submitted for {identityBirthDate.data.pending_correction.requested_birth_date}. It is awaiting security review.</Text> : identityBirthDate.data?.latest_correction?.status === 'approved' ? <Text style={s.helper}>Your latest correction request was approved.</Text> : identityBirthDate.data?.latest_correction?.status === 'rejected' ? <Text style={s.helper}>Your latest correction request was rejected. The current date of birth remains unchanged.</Text> : null}
         <Text style={s.label}>Requested date (YYYY-MM-DD)</Text>
         <TextInput value={requestedBirthDate} onChangeText={setRequestedBirthDate} placeholder="1995-01-31" placeholderTextColor={datingColors.textSecondary} autoCapitalize="none" style={s.input} />
         <Text style={s.label}>Reason for correction</Text>
