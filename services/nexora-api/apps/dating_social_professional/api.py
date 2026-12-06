@@ -53,6 +53,7 @@ class DatingActiveUserPermission(AuthenticatedNexoraUserPermission):
 
 
 class DatingProfileSerializer(serializers.ModelSerializer):
+    photo_url = serializers.SerializerMethodField()
     age = serializers.SerializerMethodField()
     preferred_min_age = serializers.IntegerField(min_value=18, max_value=99)
     preferred_max_age = serializers.IntegerField(min_value=18, max_value=99)
@@ -106,6 +107,22 @@ class DatingProfileSerializer(serializers.ModelSerializer):
                     "discovery_enabled": "Complete the adult birth date, display name, bio, relationship intent, and at least one active photo before enabling Discovery."
                 })
         return attrs
+
+    def get_photo_url(self, obj):
+        active_media = getattr(obj, "_active_media", None)
+        if active_media is None:
+            primary = DatingProfileMedia.objects.filter(
+                profile=obj, active=True
+            ).order_by("-is_primary", "sort_order", "created_at").first()
+        else:
+            ordered = sorted(
+                active_media,
+                key=lambda media: (not media.is_primary, media.sort_order, media.created_at),
+            )
+            primary = ordered[0] if ordered else None
+        if primary is not None:
+            return ProfileMediaView._access_url(primary)
+        return obj.photo_url or None
 
     def get_profile_completion(self, obj):
         active_media = getattr(obj, "_active_media", None)
