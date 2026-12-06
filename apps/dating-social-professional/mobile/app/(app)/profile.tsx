@@ -29,8 +29,8 @@ export default function ProfileScreen() {
   const [visible, setVisible] = useState(true);
   useEffect(() => { if (!data) return; setDisplayName(data.displayName); setBio(data.bio); setIntent(data.relationshipIntent || 'dating'); setMinAge(String(data.preferredMinAge)); setMaxAge(String(data.preferredMaxAge)); setInterests(data.interests.join(', ')); setEducation(data.education); setOccupation(data.occupation); setCity(data.locationCity); setDistance(String(data.maxDistanceKm)); setVisible(data.discoveryEnabled); }, [data]);
   const refreshDiscoveryAfterProfileChange = async () => {
-    setVisible((current) => current && discoveryReady);
     setIndex(0);
+    await client.invalidateQueries({ queryKey: ['dating', 'profile'] });
     await client.invalidateQueries({ queryKey: ['dating', 'discovery'] });
     await client.invalidateQueries({ queryKey: ['dating', 'discovery-media'] });
   };
