@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -32,14 +32,14 @@ export default function ProfileScreen() {
   const [requestedBirthDate, setRequestedBirthDate] = useState('');
   const [birthDateReason, setBirthDateReason] = useState('');
   useEffect(() => { if (!data) return; setDisplayName(data.displayName); setBio(data.bio); setIntent(data.relationshipIntent || 'dating'); setMinAge(String(data.preferredMinAge)); setMaxAge(String(data.preferredMaxAge)); setInterests(data.interests.join(', ')); setEducation(data.education); setOccupation(data.occupation); setCity(data.locationCity); setDistance(String(data.maxDistanceKm)); setVisible(data.discoveryEnabled); }, [data]);
-  const refreshDiscoveryAfterProfileChange = async () => {
+  const refreshDiscoveryAfterProfileChange = useCallback(async () => {
     await client.invalidateQueries({ queryKey: ['dating', 'profile'] });
     await client.invalidateQueries({ queryKey: ['dating', 'profile-media'] });
     await client.invalidateQueries({ queryKey: ['dating', 'discovery'] });
     await client.invalidateQueries({ queryKey: ['dating', 'discovery-media'] });
     await client.invalidateQueries({ queryKey: ['dating', 'matches'] });
     await client.invalidateQueries({ queryKey: ['dating', 'conversation-inbox'] });
-  };
+  }, [client]);
   const lastIdentityBirthDateSync = useRef<string | null>(null);
   useEffect(() => {
     const canonicalBirthDate = identityBirthDate.data?.birth_date;
@@ -52,7 +52,7 @@ export default function ProfileScreen() {
     if (lastIdentityBirthDateSync.current === canonicalBirthDate) return;
     lastIdentityBirthDateSync.current = canonicalBirthDate;
     void refreshDiscoveryAfterProfileChange();
-  }, [identityBirthDate.data?.birth_date, data?.birthDate]);
+  }, [identityBirthDate.data?.birth_date, data?.birthDate, refreshDiscoveryAfterProfileChange]);
   const save = useMutation({ mutationFn: () => api.updateMyProfile({ display_name: displayName.trim(), bio: bio.trim(), relationship_intent: intent, preferred_min_age: Number(minAge), preferred_max_age: Number(maxAge), interests: interests.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 20), education: education.trim(), occupation: occupation.trim(), location_city: city.trim(), max_distance_km: Number(distance), discovery_enabled: visible && discoveryReady, ...(!identityBirthDate.data?.birth_date && initialBirthDate.trim() ? { birth_date: initialBirthDate.trim() } : {}) }), onSuccess: async (next) => { client.setQueryData(['dating', 'profile'], next); setInitialBirthDate(''); await client.invalidateQueries({ queryKey: ['identity', 'birth-date'] }); await client.invalidateQueries({ queryKey: ['dating', 'discovery'] }); await client.invalidateQueries({ queryKey: ['dating', 'discovery-media'] }); await client.invalidateQueries({ queryKey: ['dating', 'matches'] }); await client.invalidateQueries({ queryKey: ['dating', 'conversation-inbox'] }); } });
   const birthDateCorrection = useMutation({
     mutationFn: () => api.requestIdentityBirthDateCorrection({
