@@ -447,3 +447,35 @@ load-more control, and cache-wide optimistic like/unlike reconciliation.
 ## Central Nexora identity security
 
 The Day-Date Account Security screen also consumes the shared Nexora Identity device and login-history APIs. The mobile API client sends a stable opaque device identifier only in the explicit authenticated device-registration request; native clients persist it in SecureStore, while web uses a runtime-scoped identifier. The raw identifier is not exposed by the API and the identity service stores only a salted HMAC fingerprint. Members can explicitly register the current device and review registered devices and recent verified sign-in/device events. Session revocation is not exposed in the mobile UI yet because the product still needs a complete Firebase reauthentication/sign-in recovery flow; the underlying Firebase revocation endpoint is account-wide and affects every device, not one isolated device. Login history does not use IP geolocation or infer physical location.
+
+
+## Profile & Discovery eligibility
+
+Discovery now applies a server-side minimum profile gate before returning candidates.
+Both the browsing account and each candidate must have an adult birth date (18+),
+a non-empty display name and bio, a supported relationship intent, and at least
+one active profile image (managed media or the legacy photo URL). Missing birth
+dates and underage profiles are excluded even if older records bypassed the
+current profile serializer. Optional education, occupation, interests and exact
+coordinates are not required for eligibility.
+
+Search distance continues to use coordinates only when both profiles already
+have them. Coordinates are not exposed in the profile serializer or collected by
+this flow. If either coordinate pair is unavailable, the API permits only a
+same-city fallback when both city values are present; it never treats missing
+location as unlimited distance. City is coarse location metadata, not a precise
+location signal.
+
+The mobile profile editor already synchronizes relationship intent, age range,
+interests, education, occupation, city, discovery visibility and maximum
+distance with the profile API. Profile media supports up to six images, upload
+or URL registration, primary-photo selection, ordering and removal. Birth date
+is sourced from the account/profile onboarding flow and is not currently edited
+on this screen. The backend remains authoritative for adult-age and discovery
+eligibility checks.
+
+Remaining hardening before release: validate uploaded image bytes independently
+of the client-supplied MIME header, define a verified birth-date correction flow,
+and add end-to-end coverage for profile save/media mutations followed by
+Discovery visibility changes. Do not enable discovery in production until the
+required onboarding fields are populated and the current-head CI is green.
