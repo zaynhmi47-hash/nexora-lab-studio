@@ -153,6 +153,7 @@ class DatingDiscoveryEligibilityTests(TestCase):
             [item["id"] for item in response.data["items"]],
             [str(eligible.id)],
         )
+        self.assertIsNone(response.data["items"][0]["birth_date"])
 
     def test_discovery_api_rejects_out_of_range_distance_filter(self):
         client = APIClient()
@@ -255,3 +256,14 @@ class DatingDiscoveryEligibilityTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["birth_date"], "1995-01-01")
+
+    def test_public_profile_detail_does_not_expose_exact_birth_date(self):
+        candidate = self.make_profile("private-birth-date@example.test")
+        client = APIClient()
+        client.force_authenticate(user=self.actor)
+
+        response = client.get(f"/api/v1/dating/profile/{candidate.id}/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.data["birth_date"])
+        self.assertIsNotNone(response.data["age"])
