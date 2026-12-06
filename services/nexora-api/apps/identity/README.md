@@ -45,3 +45,10 @@ in general session payloads or expose it to other users. A separate verification
 evidence upload/review process is not yet implemented; the current approval
 process is an internal security-admin decision and must not be described as
 automated document verification.
+
+
+The internal Control Plane dashboard includes a security-admin review queue.
+Reviewers with security.manage can approve or reject requests with a mandatory
+review note. The dashboard does not accept identity-document uploads; any
+supporting evidence must be checked through the approved internal process and
+must not be stored in ordinary request notes.
