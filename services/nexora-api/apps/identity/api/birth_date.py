@@ -130,8 +130,11 @@ class IdentityBirthDateCorrectionReviewView(APIView):
         note = str(request.data.get("review_note", "")).strip()
         if decision not in {"approve", "reject"}:
             return Response({"detail": "decision must be approve or reject."}, status=status.HTTP_400_BAD_REQUEST)
-        if len(note) > 1000:
-            return Response({"detail": "review_note must be at most 1000 characters."}, status=status.HTTP_400_BAD_REQUEST)
+        if len(note) < 10 or len(note) > 1000:
+            return Response({"detail": "review_note must contain 10 to 1000 characters."}, status=status.HTTP_400_BAD_REQUEST)
+
+        if principal.user_id == item.user_id:
+            return Response({"detail": "A security reviewer cannot review their own birth-date correction."}, status=status.HTTP_403_FORBIDDEN)
 
         user = NexoraUser.objects.select_for_update().get(pk=item.user_id)
         if user.birth_date != item.previous_birth_date:
