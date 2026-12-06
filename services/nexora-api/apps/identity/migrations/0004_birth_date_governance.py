@@ -35,7 +35,7 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name="nexorauser",
             name="birth_date_source",
-            field=models.CharField(blank=True, max_length=32),
+            field=models.CharField(blank=True, choices=[("self_declared", "Self declared"), ("legacy_import", "Legacy import"), ("verified_correction", "Verified correction")], max_length=32),
         ),
         migrations.AddField(
             model_name="nexorauser",
