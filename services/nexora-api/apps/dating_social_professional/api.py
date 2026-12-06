@@ -47,9 +47,24 @@ class DatingPushThrottle(UserRateThrottle):
 
 class DatingActiveUserPermission(AuthenticatedNexoraUserPermission):
     message = "An active Nexora account is required."
+    adult_message = "Day-Date is available only to people aged 18 or older."
 
     def has_permission(self, request, view):
-        return super().has_permission(request, view) and getattr(request.user, "status", None) == NexoraUser.Status.ACTIVE
+        if not super().has_permission(request, view):
+            return False
+        if getattr(request.user, "status", None) != NexoraUser.Status.ACTIVE:
+            return False
+        birth_date = getattr(request.user, "birth_date", None)
+        if birth_date:
+            today = date.today()
+            age = today.year - birth_date.year - (
+                (today.month, today.day) < (birth_date.month, birth_date.day)
+            )
+            if age < 18:
+                self.message = self.adult_message
+                return False
+        self.message = "An active Nexora account is required."
+        return True
 
 
 class DatingProfileSerializer(serializers.ModelSerializer):
