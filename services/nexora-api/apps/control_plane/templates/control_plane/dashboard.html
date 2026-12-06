@@ -66,6 +66,11 @@
     <div class="scroll" style="margin-top:12px"><table><thead><tr><th>Email</th><th>Role</th><th>Status</th><th>Last authenticated</th><th>Actions</th></tr></thead><tbody id="principals"></tbody></table></div>
   </section>
 
+  <section class="section panel" id="birthDateCorrectionsPanel">
+    <div class="row" style="align-items:center"><div><h2>Birth date correction requests</h2><div class="muted">Security administrators only. Review each request independently and record a reason.</div></div><button id="refreshBirthDateCorrections" type="button" style="background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:7px 10px;cursor:pointer">Refresh</button></div>
+    <div class="scroll" style="margin-top:12px"><table><thead><tr><th>Account</th><th>Current date</th><th>Requested date</th><th>Reason</th><th>Review note</th><th>Decision</th></tr></thead><tbody id="birthDateCorrections"><tr><td colspan="6" class="muted">Loading correction requests…</td></tr></tbody></table></div>
+  </section>
+
   <section class="section panel"><h2>Security audit</h2>
     <div class="row" style="margin-bottom:12px;flex-wrap:wrap">
       <select id="auditEvent" style="background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:7px"><option value="">All events</option></select>
@@ -199,6 +204,52 @@ async function loadPrincipals() {
   }
 }
 
+async function loadBirthDateCorrections() {
+  const body = document.getElementById("birthDateCorrections");
+  try {
+    const response = await fetch("./identity/birth-date-corrections/", {cache:"no-store"});
+    if (response.status === 401 || response.status === 403) {
+      body.innerHTML = '<tr><td colspan="6" class="muted">This queue requires the Control Plane security.manage permission.</td></tr>';
+      return;
+    }
+    if (!response.ok) throw new Error("Unable to load correction queue.");
+    const data = await response.json();
+    body.innerHTML = data.items.map(item =>
+      '<tr data-request-id="'+esc(item.id)+'"><td><strong>'+esc(item.email || item.user_id)+'</strong></td><td>'+esc(item.current_birth_date || "—")+'</td><td>'+esc(item.requested_birth_date)+'</td><td>'+esc(item.reason)+'</td><td><input data-review-note placeholder="Review note (10+ chars)" style="min-width:180px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:7px"></td><td><button type="button" data-decision="approve" style="background:var(--panel);color:var(--ok);border:1px solid var(--line);border-radius:7px;padding:7px;cursor:pointer">Approve</button> <button type="button" data-decision="reject" style="background:var(--panel);color:var(--bad);border:1px solid var(--line);border-radius:7px;padding:7px;cursor:pointer">Reject</button></td></tr>'
+    ).join("") || '<tr><td colspan="6" class="muted">No pending birth date correction requests.</td></tr>';
+
+    body.querySelectorAll("[data-decision]").forEach(button => {
+      button.addEventListener("click", async () => {
+        const row = button.closest("tr");
+        const note = row.querySelector("[data-review-note]").value.trim();
+        if (note.length < 10) {
+          alert("Enter a review note with at least 10 characters.");
+          return;
+        }
+        const csrf = document.querySelector("#csrfForm input[name=csrfmiddlewaretoken]").value;
+        row.querySelectorAll("button").forEach(item => { item.disabled = true; });
+        try {
+          const resultResponse = await fetch("./identity/birth-date-corrections/"+encodeURIComponent(row.dataset.requestId)+"/", {
+            method:"POST",
+            headers:{"Content-Type":"application/json","X-CSRFToken":csrf},
+            body:JSON.stringify({decision:button.dataset.decision,review_note:note})
+          });
+          const result = await resultResponse.json();
+          if (!resultResponse.ok) throw new Error(result.detail || "Unable to review correction.");
+          await loadBirthDateCorrections();
+          await loadAudit();
+        } catch (error) {
+          alert(error.message || "Unable to review correction.");
+          row.querySelectorAll("button").forEach(item => { item.disabled = false; });
+        }
+      });
+    });
+  } catch (error) {
+    body.innerHTML = '<tr><td colspan="6" class="muted">'+esc(error.message || "Unable to load correction queue.")+'</td></tr>';
+  }
+}
+document.getElementById("refreshBirthDateCorrections")?.addEventListener("click", loadBirthDateCorrections);
+
 async function loadAudit() {
   try {
     const params = new URLSearchParams({limit:"100"});
@@ -230,6 +281,7 @@ async function loadAuditEventTypes() {
 }
 document.getElementById("auditApply")?.addEventListener("click", loadAudit);
 loadAuditEventTypes();
+loadBirthDateCorrections();
 
 async function refresh() {
   try {
