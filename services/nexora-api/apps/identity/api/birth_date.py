@@ -73,12 +73,13 @@ class IdentityBirthDateView(APIView):
         if requested_date == user.birth_date:
             return Response({"detail": "The requested birth date is unchanged."}, status=status.HTTP_400_BAD_REQUEST)
         try:
-            correction = IdentityBirthDateCorrectionRequest.objects.create(
-                user=user,
-                previous_birth_date=user.birth_date,
-                requested_birth_date=requested_date,
-                reason=serializer.validated_data["reason"],
-            )
+            with transaction.atomic():
+                correction = IdentityBirthDateCorrectionRequest.objects.create(
+                    user=user,
+                    previous_birth_date=user.birth_date,
+                    requested_birth_date=requested_date,
+                    reason=serializer.validated_data["reason"],
+                )
         except IntegrityError:
             if IdentityBirthDateCorrectionRequest.objects.filter(
                 user=user, status=IdentityBirthDateCorrectionRequest.Status.PENDING,
