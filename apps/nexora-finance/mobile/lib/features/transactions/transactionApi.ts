@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 
 import { useTenantApi } from '@/lib/api/tenant';
 import type { CreateTransactionInput, FinanceTransaction, TransactionDirection, TransactionStatus } from './types';
@@ -56,8 +56,13 @@ function mapTransaction(item: ApiTransaction): FinanceTransaction {
   };
 }
 
+function makeIdempotencyKey(): string {
+  return 'finance-mobile:' + Date.now().toString(36) + ':' + Math.random().toString(36).slice(2, 14);
+}
+
 export function useTransactionApi() {
   const tenantApi = useTenantApi();
+  const pendingIdempotencyKeys = useRef(new Map<string, string>());
 
   const listTransactions = useCallback(async (filters: TransactionListFilters = {}): Promise<TransactionListResult> => {
     const params = new URLSearchParams();
@@ -83,11 +88,37 @@ export function useTransactionApi() {
   }, [tenantApi]);
 
   const createTransaction = useCallback(async (input: CreateTransactionInput) => {
-    const response = await tenantApi.request<ApiTransaction>('/finance/transactions/', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ direction: input.direction, amount_minor: input.amountMinor, currency: input.currency ?? 'IDR', category: input.category, description: input.description ?? '', occurred_at: input.occurredAt, reference: input.reference ?? '', idempotency_key: input.idempotencyKey ?? '', metadata: input.metadata ?? {} }),
-    });
-    return mapTransaction(response.data);
+    const payload = {
+      direction: input.direction,
+      amount_minor: input.amountMinor,
+      currency: input.currency ?? 'IDR',
+      category: input.category,
+      description: input.description ?? '',
+      occurred_at: input.occurredAt,
+      reference: input.reference ?? '',
+      metadata: input.metadata ?? {},
+    };
+    const requestFingerprint = JSON.stringify(payload);
+    const generatedKey = input.idempotencyKey
+      ? undefined
+      : pendingIdempotencyKeys.current.get(requestFingerprint) ?? makeIdempotencyKey();
+    const idempotencyKey = input.idempotencyKey ?? generatedKey!;
+    if (!input.idempotencyKey && generatedKey) {
+      pendingIdempotencyKeys.current.set(requestFingerprint, generatedKey);
+    }
+
+    try {
+      const response = await tenantApi.request<ApiTransaction>('/finance/transactions/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...payload, idempotency_key: idempotencyKey }),
+      });
+      if (!input.idempotencyKey) pendingIdempotencyKeys.current.delete(requestFingerprint);
+      return mapTransaction(response.data);
+    } catch (error) {
+      // Retain the generated key so a retry after a network/response failure replays safely.
+      throw error;
+    }
   }, [tenantApi]);
 
   const updateTransaction = useCallback(async (id: string, input: UpdateTransactionInput) => {

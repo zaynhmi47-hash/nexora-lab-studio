@@ -30,6 +30,10 @@ class FinanceTransactionUpdateSerializer(serializers.ModelSerializer):
         instance = self.instance
         if instance is not None and instance.status == FinanceTransaction.Status.VOID:
             raise serializers.ValidationError("Void transactions cannot be edited.")
+        if instance is not None and instance.status == FinanceTransaction.Status.POSTED:
+            raise serializers.ValidationError(
+                "Posted transactions are immutable. Create a reversal or adjustment instead."
+            )
         return attrs
 
 
