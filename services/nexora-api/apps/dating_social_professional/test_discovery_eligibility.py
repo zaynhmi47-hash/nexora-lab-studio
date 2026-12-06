@@ -162,3 +162,43 @@ class DatingDiscoveryEligibilityTests(TestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertIn("max_distance_km", response.data)
+
+    def test_candidate_preferences_must_also_accept_browsing_users_age(self):
+        mutually_compatible = self.make_profile(
+            "mutually-compatible@example.test",
+            preferred_min_age=18,
+            preferred_max_age=40,
+        )
+        rejects_actor = self.make_profile(
+            "rejects-actor@example.test",
+            preferred_min_age=40,
+            preferred_max_age=55,
+        )
+
+        results = ranked_discovery_for(self.actor)
+
+        self.assertEqual(
+            [profile.id for _, profile in results],
+            [mutually_compatible.id],
+        )
+
+    def test_distance_filter_uses_coordinates_when_both_profiles_have_them(self):
+        from decimal import Decimal
+
+        self.actor_profile.location_latitude = Decimal("0.000000")
+        self.actor_profile.location_longitude = Decimal("0.000000")
+        self.actor_profile.save(update_fields=["location_latitude", "location_longitude"])
+        nearby = self.make_profile(
+            "nearby-coordinates@example.test",
+            location_latitude=Decimal("0.000000"),
+            location_longitude=Decimal("0.020000"),
+        )
+        self.make_profile(
+            "far-coordinates@example.test",
+            location_latitude=Decimal("0.000000"),
+            location_longitude=Decimal("1.000000"),
+        )
+
+        results = ranked_discovery_for(self.actor, max_distance_km=5)
+
+        self.assertEqual([profile.id for _, profile in results], [nearby.id])
