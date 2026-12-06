@@ -123,7 +123,7 @@ describe('contexts/chat-context', () => {
     const { result } = renderHook(() => useChat(), { wrapper });
 
     await act(async () => {
-      await result.current.refreshGroups();
+      await result.current.connect();
     });
     await waitFor(() => expect(result.current.groups).toHaveLength(1));
 
@@ -167,7 +167,7 @@ describe('contexts/chat-context', () => {
     const { result } = renderHook(() => useChat(), { wrapper });
 
     await act(async () => {
-      await result.current.refreshGroups();
+      await result.current.connect();
     });
     await waitFor(() => expect(result.current.groups).toHaveLength(1));
 
@@ -192,7 +192,7 @@ describe('contexts/chat-context', () => {
     const { result } = renderHook(() => useChat(), { wrapper });
 
     await act(async () => {
-      await result.current.refreshGroups();
+      await result.current.connect();
     });
     await waitFor(() => expect(result.current.groups).toHaveLength(1));
 
