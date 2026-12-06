@@ -363,7 +363,7 @@ def _ranked_candidates_for(
     max_distance_km: int | None = None,
 ):
     actor_profile = DatingProfile.objects.filter(user=actor).first()
-    today = date.today()
+    today = timezone.localdate()
     # Do not expose candidates to accounts that have not established the
     # minimum adult, complete dating profile required by the product.
     if not actor_profile or not _is_discovery_eligible(actor_profile, today):
