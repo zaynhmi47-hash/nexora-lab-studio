@@ -9,6 +9,8 @@ from apps.control_plane.models import ControlPlanePrincipal, ControlPlaneRole
 from apps.dating_social_professional.models import (
     DatingConversation,
     DatingConversationPresence,
+    DatingDatePlan,
+    DatingDatePlanReminder,
     DatingDevicePresence,
     DatingMatch,
     DatingProfile,
@@ -159,6 +161,19 @@ class IdentityBirthDateGovernanceTests(TestCase):
         )
         match = DatingMatch.objects.create(user_a=self.user, user_b=counterpart)
         conversation = DatingConversation.objects.create(match=match)
+        date_plan = DatingDatePlan.objects.create(
+            match=match,
+            organizer=self.user,
+            title="Coffee date",
+            starts_at=timezone.now() + timedelta(days=1),
+            location_name="Central cafe",
+        )
+        reminder = DatingDatePlanReminder.objects.create(
+            date_plan=date_plan,
+            recipient=counterpart,
+            reminder_type=DatingDatePlanReminder.ReminderType.ONE_DAY,
+            scheduled_for=timezone.now() + timedelta(hours=12),
+        )
         DatingConversationPresence.objects.create(
             user=self.user, conversation=conversation, active=True, last_seen_at=timezone.now()
         )
@@ -196,11 +211,15 @@ class IdentityBirthDateGovernanceTests(TestCase):
         match.refresh_from_db()
         conversation.refresh_from_db()
         device_presence.refresh_from_db()
+        date_plan.refresh_from_db()
+        reminder.refresh_from_db()
         self.assertEqual(profile.birth_date, correction.requested_birth_date)
         self.assertFalse(profile.discovery_enabled)
         self.assertFalse(match.active)
         self.assertFalse(conversation.active)
         self.assertFalse(device_presence.active)
+        self.assertEqual(date_plan.status, DatingDatePlan.Status.CANCELLED)
+        self.assertEqual(reminder.status, DatingDatePlanReminder.Status.CANCELLED)
 
     def test_rejected_correction_does_not_change_birth_date(self):
         correction = IdentityBirthDateCorrectionRequest.objects.create(
