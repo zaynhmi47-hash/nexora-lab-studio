@@ -4,6 +4,7 @@ from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from apps.control_plane.audit import ControlPlaneAuditEvent, ControlPlaneAuditEventType
 from apps.control_plane.models import ControlPlanePrincipal, ControlPlaneRole
 from apps.dating_social_professional.models import DatingProfile
 from apps.identity.models import (
@@ -121,6 +122,12 @@ class IdentityBirthDateGovernanceTests(TestCase):
         self.assertEqual(profile.birth_date, date(1994, 2, 3))
         self.assertEqual(correction.status, IdentityBirthDateCorrectionRequest.Status.APPROVED)
         self.assertEqual(correction.reviewer_id, reviewer.id)
+        audit = ControlPlaneAuditEvent.objects.get(
+            event_type=ControlPlaneAuditEventType.BIRTH_DATE_CORRECTION_REVIEWED,
+            target=self.user,
+        )
+        self.assertEqual(audit.actor_id, reviewer.id)
+        self.assertEqual(audit.metadata["decision"], "approve")
 
     def test_rejected_correction_does_not_change_birth_date(self):
         correction = IdentityBirthDateCorrectionRequest.objects.create(
