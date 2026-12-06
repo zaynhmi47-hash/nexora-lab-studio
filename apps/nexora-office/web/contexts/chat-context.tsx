@@ -195,15 +195,17 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         if (!user) return;
         try {
             setLoading(true);
+            // Register listeners before opening the transport so an immediate
+            // connected/presence/message event cannot be missed.
+            if (!listenersReadyRef.current) {
+                setupEventListeners();
+                listenersReadyRef.current = true;
+            }
+
             const connected = await chatService.connect(user.id);
             setIsConnected(Boolean(connected));
             if (!connected) {
                 return;
-            }
-
-            if (!listenersReadyRef.current) {
-                setupEventListeners();
-                listenersReadyRef.current = true;
             }
 
             await refreshGroups();
