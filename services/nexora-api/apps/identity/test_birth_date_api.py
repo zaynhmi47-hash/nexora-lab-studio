@@ -164,7 +164,7 @@ class IdentityBirthDateGovernanceTests(TestCase):
 
         response = client.patch(
             "/api/v1/dating/profile/me/",
-            {"birth_date": "1996-04-05"},
+            {"birth_date": "1996-04-05", "discovery_enabled": False},
             format="json",
         )
 
