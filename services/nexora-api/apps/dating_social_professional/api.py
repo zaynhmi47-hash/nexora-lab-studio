@@ -61,6 +61,8 @@ class DatingActiveUserPermission(AuthenticatedNexoraUserPermission):
                 (today.month, today.day) < (birth_date.month, birth_date.day)
             )
             if age < 18:
+                if request.method == "GET" and getattr(view, "allow_underage_identity_recovery", False):
+                    return True
                 self.message = self.adult_message
                 return False
         self.message = "An active Nexora account is required."
@@ -523,6 +525,7 @@ class ProfileMediaView(APIView):
 
 class MeProfileView(APIView):
     permission_classes = [DatingActiveUserPermission]
+    allow_underage_identity_recovery = True
 
     def get(self, request):
         profile, _ = DatingProfile.objects.get_or_create(
