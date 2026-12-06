@@ -101,7 +101,7 @@ export default function ProfileScreen() {
   const validDistance = /^\d+$/.test(distance) && Number.isInteger(distanceValue) && distanceValue >= 1 && distanceValue <= 500;
   const hasProfilePhoto = photos.length > 0 || Boolean(data.photoUrl);
   const discoveryReady = Boolean(data.birthDate) && (data.age ?? 0) >= 18 && displayName.trim().length > 0 && bio.trim().length > 0 && Boolean(intent) && hasProfilePhoto;
-  const validBirthDateInput = Boolean(identityBirthDate.data?.birth_date) || /^\d{4}-\d{2}-\d{2}$/.test(initialBirthDate.trim());
+  const validBirthDateInput = Boolean(identityBirthDate.data?.birth_date) || isValidBirthDateInput(initialBirthDate.trim());
   const valid = displayName.trim().length > 0 && validAgeRange && validDistance && validBirthDateInput;
   return <ScrollView style={s.screen} contentContainerStyle={s.container} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={profile.isRefetching} onRefresh={() => { void profile.refetch(); void media.refetch(); }} tintColor={datingColors.primary} />}>
     <View style={s.top}><View><Text style={s.eyebrow}>NEXORA DATING</Text><Text style={s.title}>Your profile</Text></View><View style={s.row}><Pressable accessibilityRole="button" accessibilityLabel="Account security" onPress={() => router.push('/(app)/account-security')} style={s.icon}><Ionicons name="shield-checkmark-outline" size={21} color={datingColors.text} /></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Notification settings" onPress={() => router.push('/(app)/settings/notifications')} style={s.icon}><Ionicons name="settings-outline" size={21} color={datingColors.text} /></Pressable></View></View>
@@ -131,7 +131,7 @@ export default function ProfileScreen() {
         <TextInput value={birthDateReason} onChangeText={setBirthDateReason} placeholder="Explain why the current date is incorrect" placeholderTextColor={datingColors.textSecondary} multiline style={[s.input, s.bio]} />
         <Text style={s.helper}>A recent sign-in is required. Requests are reviewed by Nexora security administrators. Your date is not changed until the request is approved.</Text>
         {birthDateCorrection.isError ? <Text accessibilityRole="alert" style={s.error}>{birthDateCorrection.error instanceof Error ? birthDateCorrection.error.message : 'Unable to submit correction request.'}</Text> : null}
-        <Pressable disabled={!/^\d{4}-\d{2}-\d{2}$/.test(requestedBirthDate.trim()) || birthDateReason.trim().length < 20 || birthDateCorrection.isPending} onPress={() => birthDateCorrection.mutate()} style={[s.secondary, (birthDateReason.trim().length < 20 || birthDateCorrection.isPending) && s.disabled]}>
+        <Pressable disabled={!isValidBirthDateInput(requestedBirthDate.trim()) || birthDateReason.trim().length < 20 || birthDateCorrection.isPending} onPress={() => birthDateCorrection.mutate()} style={[s.secondary, (birthDateReason.trim().length < 20 || birthDateCorrection.isPending) && s.disabled]}>
           {birthDateCorrection.isPending ? <ActivityIndicator color={datingColors.primary} /> : <Text style={s.secondaryText}>Request date correction</Text>}
         </Pressable>
       </>}
