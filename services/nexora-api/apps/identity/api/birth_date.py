@@ -158,16 +158,22 @@ class IdentityBirthDateCorrectionReviewView(APIView):
         now = timezone.now()
         if decision == "approve":
             user.birth_date = item.requested_birth_date
-            user.birth_date_source = NexoraUser.BirthDateSource.VERIFIED_CORRECTION
+            user.birth_date_source = NexoraUser.BirthDateSource.REVIEWED_CORRECTION
             user.birth_date_recorded_at = now
-            user.birth_date_verified_at = now
             user.save(update_fields=[
                 "birth_date", "birth_date_source", "birth_date_recorded_at",
                 "birth_date_verified_at", "updated_at",
             ])
-            DatingProfile.objects.filter(user=user).update(
-                birth_date=item.requested_birth_date, updated_at=now
-            )
+            profile = DatingProfile.objects.filter(user=user).first()
+            if profile is not None:
+                profile.birth_date = item.requested_birth_date
+                age = now.date().year - item.requested_birth_date.year - (
+                    (now.date().month, now.date().day)
+                    < (item.requested_birth_date.month, item.requested_birth_date.day)
+                )
+                if age < 18:
+                    profile.discovery_enabled = False
+                profile.save(update_fields=["birth_date", "discovery_enabled", "updated_at"])
             item.status = IdentityBirthDateCorrectionRequest.Status.APPROVED
         else:
             item.status = IdentityBirthDateCorrectionRequest.Status.REJECTED
