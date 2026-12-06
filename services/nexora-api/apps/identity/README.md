@@ -52,3 +52,7 @@ Reviewers with security.manage can approve or reject requests with a mandatory
 review note. The dashboard does not accept identity-document uploads; any
 supporting evidence must be checked through the approved internal process and
 must not be stored in ordinary request notes.
+
+Every approve/reject decision also writes an immutable Control Plane audit event
+with the request ID, decision, reviewer, and target account. Exact birth dates
+are deliberately omitted from audit metadata.
