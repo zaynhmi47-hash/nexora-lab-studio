@@ -9,6 +9,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.control_plane.audit import ControlPlaneAuditEventType, record_control_plane_audit
 from apps.identity.models import IdentityBirthDateCorrectionRequest, IdentityProviderAccount, NexoraUser
 from apps.control_plane.permissions import CanManageSecurity, control_plane_principal
 from apps.dating_social_professional.models import DatingProfile
@@ -167,6 +168,13 @@ class IdentityBirthDateCorrectionReviewView(APIView):
         item.review_note = note
         item.reviewed_at = now
         item.save(update_fields=["status", "reviewer", "review_note", "reviewed_at", "updated_at"])
+        record_control_plane_audit(
+            event_type=ControlPlaneAuditEventType.BIRTH_DATE_CORRECTION_REVIEWED,
+            actor=principal.user,
+            target=user,
+            success=True,
+            metadata={"request_id": str(item.id), "decision": decision, "status": item.status},
+        )
         return Response({
             "id": str(item.id),
             "status": item.status,
