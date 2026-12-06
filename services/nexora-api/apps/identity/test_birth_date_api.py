@@ -172,3 +172,36 @@ class IdentityBirthDateGovernanceTests(TestCase):
         new_user.refresh_from_db()
         self.assertEqual(new_user.birth_date, date(1996, 4, 5))
         self.assertEqual(new_user.birth_date_source, "self_declared")
+
+    def test_security_reviewer_cannot_review_own_request(self):
+        correction = IdentityBirthDateCorrectionRequest.objects.create(
+            user=self.user,
+            previous_birth_date=self.user.birth_date,
+            requested_birth_date=date(1994, 2, 3),
+            reason="My original birth date was entered incorrectly.",
+        )
+        ControlPlanePrincipal.objects.create(
+            user=self.user,
+            role=ControlPlaneRole.SECURITY_ADMIN,
+            enabled=True,
+        )
+        session = self.client.session
+        session["control_plane_user_id"] = str(self.user.id)
+        session.save()
+
+        response = self.client.post(
+            f"/ops/identity/birth-date-corrections/{correction.id}/",
+            {"decision": "approve", "review_note": "Reviewed supporting evidence."},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.user.refresh_from_db()
+        correction.refresh_from_db()
+        self.assertEqual(self.user.birth_date, date(1995, 1, 1))
+        self.assertEqual(correction.status, IdentityBirthDateCorrectionRequest.Status.PENDING)
+
+    def test_review_queue_requires_security_management_permission(self):
+        response = self.client.get("/ops/identity/birth-date-corrections/")
+
+        self.assertEqual(response.status_code, 403)
