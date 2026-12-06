@@ -547,7 +547,7 @@ while a request is pending and refreshes profile, Discovery, Matches, and inbox
 caches when the canonical date changes. If an approved correction makes the
 account younger than 18, Discovery visibility is disabled, all active matches
 and conversations involving that account are deactivated, conversation presence
-is cleared, and connected realtime sockets receive an access-revocation event.
+is cleared, pending date plans and reminders are cancelled, and connected realtime sockets receive an access-revocation event.
 The dating REST permission and WebSocket access checks also enforce the adult
 age gate; the Identity status and correction endpoints remain available so the
 account owner can review or correct their canonical date. Exact birth dates
