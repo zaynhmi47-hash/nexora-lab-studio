@@ -510,24 +510,25 @@ class MeProfileView(APIView):
 
     @transaction.atomic
     def patch(self, request):
+        identity_user = NexoraUser.objects.select_for_update().get(pk=request.user.pk)
         profile, _ = DatingProfile.objects.get_or_create(
-            user=request.user,
-            defaults={"display_name": getattr(request.user, "display_name", "") or "Nexora User"},
+            user=identity_user,
+            defaults={"display_name": getattr(identity_user, "display_name", "") or "Nexora User"},
         )
         serializer = DatingProfileSerializer(profile, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         submitted_birth_date = serializer.validated_data.get("birth_date")
         if submitted_birth_date:
-            if request.user.birth_date and request.user.birth_date != submitted_birth_date:
+            if identity_user.birth_date and identity_user.birth_date != submitted_birth_date:
                 return Response(
                     {"birth_date": "Birth date is managed by Nexora Identity and cannot be changed in Day-Date."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-            if request.user.birth_date is None:
-                request.user.birth_date = submitted_birth_date
-                request.user.birth_date_source = "self_declared"
-                request.user.birth_date_recorded_at = timezone.now()
-                request.user.save(update_fields=[
+            if identity_user.birth_date is None:
+                identity_user.birth_date = submitted_birth_date
+                identity_user.birth_date_source = "self_declared"
+                identity_user.birth_date_recorded_at = timezone.now()
+                identity_user.save(update_fields=[
                     "birth_date", "birth_date_source", "birth_date_recorded_at", "updated_at",
                 ])
         return Response(DatingProfileSerializer(serializer.save()).data)
