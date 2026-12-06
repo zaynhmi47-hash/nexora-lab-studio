@@ -4,11 +4,20 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDatingApi } from '@/src/api/provider';
 
+function createClientMessageId() {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (character) => {
+    const random = Math.floor(Math.random() * 16);
+    const value = character === 'x' ? random : (random & 0x3) | 0x8;
+    return value.toString(16);
+  });
+}
+
 export default function ChatScreen() {
   const { conversationId } = useLocalSearchParams<{ conversationId: string }>();
   const api = useDatingApi();
   const client = useQueryClient();
   const [body, setBody] = useState('');
+  const pendingSendKey = useRef<string | null>(null);
   const [readSyncError, setReadSyncError] = useState(false);
   const [olderMessages, setOlderMessages] = useState<import('@/src/api/provider').DatingMessage[]>([]);
   const [nextBefore, setNextBefore] = useState<string | null>(null);
@@ -98,8 +107,9 @@ export default function ChatScreen() {
     }, [api, conversationId, detail.isSuccess, detail.data?.active]),
   );
   const send = useMutation({
-    mutationFn: () => api.sendMessage(conversationId, body.trim()),
+    mutationFn: (payload: { body: string; clientMessageId: string }) => api.sendMessage(conversationId, payload.body, payload.clientMessageId),
     onSuccess: () => {
+      pendingSendKey.current = null;
       setBody('');
       client.invalidateQueries({ queryKey: ['dating', 'messages', conversationId] });
       client.invalidateQueries({ queryKey: ['dating', 'conversation-inbox'] });
@@ -107,6 +117,13 @@ export default function ChatScreen() {
       requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
     },
   });
+  const submitMessage = () => {
+    const normalized = body.trim();
+    if (!normalized || send.isPending) return;
+    const clientMessageId = pendingSendKey.current ?? createClientMessageId();
+    pendingSendKey.current = clientMessageId;
+    send.mutate({ body: normalized, clientMessageId });
+  };
   const retryMessages = () => { void query.refetch(); };
   const retryConversation = () => { void detail.refetch(); };
   const canSend = Boolean(body.trim()) && body.trim().length <= 4000 && !send.isPending && detail.isSuccess && detail.data.active;
@@ -139,19 +156,19 @@ export default function ChatScreen() {
           query.isError ? <View style={styles.state}><Text>Could not load messages.</Text><Pressable onPress={retryMessages} style={styles.retry}><Text>Retry</Text></Pressable></View> :
           <>
             {nextBefore && <Pressable disabled={loadOlder.isPending} onPress={() => loadOlder.mutate()} style={styles.loadOlder}><Text>{loadOlder.isPending ? 'Loading…' : 'Load older messages'}</Text></Pressable>}
-            {[...olderMessages, ...(query.data?.items ?? [])].map((message) => <View key={message.id} style={[styles.message, message.senderId === detail.data.counterpart.id ? styles.received : styles.sent]}><Text>{message.body}</Text><Text style={styles.meta}>{new Date(message.createdAt).toLocaleTimeString()}</Text></View>)}
+            {[...olderMessages, ...(query.data?.items ?? [])].map((message) => <View key={message.id} style={[styles.message, message.senderId === detail.data.counterpartUserId ? styles.received : styles.sent]}><Text>{message.body}</Text><Text style={styles.meta}>{new Date(message.createdAt).toLocaleTimeString()}</Text></View>)}
             {!olderMessages.length && !query.data?.items.length && <View style={styles.state}><Text>No messages yet. Start the conversation.</Text></View>}
             {loadOlder.isError && <View style={styles.errorBanner}><Text>Could not load older messages.</Text></View>}
           </>}
       </ScrollView>}
     {readSyncError && <View style={styles.errorBanner}><Text>Read status could not be synchronized. It will retry when new messages arrive.</Text><Pressable onPress={() => void api.markConversationRead(conversationId).then(() => { setReadSyncError(false); void client.invalidateQueries({ queryKey: ['dating', 'messages', conversationId] }); void client.invalidateQueries({ queryKey: ['dating', 'matches'] }); }).catch(() => setReadSyncError(true))}><Text>Retry read status</Text></Pressable></View>}
-    {send.isError && <View style={styles.errorBanner}><Text>Message failed to send. Check your connection and try again.</Text><Pressable disabled={send.isPending} onPress={() => send.mutate()}><Text>Retry sending</Text></Pressable></View>}
+    {send.isError && <View style={styles.errorBanner}><Text>Message failed to send. Check your connection and try again.</Text><Pressable disabled={send.isPending} onPress={submitMessage}><Text>Retry sending</Text></Pressable><Pressable onPress={() => { pendingSendKey.current = null; send.reset(); }}><Text>Edit message</Text></Pressable></View>}
     <View style={styles.composer}>
       <View style={styles.inputWrap}>
-        <TextInput style={styles.input} value={body} onChangeText={setBody} placeholder="Write a message…" multiline maxLength={4000} editable={!send.isPending && detail.isSuccess && detail.data.active} />
+        <TextInput style={styles.input} value={body} onChangeText={setBody} placeholder="Write a message…" multiline maxLength={4000} editable={!send.isPending && !send.isError && detail.isSuccess && detail.data.active} />
         <Text style={styles.counter}>{body.length}/4000</Text>
       </View>
-      <Pressable disabled={!canSend} onPress={() => send.mutate()} style={[styles.send, !canSend && styles.sendDisabled]}><Text>{send.isPending ? "Sending…" : "Send"}</Text></Pressable>
+      <Pressable disabled={!canSend} onPress={submitMessage} style={[styles.send, !canSend && styles.sendDisabled]}><Text>{send.isPending ? "Sending…" : "Send"}</Text></Pressable>
     </View>
   </KeyboardAvoidingView>;
 }

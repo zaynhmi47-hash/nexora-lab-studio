@@ -30,7 +30,7 @@ class DatingConversationService:
 
     @staticmethod
     @transaction.atomic
-    def send(*, actor: NexoraUser, conversation_id, body: str) -> DatingMessage:
+    def send(*, actor: NexoraUser, conversation_id, body: str, client_message_id=None) -> DatingMessage:
         # Lock in the same order as block/unmatch: match first, then
         # conversation. A concurrent safety action therefore either commits
         # before this send (which is rejected) or after this send (which was
@@ -61,15 +61,27 @@ class DatingConversationService:
         normalized = body.strip()
         if not normalized:
             raise ValueError("Message body cannot be empty.")
-        message = DatingMessage.objects.create(conversation=conversation, sender=actor, body=normalized)
-        recipient_id = match.user_b_id if actor.id == match.user_a_id else match.user_a_id
-        DatingNotificationService.create_and_dispatch(
-            recipient_id=recipient_id,
-            notification_type="message",
-            title="New message",
-            body=normalized[:500],
-            data={"conversation_id": str(conversation.id), "message_id": str(message.id)},
-        )
+        if client_message_id:
+            message, created = DatingMessage.objects.get_or_create(
+                conversation=conversation,
+                sender=actor,
+                client_message_id=client_message_id,
+                defaults={"body": normalized},
+            )
+            if not created and message.body != normalized:
+                raise ValueError("This message retry key was already used for different content.")
+        else:
+            message = DatingMessage.objects.create(conversation=conversation, sender=actor, body=normalized)
+            created = True
+        if created:
+            recipient_id = match.user_b_id if actor.id == match.user_a_id else match.user_a_id
+            DatingNotificationService.create_and_dispatch(
+                recipient_id=recipient_id,
+                notification_type="message",
+                title="New message",
+                body=normalized[:500],
+                data={"conversation_id": str(conversation.id), "message_id": str(message.id)},
+            )
         return message
 
     @staticmethod

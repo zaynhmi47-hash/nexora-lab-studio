@@ -152,3 +152,12 @@ The tokens are a foundation, not a claim that every screen has been migrated. Re
 - Backend regression coverage verifies that the unread count is visible before marking messages read and becomes zero in the conversation inbox afterward.
 - If the read request fails, the client does not clear the unread badge optimistically; it retains the error and exposes a retry action.
 - Conversation detail responses expose the counterpart's Nexora account ID separately from the dating profile ID. Read-receipt detection compares message sender IDs against the account ID, avoiding profile/account identifier mismatches.
+
+### Reliable message delivery and idempotent retries
+
+- Each mobile send attempt receives a stable UUID client message key. The key is retained when a request fails and reused by Retry, so a timeout after server commit cannot create a second message.
+- The backend stores the client key per conversation and sender with a conditional uniqueness constraint. Repeated requests with the same key and body return the original message and do not dispatch another message notification.
+- Reusing an existing key with different message content is rejected rather than silently overwriting or creating a duplicate.
+- Failed drafts remain in the composer and are locked until the user retries or explicitly chooses Edit message. Editing discards the old retry key and starts a new send identity.
+- Requests without a client key remain supported for older clients. The migration adds a nullable field, so existing message rows are preserved.
+- This improves retry safety over the existing HTTP polling transport; it does not yet provide offline queueing, guaranteed background delivery, or WebSocket realtime.

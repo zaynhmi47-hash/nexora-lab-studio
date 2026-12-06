@@ -17,8 +17,10 @@ class DatingMessage(AuditableBaseModel):
     conversation = models.ForeignKey(DatingConversation, on_delete=models.PROTECT, related_name="messages")
     sender = models.ForeignKey(NexoraUser, on_delete=models.PROTECT, related_name="dating_messages")
     body = models.TextField(max_length=5000)
+    client_message_id = models.UUIDField(null=True, blank=True, editable=False)
     read_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = "dating_messages"
         indexes = [models.Index(fields=("conversation", "created_at")), models.Index(fields=("conversation", "read_at"))]
+        constraints = [models.UniqueConstraint(fields=("conversation", "sender", "client_message_id"), condition=models.Q(client_message_id__isnull=False), name="dating_msg_client_key_uniq")]

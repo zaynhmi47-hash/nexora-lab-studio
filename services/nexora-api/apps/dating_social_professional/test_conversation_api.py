@@ -115,6 +115,53 @@ class DatingConversationApiTests(TestCase):
         self.assertEqual(after.status_code, 200)
         self.assertEqual(after.data["items"][0]["unreadCount"], 0)
 
+    def test_message_send_is_idempotent_for_retried_client_key(self):
+        client_message_id = "9f0a7e2c-7c2b-4c14-9d88-2a6d4c8b0a11"
+        payload = {"body": "Deliver this once", "client_message_id": client_message_id}
+
+        with patch(
+            "apps.dating_social_professional.conversation_service."
+            "DatingNotificationService.create_and_dispatch"
+        ) as dispatch:
+            first = self.client.post(self.messages_url, payload, format="json")
+            retry = self.client.post(self.messages_url, payload, format="json")
+
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(retry.status_code, 201)
+        self.assertEqual(first.data["id"], retry.data["id"])
+        self.assertEqual(retry.data["clientMessageId"], client_message_id)
+        self.assertEqual(DatingMessage.objects.filter(conversation=self.conversation).count(), 1)
+        dispatch.assert_called_once()
+
+    def test_legacy_message_send_without_client_key_remains_supported(self):
+        response = self.client.post(
+            self.messages_url, {"body": "Legacy client message"}, format="json"
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertIsNone(response.data["clientMessageId"])
+        self.assertEqual(DatingMessage.objects.filter(conversation=self.conversation).count(), 1)
+
+    def test_message_retry_key_cannot_be_reused_for_different_body(self):
+        payload = {
+            "body": "Original content",
+            "client_message_id": "9f0a7e2c-7c2b-4c14-9d88-2a6d4c8b0a12",
+        }
+        first = self.client.post(self.messages_url, payload, format="json")
+        payload["body"] = "Changed content"
+        retry = self.client.post(self.messages_url, payload, format="json")
+
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(retry.status_code, 400)
+        self.assertEqual(DatingMessage.objects.filter(conversation=self.conversation).count(), 1)
+
+    def test_message_send_rejects_invalid_client_message_id(self):
+        response = self.client.post(
+            self.messages_url,
+            {"body": "Invalid key", "client_message_id": "not-a-uuid"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+
     def test_blocked_conversation_rejects_message_send(self):
         DatingSafetyService.block(actor=self.sender, target=self.partner)
 
