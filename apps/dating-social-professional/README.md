@@ -473,15 +473,18 @@ to the backend's `max_distance_km` contract; saved profile preferences remain
 the default when no one-off distance filter is supplied. Profile media supports
 up to six images, upload or URL registration, primary-photo selection, ordering
 and removal. Uploaded bytes are checked against the declared image format and
-a 40-megapixel dimension ceiling before storage. Birth date
-is sourced from the account/profile onboarding flow and is not currently edited
-on this screen. The backend remains authoritative for adult-age and discovery
-eligibility checks.
+a 40-megapixel dimension ceiling before storage. Birth date is owned by Nexora
+Identity: onboarding writes the canonical value, while an existing value is
+read-only in the profile editor and can only be corrected through the Identity
+review request flow. The backend remains authoritative for adult-age and
+discovery eligibility checks.
 
-Remaining hardening before release: define a verified birth-date correction
-flow and add end-to-end coverage for profile save/media mutations followed by
-Discovery visibility changes. Do not enable discovery in production until the
-required onboarding fields are populated and the current-head CI is green.
+Remaining release hardening: connect a first-party recent Firebase
+reauthentication action to the shared Nexora Core session flow, add mobile
+end-to-end coverage for correction submission/status, and test profile
+save/media mutations followed by Discovery visibility changes. Do not enable
+Discovery in production until required onboarding fields are populated and
+current-head CI is green.
 
 
 ### Discovery opt-in enforcement
@@ -576,9 +579,13 @@ to the user.
 
 The internal review queue is protected by the Control Plane security.manage
 permission. A reviewer cannot approve their own request. Approval updates the
-canonical identity date and the Day-Date mirror atomically, records the reviewer
-and review note, and marks the new date as verified. Legacy-imported and
-self-declared dates are not marked verified. The API exposes the full date only
+canonical identity date and the Day-Date mirror atomically and records the
+reviewer and review note. The value is marked `reviewed_correction`, not
+independently verified; `birth_date_verified_at` remains empty until a trusted
+verification provider or evidence workflow exists. If the approved date makes
+the account under 18, Discovery is disabled and the dating suspension workflow
+revokes active dating relationships. Legacy-imported and self-declared dates
+also remain unverified. The API exposes the full date only
 to the authenticated account owner and does not add it to general identity
 session payloads.
 
@@ -595,5 +602,8 @@ Identity birth-date endpoint. Other users receive the calculated age only.
 The mobile client currently submits the request with its existing Nexora session;
 it does not yet provide an in-place Firebase reauthentication screen. The API
 enforces the 10-minute `auth_time` requirement and returns a clear authorization
-error for stale sessions. A dedicated reauthentication action must be supplied
-by the shared Nexora Core account/session flow before release.
+error for stale sessions. The profile screen also withholds onboarding/correction
+inputs and disables profile saving until the Identity status request succeeds,
+so a temporary Identity API failure cannot be mistaken for an account with no
+birth date. A dedicated reauthentication action must be supplied by the shared
+Nexora Core account/session flow before release.
