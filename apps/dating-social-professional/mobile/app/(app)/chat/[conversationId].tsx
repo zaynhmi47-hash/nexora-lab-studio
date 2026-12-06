@@ -119,6 +119,13 @@ export default function ChatScreen() {
       if (event.online) {
         counterpartPresenceTimer.current = setTimeout(() => setCounterpartOnline(false), 55_000);
       }
+    } else if (event.type === 'error') {
+      const message = event.code === 'session_revoked'
+        ? 'Sesi akun telah dicabut atau kedaluwarsa. Masuk kembali untuk melanjutkan.'
+        : event.code === 'access_revoked'
+          ? 'Akses ke percakapan ini sudah tidak tersedia.'
+          : 'Koneksi percakapan ditutup.';
+      Alert.alert('Sesi chat berakhir', message, [{ text: 'OK', onPress: () => router.back() }]);
     }
   }, [client, conversationId, detail.data?.counterpartUserId]));
   useEffect(() => () => {

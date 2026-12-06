@@ -23,6 +23,9 @@ class FirebaseWebSocketAuthMiddleware:
         user = await self._authenticate(token) if token else AnonymousUser()
         child_scope = dict(scope)
         child_scope["user"] = user
+        # Keep the verified credential only in this connection scope so the consumer
+        # can re-check Firebase revocation during long-lived socket sessions.
+        child_scope["firebase_id_token"] = token or None
         return await self.app(child_scope, receive, send)
 
     @database_sync_to_async
