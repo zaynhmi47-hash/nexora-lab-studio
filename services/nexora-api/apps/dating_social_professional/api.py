@@ -76,6 +76,35 @@ class DatingProfileSerializer(serializers.ModelSerializer):
         maximum = attrs.get("preferred_max_age", getattr(self.instance, "preferred_max_age", 99))
         if minimum < 18 or maximum > 99 or minimum > maximum:
             raise serializers.ValidationError({"preferred_min_age": "Preferred age range must be between 18 and 99, with minimum no greater than maximum."})
+
+        if attrs.get("discovery_enabled", getattr(self.instance, "discovery_enabled", False)):
+            profile_data = {
+                "birth_date": birth_date,
+                "display_name": attrs.get("display_name", getattr(self.instance, "display_name", "")),
+                "bio": attrs.get("bio", getattr(self.instance, "bio", "")),
+                "relationship_intent": attrs.get("relationship_intent", getattr(self.instance, "relationship_intent", "")),
+                "photo_url": attrs.get("photo_url", getattr(self.instance, "photo_url", "")),
+            }
+            age = None
+            if profile_data["birth_date"]:
+                age = today.year - profile_data["birth_date"].year - (
+                    (today.month, today.day) < (profile_data["birth_date"].month, profile_data["birth_date"].day)
+                )
+            has_managed_photo = (
+                DatingProfileMedia.objects.filter(profile=self.instance, active=True).exists()
+                if self.instance and self.instance.pk
+                else False
+            )
+            if (
+                age is None or age < 18
+                or not profile_data["display_name"].strip()
+                or not profile_data["bio"].strip()
+                or profile_data["relationship_intent"] not in DatingProfile.RelationshipIntent.values
+                or not profile_data["photo_url"].strip() and not has_managed_photo
+            ):
+                raise serializers.ValidationError({
+                    "discovery_enabled": "Complete the adult birth date, display name, bio, relationship intent, and at least one active photo before enabling Discovery."
+                })
         return attrs
 
     def get_profile_completion(self, obj):
