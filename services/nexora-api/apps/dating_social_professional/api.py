@@ -534,7 +534,7 @@ class MeProfileView(APIView):
                 )
             if identity_user.birth_date is None:
                 identity_user.birth_date = submitted_birth_date
-                identity_user.birth_date_source = "self_declared"
+                identity_user.birth_date_source = NexoraUser.BirthDateSource.SELF_DECLARED
                 identity_user.birth_date_recorded_at = timezone.now()
                 identity_user.save(update_fields=[
                     "birth_date", "birth_date_source", "birth_date_recorded_at", "updated_at",
