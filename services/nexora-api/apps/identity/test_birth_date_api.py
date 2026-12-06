@@ -64,6 +64,12 @@ class IdentityBirthDateGovernanceTests(TestCase):
         self.assertEqual(
             IdentityBirthDateCorrectionRequest.objects.filter(user=self.user).count(), 1
         )
+        audit = ControlPlaneAuditEvent.objects.get(
+            event_type=ControlPlaneAuditEventType.BIRTH_DATE_CORRECTION_SUBMITTED,
+        )
+        self.assertEqual(audit.actor_id, self.user.id)
+        self.assertEqual(audit.target_id, self.user.id)
+        self.assertEqual(audit.metadata, {"request_id": response.data["id"]})
 
     def test_duplicate_pending_correction_is_rejected(self):
         IdentityBirthDateCorrectionRequest.objects.create(
