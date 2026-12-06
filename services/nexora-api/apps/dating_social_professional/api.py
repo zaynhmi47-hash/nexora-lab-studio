@@ -54,7 +54,6 @@ class DatingActiveUserPermission(AuthenticatedNexoraUserPermission):
 
 class DatingProfileSerializer(serializers.ModelSerializer):
     photo_url = serializers.SerializerMethodField()
-    birth_date = serializers.SerializerMethodField()
     age = serializers.SerializerMethodField()
     preferred_min_age = serializers.IntegerField(min_value=18, max_value=99)
     preferred_max_age = serializers.IntegerField(min_value=18, max_value=99)
@@ -114,12 +113,13 @@ class DatingProfileSerializer(serializers.ModelSerializer):
                 })
         return attrs
 
-    def get_birth_date(self, obj):
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
         request = self.context.get("request")
         actor = getattr(request, "user", None)
-        if actor is not None and getattr(actor, "is_authenticated", False) and actor.id == obj.user_id:
-            return obj.birth_date
-        return None
+        if actor is None or not getattr(actor, "is_authenticated", False) or actor.id != instance.user_id:
+            data["birth_date"] = None
+        return data
 
     def get_photo_url(self, obj):
         active_media = getattr(obj, "_active_media", None)
