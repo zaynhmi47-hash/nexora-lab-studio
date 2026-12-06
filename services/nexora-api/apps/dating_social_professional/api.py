@@ -508,6 +508,7 @@ class MeProfileView(APIView):
         )
         return Response(DatingProfileSerializer(profile).data)
 
+    @transaction.atomic
     def patch(self, request):
         profile, _ = DatingProfile.objects.get_or_create(
             user=request.user,
