@@ -97,3 +97,18 @@ class DatingDiscoveryEligibilityTests(TestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertIn("not a valid image", response.data["detail"])
+
+    def test_ineligible_profile_is_hidden_from_detail_and_cannot_be_swiped(self):
+        incomplete = self.make_profile("incomplete-detail@example.test", bio="", with_photo=False)
+        client = APIClient()
+        client.force_authenticate(user=self.actor)
+
+        detail = client.get(f"/api/v1/dating/profile/{incomplete.id}/")
+        swipe = client.post(
+            "/api/v1/dating/swipes/",
+            {"target_profile_id": str(incomplete.id), "action": "like"},
+            format="json",
+        )
+
+        self.assertEqual(detail.status_code, 404)
+        self.assertEqual(swipe.status_code, 404)
