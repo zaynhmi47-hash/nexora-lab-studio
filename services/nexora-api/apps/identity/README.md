@@ -56,3 +56,12 @@ must not be stored in ordinary request notes.
 Every approve/reject decision also writes an immutable Control Plane audit event
 with the request ID, decision, reviewer, and target account. Exact birth dates
 are deliberately omitted from audit metadata.
+
+## Audit trail
+
+Correction submission and review actions are written to the append-only Control
+Plane audit stream. Audit metadata contains only the correction request UUID and
+decision state; it deliberately excludes current/requested birth dates, free-text
+reasons, evidence, and credentials. The review record itself retains the
+reviewer, decision, note, and timestamp. The Control Plane dashboard provides the
+security-admin review queue and refreshes the audit timeline after a decision.
