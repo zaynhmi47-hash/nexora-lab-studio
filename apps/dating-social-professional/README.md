@@ -482,3 +482,17 @@ Remaining hardening before release: define a verified birth-date correction
 flow and add end-to-end coverage for profile save/media mutations followed by
 Discovery visibility changes. Do not enable discovery in production until the
 required onboarding fields are populated and the current-head CI is green.
+
+
+### Discovery opt-in enforcement
+
+The API also validates the opt-in itself: a client cannot set
+`discovery_enabled=true` unless the profile already has an adult birth date,
+display name, bio, supported relationship intent, and an active profile photo.
+The rule is enforced by the profile serializer, not only by the mobile switch.
+The feed, profile-detail endpoint, and swipe endpoint independently apply the
+same eligibility policy to prevent direct API bypasses.
+
+Regression coverage now includes feed-level filtering, invalid distance
+parameters, direct detail/swipe access, and attempts to enable Discovery through
+the profile API while the profile is incomplete.
