@@ -101,7 +101,7 @@ export default function ProfileScreen() {
   const validDistance = /^\d+$/.test(distance) && Number.isInteger(distanceValue) && distanceValue >= 1 && distanceValue <= 500;
   const hasProfilePhoto = photos.length > 0 || Boolean(data.photoUrl);
   const discoveryReady = Boolean(data.birthDate) && (data.age ?? 0) >= 18 && displayName.trim().length > 0 && bio.trim().length > 0 && Boolean(intent) && hasProfilePhoto;
-  const validBirthDateInput = Boolean(identityBirthDate.data?.birth_date) || isValidBirthDateInput(initialBirthDate.trim());
+  const validBirthDateInput = identityBirthDate.isSuccess && (Boolean(identityBirthDate.data?.birth_date) || isValidBirthDateInput(initialBirthDate.trim()));
   const valid = displayName.trim().length > 0 && validAgeRange && validDistance && validBirthDateInput;
   return <ScrollView style={s.screen} contentContainerStyle={s.container} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={profile.isRefetching} onRefresh={() => { void profile.refetch(); void media.refetch(); }} tintColor={datingColors.primary} />}>
     <View style={s.top}><View><Text style={s.eyebrow}>NEXORA DATING</Text><Text style={s.title}>Your profile</Text></View><View style={s.row}><Pressable accessibilityRole="button" accessibilityLabel="Account security" onPress={() => router.push('/(app)/account-security')} style={s.icon}><Ionicons name="shield-checkmark-outline" size={21} color={datingColors.text} /></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Notification settings" onPress={() => router.push('/(app)/settings/notifications')} style={s.icon}><Ionicons name="settings-outline" size={21} color={datingColors.text} /></Pressable></View></View>
@@ -119,11 +119,11 @@ export default function ProfileScreen() {
       {identityBirthDate.isLoading ? <ActivityIndicator color={datingColors.primary} /> : null}
       {identityBirthDate.isError ? <Pressable onPress={() => identityBirthDate.refetch()}><Text style={s.link}>Unable to load identity details · Retry</Text></Pressable> : null}
       <Text style={s.helper}>Current date: {identityBirthDate.data?.birth_date ?? 'Not set'} · {identityBirthDate.data?.source === 'reviewed_correction' ? 'Manually reviewed; not independently verified' : identityBirthDate.data?.source === 'legacy_import' ? 'Imported from legacy Day-Date profile; not verified' : identityBirthDate.data?.source === 'self_declared' ? 'Self-declared; not verified' : identityBirthDate.data?.verified ? 'Verified' : 'Not verified'}</Text>
-      {!identityBirthDate.data?.birth_date ? <>
+      {identityBirthDate.isSuccess && !identityBirthDate.data?.birth_date ? <>
         <Text style={s.helper}>Add your date of birth to complete account onboarding. Day-Date requires users to be at least 18. This value is saved to Nexora Identity and cannot be edited directly afterward.</Text>
         <TextInput value={initialBirthDate} onChangeText={setInitialBirthDate} placeholder="YYYY-MM-DD" placeholderTextColor={datingColors.textSecondary} autoCapitalize="none" style={s.input} />
-      </> : <>
-        {identityBirthDate.data?.pending_correction ? <Text style={s.helper}>Correction request submitted for {identityBirthDate.data.pending_correction.requested_birth_date}. It is awaiting security review.</Text> : identityBirthDate.data?.latest_correction?.status === 'approved' ? <Text style={s.helper}>Your latest correction request was approved.</Text> : identityBirthDate.data?.latest_correction?.status === 'rejected' ? <Text style={s.helper}>Your latest correction request was rejected. The current date of birth remains unchanged.</Text> : null}
+      </> : identityBirthDate.isSuccess && identityBirthDate.data?.birth_date ? <>
+        {identityBirthDate.data.pending_correction ? <Text style={s.helper}>Correction request submitted for {identityBirthDate.data.pending_correction.requested_birth_date}. It is awaiting security review.</Text> : identityBirthDate.data.latest_correction?.status === 'approved' ? <Text style={s.helper}>Your latest correction request was approved.</Text> : identityBirthDate.data.latest_correction?.status === 'rejected' ? <Text style={s.helper}>Your latest correction request was rejected. The current date of birth remains unchanged.</Text> : null}
         <Text style={s.label}>Requested date (YYYY-MM-DD)</Text>
         <TextInput value={requestedBirthDate} onChangeText={setRequestedBirthDate} placeholder="1995-01-31" placeholderTextColor={datingColors.textSecondary} autoCapitalize="none" style={s.input} />
         {requestedBirthDate.trim() && !isValidBirthDateInput(requestedBirthDate.trim()) ? <Text accessibilityRole="alert" style={s.error}>Enter a real calendar date in YYYY-MM-DD format that is not in the future.</Text> : null}
@@ -134,7 +134,7 @@ export default function ProfileScreen() {
         <Pressable disabled={!isValidBirthDateInput(requestedBirthDate.trim()) || birthDateReason.trim().length < 20 || birthDateCorrection.isPending} onPress={() => birthDateCorrection.mutate()} style={[s.secondary, (birthDateReason.trim().length < 20 || birthDateCorrection.isPending) && s.disabled]}>
           {birthDateCorrection.isPending ? <ActivityIndicator color={datingColors.primary} /> : <Text style={s.secondaryText}>Request date correction</Text>}
         </Pressable>
-      </>}
+      </> : null}
     </View>
     <View style={s.section}><Text style={s.heading}>Account & safety</Text><Pressable onPress={() => router.push('/(app)/settings/notifications')} style={s.row}><Ionicons name="notifications-outline" size={21} color={datingColors.primary} /><View style={s.flex}><Text style={s.cardTitle}>Notification settings</Text><Text style={s.helper}>Manage match and message alerts.</Text></View><Ionicons name="chevron-forward" size={18} color={datingColors.textSecondary} /></Pressable></View>
     {save.isError ? <Text style={s.error}>{save.error instanceof Error ? save.error.message : 'Unable to save your profile.'}</Text> : null}{save.isSuccess ? <Text style={s.success}>Your profile has been saved.</Text> : null}<Pressable disabled={!valid || save.isPending} onPress={() => save.mutate()} style={[s.primary, (!valid || save.isPending) && s.disabled]}>{save.isPending ? <ActivityIndicator color={datingColors.white} /> : <><Ionicons name="checkmark" size={18} color={datingColors.white} /><Text style={s.primaryText}>Save changes</Text></>}</Pressable><Text style={s.footer}>You can update your profile whenever you like.</Text>
