@@ -550,7 +550,8 @@ and conversations involving that account are deactivated, conversation presence
 is cleared, pending date plans and reminders are cancelled, and connected realtime sockets receive an access-revocation event.
 The dating REST permission and WebSocket access checks also enforce the adult
 age gate; the Identity status and correction endpoints remain available so the
-account owner can review or correct their canonical date. Exact birth dates
+account owner can review or correct their canonical date; the owner can still read
+their own profile for this recovery flow, while other Day-Date REST actions are denied. Exact birth dates
 remain private to the authenticated account owner.
 
 Evidence upload, document retention policy, and specialist verification
