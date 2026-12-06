@@ -21,9 +21,10 @@ class BirthDateCorrectionInputSerializer(serializers.Serializer):
     reason = serializers.CharField(min_length=20, max_length=1000, trim_whitespace=True)
 
     def validate_requested_birth_date(self, value):
-        if value >= date.today():
+        today = timezone.localdate()
+        if value >= today:
             raise serializers.ValidationError("Birth date must be in the past.")
-        if value < date(date.today().year - 120, 1, 1):
+        if value < date(today.year - 120, 1, 1):
             raise serializers.ValidationError("Birth date is outside the supported range.")
         return value
 
