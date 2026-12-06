@@ -202,3 +202,30 @@ class DatingDiscoveryEligibilityTests(TestCase):
         results = ranked_discovery_for(self.actor, max_distance_km=5)
 
         self.assertEqual([profile.id for _, profile in results], [nearby.id])
+
+    def test_profile_serializer_uses_primary_managed_media_url(self):
+        self.actor_profile.photo_url = ""
+        self.actor_profile.save(update_fields=["photo_url", "updated_at"])
+        DatingProfileMedia.objects.filter(profile=self.actor_profile).delete()
+        DatingProfileMedia.objects.create(
+            profile=self.actor_profile,
+            url="https://images.example.test/non-primary.jpg",
+            is_primary=False,
+            sort_order=0,
+        )
+        DatingProfileMedia.objects.create(
+            profile=self.actor_profile,
+            url="https://images.example.test/primary.jpg",
+            is_primary=True,
+            sort_order=1,
+        )
+        client = APIClient()
+        client.force_authenticate(user=self.actor)
+
+        response = client.get("/api/v1/dating/profile/me/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.data["photo_url"],
+            "https://images.example.test/primary.jpg",
+        )
