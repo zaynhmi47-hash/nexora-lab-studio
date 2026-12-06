@@ -139,3 +139,26 @@ class DatingDiscoveryEligibilityTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.data["discovery_enabled"])
+
+    def test_discovery_api_returns_only_eligible_candidates(self):
+        eligible = self.make_profile("api-eligible@example.test")
+        self.make_profile("api-incomplete@example.test", bio="", with_photo=False)
+        client = APIClient()
+        client.force_authenticate(user=self.actor)
+
+        response = client.get("/api/v1/dating/discovery/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [item["id"] for item in response.data["items"]],
+            [str(eligible.id)],
+        )
+
+    def test_discovery_api_rejects_out_of_range_distance_filter(self):
+        client = APIClient()
+        client.force_authenticate(user=self.actor)
+
+        response = client.get("/api/v1/dating/discovery/?max_distance_km=501")
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("max_distance_km", response.data)
