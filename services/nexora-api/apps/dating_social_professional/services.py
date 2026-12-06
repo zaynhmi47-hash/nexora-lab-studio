@@ -9,7 +9,7 @@ from django.db.models import Q, Prefetch
 
 from apps.identity.models import NexoraUser
 
-from .models import DatingBlock, DatingConversation, DatingConversationPresence, DatingDevicePresence, DatingMatch, DatingProfile, DatingProfileMedia, DatingReport, DatingSafetyAuditEvent, DatingSwipe
+from .models import DatingBlock, DatingConversation, DatingConversationPresence, DatingDatePlan, DatingDatePlanReminder, DatingDevicePresence, DatingMatch, DatingProfile, DatingProfileMedia, DatingReport, DatingSafetyAuditEvent, DatingSwipe
 from .notifications.service import DatingNotificationService
 
 
@@ -25,6 +25,57 @@ def _schedule_conversation_access_revocation(conversation_ids, user_ids):
         transaction.on_commit(
             lambda group=group_name, event=payload: async_to_sync(channel_layer.group_send)(group, event)
         )
+
+
+def suspend_dating_access_for_user(*, user: NexoraUser) -> dict[str, int]:
+    """Deactivate active dating relationships when Identity confirms the account is under 18."""
+    matches = DatingMatch.objects.filter(active=True).filter(
+        Q(user_a=user) | Q(user_b=user)
+    )
+    participant_ids = set()
+    for user_a_id, user_b_id in matches.values_list("user_a_id", "user_b_id"):
+        participant_ids.update((user_a_id, user_b_id))
+    conversation_ids = list(
+        DatingConversation.objects.filter(match__in=matches, active=True).values_list("id", flat=True)
+    )
+    plan_ids = list(
+        DatingDatePlan.objects.filter(match__in=matches)
+        .exclude(status__in=[DatingDatePlan.Status.CANCELLED, DatingDatePlan.Status.COMPLETED])
+        .values_list("id", flat=True)
+    )
+    now = timezone.now()
+    if plan_ids:
+        DatingDatePlan.objects.filter(id__in=plan_ids).update(
+            status=DatingDatePlan.Status.CANCELLED,
+            cancelled_by=user,
+            cancelled_at=now,
+            updated_at=now,
+        )
+        DatingDatePlanReminder.objects.filter(
+            date_plan_id__in=plan_ids,
+            status__in=[
+                DatingDatePlanReminder.Status.PENDING,
+                DatingDatePlanReminder.Status.PROCESSING,
+                DatingDatePlanReminder.Status.FAILED,
+            ],
+        ).update(status=DatingDatePlanReminder.Status.CANCELLED, updated_at=now)
+    if conversation_ids:
+        DatingConversation.objects.filter(id__in=conversation_ids).update(
+            active=False, updated_at=now
+        )
+        DatingConversationPresence.objects.filter(
+            conversation_id__in=conversation_ids, active=True
+        ).update(active=False, last_seen_at=now, updated_at=now)
+        DatingDevicePresence.objects.filter(
+            conversation_id__in=conversation_ids, active=True
+        ).update(active=False, last_seen_at=now, updated_at=now)
+        _schedule_conversation_access_revocation(conversation_ids, participant_ids)
+    match_count = matches.update(active=False, updated_at=now)
+    return {
+        "matches_deactivated": match_count,
+        "conversations_deactivated": len(conversation_ids),
+        "date_plans_cancelled": len(plan_ids),
+    }
 
 
 class DatingSafetyService:
@@ -312,7 +363,7 @@ def _ranked_candidates_for(
     max_distance_km: int | None = None,
 ):
     actor_profile = DatingProfile.objects.filter(user=actor).first()
-    today = date.today()
+    today = timezone.localdate()
     # Do not expose candidates to accounts that have not established the
     # minimum adult, complete dating profile required by the product.
     if not actor_profile or not _is_discovery_eligible(actor_profile, today):

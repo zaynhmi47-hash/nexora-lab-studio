@@ -1,5 +1,7 @@
 from django.urls import path
 
+from apps.identity.api.birth_date import IdentityBirthDateCorrectionReviewView
+
 from .operations import (
     ControlPlaneClearTelemetryView,
     ControlPlaneOperationsOverviewView,
@@ -24,6 +26,8 @@ urlpatterns = [
     path("principals/", ControlPlanePrincipalManagementView.as_view(), name="principals"),
     path("audit/", ControlPlaneAuditLogView.as_view(), name="audit"),
     path("security/", ControlPlaneSecurityOverviewView.as_view(), name="security"),
+    path("identity/birth-date-corrections/", IdentityBirthDateCorrectionReviewView.as_view(), name="identity-birth-date-corrections"),
+    path("identity/birth-date-corrections/<uuid:request_id>/", IdentityBirthDateCorrectionReviewView.as_view(), name="identity-birth-date-correction-review"),
     path("operations/", ControlPlaneOperationsOverviewView.as_view(), name="operations"),
     path("operations/telemetry/clear/", ControlPlaneClearTelemetryView.as_view(), name="operations-telemetry-clear"),
 ]

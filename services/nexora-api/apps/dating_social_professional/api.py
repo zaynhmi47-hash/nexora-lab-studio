@@ -47,9 +47,26 @@ class DatingPushThrottle(UserRateThrottle):
 
 class DatingActiveUserPermission(AuthenticatedNexoraUserPermission):
     message = "An active Nexora account is required."
+    adult_message = "Day-Date is available only to people aged 18 or older."
 
     def has_permission(self, request, view):
-        return super().has_permission(request, view) and getattr(request.user, "status", None) == NexoraUser.Status.ACTIVE
+        if not super().has_permission(request, view):
+            return False
+        if getattr(request.user, "status", None) != NexoraUser.Status.ACTIVE:
+            return False
+        birth_date = getattr(request.user, "birth_date", None)
+        if birth_date:
+            today = timezone.localdate()
+            age = today.year - birth_date.year - (
+                (today.month, today.day) < (birth_date.month, birth_date.day)
+            )
+            if age < 18:
+                if request.method == "GET" and getattr(view, "allow_underage_identity_recovery", False):
+                    return True
+                self.message = self.adult_message
+                return False
+        self.message = "An active Nexora account is required."
+        return True
 
 
 class DatingProfileSerializer(serializers.ModelSerializer):
@@ -68,15 +85,16 @@ class DatingProfileSerializer(serializers.ModelSerializer):
         existing_birth_date = getattr(self.instance, "birth_date", None)
         if existing_birth_date and "birth_date" in attrs and attrs["birth_date"] != existing_birth_date:
             raise serializers.ValidationError({
-                "birth_date": "Birth date cannot be changed from Day-Date. Use the verified Nexora Identity correction flow when it becomes available."
+                "birth_date": "Birth date cannot be changed from Day-Date. Submit a correction request through the Nexora Identity section of your profile."
             })
         if birth_date:
-            today = date.today()
+            today = timezone.localdate()
             age = today.year - birth_date.year - ((today.month, today.day) < (birth_date.month, birth_date.day))
-            if age < 18:
-                raise serializers.ValidationError({"birth_date": "Dating profiles require an age of at least 18."})
             if birth_date > today:
                 raise serializers.ValidationError({"birth_date": "Birth date cannot be in the future."})
+            if age < 18:
+                # Preserve the accurate canonical date, but never make a minor discoverable.
+                attrs["discovery_enabled"] = False
 
         minimum = attrs.get("preferred_min_age", getattr(self.instance, "preferred_min_age", 18))
         maximum = attrs.get("preferred_max_age", getattr(self.instance, "preferred_max_age", 99))
@@ -113,6 +131,14 @@ class DatingProfileSerializer(serializers.ModelSerializer):
                 })
         return attrs
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        actor = getattr(request, "user", None)
+        if actor is None or not getattr(actor, "is_authenticated", False) or actor.id != instance.user_id:
+            data["birth_date"] = None
+        return data
+
     def get_photo_url(self, obj):
         active_media = getattr(obj, "_active_media", None)
         if active_media is None:
@@ -138,7 +164,7 @@ class DatingProfileSerializer(serializers.ModelSerializer):
     def get_age(self, obj):
         if not obj.birth_date:
             return None
-        today = date.today()
+        today = timezone.localdate()
         return today.year - obj.birth_date.year - ((today.month, today.day) < (obj.birth_date.month, obj.birth_date.day))
 
 
@@ -217,7 +243,7 @@ class DiscoveryView(APIView):
                     {str(value).strip() for value in (profile.interests or []) if str(value).strip() and str(value).strip().casefold() in actor_interests},
                     key=str.casefold,
                 )
-                item["compatibility_score"] = _compatibility_score(actor_profile, profile, date.today())
+                item["compatibility_score"] = _compatibility_score(actor_profile, profile, timezone.localdate())
                 item["distance_km"] = round(distance, 1) if distance is not None else None
                 item["shared_interests"] = shared_interests
             else:
@@ -236,7 +262,7 @@ class ProfileDetailView(APIView):
             id=profile_id,
             user__status=NexoraUser.Status.ACTIVE,
         ).first()
-        if not profile or (profile.user_id != request.user.id and (not profile.discovery_enabled or not _is_discovery_eligible(profile, date.today()))):
+        if not profile or (profile.user_id != request.user.id and (not profile.discovery_enabled or not _is_discovery_eligible(profile, timezone.localdate()))):
             return Response({"detail": "Profile not found."}, status=status.HTTP_404_NOT_FOUND)
         if profile.user_id == request.user.id:
             return Response(DatingProfileSerializer(profile).data)
@@ -287,7 +313,7 @@ class ProfileMediaView(APIView):
             id=profile_id,
             user__status=NexoraUser.Status.ACTIVE,
         ).first()
-        if not profile or (profile.user_id != request.user.id and (not profile.discovery_enabled or not _is_discovery_eligible(profile, date.today()))):
+        if not profile or (profile.user_id != request.user.id and (not profile.discovery_enabled or not _is_discovery_eligible(profile, timezone.localdate()))):
             return Response({"detail": "Profile not found."}, status=status.HTTP_404_NOT_FOUND)
         if profile.user_id != request.user.id and DatingBlock.objects.filter(
             Q(blocker=request.user, blocked=profile.user) | Q(blocker=profile.user, blocked=request.user)
@@ -500,22 +526,60 @@ class ProfileMediaView(APIView):
 
 class MeProfileView(APIView):
     permission_classes = [DatingActiveUserPermission]
+    allow_underage_identity_recovery = True
 
     def get(self, request):
+        canonical_birth_date = getattr(request.user, "birth_date", None)
+        today = timezone.localdate()
+        is_minor = False
+        if canonical_birth_date:
+            age = today.year - canonical_birth_date.year - (
+                (today.month, today.day) < (canonical_birth_date.month, canonical_birth_date.day)
+            )
+            is_minor = age < 18
         profile, _ = DatingProfile.objects.get_or_create(
             user=request.user,
-            defaults={"display_name": getattr(request.user, "display_name", "") or "Nexora User"},
+            defaults={
+                "display_name": getattr(request.user, "display_name", "") or "Nexora User",
+                "birth_date": canonical_birth_date,
+                "discovery_enabled": bool(canonical_birth_date) and not is_minor,
+            },
         )
-        return Response(DatingProfileSerializer(profile).data)
+        update_fields = []
+        if canonical_birth_date and profile.birth_date != canonical_birth_date:
+            profile.birth_date = canonical_birth_date
+            update_fields.append("birth_date")
+        if (is_minor or not canonical_birth_date) and profile.discovery_enabled:
+            profile.discovery_enabled = False
+            update_fields.append("discovery_enabled")
+        if update_fields:
+            profile.save(update_fields=[*update_fields, "updated_at"])
+        return Response(DatingProfileSerializer(profile, context={"request": request}).data)
 
+    @transaction.atomic
     def patch(self, request):
+        identity_user = NexoraUser.objects.select_for_update().get(pk=request.user.pk)
         profile, _ = DatingProfile.objects.get_or_create(
-            user=request.user,
-            defaults={"display_name": getattr(request.user, "display_name", "") or "Nexora User"},
+            user=identity_user,
+            defaults={"display_name": getattr(identity_user, "display_name", "") or "Nexora User"},
         )
-        serializer = DatingProfileSerializer(profile, data=request.data, partial=True)
+        serializer = DatingProfileSerializer(profile, data=request.data, partial=True, context={"request": request})
         serializer.is_valid(raise_exception=True)
-        return Response(DatingProfileSerializer(serializer.save()).data)
+        submitted_birth_date = serializer.validated_data.get("birth_date")
+        if submitted_birth_date:
+            if identity_user.birth_date and identity_user.birth_date != submitted_birth_date:
+                return Response(
+                    {"birth_date": "Birth date is managed by Nexora Identity and cannot be changed in Day-Date."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if identity_user.birth_date is None:
+                identity_user.birth_date = submitted_birth_date
+                identity_user.birth_date_source = NexoraUser.BirthDateSource.SELF_DECLARED
+                identity_user.birth_date_recorded_at = timezone.now()
+                identity_user.save(update_fields=[
+                    "birth_date", "birth_date_source", "birth_date_recorded_at", "updated_at",
+                ])
+        return Response(DatingProfileSerializer(serializer.save(), context={"request": request}).data)
 
 
 class SwipeInputSerializer(serializers.Serializer):
@@ -536,7 +600,7 @@ class SwipeView(APIView):
                 discovery_enabled=True,
                 user__status=NexoraUser.Status.ACTIVE,
             )
-            if not _is_discovery_eligible(target, date.today()):
+            if not _is_discovery_eligible(target, timezone.localdate()):
                 raise DatingProfile.DoesNotExist
             swipe, match = DatingSwipeService.record(actor=request.user, target_profile=target, action=serializer.validated_data["action"])
         except ValueError as exc:

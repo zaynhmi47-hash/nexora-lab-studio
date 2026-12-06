@@ -200,6 +200,8 @@ class DatingApi {
   unblockUser(userId: string) { return this.request<{ status: 'unblocked' }>('/api/v1/dating/blocks/?target_user_id=' + encodeURIComponent(userId), { method: 'DELETE' }); }
   getAccountSecurity() { return this.request<DatingAccountSecurity>('/api/v1/dating/account/security/'); }
   getIdentityDevices() { return this.request<{ items: NexoraIdentityDevice[] }>('/api/v1/identity/devices/'); }
+  getIdentityBirthDate() { return this.request<{ birth_date: string | null; source: string | null; verified: boolean; verified_at: string | null; pending_correction: { id: string; requested_birth_date: string; created_at: string } | null; latest_correction: { id: string; status: 'pending' | 'approved' | 'rejected' | 'cancelled'; requested_birth_date: string; created_at: string; reviewed_at: string | null } | null }>('/api/v1/identity/birth-date/'); }
+  requestIdentityBirthDateCorrection(payload: { requested_birth_date: string; reason: string }) { return this.request<{ id: string; status: 'pending'; requested_birth_date: string }>('/api/v1/identity/birth-date/', { method: 'POST', body: JSON.stringify(payload) }); }
   getIdentityLoginHistory(limit = 30) { return this.request<{ items: NexoraLoginEvent[] }>('/api/v1/identity/login-history/?limit=' + limit); }
   registerCurrentIdentityDevice() {
     return getIdentityDeviceId().then((device_id) => this.request<{ data: NexoraIdentityDevice }>('/api/v1/identity/devices/', {

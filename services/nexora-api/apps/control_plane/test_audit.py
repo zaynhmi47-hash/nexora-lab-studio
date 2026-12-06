@@ -20,6 +20,8 @@ class ControlPlaneAuditBoundaryTests(SimpleTestCase):
                 "BOOTSTRAP_COMPLETED",
                 "BOOTSTRAP_REJECTED",
                 "TELEMETRY_CLEARED",
+                "BIRTH_DATE_CORRECTION_SUBMITTED",
+                "BIRTH_DATE_CORRECTION_REVIEWED",
             },
             set(ControlPlaneAuditEventType.values),
         )
