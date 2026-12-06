@@ -147,7 +147,7 @@ class IdentityBirthDateCorrectionReviewView(APIView):
         now = timezone.now()
         if decision == "approve":
             user.birth_date = item.requested_birth_date
-            user.birth_date_source = "verified_correction"
+            user.birth_date_source = NexoraUser.BirthDateSource.VERIFIED_CORRECTION
             user.birth_date_recorded_at = now
             user.birth_date_verified_at = now
             user.save(update_fields=[
