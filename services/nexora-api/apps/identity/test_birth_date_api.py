@@ -135,6 +135,43 @@ class IdentityBirthDateGovernanceTests(TestCase):
         self.assertEqual(audit.actor_id, reviewer.id)
         self.assertEqual(audit.metadata["decision"], "approve")
 
+    def test_approved_correction_to_minor_disables_day_date_discovery(self):
+        profile = DatingProfile.objects.create(
+            user=self.user,
+            display_name="Birth Date Owner",
+            birth_date=self.user.birth_date,
+            discovery_enabled=True,
+        )
+        correction = IdentityBirthDateCorrectionRequest.objects.create(
+            user=self.user,
+            previous_birth_date=self.user.birth_date,
+            requested_birth_date=date.today().replace(year=date.today().year - 16),
+            reason="My original birth date was entered incorrectly.",
+        )
+        reviewer = NexoraUser.objects.create(
+            email="security-reviewer-minor@example.test",
+            status=NexoraUser.Status.ACTIVE,
+        )
+        ControlPlanePrincipal.objects.create(
+            user=reviewer,
+            role=ControlPlaneRole.SECURITY_ADMIN,
+            enabled=True,
+        )
+        session = self.client.session
+        session["control_plane_user_id"] = str(reviewer.id)
+        session.save()
+
+        response = self.client.post(
+            f"/ops/identity/birth-date-corrections/{correction.id}/",
+            {"decision": "approve", "review_note": "Reviewed the submitted correction."},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        profile.refresh_from_db()
+        self.assertEqual(profile.birth_date, correction.requested_birth_date)
+        self.assertFalse(profile.discovery_enabled)
+
     def test_rejected_correction_does_not_change_birth_date(self):
         correction = IdentityBirthDateCorrectionRequest.objects.create(
             user=self.user,
