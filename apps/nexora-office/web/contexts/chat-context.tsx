@@ -199,14 +199,15 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         const task = (async () => {
             try {
                 setLoading(true);
-                const connected = await chatService.connect(user.id);
-                setIsConnected(Boolean(connected));
-                if (!connected) return false;
-
+                // Subscribe before connecting so the initial transport events cannot be missed.
                 if (!listenersReadyRef.current) {
                     setupEventListeners();
                     listenersReadyRef.current = true;
                 }
+
+                const connected = await chatService.connect(user.id);
+                setIsConnected(Boolean(connected));
+                if (!connected) return false;
 
                 await refreshGroups();
                 return true;
