@@ -1,0 +1,47 @@
+# Nexora Identity — Birth Date Governance
+
+Birth date is a central account attribute. Dating applications may collect the
+initial value during their onboarding flow, but may not silently replace an
+existing value.
+
+## Data ownership
+
+- `NexoraUser.birth_date` is the canonical account value.
+- `birth_date_source` records whether the value came from initial self-declaration,
+  a legacy migration, or an approved correction.
+- `birth_date_recorded_at` records when the current value was recorded.
+- `birth_date_verified_at` is set only after an approved correction review.
+- The migration copies existing DatingProfile birth dates into NexoraUser and
+  leaves their verification timestamp empty. Legacy data is not represented as
+  verified evidence.
+- Day-Date retains its profile birth_date as a compatibility mirror for existing
+  age filtering. The onboarding write and correction approval update both
+  values in one transaction.
+
+## Self-service API
+
+- `GET /api/v1/identity/birth-date/` returns only the authenticated user's date,
+  source, verification state, and pending correction metadata.
+- `POST /api/v1/identity/birth-date/` submits a correction request. It requires
+  recent Firebase reauthentication (auth_time within ten minutes), a different
+  valid date, and a reason of at least 20 characters.
+- Only one pending correction per account is permitted.
+- A request does not change the canonical date.
+
+## Internal review API
+
+- `GET /ops/identity/birth-date-corrections/` lists up to 100 pending requests.
+- `POST /ops/identity/birth-date-corrections/{request_id}/` accepts
+  `decision=approve|reject` and a review note of 10–1000 characters.
+- Review requires the Control Plane `security.manage` permission.
+- A reviewer cannot review their own request.
+- Approval updates the canonical identity date, marks the correction verified,
+  updates the Day-Date compatibility mirror, and records reviewer, decision,
+  note, and timestamp on the request.
+- A stale request is rejected if the account date changed after submission.
+
+Birth dates are sensitive identity data. The API does not include the full date
+in general session payloads or expose it to other users. A separate verification
+evidence upload/review process is not yet implemented; the current approval
+process is an internal security-admin decision and must not be described as
+automated document verification.
