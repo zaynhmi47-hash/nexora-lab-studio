@@ -171,3 +171,14 @@ The tokens are a foundation, not a claim that every screen has been migrated. Re
 - Successful delivery clears the secure local draft/outbox. Failed sends retain the body and key. Users can explicitly edit a failed message to discard its old key and start a new send.
 - If secure storage cannot persist the pending message, the app blocks the send attempt and exposes a save retry instead of sending a message that could not be safely retried.
 - This is a foreground-resumable outbox, not an operating-system background task. Guaranteed background delivery, cross-device draft sync, and server-side offline queueing remain out of scope.
+
+
+### Realtime chat transport
+
+- The mobile chat screen opens an authenticated WebSocket at `/ws/v1/dating/conversations/{conversationId}/` on native iOS/Android clients. The Firebase bearer token is sent in the Authorization header; tokens are not placed in the URL.
+- The socket is read/event transport only. Message creation, retries, read receipts, and safety actions continue to use the authenticated REST API so the server remains authoritative and idempotency behavior is preserved.
+- Realtime events include new messages, read receipts, counterpart typing state, and online/offline presence. Presence is hydrated from the existing authenticated conversation-presence heartbeat and expires for display when stale.
+- The client reconnects with bounded exponential backoff. On reconnect it invalidates message, inbox, and match caches to recover events missed while disconnected.
+- Five-second message polling remains enabled whenever the socket is disconnected. Expo Web also retains polling because browser WebSocket authentication headers are not portable across web runtimes in this implementation.
+- The server revalidates conversation membership, active account/match state, and block state during socket activity. A rejected or disabled socket does not disable REST chat.
+- Production rollout is feature-gated with `DATING_REALTIME_ENABLED=True` and requires `REDIS_URL` so channel groups work across multiple ASGI workers. Keep the flag disabled until Redis and an ASGI deployment are provisioned. Development without Redis uses the in-memory channel layer and is single-process only.

@@ -19,6 +19,7 @@ from apps.core.permissions import AuthenticatedNexoraUserPermission
 from infrastructure.common.types import ObjectReference
 from infrastructure.firebase.registry import FirebaseProviderRegistry
 from infrastructure.storage.ports.object_storage import UploadRequest
+from infrastructure.realtime.events import broadcast_conversation_event
 
 from apps.identity.models import NexoraUser
 
@@ -743,7 +744,9 @@ class ConversationMessagesView(APIView):
             )
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-        return Response({"id": str(message.id), "senderId": str(message.sender_id), "body": message.body, "createdAt": message.created_at.isoformat(), "readAt": message.read_at.isoformat() if message.read_at else None, "clientMessageId": str(message.client_message_id) if message.client_message_id else None}, status=status.HTTP_201_CREATED)
+        payload = {"id": str(message.id), "senderId": str(message.sender_id), "body": message.body, "createdAt": message.created_at.isoformat(), "readAt": message.read_at.isoformat() if message.read_at else None, "clientMessageId": str(message.client_message_id) if message.client_message_id else None}
+        broadcast_conversation_event(conversation_id, {"type": "message.created", "message": payload})
+        return Response(payload, status=status.HTTP_201_CREATED)
 
 
 class ConversationReadView(APIView):
@@ -754,6 +757,8 @@ class ConversationReadView(APIView):
             updated = DatingConversationService.mark_read(actor=request.user, conversation_id=conversation_id)
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        if updated:
+            broadcast_conversation_event(conversation_id, {"type": "receipt.read", "readerId": str(request.user.id)})
         return Response({"status": "read", "updated": updated})
 
 
@@ -894,10 +899,12 @@ class ConversationPresenceView(APIView):
                 {"detail": "Conversation not found."},
                 status=status.HTTP_404_NOT_FOUND,
             )
+        broadcast_conversation_event(conversation_id, {"type": "presence", "userId": str(request.user.id), "online": True})
         return Response({"status": "active"})
 
     def delete(self, request, conversation_id):
         DatingConversationService.clear_presence(
             actor=request.user, conversation_id=conversation_id
         )
+        broadcast_conversation_event(conversation_id, {"type": "presence", "userId": str(request.user.id), "online": False})
         return Response({"status": "inactive"})

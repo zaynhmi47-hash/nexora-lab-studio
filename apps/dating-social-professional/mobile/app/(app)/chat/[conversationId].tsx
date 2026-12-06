@@ -4,6 +4,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDatingApi } from '@/src/api/provider';
 import { clearMessageDraft, loadMessageDraft, saveMessageDraft } from '@/src/chat/message-outbox';
+import { useDatingRealtime } from '@/src/chat/realtime';
 
 function createClientMessageId() {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (character) => {
@@ -25,6 +26,8 @@ export default function ChatScreen() {
   const [draftHydrated, setDraftHydrated] = useState(false);
   const [draftStorageError, setDraftStorageError] = useState(false);
   const [pendingOutbox, setPendingOutbox] = useState(false);
+  const [remoteTyping, setRemoteTyping] = useState(false);
+  const [counterpartOnline, setCounterpartOnline] = useState(false);
   useEffect(() => {
     let active = true;
     setDraftHydrated(false);
@@ -88,7 +91,38 @@ export default function ChatScreen() {
     { text: 'Block', style: 'destructive', onPress: () => safety.mutate('block') },
     { text: 'Unmatch', style: 'destructive', onPress: () => safety.mutate('unmatch') },
   ]);
-  const query = useQuery({ queryKey: ['dating', 'messages', conversationId], queryFn: () => api.getMessages(conversationId, { limit: 50 }), enabled: Boolean(conversationId) && detail.isSuccess && detail.data.active, refetchInterval: () => detail.isSuccess && detail.data.active ? 5000 : false });
+  const realtime = useDatingRealtime(conversationId, useCallback((event) => {
+    if (event.type === 'message.created') {
+      client.setQueryData<{ items: import('@/src/api/provider').DatingMessage[]; next_before: string | null }>(
+        ['dating', 'messages', conversationId],
+        (current) => {
+          if (!current) return current;
+          const byId = new Map(current.items.map((item) => [item.id, item]));
+          byId.set(event.message.id, event.message);
+          return { ...current, items: Array.from(byId.values()).sort((a, b) => a.createdAt.localeCompare(b.createdAt)) };
+        },
+      );
+      void client.invalidateQueries({ queryKey: ['dating', 'conversation-inbox'] });
+      void client.invalidateQueries({ queryKey: ['dating', 'matches'] });
+    } else if (event.type === 'receipt.read' && event.readerId === detail.data?.counterpartUserId) {
+      const readAt = new Date().toISOString();
+      client.setQueryData<{ items: import('@/src/api/provider').DatingMessage[]; next_before: string | null }>(
+        ['dating', 'messages', conversationId],
+        (current) => current ? { ...current, items: current.items.map((message) => message.senderId !== detail.data?.counterpartUserId ? { ...message, readAt: message.readAt ?? readAt } : message) } : current,
+      );
+    } else if (event.type === 'typing' && event.userId === detail.data?.counterpartUserId) {
+      setRemoteTyping(event.active);
+    } else if (event.type === 'presence' && event.userId === detail.data?.counterpartUserId) {
+      setCounterpartOnline(event.online);
+    }
+  }, [client, conversationId, detail.data?.counterpartUserId]));
+  useEffect(() => {
+    if (!realtime.connected) return;
+    void client.invalidateQueries({ queryKey: ['dating', 'messages', conversationId] });
+    void client.invalidateQueries({ queryKey: ['dating', 'conversation-inbox'] });
+    void client.invalidateQueries({ queryKey: ['dating', 'matches'] });
+  }, [realtime.connected, client, conversationId]);
+  const query = useQuery({ queryKey: ['dating', 'messages', conversationId], queryFn: () => api.getMessages(conversationId, { limit: 50 }), enabled: Boolean(conversationId) && detail.isSuccess && detail.data.active, refetchInterval: () => detail.isSuccess && detail.data.active && !realtime.connected ? 5000 : false });
   useEffect(() => {
     if (!conversationId) return;
     setOlderMessages([]);
@@ -206,7 +240,7 @@ export default function ChatScreen() {
     <View style={styles.header}>
       <View>
         <Text style={styles.title}>{detail.data?.counterpart.displayName ?? "Chat"}</Text>
-        <Text style={styles.subtitle}>{detail.data?.counterpart.age ? `${detail.data.counterpart.age} years old` : "Nexora Dating"}</Text>
+        <Text style={styles.subtitle}>{counterpartOnline ? 'Online' : detail.data?.counterpart.age ? `${detail.data.counterpart.age} years old` : "Nexora Dating"}{realtime.connected ? ' · Realtime' : ' · Reconnecting'}</Text>
       </View>
       <Pressable onPress={openSafety} disabled={safety.isPending || !detail.data} style={styles.safety}><Text>•••</Text></Pressable>
     </View>
@@ -235,6 +269,7 @@ export default function ChatScreen() {
             {loadOlder.isError && <View style={styles.errorBanner}><Text>Could not load older messages.</Text></View>}
           </>}
       </ScrollView>}
+    {remoteTyping && <View style={styles.errorBanner}><Text>{detail.data?.counterpart.displayName ?? 'They'} are typing…</Text></View>}
     {readSyncError && <View style={styles.errorBanner}><Text>Read status could not be synchronized. It will retry when new messages arrive.</Text><Pressable onPress={() => void api.markConversationRead(conversationId).then(() => { setReadSyncError(false); void client.invalidateQueries({ queryKey: ['dating', 'messages', conversationId] }); void client.invalidateQueries({ queryKey: ['dating', 'matches'] }); }).catch(() => setReadSyncError(true))}><Text>Retry read status</Text></Pressable></View>}
     {draftStorageError && <View style={styles.errorBanner}><Text>Secure local draft storage is unavailable. Try again before sending so retry safety is preserved.</Text><Pressable onPress={() => { void persistDraft(body, pendingSendKey.current).then(() => setDraftStorageError(false)).catch(() => setDraftStorageError(true)); }}><Text>Retry saving draft</Text></Pressable></View>}
     {!draftHydrated && <View style={styles.errorBanner}><Text>Restoring your saved draft…</Text></View>}
@@ -242,7 +277,7 @@ export default function ChatScreen() {
     {send.isError && <View style={styles.errorBanner}><Text>Message failed to send. Check your connection and try again.</Text><Pressable disabled={send.isPending} onPress={submitMessage}><Text>Retry sending</Text></Pressable><Pressable onPress={() => { pendingSendKey.current = null; autoRestoredAttempt.current = null; setPendingOutbox(false); send.reset(); void persistDraft(body, null).catch(() => setDraftStorageError(true)); }}><Text>Edit message</Text></Pressable></View>}
     <View style={styles.composer}>
       <View style={styles.inputWrap}>
-        <TextInput style={styles.input} value={body} onChangeText={setBody} placeholder="Write a message…" multiline maxLength={4000} editable={draftHydrated && !pendingOutbox && !send.isPending && !send.isError && detail.isSuccess && detail.data.active} />
+        <TextInput style={styles.input} value={body} onChangeText={(value) => { setBody(value); realtime.sendTyping(Boolean(value.trim())); }} placeholder="Write a message…" multiline maxLength={4000} editable={draftHydrated && !pendingOutbox && !send.isPending && !send.isError && detail.isSuccess && detail.data.active} />
         <Text style={styles.counter}>{body.length}/4000</Text>
       </View>
       <Pressable disabled={!canSend} onPress={submitMessage} style={[styles.send, !canSend && styles.sendDisabled]}><Text>{send.isPending ? "Sending…" : "Send"}</Text></Pressable>
