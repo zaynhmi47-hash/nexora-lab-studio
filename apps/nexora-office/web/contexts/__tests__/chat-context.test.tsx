@@ -77,6 +77,8 @@ describe('contexts/chat-context', () => {
   };
 
   beforeEach(() => {
+    (chatService.connect as Mock).mockReset().mockResolvedValue(true);
+    (chatService.on as Mock).mockClear();
     mockedUseAuth.mockReturnValue({ user: { id: 'u1' } });
     mockedUseNotifications.mockReturnValue({ notifications: [], loading: false });
 
@@ -123,6 +125,7 @@ describe('contexts/chat-context', () => {
     const { result } = renderHook(() => useChat(), { wrapper });
 
     await act(async () => {
+      await result.current.connect();
       await result.current.refreshGroups();
     });
     await waitFor(() => expect(result.current.groups).toHaveLength(1));
@@ -167,7 +170,7 @@ describe('contexts/chat-context', () => {
     const { result } = renderHook(() => useChat(), { wrapper });
 
     await act(async () => {
-      await result.current.refreshGroups();
+      await result.current.connect();
     });
     await waitFor(() => expect(result.current.groups).toHaveLength(1));
 
@@ -192,7 +195,7 @@ describe('contexts/chat-context', () => {
     const { result } = renderHook(() => useChat(), { wrapper });
 
     await act(async () => {
-      await result.current.refreshGroups();
+      await result.current.connect();
     });
     await waitFor(() => expect(result.current.groups).toHaveLength(1));
 
