@@ -2,6 +2,8 @@ from datetime import date
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
+from django.utils.decorators import method_decorator
+from django.views.decorators.csrf import csrf_protect
 from rest_framework import serializers, status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -115,6 +117,7 @@ class IdentityBirthDateCorrectionReviewView(APIView):
             "created_at": item.created_at.isoformat(),
         } for item in requests]})
 
+    @method_decorator(csrf_protect)
     @transaction.atomic
     def post(self, request, request_id):
         principal = control_plane_principal(request)
