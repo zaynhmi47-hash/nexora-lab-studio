@@ -496,3 +496,18 @@ same eligibility policy to prevent direct API bypasses.
 Regression coverage now includes feed-level filtering, invalid distance
 parameters, direct detail/swipe access, and attempts to enable Discovery through
 the profile API while the profile is incomplete.
+
+
+### Profile-to-Discovery cache consistency
+
+Saving profile preferences now resets the Discovery card index and invalidates
+the Discovery feed and profile-media query caches. Uploading, adding by URL,
+reordering, changing the primary photo, or removing profile media triggers the
+same refresh path and also refreshes profile completion data. This prevents
+stale cards, media ordering, or eligibility state from surviving a profile edit.
+
+Additional backend regression cases cover reciprocal age preferences (both
+people's age ranges must accept the other person) and coordinate-based radius
+filtering when both profiles already have coordinates. The implementation
+continues to avoid requesting device location; coordinates are optional profile
+data and city fallback remains coarse-grained.
