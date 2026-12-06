@@ -565,7 +565,10 @@ into the identity record while preserving DatingProfile.birth_date as a
 compatibility mirror for current discovery and age-filter logic.
 
 The mobile profile screen exposes an initial date field only when the identity
-has no birth date. After saving, the date is read-only in Day-Date. A user can
+has no birth date. It stores the accurate date even when the account is under 18;
+in that case Discovery is forced off and dating actions are denied. The owner can
+still read their own profile and access Nexora Identity correction status. After
+saving, the date is read-only in Day-Date. A user can
 submit a correction request from the same section; recent Firebase
 reauthentication is required and the request does not change the date until
 reviewed by a Control Plane security administrator. Pending requests are shown
