@@ -9,6 +9,8 @@ from django.core import signing
 from django.db import transaction
 from django.db.models import Count, OuterRef, Prefetch, Q, Subquery
 
+from PIL import Image, UnidentifiedImageError
+
 from rest_framework import serializers, status
 from rest_framework.parsers import FormParser, MultiPartParser, JSONParser
 from rest_framework.response import Response
@@ -249,12 +251,31 @@ class ProfileMediaView(APIView):
             return Response({"detail": "Profile not found."}, status=status.HTTP_404_NOT_FOUND)
         upload = request.FILES.get("file")
         if upload is not None:
-            allowed_types = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
-            extension = allowed_types.get(upload.content_type)
-            if not extension:
+            allowed_types = {
+                "image/jpeg": ("jpg", "JPEG"),
+                "image/png": ("png", "PNG"),
+                "image/webp": ("webp", "WEBP"),
+            }
+            expected = allowed_types.get(upload.content_type)
+            if not expected:
                 return Response({"detail": "Only JPEG, PNG, and WebP images are supported."}, status=status.HTTP_400_BAD_REQUEST)
             if upload.size > self.max_upload_size:
                 return Response({"detail": "Image uploads must be 10 MB or smaller."}, status=status.HTTP_400_BAD_REQUEST)
+            extension, expected_format = expected
+            try:
+                upload.seek(0)
+                with Image.open(upload) as image:
+                    actual_format = image.format
+                    width, height = image.size
+                    image.verify()
+                upload.seek(0)
+            except (UnidentifiedImageError, OSError, ValueError):
+                return Response({"detail": "The uploaded file is not a valid image."}, status=status.HTTP_400_BAD_REQUEST)
+            if actual_format != expected_format:
+                return Response({"detail": "Image content does not match the declared file type."}, status=status.HTTP_400_BAD_REQUEST)
+            if width < 1 or height < 1 or width * height > 40_000_000:
+                return Response({"detail": "Image dimensions exceed the supported limit."}, status=status.HTTP_400_BAD_REQUEST)
+            upload.seek(0)
             media_id = uuid4()
             storage_key = f"{profile.id}/{media_id}.{extension}"
             reference = ObjectReference(namespace="dating/profile-media", key=storage_key)
