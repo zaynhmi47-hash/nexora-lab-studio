@@ -63,9 +63,9 @@ describe('UI core components', () => {
     });
 
     const trigger = screen.getByRole('button', { name: /schimb/i });
-    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.click(trigger);
 
-    const englishItem = await screen.findByText('English');
+    const englishItem = await screen.findByRole('menuitem', { name: /english/i });
     fireEvent.click(englishItem);
 
     await waitFor(() => {
