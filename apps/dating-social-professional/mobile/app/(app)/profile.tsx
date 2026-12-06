@@ -10,7 +10,7 @@ import { datingColors, datingRadii, datingSpacing, datingTypography } from '@/sr
 const intents = [{ value: 'dating', label: 'Dating' }, { value: 'relationship', label: 'Long-term' }, { value: 'friendship', label: 'Friendship' }];
 
 function isValidBirthDateInput(value: string): boolean {
-  const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
