@@ -1,6 +1,8 @@
 from datetime import date
 
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
+from rest_framework.test import APIClient
 
 from apps.identity.models import NexoraUser
 from apps.dating_social_professional.models import DatingProfile, DatingProfileMedia
@@ -77,3 +79,21 @@ class DatingDiscoveryEligibilityTests(TestCase):
         DatingProfileMedia.objects.filter(profile=self.actor_profile).delete()
 
         self.assertEqual(ranked_discovery_for(self.actor), [])
+
+    def test_profile_media_rejects_mime_header_that_does_not_match_file_bytes(self):
+        client = APIClient()
+        client.force_authenticate(user=self.actor)
+        upload = SimpleUploadedFile(
+            "not-an-image.jpg",
+            b"this is not a JPEG image",
+            content_type="image/jpeg",
+        )
+
+        response = client.post(
+            f"/api/v1/dating/profile/{self.actor_profile.id}/media/",
+            {"file": upload},
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("not a valid image", response.data["detail"])
