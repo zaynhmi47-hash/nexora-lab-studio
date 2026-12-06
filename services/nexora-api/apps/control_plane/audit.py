@@ -33,7 +33,6 @@ class ControlPlaneAuditEventType(models.TextChoices):
     BOOTSTRAP_REJECTED = "BOOTSTRAP_REJECTED", "Bootstrap rejected"
     TELEMETRY_CLEARED = "TELEMETRY_CLEARED", "Request telemetry cleared"
     BIRTH_DATE_CORRECTION_SUBMITTED = "BIRTH_DATE_CORRECTION_SUBMITTED", "Birth date correction submitted"
-    BIRTH_DATE_CORRECTION_SUBMITTED = "BIRTH_DATE_CORRECTION_SUBMITTED", "Birth date correction submitted"
     BIRTH_DATE_CORRECTION_REVIEWED = "BIRTH_DATE_CORRECTION_REVIEWED", "Birth date correction reviewed"
 
 
