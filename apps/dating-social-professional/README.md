@@ -528,24 +528,29 @@ across the app without waiting for a later periodic refresh.
 
 ### Birth-date integrity and Identity dependency
 
-Day-Date accepts the initial birth date during profile onboarding, but an
-already populated birth date cannot be changed through the dating profile API.
-A change requires a verified correction workflow; the mobile profile editor
-does not expose a free-form birth-date field.
+Day-Date accepts the initial birth date during profile onboarding. An already
+populated date is read-only in the dating profile API; account owners submit
+corrections through the Nexora Identity birth-date endpoint and the profile
+screen. Recent Firebase reauthentication is required before a correction request
+is accepted.
 
-The current Nexora Identity user model and API do not yet expose a canonical
-birth date, verification state, or birth-date correction endpoint. Therefore
-this PR does not claim that the correction flow is already integrated. The
-remaining platform task is to establish the canonical Identity attribute,
-verification/review process, audit history, and a narrowly scoped correction
-API before Day-Date can consume it. Existing adult-age checks continue to
-enforce Discovery eligibility in the meantime.
+The canonical birth date is owned by Nexora Identity. Existing dating profile
+dates are imported during migration and retained as a compatibility mirror.
+Correction requests are reviewed by an authorized Control Plane security
+administrator; the reviewer cannot approve their own request. A manual review is
+not proof-based identity verification: approved values are marked
+`reviewed_correction`, and `birth_date_verified_at` remains unset until a
+future trusted verification process exists.
 
-Regression coverage verifies that the profile API rejects a changed birth date
-while allowing the existing value to be submitted unchanged, and that profile
-serialization returns the selected primary gallery photo.
+The owner status endpoint returns the latest request outcome. Day-Date polls
+while a request is pending and refreshes profile, Discovery, Matches, and inbox
+caches when the canonical date changes. If an approved correction makes the
+account younger than 18, Discovery visibility is disabled. Exact birth dates
+remain private to the authenticated account owner.
 
-
+Evidence upload, document retention policy, and specialist verification
+integration remain future work.
+ 
 ### Nexora Identity birth-date ownership
 
 The initial birth date is written once to the canonical NexoraUser identity
