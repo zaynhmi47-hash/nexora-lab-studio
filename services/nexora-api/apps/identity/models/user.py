@@ -19,6 +19,10 @@ class NexoraUser(AuditableBaseModel):
     locale = models.CharField(max_length=16, default="en-US")
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING, db_index=True)
     last_login_at = models.DateTimeField(null=True, blank=True)
+    birth_date = models.DateField(null=True, blank=True)
+    birth_date_source = models.CharField(max_length=32, blank=True)
+    birth_date_recorded_at = models.DateTimeField(null=True, blank=True)
+    birth_date_verified_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = "identity_users"
