@@ -468,14 +468,17 @@ location signal.
 
 The mobile profile editor already synchronizes relationship intent, age range,
 interests, education, occupation, city, discovery visibility and maximum
-distance with the profile API. Profile media supports up to six images, upload
-or URL registration, primary-photo selection, ordering and removal. Birth date
+distance with the profile API. The Discovery filter maps its distance control
+to the backend's `max_distance_km` contract; saved profile preferences remain
+the default when no one-off distance filter is supplied. Profile media supports
+up to six images, upload or URL registration, primary-photo selection, ordering
+and removal. Uploaded bytes are checked against the declared image format and
+a 40-megapixel dimension ceiling before storage. Birth date
 is sourced from the account/profile onboarding flow and is not currently edited
 on this screen. The backend remains authoritative for adult-age and discovery
 eligibility checks.
 
-Remaining hardening before release: validate uploaded image bytes independently
-of the client-supplied MIME header, define a verified birth-date correction flow,
-and add end-to-end coverage for profile save/media mutations followed by
+Remaining hardening before release: define a verified birth-date correction
+flow and add end-to-end coverage for profile save/media mutations followed by
 Discovery visibility changes. Do not enable discovery in production until the
 required onboarding fields are populated and the current-head CI is green.
