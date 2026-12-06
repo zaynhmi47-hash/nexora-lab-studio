@@ -120,7 +120,7 @@ class IdentityBirthDateGovernanceTests(TestCase):
         self.assertIsNotNone(self.user.birth_date_verified_at)
         self.assertEqual(profile.birth_date, date(1994, 2, 3))
         self.assertEqual(correction.status, IdentityBirthDateCorrectionRequest.Status.APPROVED)
-        self.assertEqual(correction.reviewer_id, self.user.id)
+        self.assertEqual(correction.reviewer_id, reviewer.id)
 
     def test_rejected_correction_does_not_change_birth_date(self):
         correction = IdentityBirthDateCorrectionRequest.objects.create(
