@@ -205,3 +205,16 @@ class IdentityBirthDateGovernanceTests(TestCase):
         response = self.client.get("/ops/identity/birth-date-corrections/")
 
         self.assertEqual(response.status_code, 403)
+
+    def test_dating_profile_owner_can_read_their_exact_birth_date(self):
+        DatingProfile.objects.create(
+            user=self.user,
+            display_name="Birth Date Owner",
+            birth_date=self.user.birth_date,
+            discovery_enabled=False,
+        )
+
+        response = self.client.get("/api/v1/dating/profile/me/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["birth_date"], "1995-01-01")
