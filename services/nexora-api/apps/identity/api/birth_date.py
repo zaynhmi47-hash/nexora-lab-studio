@@ -93,6 +93,12 @@ class IdentityBirthDateView(APIView):
                     status=status.HTTP_409_CONFLICT,
                 )
             raise
+        record_control_plane_audit(
+            event_type=ControlPlaneAuditEventType.BIRTH_DATE_CORRECTION_SUBMITTED,
+            actor=user,
+            target=user,
+            metadata={"request_id": str(correction.id)},
+        )
         return Response({
             "id": str(correction.id),
             "status": correction.status,
