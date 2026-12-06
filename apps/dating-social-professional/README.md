@@ -587,3 +587,9 @@ Exact birth dates are now redacted from public profile, Discovery, Matches,
 Chats, and conversation counterpart serializers. The full value is returned
 only by the authenticated user's own profile endpoint and the dedicated
 Identity birth-date endpoint. Other users receive the calculated age only.
+
+The mobile client currently submits the request with its existing Nexora session;
+it does not yet provide an in-place Firebase reauthentication screen. The API
+enforces the 10-minute `auth_time` requirement and returns a clear authorization
+error for stale sessions. A dedicated reauthentication action must be supplied
+by the shared Nexora Core account/session flow before release.
