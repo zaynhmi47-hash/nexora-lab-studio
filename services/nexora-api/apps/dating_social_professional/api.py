@@ -68,7 +68,7 @@ class DatingProfileSerializer(serializers.ModelSerializer):
         existing_birth_date = getattr(self.instance, "birth_date", None)
         if existing_birth_date and "birth_date" in attrs and attrs["birth_date"] != existing_birth_date:
             raise serializers.ValidationError({
-                "birth_date": "Birth date is managed by Nexora Identity and cannot be changed from Day-Date."
+                "birth_date": "Birth date cannot be changed from Day-Date. Use the verified Nexora Identity correction flow when it becomes available."
             })
         if birth_date:
             today = date.today()
