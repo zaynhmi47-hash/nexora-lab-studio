@@ -42,6 +42,13 @@ export default function DiscoverScreen() {
     enabled: !sessionLoading && !!token,
   });
 
+  useEffect(() => {
+    setIndex(0);
+    setMediaIndex(0);
+    translateX.value = 0;
+    rotate.value = 0;
+  }, [data?.pages[0]]);
+
   const items = data?.pages.flatMap((page) => page.items) ?? [];
   const current = items[index];
   const next = items[index + 1];
