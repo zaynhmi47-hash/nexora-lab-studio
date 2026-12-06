@@ -1,6 +1,6 @@
 import type { Mock } from 'vitest';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { useActivityTracker } from '../useActivityTracker';
 import apiClient from '@/lib/api';
 import { useAuth } from '@/contexts/auth-context';
@@ -45,22 +45,22 @@ describe('hooks/useActivityTracker', () => {
     expect(mockedApi.updateLastActive).not.toHaveBeenCalled();
   });
 
-  it('calls updateLastActive once token is available and on interval', async () => {
+  it('calls updateLastActive immediately and on interval, then clears the interval', () => {
     vi.useFakeTimers();
     mockedUseAuth.mockReturnValue({ user: { id: '1' }, userLoading: false });
-    mockedApi.getToken.mockReturnValue('token-123');
-
     const { unmount } = renderHook(() => useActivityTracker());
 
-    await waitFor(() => {
-      expect(mockedApi.updateLastActive).toHaveBeenCalledTimes(1);
-    });
+    expect(mockedApi.updateLastActive).toHaveBeenCalledTimes(1);
 
-    vi.advanceTimersByTime(60_000);
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
     expect(mockedApi.updateLastActive).toHaveBeenCalledTimes(2);
 
     unmount();
-    vi.advanceTimersByTime(60_000);
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
     expect(mockedApi.updateLastActive).toHaveBeenCalledTimes(2);
   });
 });
