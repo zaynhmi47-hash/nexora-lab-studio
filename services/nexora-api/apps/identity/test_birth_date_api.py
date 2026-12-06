@@ -1,0 +1,162 @@
+from datetime import date, timedelta
+
+from django.test import TestCase
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from apps.control_plane.models import ControlPlanePrincipal, ControlPlaneRole
+from apps.dating_social_professional.models import DatingProfile
+from apps.identity.models import (
+    IdentityBirthDateCorrectionRequest,
+    IdentityProviderAccount,
+    NexoraUser,
+)
+
+
+class IdentityBirthDateGovernanceTests(TestCase):
+    def setUp(self):
+        self.user = NexoraUser.objects.create(
+            email="birthdate-owner@example.test",
+            status=NexoraUser.Status.ACTIVE,
+            birth_date=date(1995, 1, 1),
+            birth_date_source="legacy_import",
+            birth_date_recorded_at=timezone.now(),
+        )
+        self.provider = IdentityProviderAccount.objects.create(
+            user=self.user,
+            provider="firebase",
+            provider_subject="firebase-subject-1",
+            claims={"auth_time": int(timezone.now().timestamp())},
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.user)
+
+    def test_user_can_read_only_their_birth_date_and_verification_state(self):
+        response = self.client.get("/api/v1/identity/birth-date/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["birth_date"], "1995-01-01")
+        self.assertFalse(response.data["verified"])
+        self.assertIsNone(response.data["pending_correction"])
+
+    def test_correction_request_requires_recent_reauthentication(self):
+        self.provider.claims = {"auth_time": int((timezone.now() - timedelta(hours=1)).timestamp())}
+        self.provider.save(update_fields=["claims", "updated_at"])
+
+        response = self.client.post(
+            "/api/v1/identity/birth-date/",
+            {"requested_birth_date": "1994-02-03", "reason": "My original birth date was entered incorrectly."},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_user_can_submit_one_correction_request(self):
+        response = self.client.post(
+            "/api/v1/identity/birth-date/",
+            {"requested_birth_date": "1994-02-03", "reason": "My original birth date was entered incorrectly."},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["status"], "pending")
+        self.assertEqual(
+            IdentityBirthDateCorrectionRequest.objects.filter(user=self.user).count(), 1
+        )
+
+    def test_duplicate_pending_correction_is_rejected(self):
+        IdentityBirthDateCorrectionRequest.objects.create(
+            user=self.user,
+            previous_birth_date=self.user.birth_date,
+            requested_birth_date=date(1994, 2, 3),
+            reason="First correction request with sufficient details.",
+        )
+
+        response = self.client.post(
+            "/api/v1/identity/birth-date/",
+            {"requested_birth_date": "1993-03-04", "reason": "Second correction request with sufficient details."},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 409)
+
+    def test_approved_correction_updates_identity_and_dating_mirror(self):
+        profile = DatingProfile.objects.create(
+            user=self.user,
+            display_name="Birth Date Owner",
+            birth_date=self.user.birth_date,
+        )
+        correction = IdentityBirthDateCorrectionRequest.objects.create(
+            user=self.user,
+            previous_birth_date=self.user.birth_date,
+            requested_birth_date=date(1994, 2, 3),
+            reason="My original birth date was entered incorrectly.",
+        )
+        ControlPlanePrincipal.objects.create(
+            user=self.user,
+            role=ControlPlaneRole.SECURITY_ADMIN,
+            enabled=True,
+        )
+        self.client.session["control_plane_user_id"] = str(self.user.id)
+
+        response = self.client.post(
+            f"/ops/identity/birth-date-corrections/{correction.id}/",
+            {"decision": "approve", "review_note": "Reviewed supporting evidence."},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.user.refresh_from_db()
+        profile.refresh_from_db()
+        correction.refresh_from_db()
+        self.assertEqual(self.user.birth_date, date(1994, 2, 3))
+        self.assertEqual(self.user.birth_date_source, "verified_correction")
+        self.assertIsNotNone(self.user.birth_date_verified_at)
+        self.assertEqual(profile.birth_date, date(1994, 2, 3))
+        self.assertEqual(correction.status, IdentityBirthDateCorrectionRequest.Status.APPROVED)
+        self.assertEqual(correction.reviewer_id, self.user.id)
+
+    def test_rejected_correction_does_not_change_birth_date(self):
+        correction = IdentityBirthDateCorrectionRequest.objects.create(
+            user=self.user,
+            previous_birth_date=self.user.birth_date,
+            requested_birth_date=date(1994, 2, 3),
+            reason="My original birth date was entered incorrectly.",
+        )
+        ControlPlanePrincipal.objects.create(
+            user=self.user,
+            role=ControlPlaneRole.SECURITY_ADMIN,
+            enabled=True,
+        )
+        self.client.session["control_plane_user_id"] = str(self.user.id)
+
+        response = self.client.post(
+            f"/ops/identity/birth-date-corrections/{correction.id}/",
+            {"decision": "reject", "review_note": "Evidence does not support the requested change."},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.user.refresh_from_db()
+        correction.refresh_from_db()
+        self.assertEqual(self.user.birth_date, date(1995, 1, 1))
+        self.assertEqual(correction.status, IdentityBirthDateCorrectionRequest.Status.REJECTED)
+
+    def test_day_date_onboarding_writes_birth_date_to_canonical_identity(self):
+        new_user = NexoraUser.objects.create(
+            email="new-birthdate-owner@example.test",
+            status=NexoraUser.Status.ACTIVE,
+        )
+        client = APIClient()
+        client.force_authenticate(user=new_user)
+
+        response = client.patch(
+            "/api/v1/dating/profile/me/",
+            {"birth_date": "1996-04-05"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        new_user.refresh_from_db()
+        self.assertEqual(new_user.birth_date, date(1996, 4, 5))
+        self.assertEqual(new_user.birth_date_source, "self_declared")
