@@ -1,0 +1,78 @@
+from datetime import date
+
+from django.test import TestCase
+
+from apps.identity.models import NexoraUser
+from apps.dating_social_professional.models import DatingProfile, DatingProfileMedia
+from apps.dating_social_professional.services import ranked_discovery_for
+
+
+class DatingDiscoveryEligibilityTests(TestCase):
+    def setUp(self):
+        self.actor = NexoraUser.objects.create(
+            email="discovery-actor@example.test",
+            status=NexoraUser.Status.ACTIVE,
+        )
+        self.actor_profile = DatingProfile.objects.create(
+            user=self.actor,
+            display_name="Actor",
+            birth_date=date(1995, 1, 1),
+            bio="A complete profile for discovery.",
+            relationship_intent="dating",
+            location_city="Jakarta",
+            preferred_min_age=18,
+            preferred_max_age=99,
+            max_distance_km=100,
+        )
+        DatingProfileMedia.objects.create(
+            profile=self.actor_profile,
+            url="https://images.example.test/actor.jpg",
+            is_primary=True,
+        )
+
+    def make_profile(self, email, **overrides):
+        user = NexoraUser.objects.create(
+            email=email,
+            status=NexoraUser.Status.ACTIVE,
+        )
+        values = {
+            "display_name": email.split("@")[0],
+            "birth_date": date(1994, 5, 1),
+            "bio": "A complete profile for discovery.",
+            "relationship_intent": "dating",
+            "location_city": "Jakarta",
+        }
+        values.update(overrides)
+        profile = DatingProfile.objects.create(user=user, **values)
+        if values.get("with_photo", True):
+            DatingProfileMedia.objects.create(
+                profile=profile,
+                url=f"https://images.example.test/{user.id}.jpg",
+                is_primary=True,
+            )
+        return profile
+
+    def test_discovery_excludes_incomplete_minor_and_missing_birth_date_profiles(self):
+        eligible = self.make_profile("eligible@example.test")
+        self.make_profile("no-bio@example.test", bio="", with_photo=True)
+        self.make_profile("no-photo@example.test", with_photo=False)
+        self.make_profile("minor@example.test", birth_date=date(2010, 1, 1))
+        self.make_profile("no-birthdate@example.test", birth_date=None)
+
+        results = ranked_discovery_for(self.actor)
+
+        self.assertEqual([profile.id for _, profile in results], [eligible.id])
+
+    def test_missing_coordinates_use_same_city_fallback_without_widening_radius(self):
+        same_city = self.make_profile("same-city@example.test", location_city="Jakarta")
+        self.make_profile("other-city@example.test", location_city="Bandung")
+        self.make_profile("unknown-city@example.test", location_city="")
+
+        results = ranked_discovery_for(self.actor, max_distance_km=5)
+
+        self.assertEqual([profile.id for _, profile in results], [same_city.id])
+
+    def test_actor_without_minimum_complete_profile_cannot_browse_discovery(self):
+        DatingProfileMedia.objects.filter(profile=self.actor_profile).delete()
+
+        self.assertEqual(ranked_discovery_for(self.actor), [])
