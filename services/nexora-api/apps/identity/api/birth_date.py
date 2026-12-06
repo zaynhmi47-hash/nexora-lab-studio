@@ -1,0 +1,166 @@
+from datetime import date, datetime
+
+from django.db import transaction
+from django.utils import timezone
+from rest_framework import serializers, status
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.identity.models import IdentityBirthDateCorrectionRequest, IdentityProviderAccount, NexoraUser
+from apps.control_plane.permissions import CanManageSecurity, control_plane_principal
+from apps.dating_social_professional.models import DatingProfile
+
+
+class BirthDateCorrectionInputSerializer(serializers.Serializer):
+    requested_birth_date = serializers.DateField()
+    reason = serializers.CharField(min_length=20, max_length=1000, trim_whitespace=True)
+
+    def validate_requested_birth_date(self, value):
+        if value >= date.today():
+            raise serializers.ValidationError("Birth date must be in the past.")
+        if value < date(date.today().year - 120, 1, 1):
+            raise serializers.ValidationError("Birth date is outside the supported range.")
+        return value
+
+
+class IdentityBirthDateView(APIView):
+    permission_classes = (IsAuthenticated,)
+
+    def get(self, request):
+        user = request.user
+        pending = IdentityBirthDateCorrectionRequest.objects.filter(
+            user=user, status=IdentityBirthDateCorrectionRequest.Status.PENDING,
+            deleted_at__isnull=True,
+        ).first()
+        return Response({
+            "birth_date": user.birth_date.isoformat() if user.birth_date else None,
+            "source": user.birth_date_source or None,
+            "verified": user.birth_date_verified_at is not None,
+            "verified_at": user.birth_date_verified_at.isoformat() if user.birth_date_verified_at else None,
+            "pending_correction": {
+                "id": str(pending.id),
+                "requested_birth_date": pending.requested_birth_date.isoformat(),
+                "created_at": pending.created_at.isoformat(),
+            } if pending else None,
+        })
+
+    def post(self, request):
+        user = request.user
+        if not user.birth_date:
+            return Response(
+                {"detail": "Set the initial birth date during account onboarding before requesting a correction."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        provider_account = IdentityProviderAccount.objects.filter(
+            user=user, provider="firebase", deleted_at__isnull=True
+        ).first()
+        auth_time = (provider_account.claims or {}).get("auth_time") if provider_account else None
+        try:
+            auth_age = timezone.now().timestamp() - float(auth_time)
+        except (TypeError, ValueError):
+            auth_age = None
+        if auth_age is None or auth_age < -60 or auth_age > 600:
+            return Response(
+                {"detail": "Recent reauthentication is required before requesting a birth-date correction."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        serializer = BirthDateCorrectionInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        requested_date = serializer.validated_data["requested_birth_date"]
+        if requested_date == user.birth_date:
+            return Response({"detail": "The requested birth date is unchanged."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            correction = IdentityBirthDateCorrectionRequest.objects.create(
+                user=user,
+                previous_birth_date=user.birth_date,
+                requested_birth_date=requested_date,
+                reason=serializer.validated_data["reason"],
+            )
+        except Exception as exc:
+            if IdentityBirthDateCorrectionRequest.objects.filter(
+                user=user, status=IdentityBirthDateCorrectionRequest.Status.PENDING,
+                deleted_at__isnull=True,
+            ).exists():
+                return Response(
+                    {"detail": "A birth-date correction request is already pending."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            raise exc
+        return Response({
+            "id": str(correction.id),
+            "status": correction.status,
+            "requested_birth_date": correction.requested_birth_date.isoformat(),
+        }, status=status.HTTP_201_CREATED)
+
+
+class IdentityBirthDateCorrectionReviewView(APIView):
+    permission_classes = (CanManageSecurity,)
+
+    def get(self, request):
+        requests = IdentityBirthDateCorrectionRequest.objects.filter(
+            status=IdentityBirthDateCorrectionRequest.Status.PENDING,
+            deleted_at__isnull=True,
+        ).select_related("user").order_by("created_at")[:100]
+        return Response({"items": [{
+            "id": str(item.id),
+            "user_id": str(item.user_id),
+            "email": item.user.email,
+            "current_birth_date": item.previous_birth_date.isoformat() if item.previous_birth_date else None,
+            "requested_birth_date": item.requested_birth_date.isoformat(),
+            "reason": item.reason,
+            "created_at": item.created_at.isoformat(),
+        } for item in requests]})
+
+    @transaction.atomic
+    def post(self, request, request_id):
+        principal = control_plane_principal(request)
+        if principal is None:
+            return Response({"detail": "Control-plane authorization is required."}, status=status.HTTP_403_FORBIDDEN)
+        try:
+            item = IdentityBirthDateCorrectionRequest.objects.select_for_update().select_related("user").get(
+                id=request_id, status=IdentityBirthDateCorrectionRequest.Status.PENDING,
+                deleted_at__isnull=True,
+            )
+        except IdentityBirthDateCorrectionRequest.DoesNotExist:
+            return Response({"detail": "Pending correction request not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        decision = str(request.data.get("decision", "")).strip().lower()
+        note = str(request.data.get("review_note", "")).strip()
+        if decision not in {"approve", "reject"}:
+            return Response({"detail": "decision must be approve or reject."}, status=status.HTTP_400_BAD_REQUEST)
+        if len(note) > 1000:
+            return Response({"detail": "review_note must be at most 1000 characters."}, status=status.HTTP_400_BAD_REQUEST)
+
+        user = NexoraUser.objects.select_for_update().get(pk=item.user_id)
+        if user.birth_date != item.previous_birth_date:
+            return Response(
+                {"detail": "The account birth date changed after this request was submitted. Review is stale."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        now = timezone.now()
+        if decision == "approve":
+            user.birth_date = item.requested_birth_date
+            user.birth_date_source = "verified_correction"
+            user.birth_date_recorded_at = now
+            user.birth_date_verified_at = now
+            user.save(update_fields=[
+                "birth_date", "birth_date_source", "birth_date_recorded_at",
+                "birth_date_verified_at", "updated_at",
+            ])
+            DatingProfile.objects.filter(user=user).update(
+                birth_date=item.requested_birth_date, updated_at=now
+            )
+            item.status = IdentityBirthDateCorrectionRequest.Status.APPROVED
+        else:
+            item.status = IdentityBirthDateCorrectionRequest.Status.REJECTED
+        item.reviewer = principal.user
+        item.review_note = note
+        item.reviewed_at = now
+        item.save(update_fields=["status", "reviewer", "review_note", "reviewed_at", "updated_at"])
+        return Response({
+            "id": str(item.id),
+            "status": item.status,
+            "reviewed_at": item.reviewed_at.isoformat(),
+        })
