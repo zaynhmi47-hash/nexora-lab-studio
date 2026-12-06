@@ -1,6 +1,6 @@
 import type { Mock } from 'vitest';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { renderHook, act } from '@testing-library/react';
 import { useActivityTracker } from '../useActivityTracker';
 import apiClient from '@/lib/api';
 import { useAuth } from '@/contexts/auth-context';
@@ -52,15 +52,17 @@ describe('hooks/useActivityTracker', () => {
 
     const { unmount } = renderHook(() => useActivityTracker());
 
-    await waitFor(() => {
-      expect(mockedApi.updateLastActive).toHaveBeenCalledTimes(1);
-    });
+    expect(mockedApi.updateLastActive).toHaveBeenCalledTimes(1);
 
-    vi.advanceTimersByTime(60_000);
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
     expect(mockedApi.updateLastActive).toHaveBeenCalledTimes(2);
 
     unmount();
-    vi.advanceTimersByTime(60_000);
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
     expect(mockedApi.updateLastActive).toHaveBeenCalledTimes(2);
   });
 });
