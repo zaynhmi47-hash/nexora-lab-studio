@@ -3,6 +3,9 @@ import uuid
 import django.db.models.deletion
 import django.utils.timezone
 from django.db import migrations, models
+import django.db.models.deletion
+import django.utils.timezone
+
 
 
 def backfill_processing_jobs(apps, schema_editor):

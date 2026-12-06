@@ -2,7 +2,7 @@ import pytest
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from apps.health.models import HealthAccessAuditEvent, HealthProfile
+from apps.health.models import HealthAccessAuditEvent, HealthProfile, MedicalRecordRevision
 from apps.health.services.access_grants import grant_profile_access
 from apps.identity.models import NexoraUser
 
@@ -50,7 +50,7 @@ def test_owner_can_create_list_read_and_update_medical_record_with_audit():
 
     updated = client.patch(
         f"/api/v1/health/profiles/{profile.pk}/records/{record_id}/",
-        {"title": "Updated consultation note"},
+        {"title": "Updated consultation note", "change_reason": "Corrected transcription"},
         format="json",
     )
     assert updated.status_code == 200
@@ -92,7 +92,7 @@ def test_delegated_read_and_write_require_independent_scopes():
 
 
 @pytest.mark.django_db
-def test_unrelated_user_cannot_enumerate_medical_records():
+def test_unrelated_user_cannot_enumerate_medical_records_or_revision_history():
     owner = make_user("records-owner@example.com")
     stranger = make_user("records-stranger@example.com")
     profile = HealthProfile.objects.create(owner=owner, display_name="Private")
@@ -101,6 +101,8 @@ def test_unrelated_user_cannot_enumerate_medical_records():
 
     response = client.get(f"/api/v1/health/profiles/{profile.pk}/records/")
     assert response.status_code == 404
+    history = client.get(f"/api/v1/health/profiles/{profile.pk}/records/00000000-0000-0000-0000-000000000001/revisions/")
+    assert history.status_code == 404
 
 
 @pytest.mark.django_db

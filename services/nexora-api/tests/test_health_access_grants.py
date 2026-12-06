@@ -6,7 +6,7 @@ from django.utils import timezone
 
 from apps.health.models import HealthAccessAuditEvent, HealthConsent, HealthProfile, HealthProfileMember
 from apps.health.services.access import can_access_profile
-from apps.health.services.access_grants import grant_profile_access, revoke_profile_access
+from apps.health.services.access_grants import grant_profile_access, list_profile_access_grants, revoke_profile_access
 from apps.identity.models import NexoraUser
 
 
@@ -157,3 +157,30 @@ def test_regrant_supersedes_old_consent_and_narrows_access():
     assert HealthAccessAuditEvent.objects.filter(
         profile=profile, action=HealthAccessAuditEvent.Action.ACCESS_REVOKED,
     ).count() == 1
+
+
+@pytest.mark.django_db
+def test_only_profile_owner_can_list_delegated_access_and_listing_is_audited():
+    owner = make_user("owner-list@example.com")
+    caregiver = make_user("caregiver-list@example.com")
+    stranger = make_user("stranger-list@example.com")
+    profile = HealthProfile.objects.create(owner=owner, display_name="Private Health")
+    grant_profile_access(
+        actor=owner, profile_id=profile.pk, grantee_id=caregiver.pk,
+        scopes=["records.read"], policy_version="v1",
+    )
+
+    grants = list_profile_access_grants(actor=owner, profile_id=profile.pk)
+    assert len(grants) == 1
+    assert grants[0]["granteeId"] == str(caregiver.pk)
+    assert grants[0]["isActive"] is True
+    assert grants[0]["consentStatus"] == HealthConsent.Status.GRANTED
+    assert HealthAccessAuditEvent.objects.filter(
+        profile=profile, action=HealthAccessAuditEvent.Action.ACCESS_LISTED,
+        actor=owner,
+    ).count() == 1
+
+    with pytest.raises(PermissionDenied):
+        list_profile_access_grants(actor=caregiver, profile_id=profile.pk)
+    with pytest.raises(PermissionDenied):
+        list_profile_access_grants(actor=stranger, profile_id=profile.pk)
