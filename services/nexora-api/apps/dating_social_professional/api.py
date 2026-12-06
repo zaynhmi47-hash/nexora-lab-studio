@@ -54,6 +54,7 @@ class DatingActiveUserPermission(AuthenticatedNexoraUserPermission):
 
 class DatingProfileSerializer(serializers.ModelSerializer):
     photo_url = serializers.SerializerMethodField()
+    birth_date = serializers.SerializerMethodField()
     age = serializers.SerializerMethodField()
     preferred_min_age = serializers.IntegerField(min_value=18, max_value=99)
     preferred_max_age = serializers.IntegerField(min_value=18, max_value=99)
@@ -112,6 +113,13 @@ class DatingProfileSerializer(serializers.ModelSerializer):
                     "discovery_enabled": "Complete the adult birth date, display name, bio, relationship intent, and at least one active photo before enabling Discovery."
                 })
         return attrs
+
+    def get_birth_date(self, obj):
+        request = self.context.get("request")
+        actor = getattr(request, "user", None)
+        if actor is not None and getattr(actor, "is_authenticated", False) and actor.id == obj.user_id:
+            return obj.birth_date
+        return None
 
     def get_photo_url(self, obj):
         active_media = getattr(obj, "_active_media", None)
@@ -506,7 +514,7 @@ class MeProfileView(APIView):
             user=request.user,
             defaults={"display_name": getattr(request.user, "display_name", "") or "Nexora User"},
         )
-        return Response(DatingProfileSerializer(profile).data)
+        return Response(DatingProfileSerializer(profile, context={"request": request}).data)
 
     @transaction.atomic
     def patch(self, request):
@@ -531,7 +539,7 @@ class MeProfileView(APIView):
                 identity_user.save(update_fields=[
                     "birth_date", "birth_date_source", "birth_date_recorded_at", "updated_at",
                 ])
-        return Response(DatingProfileSerializer(serializer.save()).data)
+        return Response(DatingProfileSerializer(serializer.save(), context={"request": request}).data)
 
 
 class SwipeInputSerializer(serializers.Serializer):
