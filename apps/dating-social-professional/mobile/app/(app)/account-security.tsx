@@ -174,7 +174,6 @@ export default function AccountSecurityScreen() {
           <Text style={styles.footer}>
             Login history records verified provider sign-ins and registered-device activity. It does not use IP geolocation or infer a physical location. Device revocation currently revokes all Firebase sessions, not one isolated device.
           </Text>
-}
           <View style={styles.actions}>
             <Pressable accessibilityRole="button" onPress={() => router.push('/(app)/blocked-users' as never)} style={styles.actionCard}>
               <Ionicons name="ban-outline" size={20} color={datingColors.primary} />
