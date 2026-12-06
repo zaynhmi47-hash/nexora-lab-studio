@@ -14,6 +14,7 @@ export default function ProfileScreen() {
   const client = useQueryClient();
   const profile = useQuery({ queryKey: ['dating', 'profile'], queryFn: () => api.getMyProfile() });
   const data = profile.data;
+  const identityBirthDate = useQuery({ queryKey: ['identity', 'birth-date'], queryFn: () => api.getIdentityBirthDate() });
   const media = useQuery({ queryKey: ['dating', 'profile-media', data?.id], queryFn: () => api.getProfileMedia(data!.id), enabled: !!data?.id });
   const [mediaUrl, setMediaUrl] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -27,6 +28,8 @@ export default function ProfileScreen() {
   const [city, setCity] = useState('');
   const [distance, setDistance] = useState('100');
   const [visible, setVisible] = useState(true);
+  const [requestedBirthDate, setRequestedBirthDate] = useState('');
+  const [birthDateReason, setBirthDateReason] = useState('');
   useEffect(() => { if (!data) return; setDisplayName(data.displayName); setBio(data.bio); setIntent(data.relationshipIntent || 'dating'); setMinAge(String(data.preferredMinAge)); setMaxAge(String(data.preferredMaxAge)); setInterests(data.interests.join(', ')); setEducation(data.education); setOccupation(data.occupation); setCity(data.locationCity); setDistance(String(data.maxDistanceKm)); setVisible(data.discoveryEnabled); }, [data]);
   const refreshDiscoveryAfterProfileChange = async () => {
     await client.invalidateQueries({ queryKey: ['dating', 'profile'] });
@@ -37,6 +40,18 @@ export default function ProfileScreen() {
     await client.invalidateQueries({ queryKey: ['dating', 'conversation-inbox'] });
   };
   const save = useMutation({ mutationFn: () => api.updateMyProfile({ display_name: displayName.trim(), bio: bio.trim(), relationship_intent: intent, preferred_min_age: Number(minAge), preferred_max_age: Number(maxAge), interests: interests.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 20), education: education.trim(), occupation: occupation.trim(), location_city: city.trim(), max_distance_km: Number(distance), discovery_enabled: visible && discoveryReady }), onSuccess: async (next) => { client.setQueryData(['dating', 'profile'], next); await client.invalidateQueries({ queryKey: ['dating', 'discovery'] }); await client.invalidateQueries({ queryKey: ['dating', 'discovery-media'] }); await client.invalidateQueries({ queryKey: ['dating', 'matches'] }); await client.invalidateQueries({ queryKey: ['dating', 'conversation-inbox'] }); } });
+  const birthDateCorrection = useMutation({
+    mutationFn: () => api.requestIdentityBirthDateCorrection({
+      requested_birth_date: requestedBirthDate.trim(),
+      reason: birthDateReason.trim(),
+    }),
+    onSuccess: async () => {
+      setRequestedBirthDate('');
+      setBirthDateReason('');
+      await client.invalidateQueries({ queryKey: ['identity', 'birth-date'] });
+      Alert.alert('Request submitted', 'Your birth-date correction request is waiting for review.');
+    },
+  });
   const photos = media.data?.items ?? [];
   const addUrl = async () => { if (!data || !mediaUrl.trim()) return; try { await api.addProfileMedia(data.id, { url: mediaUrl.trim(), media_type: 'image', sort_order: photos.length, is_primary: photos.length === 0 }); setMediaUrl(''); await media.refetch(); await refreshDiscoveryAfterProfileChange(); } catch (e) { Alert.alert('Photo', e instanceof Error ? e.message : 'Unable to add photo.'); } };
   const choosePhoto = async () => { if (!data) return; if (photos.length >= 6) { Alert.alert('Photo limit', 'You can add up to 6 photos.'); return; } const permission = await ImagePicker.requestMediaLibraryPermissionsAsync(); if (!permission.granted) { Alert.alert('Permission needed', 'Allow photo library access to continue.'); return; } const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, quality: 0.85 }); if (result.canceled || !result.assets[0]) return; const asset = result.assets[0]; try { await api.uploadProfileMedia(data.id, { uri: asset.uri, name: asset.fileName ?? 'profile-photo.jpg', mimeType: asset.mimeType }); await media.refetch(); await refreshDiscoveryAfterProfileChange(); } catch (e) { Alert.alert('Upload failed', e instanceof Error ? e.message : 'Unable to upload photo.'); } };
@@ -64,6 +79,23 @@ export default function ProfileScreen() {
     <View style={s.section}><Text style={s.heading}>The basics</Text><Text style={s.mutedLeft}>Give people a friendly introduction.</Text><Text style={s.label}>Display name</Text><TextInput value={displayName} onChangeText={setDisplayName} placeholder="What should people call you?" placeholderTextColor={datingColors.textSecondary} style={s.input} maxLength={60} /><Text style={s.label}>About me</Text><TextInput value={bio} onChangeText={setBio} placeholder="A little about your personality and what you enjoy…" placeholderTextColor={datingColors.textSecondary} style={[s.input, s.bio]} multiline maxLength={500} /><Text style={s.counter}>{bio.length}/500</Text><Text style={s.label}>I'm here for</Text><View style={s.chips}>{intents.map((x) => <Pressable key={x.value} onPress={() => setIntent(x.value)} style={[s.chip, intent === x.value && s.chipActive]}><Text style={[s.chipText, intent === x.value && s.chipTextActive]}>{x.label}</Text></Pressable>)}</View></View>
     <View style={s.section}><Text style={s.heading}>More about you</Text><Text style={s.label}>Interests</Text><TextInput value={interests} onChangeText={setInterests} placeholder="Music, hiking, films…" placeholderTextColor={datingColors.textSecondary} style={s.input} /><Text style={s.helper}>Separate interests with commas.</Text><Text style={s.label}>Education</Text><TextInput value={education} onChangeText={setEducation} placeholder="Your education" placeholderTextColor={datingColors.textSecondary} style={s.input} /><Text style={s.label}>Occupation</Text><TextInput value={occupation} onChangeText={setOccupation} placeholder="What do you do?" placeholderTextColor={datingColors.textSecondary} style={s.input} /><Text style={s.label}>City</Text><TextInput value={city} onChangeText={setCity} placeholder="Your city" placeholderTextColor={datingColors.textSecondary} style={s.input} /></View>
     <View style={s.section}><Text style={s.heading}>Discovery preferences</Text><View style={s.row}><View style={s.flex}><Text style={s.label}>Show me in Discover</Text><Text style={s.helper}>{discoveryReady ? 'Your profile meets the minimum discovery requirements.' : 'Complete your adult birth date, name, bio and at least one photo before enabling discovery.'}</Text></View><Switch value={visible && discoveryReady} onValueChange={(next) => { if (next && !discoveryReady) { Alert.alert('Complete your profile', 'Add a valid adult birth date, display name, bio and at least one photo before enabling Discovery.'); return; } setVisible(next); }} trackColor={{ false: datingColors.border, true: datingColors.primary }} thumbColor={datingColors.white} /></View><Text style={s.label}>Preferred age range</Text><View style={s.row}><TextInput value={minAge} onChangeText={setMinAge} keyboardType="number-pad" style={[s.input, s.age]} /><Text style={s.muted}>to</Text><TextInput value={maxAge} onChangeText={setMaxAge} keyboardType="number-pad" style={[s.input, s.age]} /></View><Text style={s.label}>Maximum distance (km)</Text><TextInput value={distance} onChangeText={setDistance} keyboardType="number-pad" style={s.input} /><Text style={s.helper}>Use a whole number from 1 to 500 km. Profiles without coordinates are only included when their city matches yours.</Text>{!validAgeRange ? <Text accessibilityRole="alert" style={s.error}>Age range must use whole numbers from 18 to 99, with the minimum not above the maximum.</Text> : null}{!validDistance ? <Text accessibilityRole="alert" style={s.error}>Distance must be a whole number from 1 to 500 km.</Text> : null}</View>
+    <View style={s.section}>
+      <Text style={s.heading}>Date of birth · Nexora Identity</Text>
+      {identityBirthDate.isLoading ? <ActivityIndicator color={datingColors.primary} /> : null}
+      {identityBirthDate.isError ? <Pressable onPress={() => identityBirthDate.refetch()}><Text style={s.link}>Unable to load identity details · Retry</Text></Pressable> : null}
+      <Text style={s.helper}>Current date: {identityBirthDate.data?.birth_date ?? 'Not set'} · {identityBirthDate.data?.verified ? 'Verified correction' : 'Not verified'}</Text>
+      {identityBirthDate.data?.pending_correction ? <Text style={s.helper}>A correction request for {identityBirthDate.data.pending_correction.requested_birth_date} is pending review.</Text> : identityBirthDate.data?.birth_date ? <>
+        <Text style={s.label}>Requested date (YYYY-MM-DD)</Text>
+        <TextInput value={requestedBirthDate} onChangeText={setRequestedBirthDate} placeholder="1995-01-31" placeholderTextColor={datingColors.textSecondary} autoCapitalize="none" style={s.input} />
+        <Text style={s.label}>Reason for correction</Text>
+        <TextInput value={birthDateReason} onChangeText={setBirthDateReason} placeholder="Explain why the current date is incorrect" placeholderTextColor={datingColors.textSecondary} multiline style={[s.input, s.bio]} />
+        <Text style={s.helper}>A recent sign-in is required. Requests are reviewed by Nexora security administrators. Your date is not changed until the request is approved.</Text>
+        {birthDateCorrection.isError ? <Text accessibilityRole="alert" style={s.error}>{birthDateCorrection.error instanceof Error ? birthDateCorrection.error.message : 'Unable to submit correction request.'}</Text> : null}
+        <Pressable disabled={!/^\\d{4}-\\d{2}-\\d{2}$/.test(requestedBirthDate.trim()) || birthDateReason.trim().length < 20 || birthDateCorrection.isPending} onPress={() => birthDateCorrection.mutate()} style={[s.secondary, (birthDateReason.trim().length < 20 || birthDateCorrection.isPending) && s.disabled]}>
+          {birthDateCorrection.isPending ? <ActivityIndicator color={datingColors.primary} /> : <Text style={s.secondaryText}>Request date correction</Text>}
+        </Pressable>
+      </> : <Text style={s.helper}>Set your date of birth during account onboarding before requesting a correction.</Text>}
+    </View>
     <View style={s.section}><Text style={s.heading}>Account & safety</Text><Pressable onPress={() => router.push('/(app)/settings/notifications')} style={s.row}><Ionicons name="notifications-outline" size={21} color={datingColors.primary} /><View style={s.flex}><Text style={s.cardTitle}>Notification settings</Text><Text style={s.helper}>Manage match and message alerts.</Text></View><Ionicons name="chevron-forward" size={18} color={datingColors.textSecondary} /></Pressable></View>
     {save.isError ? <Text style={s.error}>{save.error instanceof Error ? save.error.message : 'Unable to save your profile.'}</Text> : null}{save.isSuccess ? <Text style={s.success}>Your profile has been saved.</Text> : null}<Pressable disabled={!valid || save.isPending} onPress={() => save.mutate()} style={[s.primary, (!valid || save.isPending) && s.disabled]}>{save.isPending ? <ActivityIndicator color={datingColors.white} /> : <><Ionicons name="checkmark" size={18} color={datingColors.white} /><Text style={s.primaryText}>Save changes</Text></>}</Pressable><Text style={s.footer}>You can update your profile whenever you like.</Text>
   </ScrollView>;
