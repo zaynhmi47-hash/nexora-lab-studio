@@ -69,8 +69,10 @@ The tokens are a foundation, not a claim that every screen has been migrated. Re
 - Matches now has a clear connection summary, richer match rows, unread indicators, relative context, and an intentional empty state that routes to Discover.
 - Chats now has a dedicated inbox presentation, last-message preview/time, unread badges, a clear empty state, and a pending state while opening a conversation.
 - Both screens use the shared design tokens and maintain pull-to-refresh.
-- Existing API behavior is preserved: both screens currently source rows from `getMatches()`; tapping a row reuses its conversation ID when present or creates/opens a conversation through the existing API.
-- A dedicated server-side conversation-list endpoint, live message updates, message search, and filters are not claimed as implemented; those require a separate API/realtime slice.
+- The Chats screen now reads from the dedicated authenticated `GET /api/v1/dating/conversations/` inbox endpoint. The endpoint returns only active conversations and reuses server-authoritative match visibility, account-status, block, last-message, and unread-count rules.
+- Chats supports client-side search over loaded conversation names/message previews and an unread-only filter. These are presentation filters over the server-returned inbox, not server-side search or pagination.
+- Opening a conversation asks the API to resolve the active conversation for its match, avoiding stale cached conversation IDs across rematch cycles.
+- Live message delivery remains polling-based; WebSocket/realtime delivery, server-side search, and cursor pagination for the inbox are future work.
 
 
 ### Profile UI/UX overhaul
