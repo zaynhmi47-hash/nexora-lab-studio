@@ -42,9 +42,10 @@ class DatingDiscoveryEligibilityTests(TestCase):
             "relationship_intent": "dating",
             "location_city": "Jakarta",
         }
+        with_photo = overrides.pop("with_photo", True)
         values.update(overrides)
         profile = DatingProfile.objects.create(user=user, **values)
-        if values.get("with_photo", True):
+        if with_photo:
             DatingProfileMedia.objects.create(
                 profile=profile,
                 url=f"https://images.example.test/{user.id}.jpg",
