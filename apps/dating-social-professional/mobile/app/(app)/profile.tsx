@@ -9,6 +9,26 @@ import { datingColors, datingRadii, datingSpacing, datingTypography } from '@/sr
 
 const intents = [{ value: 'dating', label: 'Dating' }, { value: 'relationship', label: 'Long-term' }, { value: 'friendship', label: 'Friendship' }];
 
+function isValidBirthDateInput(value: string): boolean {
+  const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  if (
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month - 1 ||
+    parsed.getUTCDate() !== day
+  ) return false;
+  const today = new Date();
+  return (
+    year < today.getFullYear() ||
+    (year === today.getFullYear() && month < today.getMonth() + 1) ||
+    (year === today.getFullYear() && month === today.getMonth() + 1 && day <= today.getDate())
+  );
+}
+
 export default function ProfileScreen() {
   const api = useDatingApi();
   const client = useQueryClient();
@@ -106,6 +126,7 @@ export default function ProfileScreen() {
         {identityBirthDate.data?.pending_correction ? <Text style={s.helper}>Correction request submitted for {identityBirthDate.data.pending_correction.requested_birth_date}. It is awaiting security review.</Text> : identityBirthDate.data?.latest_correction?.status === 'approved' ? <Text style={s.helper}>Your latest correction request was approved.</Text> : identityBirthDate.data?.latest_correction?.status === 'rejected' ? <Text style={s.helper}>Your latest correction request was rejected. The current date of birth remains unchanged.</Text> : null}
         <Text style={s.label}>Requested date (YYYY-MM-DD)</Text>
         <TextInput value={requestedBirthDate} onChangeText={setRequestedBirthDate} placeholder="1995-01-31" placeholderTextColor={datingColors.textSecondary} autoCapitalize="none" style={s.input} />
+        {requestedBirthDate.trim() && !isValidBirthDateInput(requestedBirthDate.trim()) ? <Text accessibilityRole="alert" style={s.error}>Enter a real calendar date in YYYY-MM-DD format that is not in the future.</Text> : null}
         <Text style={s.label}>Reason for correction</Text>
         <TextInput value={birthDateReason} onChangeText={setBirthDateReason} placeholder="Explain why the current date is incorrect" placeholderTextColor={datingColors.textSecondary} multiline style={[s.input, s.bio]} />
         <Text style={s.helper}>A recent sign-in is required. Requests are reviewed by Nexora security administrators. Your date is not changed until the request is approved.</Text>
