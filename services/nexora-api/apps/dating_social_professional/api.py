@@ -65,6 +65,11 @@ class DatingProfileSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         birth_date = attrs.get("birth_date", getattr(self.instance, "birth_date", None))
+        existing_birth_date = getattr(self.instance, "birth_date", None)
+        if existing_birth_date and "birth_date" in attrs and attrs["birth_date"] != existing_birth_date:
+            raise serializers.ValidationError({
+                "birth_date": "Birth date is managed by Nexora Identity and cannot be changed from Day-Date."
+            })
         if birth_date:
             today = date.today()
             age = today.year - birth_date.year - ((today.month, today.day) < (birth_date.month, birth_date.day))
