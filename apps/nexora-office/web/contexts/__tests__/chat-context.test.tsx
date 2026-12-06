@@ -122,7 +122,10 @@ describe('contexts/chat-context', () => {
 
     const { result } = renderHook(() => useChat(), { wrapper });
 
-    await waitFor(() => expect(result.current.loading).toBe(false));
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+      expect(result.current.groups).toHaveLength(1);
+    });
 
     await act(async () => {
       await result.current.loadMessages('g1', 1, 10);
