@@ -6,8 +6,8 @@
 - Django Channels provides an authenticated WebSocket event stream at `/ws/v1/dating/conversations/{conversation_id}/`.
 - Firebase bearer tokens are verified through the existing Nexora Identity provider. Tokens must be sent in the WebSocket Authorization header; query-string tokens are intentionally unsupported.
 - A socket is admitted only for an active Nexora account that belongs to the active match/conversation and is not blocked by the counterpart.
-- Conversation membership and block state are revalidated on inbound typing/ping frames and before outbound group events. A terminal relationship change closes the socket on the next event.
-- Event types currently emitted: `message.created`, `receipt.read`, `presence`, `typing`, and `pong`. Message creation and read receipt mutations still go through REST.
+- Conversation membership and block state are revalidated on inbound typing/ping frames and before outbound group events. Block and unmatch now schedule a private channel-layer revocation event after the database transaction commits; every socket belonging to the affected pair closes with code `4403` immediately, without exposing the safety action or actor to either client.
+- Client-visible event types currently emitted: `message.created`, `receipt.read`, `presence`, `typing`, and `pong`. The internal `access.revoked` channel-layer signal is never forwarded as a chat event; it closes the affected sockets. Message creation and read receipt mutations still go through REST.
 - The mobile client reconnects with bounded backoff, reconciles query caches after reconnect, and retains REST polling when WebSocket is disconnected or on Expo Web.
 
 ## Rollout
@@ -60,3 +60,11 @@ Run the API with an ASGI server (Daphne/Uvicorn) using `config.asgi:application`
 - Run `python manage.py cleanup_dating_presence --ttl-seconds 55` from the API service directory on a one-minute scheduler (for example, Celery Beat or the deployment scheduler). The command is safe to rerun and reports the number of expired sessions.
 - The online query still applies the 55-second freshness filter, so stale sessions are not displayed as online even if the periodic cleanup has not run yet.
 - Logout/session revocation should call the presence clear API for the current runtime when the client is able to do so. A force-closed app or lost network is recovered by expiry.
+
+## Realtime safety revocation
+
+- Block and unmatch deactivate the match/conversation and device-presence sessions in the same database transaction. A channel-layer event is queued with `transaction.on_commit`, so sockets are not revoked before the safety change is durable.
+- The consumer closes both participants' sockets for each affected conversation with close code `4403`. It sends no block/unmatch reason, initiator identity, or other safety metadata to the client.
+- The native mobile client clears its local typing timeout and connected state on `4403`, surfaces the typed `access_revoked` transport error to its caller, and does not reconnect that conversation. REST endpoints continue to enforce membership and block state independently.
+- This signal depends on the configured Channels layer. Production realtime must use the existing Redis-backed channel layer; deployments without a functioning channel layer still retain REST authorization enforcement, but cannot guarantee immediate cross-worker socket closure.
+- Firebase token revocation/logout is not yet proactively broadcast to open sockets. It remains a separate session-lifecycle task; REST authorization and reconnect authentication remain authoritative.

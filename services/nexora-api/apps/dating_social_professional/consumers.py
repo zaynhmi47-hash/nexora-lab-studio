@@ -9,7 +9,7 @@ from django.db.models import Q
 from django.conf import settings
 
 from apps.identity.models import NexoraUser
-from apps.dating_social_professional.models import DatingBlock, DatingConversation, DatingDevicePresence
+from apps.dating_social_professional.models import DatingBlock, DatingConversation, DatingConversationPresence, DatingDevicePresence
 from django.utils import timezone
 from datetime import timedelta
 
@@ -129,6 +129,12 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
             await self.send_json({"type": "pong"})
         else:
             await self.send_json({"type": "error", "code": "unsupported_event"})
+
+    async def access_revoked(self, event):
+        # Do not disclose which safety action occurred or who initiated it.
+        revoked_user_ids = {str(value) for value in event.get("user_ids", [])}
+        if str(self.user.id) in revoked_user_ids or not await self._can_access():
+            await self.close(code=4403)
 
     async def chat_event(self, event):
         if not await self._can_access():

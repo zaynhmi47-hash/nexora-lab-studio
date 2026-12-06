@@ -5,11 +5,29 @@ from math import asin, cos, radians, sin, sqrt
 
 from django.db import IntegrityError, transaction
 from django.db.models import Q, Prefetch
+from asgiref.sync import async_to_sync
+from channels.layers import get_channel_layer
 
 from apps.identity.models import NexoraUser
 
 from .models import DatingBlock, DatingConversation, DatingConversationPresence, DatingDevicePresence, DatingMatch, DatingProfile, DatingProfileMedia, DatingReport, DatingSafetyAuditEvent, DatingSwipe
 from .notifications.service import DatingNotificationService
+
+
+def _schedule_conversation_access_revocation(conversation_ids, user_ids):
+    """Close realtime access after the safety transaction commits."""
+    channel_layer = get_channel_layer()
+    if not channel_layer:
+        return
+    for conversation_id in conversation_ids:
+        group_name = f"dating_conversation_{str(conversation_id).replace('-', '')}"
+        payload = {
+            "type": "access.revoked",
+            "user_ids": [str(user_id) for user_id in user_ids],
+        }
+        transaction.on_commit(
+            lambda group=group_name, event=payload: async_to_sync(channel_layer.group_send)(group, event)
+        )
 
 
 class DatingSafetyService:
@@ -34,6 +52,8 @@ class DatingSafetyService:
         if match_ids:
             DatingMatch.objects.filter(id__in=match_ids).update(active=False)
         conversations = DatingConversation.objects.filter(match_id__in=match_ids)
+        conversation_ids = list(conversations.values_list("id", flat=True))
+        _schedule_conversation_access_revocation(conversation_ids, [actor.id, target.id])
         conversations.update(active=False)
         DatingConversationPresence.objects.filter(conversation__in=conversations, active=True).update(active=False)
         DatingDevicePresence.objects.filter(conversation__in=conversations, active=True).update(active=False, last_seen_at=timezone.now(), updated_at=timezone.now())
@@ -75,6 +95,8 @@ class DatingSafetyService:
         match.active = False
         match.save(update_fields=["active", "updated_at"])
         conversations = DatingConversation.objects.filter(match=match)
+        conversation_ids = list(conversations.values_list("id", flat=True))
+        _schedule_conversation_access_revocation(conversation_ids, [match.user_a_id, match.user_b_id])
         conversations.update(active=False)
         DatingConversationPresence.objects.filter(conversation__in=conversations, active=True).update(active=False)
         DatingDevicePresence.objects.filter(conversation__in=conversations, active=True).update(active=False, last_seen_at=timezone.now(), updated_at=timezone.now())

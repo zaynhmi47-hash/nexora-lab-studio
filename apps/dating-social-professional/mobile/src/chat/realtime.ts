@@ -73,6 +73,11 @@ export function useDatingRealtime(conversationId: string, onEvent: (event: Datin
           if (pingTimer) clearInterval(pingTimer);
           pingTimer = undefined;
           setConnected(false);
+          if (typingTimer.current) clearTimeout(typingTimer.current);
+          typingTimer.current = null;
+          if (event.code === 4403) {
+            callbackRef.current({ type: 'error', code: 'access_revoked' });
+          }
           if (!disposed && appActive && event.code !== 4403 && event.code !== 4404) {
             const delay = Math.min(10000, 500 * (2 ** Math.min(attempts, 5)));
             attempts += 1;
