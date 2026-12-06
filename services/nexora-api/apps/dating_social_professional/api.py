@@ -56,7 +56,7 @@ class DatingActiveUserPermission(AuthenticatedNexoraUserPermission):
             return False
         birth_date = getattr(request.user, "birth_date", None)
         if birth_date:
-            today = date.today()
+            today = timezone.localdate()
             age = today.year - birth_date.year - (
                 (today.month, today.day) < (birth_date.month, birth_date.day)
             )
