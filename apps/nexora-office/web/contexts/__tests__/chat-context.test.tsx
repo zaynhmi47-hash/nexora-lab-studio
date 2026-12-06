@@ -124,6 +124,7 @@ describe('contexts/chat-context', () => {
 
     await act(async () => {
       await result.current.connect();
+      await result.current.refreshGroups();
     });
     await waitFor(() => expect(result.current.groups).toHaveLength(1));
 
