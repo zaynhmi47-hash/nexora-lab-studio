@@ -180,8 +180,9 @@ class IdentityBirthDateCorrectionReviewView(APIView):
             profile = DatingProfile.objects.filter(user=user).first()
             if profile is not None:
                 profile.birth_date = item.requested_birth_date
-                age = now.date().year - item.requested_birth_date.year - (
-                    (now.date().month, now.date().day)
+                today = timezone.localdate()
+                age = today.year - item.requested_birth_date.year - (
+                    (today.month, today.day)
                     < (item.requested_birth_date.month, item.requested_birth_date.day)
                 )
                 if age < 18:
