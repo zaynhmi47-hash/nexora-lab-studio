@@ -529,10 +529,31 @@ class MeProfileView(APIView):
     allow_underage_identity_recovery = True
 
     def get(self, request):
+        canonical_birth_date = getattr(request.user, "birth_date", None)
+        today = timezone.localdate()
+        is_minor = False
+        if canonical_birth_date:
+            age = today.year - canonical_birth_date.year - (
+                (today.month, today.day) < (canonical_birth_date.month, canonical_birth_date.day)
+            )
+            is_minor = age < 18
         profile, _ = DatingProfile.objects.get_or_create(
             user=request.user,
-            defaults={"display_name": getattr(request.user, "display_name", "") or "Nexora User"},
+            defaults={
+                "display_name": getattr(request.user, "display_name", "") or "Nexora User",
+                "birth_date": canonical_birth_date,
+                "discovery_enabled": bool(canonical_birth_date) and not is_minor,
+            },
         )
+        update_fields = []
+        if canonical_birth_date and profile.birth_date != canonical_birth_date:
+            profile.birth_date = canonical_birth_date
+            update_fields.append("birth_date")
+        if (is_minor or not canonical_birth_date) and profile.discovery_enabled:
+            profile.discovery_enabled = False
+            update_fields.append("discovery_enabled")
+        if update_fields:
+            profile.save(update_fields=[*update_fields, "updated_at"])
         return Response(DatingProfileSerializer(profile, context={"request": request}).data)
 
     @transaction.atomic
