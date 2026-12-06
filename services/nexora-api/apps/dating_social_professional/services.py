@@ -345,7 +345,10 @@ def _ranked_candidates_for(
         .prefetch_related(
             Prefetch(
                 "media",
-                queryset=DatingProfileMedia.objects.filter(active=True).only("id", "profile_id", "active"),
+                queryset=DatingProfileMedia.objects.filter(active=True).only(
+                    "id", "profile_id", "active", "is_primary", "sort_order",
+                    "created_at", "url", "storage_key",
+                ),
                 to_attr="_active_media",
             )
         )
