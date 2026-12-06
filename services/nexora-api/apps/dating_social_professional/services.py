@@ -27,6 +27,33 @@ def _schedule_conversation_access_revocation(conversation_ids, user_ids):
         )
 
 
+def suspend_dating_access_for_user(*, user: NexoraUser) -> dict[str, int]:
+    """Deactivate active dating relationships when Identity confirms the account is under 18."""
+    matches = DatingMatch.objects.filter(active=True).filter(
+        Q(user_a=user) | Q(user_b=user)
+    )
+    participant_ids = set()
+    for user_a_id, user_b_id in matches.values_list("user_a_id", "user_b_id"):
+        participant_ids.update((user_a_id, user_b_id))
+    conversation_ids = list(
+        DatingConversation.objects.filter(match__in=matches, active=True).values_list("id", flat=True)
+    )
+    if conversation_ids:
+        now = timezone.now()
+        DatingConversation.objects.filter(id__in=conversation_ids).update(
+            active=False, updated_at=now
+        )
+        DatingConversationPresence.objects.filter(
+            conversation_id__in=conversation_ids, active=True
+        ).update(active=False, last_seen_at=now, updated_at=now)
+        DatingDevicePresence.objects.filter(
+            conversation_id__in=conversation_ids, active=True
+        ).update(active=False, last_seen_at=now, updated_at=now)
+        _schedule_conversation_access_revocation(conversation_ids, participant_ids)
+    match_count = matches.update(active=False, updated_at=timezone.now())
+    return {"matches_deactivated": match_count, "conversations_deactivated": len(conversation_ids)}
+
+
 class DatingSafetyService:
     @staticmethod
     @transaction.atomic
