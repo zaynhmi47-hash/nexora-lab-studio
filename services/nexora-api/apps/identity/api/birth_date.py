@@ -13,6 +13,7 @@ from apps.control_plane.audit import ControlPlaneAuditEventType, record_control_
 from apps.identity.models import IdentityBirthDateCorrectionRequest, IdentityProviderAccount, NexoraUser
 from apps.control_plane.permissions import CanManageSecurity, control_plane_principal
 from apps.dating_social_professional.models import DatingProfile
+from apps.dating_social_professional.services import suspend_dating_access_for_user
 
 
 class BirthDateCorrectionInputSerializer(serializers.Serializer):
@@ -186,6 +187,8 @@ class IdentityBirthDateCorrectionReviewView(APIView):
                 if age < 18:
                     profile.discovery_enabled = False
                 profile.save(update_fields=["birth_date", "discovery_enabled", "updated_at"])
+                if age < 18:
+                    suspend_dating_access_for_user(user=user)
             item.status = IdentityBirthDateCorrectionRequest.Status.APPROVED
         else:
             item.status = IdentityBirthDateCorrectionRequest.Status.REJECTED
