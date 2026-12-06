@@ -78,3 +78,10 @@ The owner status endpoint also returns the latest correction outcome (pending,
 approved, rejected, or cancelled) without exposing reviewer identity or internal
 review notes. Day-Date polls only while a request is pending and refreshes profile,
 Discovery, Matches, and conversation-inbox caches when the canonical date changes.
+
+If a reviewed correction establishes that the account is under 18, the approval
+transaction also disables Day-Date discovery, deactivates active matches and
+conversations, clears associated presence records, and schedules realtime
+access-revocation events after commit. Day-Date REST and WebSocket checks enforce
+the same adult gate. Nexora Identity status and correction endpoints remain
+available to the account owner.
