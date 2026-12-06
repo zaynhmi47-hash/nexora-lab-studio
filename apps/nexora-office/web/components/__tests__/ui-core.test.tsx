@@ -63,7 +63,8 @@ describe('UI core components', () => {
     });
 
     const trigger = screen.getByRole('button', { name: /schimb/i });
-    fireEvent.click(trigger);
+    // Radix DropdownMenu opens on pointer-down, not a synthetic click alone.
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' });
 
     const englishItem = await screen.findByRole('menuitem', { name: /english/i });
     fireEvent.click(englishItem);
