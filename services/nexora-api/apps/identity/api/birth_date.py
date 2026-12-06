@@ -45,8 +45,9 @@ class IdentityBirthDateView(APIView):
             } if pending else None,
         })
 
+    @transaction.atomic
     def post(self, request):
-        user = request.user
+        user = NexoraUser.objects.select_for_update().get(pk=request.user.pk)
         if not user.birth_date:
             return Response(
                 {"detail": "Set the initial birth date during account onboarding before requesting a correction."},
