@@ -30,6 +30,16 @@ IDENTITY_REVALIDATION_INTERVAL_SECONDS = 60
 CONVERSATION_ID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
 
 
+def _is_adult_birth_date(birth_date):
+    if birth_date is None:
+        return False
+    today = timezone.localdate()
+    age = today.year - birth_date.year - (
+        (today.month, today.day) < (birth_date.month, birth_date.day)
+    )
+    return age >= 18
+
+
 class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
     async def connect(self):
         if not settings.DATING_REALTIME_ENABLED:
@@ -193,7 +203,7 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
                 user__deleted_at__isnull=True,
                 user__status=NexoraUser.Status.ACTIVE,
             ).first()
-            return account is not None
+            return account is not None and _is_adult_birth_date(account.user.birth_date)
         except Exception:
             # Fail closed on provider, database, or identity lookup failures.
             return False
@@ -230,6 +240,10 @@ class DatingConversationConsumer(AsyncJsonWebsocketConsumer):
         if not conversation or self.user.id not in {
             conversation.match.user_a_id, conversation.match.user_b_id
         }:
+            return False
+        if not _is_adult_birth_date(conversation.match.user_a.birth_date):
+            return False
+        if not _is_adult_birth_date(conversation.match.user_b.birth_date):
             return False
         other_id = (
             conversation.match.user_b_id
