@@ -9,6 +9,8 @@ from django.core import signing
 from django.db import transaction
 from django.db.models import Count, OuterRef, Prefetch, Q, Subquery
 
+from PIL import Image, UnidentifiedImageError
+
 from rest_framework import serializers, status
 from rest_framework.parsers import FormParser, MultiPartParser, JSONParser
 from rest_framework.response import Response
@@ -25,7 +27,7 @@ from apps.identity.models import NexoraUser
 from .models import DatingBlock, DatingConversation, DatingConversationPresence, DatingMatch, DatingMessage, DatingNotification, DatingNotificationPreference, DatingProfile, DatingProfileMedia, DatingPushToken, DatingSwipe
 from .models.safety import DatingReport
 from .conversation_service import DatingConversationService
-from .services import DatingSafetyService, DatingSwipeService, _compatibility_score, _distance_km, ranked_discovery_for
+from .services import DatingSafetyService, DatingSwipeService, _compatibility_score, _distance_km, _is_discovery_eligible, ranked_discovery_for
 
 
 logger = logging.getLogger(__name__)
@@ -51,6 +53,7 @@ class DatingActiveUserPermission(AuthenticatedNexoraUserPermission):
 
 
 class DatingProfileSerializer(serializers.ModelSerializer):
+    photo_url = serializers.SerializerMethodField()
     age = serializers.SerializerMethodField()
     preferred_min_age = serializers.IntegerField(min_value=18, max_value=99)
     preferred_max_age = serializers.IntegerField(min_value=18, max_value=99)
@@ -62,6 +65,11 @@ class DatingProfileSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         birth_date = attrs.get("birth_date", getattr(self.instance, "birth_date", None))
+        existing_birth_date = getattr(self.instance, "birth_date", None)
+        if existing_birth_date and "birth_date" in attrs and attrs["birth_date"] != existing_birth_date:
+            raise serializers.ValidationError({
+                "birth_date": "Birth date cannot be changed from Day-Date. Use the verified Nexora Identity correction flow when it becomes available."
+            })
         if birth_date:
             today = date.today()
             age = today.year - birth_date.year - ((today.month, today.day) < (birth_date.month, birth_date.day))
@@ -74,7 +82,52 @@ class DatingProfileSerializer(serializers.ModelSerializer):
         maximum = attrs.get("preferred_max_age", getattr(self.instance, "preferred_max_age", 99))
         if minimum < 18 or maximum > 99 or minimum > maximum:
             raise serializers.ValidationError({"preferred_min_age": "Preferred age range must be between 18 and 99, with minimum no greater than maximum."})
+
+        if attrs.get("discovery_enabled", getattr(self.instance, "discovery_enabled", False)):
+            profile_data = {
+                "birth_date": birth_date,
+                "display_name": attrs.get("display_name", getattr(self.instance, "display_name", "")),
+                "bio": attrs.get("bio", getattr(self.instance, "bio", "")),
+                "relationship_intent": attrs.get("relationship_intent", getattr(self.instance, "relationship_intent", "")),
+                "photo_url": attrs.get("photo_url", getattr(self.instance, "photo_url", "")),
+            }
+            age = None
+            if profile_data["birth_date"]:
+                age = today.year - profile_data["birth_date"].year - (
+                    (today.month, today.day) < (profile_data["birth_date"].month, profile_data["birth_date"].day)
+                )
+            has_managed_photo = (
+                DatingProfileMedia.objects.filter(profile=self.instance, active=True).exists()
+                if self.instance and self.instance.pk
+                else False
+            )
+            if (
+                age is None or age < 18
+                or not profile_data["display_name"].strip()
+                or not profile_data["bio"].strip()
+                or profile_data["relationship_intent"] not in DatingProfile.RelationshipIntent.values
+                or not profile_data["photo_url"].strip() and not has_managed_photo
+            ):
+                raise serializers.ValidationError({
+                    "discovery_enabled": "Complete the adult birth date, display name, bio, relationship intent, and at least one active photo before enabling Discovery."
+                })
         return attrs
+
+    def get_photo_url(self, obj):
+        active_media = getattr(obj, "_active_media", None)
+        if active_media is None:
+            primary = DatingProfileMedia.objects.filter(
+                profile=obj, active=True
+            ).order_by("-is_primary", "sort_order", "created_at").first()
+        else:
+            ordered = sorted(
+                active_media,
+                key=lambda media: (not media.is_primary, media.sort_order, media.created_at),
+            )
+            primary = ordered[0] if ordered else None
+        if primary is not None:
+            return ProfileMediaView._access_url(primary)
+        return obj.photo_url or None
 
     def get_profile_completion(self, obj):
         active_media = getattr(obj, "_active_media", None)
@@ -183,7 +236,7 @@ class ProfileDetailView(APIView):
             id=profile_id,
             user__status=NexoraUser.Status.ACTIVE,
         ).first()
-        if not profile or (profile.user_id != request.user.id and not profile.discovery_enabled):
+        if not profile or (profile.user_id != request.user.id and (not profile.discovery_enabled or not _is_discovery_eligible(profile, date.today()))):
             return Response({"detail": "Profile not found."}, status=status.HTTP_404_NOT_FOUND)
         if profile.user_id == request.user.id:
             return Response(DatingProfileSerializer(profile).data)
@@ -234,7 +287,7 @@ class ProfileMediaView(APIView):
             id=profile_id,
             user__status=NexoraUser.Status.ACTIVE,
         ).first()
-        if not profile or (profile.user_id != request.user.id and not profile.discovery_enabled):
+        if not profile or (profile.user_id != request.user.id and (not profile.discovery_enabled or not _is_discovery_eligible(profile, date.today()))):
             return Response({"detail": "Profile not found."}, status=status.HTTP_404_NOT_FOUND)
         if profile.user_id != request.user.id and DatingBlock.objects.filter(
             Q(blocker=request.user, blocked=profile.user) | Q(blocker=profile.user, blocked=request.user)
@@ -249,12 +302,31 @@ class ProfileMediaView(APIView):
             return Response({"detail": "Profile not found."}, status=status.HTTP_404_NOT_FOUND)
         upload = request.FILES.get("file")
         if upload is not None:
-            allowed_types = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
-            extension = allowed_types.get(upload.content_type)
-            if not extension:
+            allowed_types = {
+                "image/jpeg": ("jpg", "JPEG"),
+                "image/png": ("png", "PNG"),
+                "image/webp": ("webp", "WEBP"),
+            }
+            expected = allowed_types.get(upload.content_type)
+            if not expected:
                 return Response({"detail": "Only JPEG, PNG, and WebP images are supported."}, status=status.HTTP_400_BAD_REQUEST)
             if upload.size > self.max_upload_size:
                 return Response({"detail": "Image uploads must be 10 MB or smaller."}, status=status.HTTP_400_BAD_REQUEST)
+            extension, expected_format = expected
+            try:
+                upload.seek(0)
+                with Image.open(upload) as image:
+                    actual_format = image.format
+                    width, height = image.size
+                    image.verify()
+                upload.seek(0)
+            except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
+                return Response({"detail": "The uploaded file is not a valid image."}, status=status.HTTP_400_BAD_REQUEST)
+            if actual_format != expected_format:
+                return Response({"detail": "Image content does not match the declared file type."}, status=status.HTTP_400_BAD_REQUEST)
+            if width < 1 or height < 1 or width * height > 40_000_000:
+                return Response({"detail": "Image dimensions exceed the supported limit."}, status=status.HTTP_400_BAD_REQUEST)
+            upload.seek(0)
             media_id = uuid4()
             storage_key = f"{profile.id}/{media_id}.{extension}"
             reference = ObjectReference(namespace="dating/profile-media", key=storage_key)
@@ -464,6 +536,8 @@ class SwipeView(APIView):
                 discovery_enabled=True,
                 user__status=NexoraUser.Status.ACTIVE,
             )
+            if not _is_discovery_eligible(target, date.today()):
+                raise DatingProfile.DoesNotExist
             swipe, match = DatingSwipeService.record(actor=request.user, target_profile=target, action=serializer.validated_data["action"])
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)

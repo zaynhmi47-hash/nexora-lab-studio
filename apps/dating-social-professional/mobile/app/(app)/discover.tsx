@@ -33,13 +33,21 @@ export default function DiscoverScreen() {
     queryKey: ['dating', 'discovery', appliedFilters],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) => api.getDiscovery({
-      ...Object.fromEntries(Object.entries(appliedFilters).filter(([, value]) => value)),
+      ...Object.fromEntries(Object.entries(appliedFilters).filter(([key, value]) => key !== 'distance' && value)),
+      ...(appliedFilters.distance ? { max_distance_km: appliedFilters.distance } : {}),
       ...(pageParam ? { cursor: pageParam } : {}),
       limit: '20',
     }),
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     enabled: !sessionLoading && !!token,
   });
+
+  useEffect(() => {
+    setIndex(0);
+    setMediaIndex(0);
+    translateX.value = 0;
+    rotate.value = 0;
+  }, [data?.pages[0]]);
 
   const items = data?.pages.flatMap((page) => page.items) ?? [];
   const current = items[index];

@@ -447,3 +447,100 @@ load-more control, and cache-wide optimistic like/unlike reconciliation.
 ## Central Nexora identity security
 
 The Day-Date Account Security screen also consumes the shared Nexora Identity device and login-history APIs. The mobile API client sends a stable opaque device identifier only in the explicit authenticated device-registration request; native clients persist it in SecureStore, while web uses a runtime-scoped identifier. The raw identifier is not exposed by the API and the identity service stores only a salted HMAC fingerprint. Members can explicitly register the current device and review registered devices and recent verified sign-in/device events. Session revocation is not exposed in the mobile UI yet because the product still needs a complete Firebase reauthentication/sign-in recovery flow; the underlying Firebase revocation endpoint is account-wide and affects every device, not one isolated device. Login history does not use IP geolocation or infer physical location.
+
+
+## Profile & Discovery eligibility
+
+Discovery now applies a server-side minimum profile gate before returning candidates.
+Both the browsing account and each candidate must have an adult birth date (18+),
+a non-empty display name and bio, a supported relationship intent, and at least
+one active profile image (managed media or the legacy photo URL). Missing birth
+dates and underage profiles are excluded even if older records bypassed the
+current profile serializer. Optional education, occupation, interests and exact
+coordinates are not required for eligibility.
+
+Search distance continues to use coordinates only when both profiles already
+have them. Coordinates are not exposed in the profile serializer or collected by
+this flow. If either coordinate pair is unavailable, the API permits only a
+same-city fallback when both city values are present; it never treats missing
+location as unlimited distance. City is coarse location metadata, not a precise
+location signal.
+
+The mobile profile editor already synchronizes relationship intent, age range,
+interests, education, occupation, city, discovery visibility and maximum
+distance with the profile API. The Discovery filter maps its distance control
+to the backend's `max_distance_km` contract; saved profile preferences remain
+the default when no one-off distance filter is supplied. Profile media supports
+up to six images, upload or URL registration, primary-photo selection, ordering
+and removal. Uploaded bytes are checked against the declared image format and
+a 40-megapixel dimension ceiling before storage. Birth date
+is sourced from the account/profile onboarding flow and is not currently edited
+on this screen. The backend remains authoritative for adult-age and discovery
+eligibility checks.
+
+Remaining hardening before release: define a verified birth-date correction
+flow and add end-to-end coverage for profile save/media mutations followed by
+Discovery visibility changes. Do not enable discovery in production until the
+required onboarding fields are populated and the current-head CI is green.
+
+
+### Discovery opt-in enforcement
+
+The API also validates the opt-in itself: a client cannot set
+`discovery_enabled=true` unless the profile already has an adult birth date,
+display name, bio, supported relationship intent, and an active profile photo.
+The rule is enforced by the profile serializer, not only by the mobile switch.
+The feed, profile-detail endpoint, and swipe endpoint independently apply the
+same eligibility policy to prevent direct API bypasses.
+
+Regression coverage now includes feed-level filtering, invalid distance
+parameters, direct detail/swipe access, and attempts to enable Discovery through
+the profile API while the profile is incomplete.
+
+
+### Profile-to-Discovery cache consistency
+
+Saving profile preferences now resets the Discovery card index and invalidates
+the Discovery feed and profile-media query caches. Uploading, adding by URL,
+reordering, changing the primary photo, or removing profile media triggers the
+same refresh path and also refreshes profile completion data. This prevents
+stale cards, media ordering, or eligibility state from surviving a profile edit.
+
+Additional backend regression cases cover reciprocal age preferences (both
+people's age ranges must accept the other person) and coordinate-based radius
+filtering when both profiles already have coordinates. The implementation
+continues to avoid requesting device location; coordinates are optional profile
+data and city fallback remains coarse-grained.
+
+
+### Primary photo consistency across Discovery, Matches and Chats
+
+The profile serializer now resolves photo_url from the active primary gallery
+item before falling back to the legacy profile URL. For managed object-storage
+media, it uses the same short-lived access-reference mechanism as the profile
+media endpoint. Discovery continues to load the full ordered gallery from the
+media endpoint, while Matches, Chats and conversation details can use the
+resolved primary avatar from the shared profile payload.
+
+Profile and media mutations invalidate the Matches and conversation-inbox
+queries as well as Profile and Discovery, so a primary-photo change is reflected
+across the app without waiting for a later periodic refresh.
+
+### Birth-date integrity and Identity dependency
+
+Day-Date accepts the initial birth date during profile onboarding, but an
+already populated birth date cannot be changed through the dating profile API.
+A change requires a verified correction workflow; the mobile profile editor
+does not expose a free-form birth-date field.
+
+The current Nexora Identity user model and API do not yet expose a canonical
+birth date, verification state, or birth-date correction endpoint. Therefore
+this PR does not claim that the correction flow is already integrated. The
+remaining platform task is to establish the canonical Identity attribute,
+verification/review process, audit history, and a narrowly scoped correction
+API before Day-Date can consume it. Existing adult-age checks continue to
+enforce Discovery eligibility in the meantime.
+
+Regression coverage verifies that the profile API rejects a changed birth date
+while allowing the existing value to be submitted unchanged, and that profile
+serialization returns the selected primary gallery photo.
