@@ -33,7 +33,8 @@ export default function DiscoverScreen() {
     queryKey: ['dating', 'discovery', appliedFilters],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) => api.getDiscovery({
-      ...Object.fromEntries(Object.entries(appliedFilters).filter(([, value]) => value)),
+      ...Object.fromEntries(Object.entries(appliedFilters).filter(([key, value]) => key !== 'distance' && value)),
+      ...(appliedFilters.distance ? { max_distance_km: appliedFilters.distance } : {}),
       ...(pageParam ? { cursor: pageParam } : {}),
       limit: '20',
     }),
