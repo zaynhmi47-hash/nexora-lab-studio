@@ -96,7 +96,7 @@ export default function ProfileScreen() {
         <TextInput value={birthDateReason} onChangeText={setBirthDateReason} placeholder="Explain why the current date is incorrect" placeholderTextColor={datingColors.textSecondary} multiline style={[s.input, s.bio]} />
         <Text style={s.helper}>A recent sign-in is required. Requests are reviewed by Nexora security administrators. Your date is not changed until the request is approved.</Text>
         {birthDateCorrection.isError ? <Text accessibilityRole="alert" style={s.error}>{birthDateCorrection.error instanceof Error ? birthDateCorrection.error.message : 'Unable to submit correction request.'}</Text> : null}
-        <Pressable disabled={!/^\\d{4}-\\d{2}-\\d{2}$/.test(requestedBirthDate.trim()) || birthDateReason.trim().length < 20 || birthDateCorrection.isPending} onPress={() => birthDateCorrection.mutate()} style={[s.secondary, (birthDateReason.trim().length < 20 || birthDateCorrection.isPending) && s.disabled]}>
+        <Pressable disabled={!/^\d{4}-\d{2}-\d{2}$/.test(requestedBirthDate.trim()) || birthDateReason.trim().length < 20 || birthDateCorrection.isPending} onPress={() => birthDateCorrection.mutate()} style={[s.secondary, (birthDateReason.trim().length < 20 || birthDateCorrection.isPending) && s.disabled]}>
           {birthDateCorrection.isPending ? <ActivityIndicator color={datingColors.primary} /> : <Text style={s.secondaryText}>Request date correction</Text>}
         </Pressable>
       </> : <Text style={s.helper}>Set your date of birth during account onboarding before requesting a correction.</Text>}
