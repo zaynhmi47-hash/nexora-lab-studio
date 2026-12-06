@@ -276,6 +276,33 @@ class IdentityBirthDateGovernanceTests(TestCase):
         self.assertEqual(new_user.birth_date, date(1996, 4, 5))
         self.assertEqual(new_user.birth_date_source, "self_declared")
 
+    def test_day_date_onboarding_stores_accurate_minor_birth_date_and_disables_discovery(self):
+        minor = NexoraUser.objects.create(
+            email="minor-onboarding@example.test",
+            status=NexoraUser.Status.ACTIVE,
+        )
+        client = APIClient()
+        client.force_authenticate(user=minor)
+
+        response = client.patch(
+            "/api/v1/dating/profile/me/",
+            {
+                "birth_date": date.today().replace(year=date.today().year - 16).isoformat(),
+                "discovery_enabled": True,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        minor.refresh_from_db()
+        profile = DatingProfile.objects.get(user=minor)
+        self.assertEqual(minor.birth_date, profile.birth_date)
+        self.assertFalse(profile.discovery_enabled)
+        self.assertEqual(response.data["age"], 16)
+
+        discovery = client.get("/api/v1/dating/discovery/")
+        self.assertEqual(discovery.status_code, 403)
+
     def test_security_reviewer_cannot_review_own_request(self):
         correction = IdentityBirthDateCorrectionRequest.objects.create(
             user=self.user,
