@@ -92,12 +92,18 @@ class IdentityBirthDateGovernanceTests(TestCase):
             requested_birth_date=date(1994, 2, 3),
             reason="My original birth date was entered incorrectly.",
         )
+        reviewer = NexoraUser.objects.create(
+            email="security-reviewer@example.test",
+            status=NexoraUser.Status.ACTIVE,
+        )
         ControlPlanePrincipal.objects.create(
-            user=self.user,
+            user=reviewer,
             role=ControlPlaneRole.SECURITY_ADMIN,
             enabled=True,
         )
-        self.client.session["control_plane_user_id"] = str(self.user.id)
+        session = self.client.session
+        session["control_plane_user_id"] = str(reviewer.id)
+        session.save()
 
         response = self.client.post(
             f"/ops/identity/birth-date-corrections/{correction.id}/",
@@ -123,12 +129,18 @@ class IdentityBirthDateGovernanceTests(TestCase):
             requested_birth_date=date(1994, 2, 3),
             reason="My original birth date was entered incorrectly.",
         )
+        reviewer = NexoraUser.objects.create(
+            email="security-reviewer@example.test",
+            status=NexoraUser.Status.ACTIVE,
+        )
         ControlPlanePrincipal.objects.create(
-            user=self.user,
+            user=reviewer,
             role=ControlPlaneRole.SECURITY_ADMIN,
             enabled=True,
         )
-        self.client.session["control_plane_user_id"] = str(self.user.id)
+        session = self.client.session
+        session["control_plane_user_id"] = str(reviewer.id)
+        session.save()
 
         response = self.client.post(
             f"/ops/identity/birth-date-corrections/{correction.id}/",
