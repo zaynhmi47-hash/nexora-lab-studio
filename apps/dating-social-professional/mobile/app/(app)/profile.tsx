@@ -28,6 +28,7 @@ export default function ProfileScreen() {
   const [city, setCity] = useState('');
   const [distance, setDistance] = useState('100');
   const [visible, setVisible] = useState(true);
+  const [initialBirthDate, setInitialBirthDate] = useState('');
   const [requestedBirthDate, setRequestedBirthDate] = useState('');
   const [birthDateReason, setBirthDateReason] = useState('');
   useEffect(() => { if (!data) return; setDisplayName(data.displayName); setBio(data.bio); setIntent(data.relationshipIntent || 'dating'); setMinAge(String(data.preferredMinAge)); setMaxAge(String(data.preferredMaxAge)); setInterests(data.interests.join(', ')); setEducation(data.education); setOccupation(data.occupation); setCity(data.locationCity); setDistance(String(data.maxDistanceKm)); setVisible(data.discoveryEnabled); }, [data]);
@@ -39,7 +40,7 @@ export default function ProfileScreen() {
     await client.invalidateQueries({ queryKey: ['dating', 'matches'] });
     await client.invalidateQueries({ queryKey: ['dating', 'conversation-inbox'] });
   };
-  const save = useMutation({ mutationFn: () => api.updateMyProfile({ display_name: displayName.trim(), bio: bio.trim(), relationship_intent: intent, preferred_min_age: Number(minAge), preferred_max_age: Number(maxAge), interests: interests.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 20), education: education.trim(), occupation: occupation.trim(), location_city: city.trim(), max_distance_km: Number(distance), discovery_enabled: visible && discoveryReady }), onSuccess: async (next) => { client.setQueryData(['dating', 'profile'], next); await client.invalidateQueries({ queryKey: ['dating', 'discovery'] }); await client.invalidateQueries({ queryKey: ['dating', 'discovery-media'] }); await client.invalidateQueries({ queryKey: ['dating', 'matches'] }); await client.invalidateQueries({ queryKey: ['dating', 'conversation-inbox'] }); } });
+  const save = useMutation({ mutationFn: () => api.updateMyProfile({ display_name: displayName.trim(), bio: bio.trim(), relationship_intent: intent, preferred_min_age: Number(minAge), preferred_max_age: Number(maxAge), interests: interests.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 20), education: education.trim(), occupation: occupation.trim(), location_city: city.trim(), max_distance_km: Number(distance), discovery_enabled: visible && discoveryReady, ...(!identityBirthDate.data?.birth_date && initialBirthDate.trim() ? { birth_date: initialBirthDate.trim() } : {}) }), onSuccess: async (next) => { client.setQueryData(['dating', 'profile'], next); setInitialBirthDate(''); await client.invalidateQueries({ queryKey: ['identity', 'birth-date'] }); await client.invalidateQueries({ queryKey: ['dating', 'discovery'] }); await client.invalidateQueries({ queryKey: ['dating', 'discovery-media'] }); await client.invalidateQueries({ queryKey: ['dating', 'matches'] }); await client.invalidateQueries({ queryKey: ['dating', 'conversation-inbox'] }); } });
   const birthDateCorrection = useMutation({
     mutationFn: () => api.requestIdentityBirthDateCorrection({
       requested_birth_date: requestedBirthDate.trim(),
@@ -67,7 +68,8 @@ export default function ProfileScreen() {
   const validDistance = /^\d+$/.test(distance) && Number.isInteger(distanceValue) && distanceValue >= 1 && distanceValue <= 500;
   const hasProfilePhoto = photos.length > 0 || Boolean(data.photoUrl);
   const discoveryReady = Boolean(data.birthDate) && (data.age ?? 0) >= 18 && displayName.trim().length > 0 && bio.trim().length > 0 && Boolean(intent) && hasProfilePhoto;
-  const valid = displayName.trim().length > 0 && validAgeRange && validDistance;
+  const validBirthDateInput = Boolean(identityBirthDate.data?.birth_date) || /^\d{4}-\d{2}-\d{2}$/.test(initialBirthDate.trim());
+  const valid = displayName.trim().length > 0 && validAgeRange && validDistance && validBirthDateInput;
   return <ScrollView style={s.screen} contentContainerStyle={s.container} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={profile.isRefetching} onRefresh={() => { void profile.refetch(); void media.refetch(); }} tintColor={datingColors.primary} />}>
     <View style={s.top}><View><Text style={s.eyebrow}>NEXORA DATING</Text><Text style={s.title}>Your profile</Text></View><View style={s.row}><Pressable accessibilityRole="button" accessibilityLabel="Account security" onPress={() => router.push('/(app)/account-security')} style={s.icon}><Ionicons name="shield-checkmark-outline" size={21} color={datingColors.text} /></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Notification settings" onPress={() => router.push('/(app)/settings/notifications')} style={s.icon}><Ionicons name="settings-outline" size={21} color={datingColors.text} /></Pressable></View></View>
     <View style={s.progressCard}><View style={s.progressTop}><View style={s.flex}><Text style={s.cardTitle}>Make a great first impression</Text><Text style={s.mutedLeft}>A complete profile helps people get to know you.</Text></View><Text style={s.percent}>{completion}%</Text></View><View style={s.track}><View style={[s.fill, { width: `${completion}%` as `${number}%` }]} /></View><Text style={s.helper}>{completion === 100 ? 'Your profile is complete.' : 'Add a few details to strengthen your profile.'}</Text></View>
@@ -84,7 +86,10 @@ export default function ProfileScreen() {
       {identityBirthDate.isLoading ? <ActivityIndicator color={datingColors.primary} /> : null}
       {identityBirthDate.isError ? <Pressable onPress={() => identityBirthDate.refetch()}><Text style={s.link}>Unable to load identity details · Retry</Text></Pressable> : null}
       <Text style={s.helper}>Current date: {identityBirthDate.data?.birth_date ?? 'Not set'} · {identityBirthDate.data?.verified ? 'Verified correction' : 'Not verified'}</Text>
-      {identityBirthDate.data?.pending_correction ? <Text style={s.helper}>A correction request for {identityBirthDate.data.pending_correction.requested_birth_date} is pending review.</Text> : identityBirthDate.data?.birth_date ? <>
+      {!identityBirthDate.data?.birth_date ? <>
+        <Text style={s.helper}>Add your date of birth to complete account onboarding. Day-Date requires users to be at least 18. This value is saved to Nexora Identity and cannot be edited directly afterward.</Text>
+        <TextInput value={initialBirthDate} onChangeText={setInitialBirthDate} placeholder="YYYY-MM-DD" placeholderTextColor={datingColors.textSecondary} autoCapitalize="none" style={s.input} />
+      </> : identityBirthDate.data?.pending_correction ? <Text style={s.helper}>A correction request for {identityBirthDate.data.pending_correction.requested_birth_date} is pending review.</Text> : <>
         <Text style={s.label}>Requested date (YYYY-MM-DD)</Text>
         <TextInput value={requestedBirthDate} onChangeText={setRequestedBirthDate} placeholder="1995-01-31" placeholderTextColor={datingColors.textSecondary} autoCapitalize="none" style={s.input} />
         <Text style={s.label}>Reason for correction</Text>
