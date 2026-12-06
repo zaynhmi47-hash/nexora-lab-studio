@@ -544,3 +544,30 @@ enforce Discovery eligibility in the meantime.
 Regression coverage verifies that the profile API rejects a changed birth date
 while allowing the existing value to be submitted unchanged, and that profile
 serialization returns the selected primary gallery photo.
+
+
+### Nexora Identity birth-date ownership
+
+The initial birth date is written once to the canonical NexoraUser identity
+during Day-Date onboarding. The migration imports existing dating profile dates
+into the identity record while preserving DatingProfile.birth_date as a
+compatibility mirror for current discovery and age-filter logic.
+
+The mobile profile screen exposes an initial date field only when the identity
+has no birth date. After saving, the date is read-only in Day-Date. A user can
+submit a correction request from the same section; recent Firebase
+reauthentication is required and the request does not change the date until
+reviewed by a Control Plane security administrator. Pending requests are shown
+to the user.
+
+The internal review queue is protected by the Control Plane security.manage
+permission. A reviewer cannot approve their own request. Approval updates the
+canonical identity date and the Day-Date mirror atomically, records the reviewer
+and review note, and marks the new date as verified. Legacy-imported and
+self-declared dates are not marked verified. The API exposes the full date only
+to the authenticated account owner and does not add it to general identity
+session payloads.
+
+This is a manual internal review workflow, not automated government-ID or
+document verification. Evidence upload, document retention policy, and
+specialist verification integration remain separate future work.
