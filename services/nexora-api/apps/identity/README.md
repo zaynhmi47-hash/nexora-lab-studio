@@ -73,3 +73,8 @@ provider or documented evidence workflow actually verifies the date. If a
 correction changes the account age below 18, Day-Date Discovery visibility is
 automatically disabled. The review queue currently captures a reason and
 reviewer note only; it does not collect or validate identity documents.
+
+The owner status endpoint also returns the latest correction outcome (pending,
+approved, rejected, or cancelled) without exposing reviewer identity or internal
+review notes. Day-Date polls only while a request is pending and refreshes profile,
+Discovery, Matches, and conversation-inbox caches when the canonical date changes.
