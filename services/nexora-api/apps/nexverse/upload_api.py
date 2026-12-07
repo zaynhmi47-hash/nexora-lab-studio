@@ -218,70 +218,79 @@ class NexverseUploadCompleteView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, session_id):
-        session = NexverseUploadSession.objects.filter(
-            pk=session_id, owner=request.user, work__author__user=request.user,
-            deleted_at__isnull=True,
-        ).select_related("work").first()
-        if session is None:
-            return Response({"detail": "Upload session not found."}, status=404)
-        if session.status == NexverseUploadSession.Status.UPLOADED:
-            if session.resumable_session_uri_encrypted:
+        # Completion must serialize with cancel, status reconciliation and chunk writes.
+        # Keep the provider metadata check inside the lock so a concurrent cancel
+        # cannot expire the session while this request finalizes it.
+        with transaction.atomic():
+            session = NexverseUploadSession.objects.select_for_update().filter(
+                pk=session_id,
+                owner=request.user,
+                work__author__user=request.user,
+                deleted_at__isnull=True,
+            ).first()
+            if session is None:
+                return Response({"detail": "Upload session not found."}, status=404)
+            if session.status == NexverseUploadSession.Status.UPLOADED:
+                if session.resumable_session_uri_encrypted:
+                    _clear_resumable_state(session)
+                    session.save(update_fields=(
+                        "resumable_session_uri_encrypted",
+                        "resumable_offset_bytes",
+                        "resumable_session_created_at",
+                        "updated_at",
+                    ))
+                return Response(_session_payload(session))
+            if session.status != NexverseUploadSession.Status.CREATED:
+                return Response({"detail": "Upload session is not active.", "code": "UPLOAD_SESSION_INACTIVE"}, status=409)
+            if session.expires_at <= timezone.now():
+                session.status = NexverseUploadSession.Status.EXPIRED
                 _clear_resumable_state(session)
                 session.save(update_fields=(
+                    "status",
                     "resumable_session_uri_encrypted",
                     "resumable_offset_bytes",
                     "resumable_session_created_at",
                     "updated_at",
                 ))
-            return Response(_session_payload(session))
-        if session.status != NexverseUploadSession.Status.CREATED:
-            return Response({"detail": "Upload session is not active.", "code": "UPLOAD_SESSION_INACTIVE"}, status=409)
-        if session.expires_at <= timezone.now():
-            session.status = NexverseUploadSession.Status.EXPIRED
+                return Response({"detail": "Upload session expired. Start a new upload.", "code": "UPLOAD_SESSION_EXPIRED"}, status=410)
+
+            reference = ObjectReference(
+                namespace="nexverse",
+                key=session.storage_path.removeprefix("nexverse/"),
+            )
+            try:
+                metadata = FirebaseProviderRegistry().storage().metadata(reference)
+            except Exception:
+                return Response({"detail": "File was not found in Firebase Storage yet.", "code": "UPLOAD_OBJECT_NOT_FOUND"}, status=409)
+
+            if metadata.size_bytes != session.expected_size_bytes or metadata.content_type != session.content_type:
+                session.status = NexverseUploadSession.Status.REJECTED
+                _clear_resumable_state(session)
+                session.save(update_fields=(
+                    "status",
+                    "resumable_session_uri_encrypted",
+                    "resumable_offset_bytes",
+                    "resumable_session_created_at",
+                    "updated_at",
+                ))
+                return Response({"detail": "Uploaded object metadata does not match the upload session.", "code": "UPLOAD_METADATA_MISMATCH"}, status=400)
+
+            session.status = NexverseUploadSession.Status.UPLOADED
+            session.uploaded_size_bytes = metadata.size_bytes
+            session.checksum_md5 = metadata.checksum or ""
+            session.uploaded_at = timezone.now()
             _clear_resumable_state(session)
             session.save(update_fields=(
                 "status",
+                "uploaded_size_bytes",
+                "checksum_md5",
+                "uploaded_at",
                 "resumable_session_uri_encrypted",
                 "resumable_offset_bytes",
                 "resumable_session_created_at",
                 "updated_at",
             ))
-            return Response({"detail": "Upload session expired. Start a new upload.", "code": "UPLOAD_SESSION_EXPIRED"}, status=410)
-
-        reference = ObjectReference(namespace="nexverse", key=session.storage_path.removeprefix("nexverse/"))
-        try:
-            metadata = FirebaseProviderRegistry().storage().metadata(reference)
-        except Exception:
-            return Response({"detail": "File was not found in Firebase Storage yet.", "code": "UPLOAD_OBJECT_NOT_FOUND"}, status=409)
-
-        if metadata.size_bytes != session.expected_size_bytes or metadata.content_type != session.content_type:
-            session.status = NexverseUploadSession.Status.REJECTED
-            _clear_resumable_state(session)
-            session.save(update_fields=(
-                "status",
-                "resumable_session_uri_encrypted",
-                "resumable_offset_bytes",
-                "resumable_session_created_at",
-                "updated_at",
-            ))
-            return Response({"detail": "Uploaded object metadata does not match the upload session.", "code": "UPLOAD_METADATA_MISMATCH"}, status=400)
-
-        session.status = NexverseUploadSession.Status.UPLOADED
-        session.uploaded_size_bytes = metadata.size_bytes
-        session.checksum_md5 = metadata.checksum or ""
-        session.uploaded_at = timezone.now()
-        _clear_resumable_state(session)
-        session.save(update_fields=(
-            "status",
-            "uploaded_size_bytes",
-            "checksum_md5",
-            "uploaded_at",
-            "resumable_session_uri_encrypted",
-            "resumable_offset_bytes",
-            "resumable_session_created_at",
-            "updated_at",
-        ))
-        return Response(_session_payload(session), status=200)
+            return Response(_session_payload(session), status=200)
 
 
 
