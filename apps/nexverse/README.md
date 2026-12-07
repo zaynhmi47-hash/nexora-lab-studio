@@ -678,3 +678,11 @@ Important limitations: API chunk proxying currently buffers one bounded chunk in
 
 - Terminal session hygiene: after verified completion, cancellation, expiry or metadata rejection, the backend clears the encrypted provider session URI and resets its persisted offset/timestamp. The provider URI is not retained beyond the active upload lifecycle.
 - Regression coverage verifies completion removes the encrypted bearer credential from the session state and response.
+
+
+## Latest hardening pass
+
+- Binary chunks are now read from the underlying Django request body after the API has bounded the declared Content-Length; this avoids relying on DRF JSON/form parsers for `application/octet-stream`.
+- The API rejects non-final chunks that are not aligned to 256 KiB and rejects chunks larger than the session's configured chunk size before calling Cloud Storage.
+- Added regression coverage for misaligned chunks. CI is the source of truth for whether the new request-body path and tests pass.
+- The Nexora Office unit-test failures remain isolated in the shared workspace frontend job; they do not fail Nexverse mobile typecheck.
