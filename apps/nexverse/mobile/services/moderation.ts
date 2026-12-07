@@ -109,14 +109,21 @@ export async function nexverseApiRequest<T>(path: string, init: RequestInit = {}
   }
 
   let response: Response;
+  const requestHeaders: Record<string, string> = {
+    Accept: 'application/json',
+    Authorization: 'Bearer ' + token,
+  };
+  const providedHeaders = new Headers(init.headers);
+  if (init.body && !providedHeaders.has('Content-Type')) {
+    requestHeaders['Content-Type'] = 'application/json';
+  }
+  providedHeaders.forEach((value, key) => {
+    requestHeaders[key] = value;
+  });
   try {
     response = await fetch(apiBaseUrl() + path, {
       ...init,
-      headers: {
-        Accept: 'application/json',
-        Authorization: 'Bearer ' + token,
-        ...(init.body ? { 'Content-Type': 'application/json' } : {}),
-      },
+      headers: requestHeaders,
     });
   } catch {
     throw new ModerationApiError('Tidak dapat menghubungi Nexora API. Periksa koneksi dan alamat server.', 0, 'NETWORK_ERROR');

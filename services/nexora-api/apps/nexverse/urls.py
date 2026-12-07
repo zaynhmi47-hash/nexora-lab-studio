@@ -11,7 +11,15 @@ from .moderation_api import (
 from .reader_api import NexverseBookmarkDetailView, NexverseBookmarkListView, NexverseReadingBookmarkDetailView, NexverseReadingBookmarkListCreateView, NexverseReadingProgressDetailView, NexverseReadingProgressListView, NexverseDocumentReadingProgressView, NexverseDocumentPageBookmarkListCreateView, NexverseDocumentPageBookmarkDetailView
 from .monetization_api import NexverseChapterOffersView, NexverseEntitlementListView, NexversePurchaseListCreateView
 from .earnings_api import NexverseCreatorEarningsView
-from .upload_api import NexverseAssetProcessView, NexverseUploadCancelView, NexverseUploadCompleteView, NexverseUploadSessionListCreateView
+from .upload_api import (
+    NexverseAssetProcessView,
+    NexverseResumableUploadChunkView,
+    NexverseResumableUploadStartView,
+    NexverseResumableUploadStatusView,
+    NexverseUploadCancelView,
+    NexverseUploadCompleteView,
+    NexverseUploadSessionListCreateView,
+)
 from .manuscript_pipeline import NexverseImportManuscriptChaptersView, NexverseManuscriptExtractView
 from .creator_api import (
     NexverseCreatorChapterDetailView,
@@ -50,6 +58,9 @@ urlpatterns = [
     path("creator/works/", NexverseCreatorWorkListView.as_view(), name="nexverse-creator-work-list"),
     path("creator/works/<uuid:work_id>/", NexverseCreatorWorkDetailView.as_view(), name="nexverse-creator-work-detail"),
     path("creator/works/<uuid:work_id>/uploads/", NexverseUploadSessionListCreateView.as_view(), name="nexverse-creator-upload-list-create"),
+    path("creator/uploads/<uuid:session_id>/resumable/start/", NexverseResumableUploadStartView.as_view(), name="nexverse-creator-upload-resumable-start"),
+    path("creator/uploads/<uuid:session_id>/resumable/status/", NexverseResumableUploadStatusView.as_view(), name="nexverse-creator-upload-resumable-status"),
+    path("creator/uploads/<uuid:session_id>/resumable/chunks/", NexverseResumableUploadChunkView.as_view(), name="nexverse-creator-upload-resumable-chunk"),
     path("creator/uploads/<uuid:session_id>/complete/", NexverseUploadCompleteView.as_view(), name="nexverse-creator-upload-complete"),
     path("creator/uploads/<uuid:session_id>/preview/", NexverseCreatorAssetPreviewView.as_view(), name="nexverse-creator-asset-preview"),
     path("creator/uploads/<uuid:session_id>/cancel/", NexverseUploadCancelView.as_view(), name="nexverse-creator-upload-cancel"),

@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import re
 from datetime import timedelta
 from pathlib import PurePath
 from uuid import uuid4
-import re
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -16,6 +17,14 @@ from rest_framework.views import APIView
 from apps.identity.authentication import FirebaseIdentityAuthentication
 from infrastructure.common.types import ObjectReference
 from infrastructure.firebase.registry import FirebaseProviderRegistry
+
+from infrastructure.firebase.providers.resumable_storage import (
+    CHUNK_ALIGNMENT_BYTES,
+    DEFAULT_CHUNK_SIZE_BYTES,
+    GoogleCloudResumableUploadTransport,
+    ResumableUploadConflict,
+    ResumableUploadProviderError,
+)
 
 from .assets import NexverseUploadSession
 from .models import NexverseAssetProcessingJob, NexverseWork
@@ -52,6 +61,13 @@ def _safe_filename(value: str) -> str:
     name = PurePath(value.replace("\\", "/")).name.strip()
     name = re.sub(r"[^A-Za-z0-9._-]+", "-", name)[:180].strip(".-")
     return name or "upload"
+
+
+def _clear_resumable_state(session):
+    """Discard encrypted provider bearer credentials after a terminal transition."""
+    session.resumable_session_uri_encrypted = ""
+    session.resumable_offset_bytes = 0
+    session.resumable_session_created_at = None
 
 
 def _session_payload(session, *, include_storage_path=False):
@@ -209,12 +225,27 @@ class NexverseUploadCompleteView(APIView):
         if session is None:
             return Response({"detail": "Upload session not found."}, status=404)
         if session.status == NexverseUploadSession.Status.UPLOADED:
+            if session.resumable_session_uri_encrypted:
+                _clear_resumable_state(session)
+                session.save(update_fields=(
+                    "resumable_session_uri_encrypted",
+                    "resumable_offset_bytes",
+                    "resumable_session_created_at",
+                    "updated_at",
+                ))
             return Response(_session_payload(session))
         if session.status != NexverseUploadSession.Status.CREATED:
             return Response({"detail": "Upload session is not active.", "code": "UPLOAD_SESSION_INACTIVE"}, status=409)
         if session.expires_at <= timezone.now():
             session.status = NexverseUploadSession.Status.EXPIRED
-            session.save(update_fields=("status", "updated_at"))
+            _clear_resumable_state(session)
+            session.save(update_fields=(
+                "status",
+                "resumable_session_uri_encrypted",
+                "resumable_offset_bytes",
+                "resumable_session_created_at",
+                "updated_at",
+            ))
             return Response({"detail": "Upload session expired. Start a new upload.", "code": "UPLOAD_SESSION_EXPIRED"}, status=410)
 
         reference = ObjectReference(namespace="nexverse", key=session.storage_path.removeprefix("nexverse/"))
@@ -225,16 +256,265 @@ class NexverseUploadCompleteView(APIView):
 
         if metadata.size_bytes != session.expected_size_bytes or metadata.content_type != session.content_type:
             session.status = NexverseUploadSession.Status.REJECTED
-            session.save(update_fields=("status", "updated_at"))
+            _clear_resumable_state(session)
+            session.save(update_fields=(
+                "status",
+                "resumable_session_uri_encrypted",
+                "resumable_offset_bytes",
+                "resumable_session_created_at",
+                "updated_at",
+            ))
             return Response({"detail": "Uploaded object metadata does not match the upload session.", "code": "UPLOAD_METADATA_MISMATCH"}, status=400)
 
         session.status = NexverseUploadSession.Status.UPLOADED
         session.uploaded_size_bytes = metadata.size_bytes
         session.checksum_md5 = metadata.checksum or ""
         session.uploaded_at = timezone.now()
-        session.save(update_fields=("status", "uploaded_size_bytes", "checksum_md5", "uploaded_at", "updated_at"))
+        _clear_resumable_state(session)
+        session.save(update_fields=(
+            "status",
+            "uploaded_size_bytes",
+            "checksum_md5",
+            "uploaded_at",
+            "resumable_session_uri_encrypted",
+            "resumable_offset_bytes",
+            "resumable_session_created_at",
+            "updated_at",
+        ))
         return Response(_session_payload(session), status=200)
 
+
+
+class NexverseResumableUploadStartView(APIView):
+    """Create the provider session without ever returning its bearer URI."""
+
+    authentication_classes = [FirebaseIdentityAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, session_id):
+        with transaction.atomic():
+            session = NexverseUploadSession.objects.select_for_update().filter(
+                pk=session_id,
+                owner=request.user,
+                work__author__user=request.user,
+                deleted_at__isnull=True,
+            ).first()
+            if session is None:
+                return Response({"detail": "Upload session not found."}, status=404)
+            if session.status != NexverseUploadSession.Status.CREATED:
+                return Response({"detail": "Upload session is not active.", "code": "UPLOAD_SESSION_INACTIVE"}, status=409)
+            if session.expires_at <= timezone.now():
+                session.status = NexverseUploadSession.Status.EXPIRED
+                _clear_resumable_state(session)
+                session.save(update_fields=(
+                    "status",
+                    "resumable_session_uri_encrypted",
+                    "resumable_offset_bytes",
+                    "resumable_session_created_at",
+                    "updated_at",
+                ))
+                return Response({"detail": "Upload session expired.", "code": "UPLOAD_SESSION_EXPIRED"}, status=410)
+            if session.resumable_session_uri_encrypted:
+                return Response({
+                    "sessionId": str(session.pk),
+                    "chunkSizeBytes": session.resumable_chunk_size_bytes,
+                    "expectedSizeBytes": session.expected_size_bytes,
+                    "acknowledgedOffsetBytes": session.resumable_offset_bytes,
+                    "expiresAt": session.expires_at.isoformat(),
+                })
+
+            if not getattr(settings, "NEXVERSE_RESUMABLE_ENCRYPTION_KEY", ""):
+                return Response({"detail": "Resumable uploads are not configured.", "code": "RESUMABLE_UPLOAD_UNAVAILABLE"}, status=503)
+            try:
+                storage = FirebaseProviderRegistry().storage()
+                transport = GoogleCloudResumableUploadTransport(storage.bucket)
+                reference = ObjectReference(
+                    namespace="nexverse",
+                    key=session.storage_path.removeprefix("nexverse/"),
+                )
+                ciphertext = transport.create_session(
+                    reference,
+                    content_type=session.content_type,
+                    expected_size_bytes=session.expected_size_bytes,
+                    chunk_size_bytes=DEFAULT_CHUNK_SIZE_BYTES,
+                )
+            except Exception:
+                return Response({"detail": "Could not initialize resumable upload.", "code": "RESUMABLE_UPLOAD_START_FAILED"}, status=503)
+
+            session.resumable_session_uri_encrypted = ciphertext
+            session.resumable_offset_bytes = 0
+            session.resumable_chunk_size_bytes = DEFAULT_CHUNK_SIZE_BYTES
+            session.resumable_session_created_at = timezone.now()
+            session.save(update_fields=(
+                "resumable_session_uri_encrypted",
+                "resumable_offset_bytes",
+                "resumable_chunk_size_bytes",
+                "resumable_session_created_at",
+                "updated_at",
+            ))
+            return Response({
+                "sessionId": str(session.pk),
+                "chunkSizeBytes": session.resumable_chunk_size_bytes,
+                "expectedSizeBytes": session.expected_size_bytes,
+                "acknowledgedOffsetBytes": 0,
+                "expiresAt": session.expires_at.isoformat(),
+            }, status=201)
+
+
+class NexverseResumableUploadStatusView(APIView):
+    authentication_classes = [FirebaseIdentityAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, session_id):
+        with transaction.atomic():
+            session = NexverseUploadSession.objects.select_for_update().filter(
+                pk=session_id,
+                owner=request.user,
+                work__author__user=request.user,
+                deleted_at__isnull=True,
+            ).first()
+            if session is None:
+                return Response({"detail": "Upload session not found."}, status=404)
+            if session.status != NexverseUploadSession.Status.CREATED:
+                return Response({"detail": "Upload session is not active.", "code": "UPLOAD_SESSION_INACTIVE"}, status=409)
+            if session.expires_at <= timezone.now():
+                session.status = NexverseUploadSession.Status.EXPIRED
+                _clear_resumable_state(session)
+                session.save(update_fields=(
+                    "status",
+                    "resumable_session_uri_encrypted",
+                    "resumable_offset_bytes",
+                    "resumable_session_created_at",
+                    "updated_at",
+                ))
+                return Response({"detail": "Upload session expired.", "code": "UPLOAD_SESSION_EXPIRED"}, status=410)
+            if not session.resumable_session_uri_encrypted:
+                return Response({"detail": "Resumable upload has not been initialized.", "code": "RESUMABLE_UPLOAD_NOT_STARTED"}, status=409)
+            try:
+                storage = FirebaseProviderRegistry().storage()
+                state = GoogleCloudResumableUploadTransport(storage.bucket).get_status(
+                    session.resumable_session_uri_encrypted,
+                    expected_size_bytes=session.expected_size_bytes,
+                )
+            except ResumableUploadProviderError:
+                return Response({"detail": "Could not reconcile upload status.", "code": "RESUMABLE_STATUS_FAILED"}, status=502)
+            session.resumable_offset_bytes = state.acknowledged_offset_bytes
+            session.save(update_fields=("resumable_offset_bytes", "updated_at"))
+            return Response({
+                "sessionId": str(session.pk),
+                "acknowledgedOffsetBytes": state.acknowledged_offset_bytes,
+                "expectedSizeBytes": session.expected_size_bytes,
+                "complete": state.complete,
+                "expiresAt": session.expires_at.isoformat(),
+            })
+
+
+class NexverseResumableUploadChunkView(APIView):
+    authentication_classes = [FirebaseIdentityAuthentication]
+    permission_classes = [IsAuthenticated]
+    RANGE_PATTERN = re.compile(r"^bytes (\d+)-(\d+)/(\d+)$")
+
+    def put(self, request, session_id):
+        content_length = request.META.get("CONTENT_LENGTH")
+        try:
+            body_length = int(content_length or 0)
+        except (TypeError, ValueError):
+            body_length = 0
+        if body_length < 1 or body_length > DEFAULT_CHUNK_SIZE_BYTES:
+            return Response({"detail": "Chunk size is outside the allowed range.", "code": "INVALID_CHUNK_SIZE"}, status=413)
+        match = self.RANGE_PATTERN.fullmatch(request.headers.get("Content-Range", "").strip())
+        if not match:
+            return Response({"detail": "A valid Content-Range header is required.", "code": "INVALID_CONTENT_RANGE"}, status=400)
+        start, end, total = (int(value) for value in match.groups())
+        if end - start + 1 != body_length:
+            return Response({"detail": "Content-Range does not match the request body size.", "code": "CONTENT_RANGE_SIZE_MISMATCH"}, status=400)
+
+        # Read only after the declared size and range have been bounded.
+        # DRF's Request wraps Django's HttpRequest; consume the bounded raw body
+        # directly so octet-stream chunks do not require a JSON/Form parser.
+        chunk = request._request.body
+        if len(chunk) != body_length:
+            return Response({"detail": "Chunk body size does not match Content-Length.", "code": "CONTENT_LENGTH_MISMATCH"}, status=400)
+
+        with transaction.atomic():
+            session = NexverseUploadSession.objects.select_for_update().filter(
+                pk=session_id,
+                owner=request.user,
+                work__author__user=request.user,
+                deleted_at__isnull=True,
+            ).first()
+            if session is None:
+                return Response({"detail": "Upload session not found."}, status=404)
+            if session.status != NexverseUploadSession.Status.CREATED:
+                return Response({"detail": "Upload session is not active.", "code": "UPLOAD_SESSION_INACTIVE"}, status=409)
+            if session.expires_at <= timezone.now():
+                session.status = NexverseUploadSession.Status.EXPIRED
+                _clear_resumable_state(session)
+                session.save(update_fields=(
+                    "status",
+                    "resumable_session_uri_encrypted",
+                    "resumable_offset_bytes",
+                    "resumable_session_created_at",
+                    "updated_at",
+                ))
+                return Response({"detail": "Upload session expired.", "code": "UPLOAD_SESSION_EXPIRED"}, status=410)
+            if not session.resumable_session_uri_encrypted:
+                return Response({"detail": "Resumable upload has not been initialized.", "code": "RESUMABLE_UPLOAD_NOT_STARTED"}, status=409)
+            if total != session.expected_size_bytes or end >= total:
+                return Response({"detail": "Content-Range does not match the upload session.", "code": "UPLOAD_RANGE_MISMATCH"}, status=400)
+            if body_length > session.resumable_chunk_size_bytes:
+                return Response({"detail": "Chunk exceeds the configured session chunk size.", "code": "INVALID_CHUNK_SIZE"}, status=413)
+            if end + 1 < total and body_length % CHUNK_ALIGNMENT_BYTES:
+                return Response({"detail": "Non-final chunks must align to 256 KiB.", "code": "INVALID_CHUNK_ALIGNMENT"}, status=400)
+            if start != session.resumable_offset_bytes:
+                return Response({
+                    "detail": "Upload offset changed. Reconcile the provider status before sending another chunk.",
+                    "code": "UPLOAD_OFFSET_CONFLICT",
+                    "acknowledgedOffsetBytes": session.resumable_offset_bytes,
+                }, status=409)
+
+            try:
+                storage = FirebaseProviderRegistry().storage()
+                transport = GoogleCloudResumableUploadTransport(storage.bucket)
+                provider_state = transport.get_status(
+                    session.resumable_session_uri_encrypted,
+                    expected_size_bytes=session.expected_size_bytes,
+                )
+                if provider_state.acknowledged_offset_bytes != session.resumable_offset_bytes:
+                    session.resumable_offset_bytes = provider_state.acknowledged_offset_bytes
+                    session.save(update_fields=("resumable_offset_bytes", "updated_at"))
+                    return Response({
+                        "detail": "Provider offset was reconciled. Retry from the acknowledged offset.",
+                        "code": "UPLOAD_OFFSET_RECONCILED",
+                        "acknowledgedOffsetBytes": provider_state.acknowledged_offset_bytes,
+                    }, status=409)
+                if provider_state.complete:
+                    session.resumable_offset_bytes = session.expected_size_bytes
+                    session.save(update_fields=("resumable_offset_bytes", "updated_at"))
+                    return Response({"detail": "Upload is already complete.", "code": "UPLOAD_ALREADY_COMPLETE", "acknowledgedOffsetBytes": session.expected_size_bytes}, status=409)
+
+                state = transport.upload_chunk(
+                    session.resumable_session_uri_encrypted,
+                    chunk,
+                    start_offset_bytes=start,
+                    expected_offset_bytes=provider_state.acknowledged_offset_bytes,
+                    expected_size_bytes=session.expected_size_bytes,
+                    chunk_size_bytes=session.resumable_chunk_size_bytes,
+                )
+            except ResumableUploadConflict:
+                return Response({"detail": "Upload offset conflict. Reconcile status and retry.", "code": "UPLOAD_OFFSET_CONFLICT"}, status=409)
+            except ResumableUploadProviderError:
+                return Response({"detail": "Chunk transfer failed. Reconcile provider status before retrying.", "code": "RESUMABLE_CHUNK_FAILED"}, status=502)
+
+            # Persist only the offset acknowledged by Cloud Storage.
+            session.resumable_offset_bytes = state.acknowledged_offset_bytes
+            session.save(update_fields=("resumable_offset_bytes", "updated_at"))
+            return Response({
+                "sessionId": str(session.pk),
+                "acknowledgedOffsetBytes": state.acknowledged_offset_bytes,
+                "expectedSizeBytes": session.expected_size_bytes,
+                "complete": state.complete,
+            })
 
 
 class NexverseAssetProcessView(APIView):
@@ -337,6 +617,14 @@ class NexverseUploadCancelView(APIView):
         if session is None:
             return Response({"detail": "Upload session not found."}, status=404)
         if session.status == NexverseUploadSession.Status.EXPIRED:
+            if session.resumable_session_uri_encrypted:
+                _clear_resumable_state(session)
+                session.save(update_fields=(
+                    "resumable_session_uri_encrypted",
+                    "resumable_offset_bytes",
+                    "resumable_session_created_at",
+                    "updated_at",
+                ))
             return Response(_session_payload(session))
         if session.status != NexverseUploadSession.Status.CREATED:
             return Response(
@@ -351,6 +639,9 @@ class NexverseUploadCancelView(APIView):
             deleted_at__isnull=True,
         ).update(
             status=NexverseUploadSession.Status.EXPIRED,
+            resumable_session_uri_encrypted="",
+            resumable_offset_bytes=0,
+            resumable_session_created_at=None,
             updated_at=timezone.now(),
         )
         session.refresh_from_db()

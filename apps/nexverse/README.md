@@ -596,3 +596,97 @@ PDF page bookmarks are unique per account/document/page. Re-saving a page is ide
 
 - The mobile reading service now models the backend `staleProgress` response explicitly. The work detail screen does not present an outdated page as a resume position and instead tells the reader that the previous position is no longer valid after the source page-count metadata changed.
 - The embedded PDF viewer remains a separate integration milestone. The current Nexverse mobile package does not declare `react-native-webview`; do not add it without installing the SDK-compatible native dependency and regenerating `pnpm-lock.yaml` in the Codespace. External-link rendering remains in place until that native dependency and build are verified.
+
+## Engineering Update — Creator upload retry and recovery
+
+- The mobile Upload Center now retries transient Firebase transfer failures up to two times after the initial attempt.
+- Each retry creates a fresh backend upload session and a fresh Storage object path. A failed partial transfer is not reused; its unfinished session is closed best-effort and otherwise expires through the existing server lifecycle.
+- The local file is read once before transfer attempts. Progress resets for each attempt, and the Upload Center displays the retry count while recovery is in progress.
+- User cancellation is not retried. The active unfinished session is closed best-effort.
+- The completion request is deliberately outside the transfer retry loop. If completion fails after Firebase has stored the object, the client does not upload the binary again; the existing idempotent completion endpoint can be called again.
+- This is bounded automatic retry, not durable resume across app restarts. Firebase task state is still in memory; persistent resumable upload checkpoints, background transfer, and explicit recovery of an existing session remain future work.
+- CI and device-level transfer tests must verify transient network failure, repeated failure, cancellation during retry, and completion API failure before production rollout.
+
+## Engineering Update — Persistent creator upload recovery
+
+- The mobile client stores a bounded list of unfinished upload session identifiers and safe file metadata in React Native AsyncStorage. Firebase ID tokens and signed Storage URLs are never stored in this recovery record.
+- When the creator reopens Upload Center, the app asks the backend completion endpoint to reconcile each still-valid session against the actual Firebase object metadata. If the object finished uploading before the app closed, the backend can finalize it and the client clears the local recovery record.
+- If Firebase has no complete object yet, the record remains pending until the session expires; the Upload Center tells the creator that the source file must be selected again. Expired, missing and metadata-rejected sessions are removed from the local recovery queue.
+- This is durable session reconciliation, not byte-level resumable upload. Firebase Web SDK task state is process-local; an interrupted partial transfer cannot be continued from its last byte by this implementation. Background transfer and persisted resumable upload URLs remain separate work.
+- Recovery records are capped at 30 and scoped to the current work when reconciled. The backend remains authoritative for ownership, session expiry and object verification.
+- Validation still required in Codespaces/device: Android restart during transfer, restart after binary completion but before API completion, expired session, unavailable network during reconciliation, and switching between creator works/accounts.
+
+## Engineering Update — Resumable upload protocol contract
+
+- Added `RESUMABLE_UPLOAD_DESIGN.md` to define the backend-owned Cloud Storage resumable-session architecture, API contract, security requirements and release tests.
+- The resumable session URI is a bearer capability. It must be encrypted at rest on the backend, redacted from logs, and returned only to the authenticated owner over HTTPS. It must not be stored in AsyncStorage.
+- The client must reconcile the committed byte offset with the storage provider after interruption; local progress is display-only and is not a resume checkpoint.
+- The existing Firebase JS SDK task cannot be treated as a durable cross-process checkpoint. The custom transport must use the provider's documented resumable protocol through a provider-neutral backend adapter.
+- Byte-level resume across app restarts is not implemented in this commit. The design contract deliberately blocks a false production claim until backend endpoints, encryption/key management, provider integration and Android restart tests are complete.
+
+
+## Engineering Update — Resumable upload security boundary
+
+- Corrected the resumable upload design after reviewing Cloud Storage's documented session URI behavior: the URI is a bearer credential and can outlive Nexverse's 20-minute application session.
+- The provider URI will remain encrypted on the backend and will not be returned to the mobile app. All chunk writes and offset checks must pass through authenticated, owner-scoped backend proxy endpoints that revalidate session expiry and cancellation on every request.
+- This avoids a copied provider URI bypassing Nexora authorization after app-session expiry. The trade-off is backend bandwidth and proxy request cost, which must be measured before rollout.
+- Provider session cancellation is not assumed to revoke the URI. The backend must deny all later proxy requests and clean up incomplete objects; the URI remains server-side and redacted.
+- The previous design's direct mobile-to-provider URI flow is superseded. Byte-level resume remains unimplemented; retry and session reconciliation remain the active fallback.
+
+
+## Engineering Update — Resumable upload encrypted state foundation
+
+- Added backend-only encrypted storage fields for the provider resumable URI, acknowledged offset, session creation time and bounded chunk size to the existing Nexverse upload session model. Migration: `0020_nexverse_resumable_upload_state`.
+- Added Fernet encryption/decryption helpers with fail-closed behavior when the encryption key is missing, invalid or the ciphertext is tampered with.
+- Provider URIs are restricted to HTTPS and exact configured hosts through `NEXVERSE_RESUMABLE_ALLOWED_HOSTS`; arbitrary hosts, embedded credentials and fragments are rejected to reduce SSRF risk in the future proxy.
+- Added `NEXVERSE_RESUMABLE_ENCRYPTION_KEY` as a server-side secret setting and declared `cryptography` explicitly. The key must be injected from the deployment secret manager and must never enter mobile configuration or source control.
+- Key rotation/re-encryption is not implemented. Keep the key stable while encrypted sessions may still be active; implement a versioned keyring before rotating it.
+- Focused backend tests have been added but have not been executed in this environment. Migration application and Django checks are also pending.
+- The new encrypted fields/helper are not yet connected to live upload endpoints. Provider session creation, status/chunk proxying, offset reconciliation, cleanup and mobile transport remain the next implementation stages.
+
+
+## Engineering Update — Cloud Storage resumable transport foundation
+
+- Added a backend-only Google Cloud Storage transport adapter using the documented `Blob.create_resumable_upload_session` method and a create-only generation precondition (`if_generation_match=0`).
+- The adapter encrypts and validates the provider session URI before returning from session creation. Status checks and chunk writes decrypt the URI only inside the backend transport and disable HTTP redirects.
+- Added provider offset parsing for Cloud Storage `308` range responses and completed `200/201` responses. Non-final chunks must align to 256 KiB; chunk length and expected offset are validated before any provider request.
+- Added focused mocked transport tests for encrypted session creation, create-only precondition, zero/partial/completed offsets, chunk range headers, stale offsets and invalid chunk alignment.
+- The adapter is not yet wired into authenticated Nexverse API endpoints. No mobile byte-transfer path is enabled. Backend authorization checks, bounded request-body handling, cancellation/expiry enforcement and end-to-end Firebase bucket verification remain required before use.
+
+
+## Engineering Update — authenticated resumable API and mobile transfer
+
+- Added authenticated endpoints to initialize a provider session, reconcile provider status, and transfer a bounded binary chunk. Every endpoint checks the Nexora user, work ownership, active session state and the 20-minute application expiry.
+- The API never returns the provider URI or its ciphertext. The mobile client receives only session ID, chunk size, expected size, expiry and provider-acknowledged byte offset.
+- Chunk requests require a valid `Content-Range`, a matching declared body length and a maximum body size of 5 MiB. The backend checks provider status before each write and persists only the offset acknowledged by Cloud Storage.
+- Mobile upload service now prefers the authenticated backend chunk transport, reconciles the provider offset when a response is lost, and retries boundedly. It retains the Firebase SDK transfer only as a compatibility fallback when the server explicitly reports resumable upload unavailable or the endpoint is not deployed.
+- Added focused API tests for session initialization, status reconciliation, malformed range rejection and provider-acknowledged offset persistence.
+
+Important limitations: API chunk proxying currently buffers one bounded chunk in backend request memory and holds a database row lock while it checks/transfers that chunk. Production load testing, request streaming, lock-duration optimization, provider cancellation/cleanup, full app-restart file fingerprint validation and Android end-to-end tests remain outstanding. The current recovery list can reconcile completed objects; an incomplete transfer after app restart still requires the user to reselect the source file. Do not advertise cross-restart byte resume as complete yet.
+
+
+## Engineering Update — authenticated resumable upload API
+
+- Registered authenticated start, status and chunk-transfer endpoints for creator upload sessions.
+- Every endpoint scopes the session to the authenticated owner and the owner's work, and checks session status and expiry.
+- Start is idempotent for an existing provider session and returns only the Nexverse session ID, chunk size, expected size, server-confirmed offset and expiry.
+- Status reconciliation queries Cloud Storage and persists its acknowledged offset.
+- Chunk transfer validates Content-Length, Content-Range, total size, chunk bounds and current provider offset. It persists only the offset returned by Cloud Storage.
+- Provider session URI and ciphertext remain server-side and are excluded from API responses.
+- API tests now include mocked session creation, status reconciliation, malformed range rejection and provider-acknowledged chunk transfer.
+- The mobile client is connected to these endpoints and sends Blob slices so it does not buffer the entire source file in memory. Production server request-body limits, expiry/cancellation race tests, cross-user API tests, Firebase bucket integration and Android restart tests remain outstanding.
+
+- Terminal session hygiene: after verified completion, cancellation, expiry or metadata rejection, the backend clears the encrypted provider session URI and resets its persisted offset/timestamp. The provider URI is not retained beyond the active upload lifecycle.
+- Regression coverage verifies completion removes the encrypted bearer credential from the session state and response.
+
+
+## Latest hardening pass
+
+- Binary chunks are now read from the underlying Django request body after the API has bounded the declared Content-Length; this avoids relying on DRF JSON/form parsers for `application/octet-stream`.
+- The API rejects non-final chunks that are not aligned to 256 KiB and rejects chunks larger than the session's configured chunk size before calling Cloud Storage.
+- Added regression coverage for misaligned chunks. CI is the source of truth for whether the new request-body path and tests pass.
+- The Nexora Office unit-test failures remain isolated in the shared workspace frontend job; they do not fail Nexverse mobile typecheck.
+
+
+- Retry behavior refinement: transient failures on the backend resumable path now reuse the same Nexverse upload session. The next attempt queries Cloud Storage and continues from the provider-confirmed offset instead of allocating a new object path. The legacy Firebase SDK fallback still receives a fresh session after a failed transfer because a partial object may exist at the previous path.
+- If all resumable attempts fail, the pending session metadata is retained for later reconciliation/expiry rather than falsely marking the transfer complete. Automatic selection and fingerprint validation of a local file after process restart are still not implemented.

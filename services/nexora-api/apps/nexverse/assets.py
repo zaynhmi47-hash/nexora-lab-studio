@@ -54,6 +54,12 @@ class NexverseUploadSession(AuditableBaseModel):
     processing_metadata = models.JSONField(default=dict, blank=True)
     processing_error = models.CharField(max_length=500, blank=True)
     processed_at = models.DateTimeField(null=True, blank=True)
+    # Provider session URIs are bearer credentials. Store ciphertext only; never
+    # serialize these fields in API payloads or include them in diagnostic logs.
+    resumable_session_uri_encrypted = models.TextField(blank=True)
+    resumable_offset_bytes = models.PositiveBigIntegerField(default=0)
+    resumable_session_created_at = models.DateTimeField(null=True, blank=True)
+    resumable_chunk_size_bytes = models.PositiveIntegerField(default=5242880)
 
     class Meta:
         db_table = "nexverse_upload_sessions"
