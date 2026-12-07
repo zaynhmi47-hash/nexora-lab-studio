@@ -47,6 +47,40 @@ class NexverseResumableUploadApiTests(TestCase):
         force_authenticate(request, user=self.user)
         return request
 
+    def test_terminal_cleanup_discards_encrypted_provider_credentials(self):
+        self.session.resumable_session_uri_encrypted = "encrypted-bearer-token"
+        self.session.resumable_offset_bytes = 4096
+        self.session.resumable_session_created_at = timezone.now()
+
+        upload_api._clear_resumable_state(self.session)
+
+        self.assertEqual(self.session.resumable_session_uri_encrypted, "")
+        self.assertEqual(self.session.resumable_offset_bytes, 0)
+        self.assertIsNone(self.session.resumable_session_created_at)
+
+    @patch("apps.nexverse.upload_api.FirebaseProviderRegistry")
+    def test_complete_clears_provider_credentials_after_metadata_verification(self, registry_class):
+        self.session.resumable_session_uri_encrypted = "encrypted-bearer-token"
+        self.session.resumable_offset_bytes = self.session.expected_size_bytes
+        self.session.resumable_session_created_at = timezone.now()
+        metadata = Mock(
+            size_bytes=self.session.expected_size_bytes,
+            content_type=self.session.content_type,
+            checksum="verified-checksum",
+        )
+        registry_class.return_value.storage.return_value.metadata.return_value = metadata
+
+        request = self.request("post", f"/creator/uploads/{self.session_id}/complete/")
+        response = upload_api.NexverseUploadCompleteView.as_view()(
+            request, session_id=self.session_id
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.session.status, NexverseUploadSession.Status.UPLOADED)
+        self.assertEqual(self.session.resumable_session_uri_encrypted, "")
+        self.assertEqual(self.session.resumable_offset_bytes, 0)
+        self.assertNotIn("encrypted-bearer-token", str(response.data))
+
     @override_settings(
         NEXVERSE_RESUMABLE_ENCRYPTION_KEY="test-key-placeholder",
         NEXVERSE_RESUMABLE_ALLOWED_HOSTS=["storage.googleapis.com"],
