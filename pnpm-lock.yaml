@@ -10290,12 +10290,12 @@ packages:
         optional: true
       react:
         optional: true
+      use-sync-external-store:
+        optional: true
+
   '@noble/hashes@1.8.0':
     resolution: {integrity: sha512-jCs9ldd7NwzpgXDIf6P3+NrHh9/sD6CQdxHyjQI+h/6rDNo88ypBxxz45UDuZHz9r3tNz7N/VInSVoVdtXEI4A==}
     engines: {node: '^14.21.3 || >=16'}
-
-      use-sync-external-store:
-        optional: true
 
 snapshots:
 
