@@ -1,6 +1,6 @@
 import { getApp } from 'firebase/app';
 import { getStorage, ref, uploadBytesResumable } from 'firebase/storage';
-import { nexverseApiRequest } from './moderation';
+import { ModerationApiError, nexverseApiRequest } from './moderation';
 import { forgetPendingUpload, rememberPendingUpload } from './uploadRecovery';
 
 export type UploadAssetType = 'manuscript' | 'cover' | 'attachment';
@@ -70,6 +70,118 @@ export type UploadSession = {
   expiresAt: string;
 };
 
+
+type ResumableUploadStart = {
+  sessionId: string;
+  chunkSizeBytes: number;
+  expectedSizeBytes: number;
+  acknowledgedOffsetBytes: number;
+  expiresAt: string;
+};
+
+type ResumableUploadStatus = {
+  sessionId: string;
+  acknowledgedOffsetBytes: number;
+  expectedSizeBytes: number;
+  complete: boolean;
+  expiresAt: string;
+};
+
+async function transferViaResumableApi(
+  sessionId: string,
+  blob: Blob,
+  onProgress: (progress: number) => void,
+  onCancelReady?: (cancel: () => void) => void,
+): Promise<boolean> {
+  let start: ResumableUploadStart;
+  try {
+    start = await nexverseApiRequest<ResumableUploadStart>(
+      '/nexverse/creator/uploads/' + encodeURIComponent(sessionId) + '/resumable/start/',
+      { method: 'POST', body: '{}' },
+    );
+  } catch (cause) {
+    if (cause instanceof ModerationApiError
+      && (cause.code === 'RESUMABLE_UPLOAD_UNAVAILABLE' || cause.status === 404)) {
+      return false;
+    }
+    throw cause;
+  }
+
+  if (start.expectedSizeBytes !== blob.size
+    || start.chunkSizeBytes < 256 * 1024
+    || start.chunkSizeBytes % (256 * 1024) !== 0) {
+    throw new Error('Konfigurasi sesi resumable tidak cocok dengan berkas yang dipilih.');
+  }
+
+  const fileBytes = await blob.arrayBuffer();
+  const controller = new AbortController();
+  onCancelReady?.(() => controller.abort());
+  let offset = start.acknowledgedOffsetBytes;
+  let status = await nexverseApiRequest<ResumableUploadStatus>(
+    '/nexverse/creator/uploads/' + encodeURIComponent(sessionId) + '/resumable/status/',
+    { signal: controller.signal },
+  );
+  offset = status.acknowledgedOffsetBytes;
+  onProgress(Math.min(100, Math.round((offset / blob.size) * 100)));
+
+  try {
+    while (offset < blob.size) {
+      const endExclusive = Math.min(offset + start.chunkSizeBytes, blob.size);
+      const chunk = fileBytes.slice(offset, endExclusive);
+      let accepted = false;
+      let lastError: unknown;
+
+      for (let attempt = 0; attempt < 3 && !accepted; attempt += 1) {
+        try {
+          const result = await nexverseApiRequest<ResumableUploadStatus>(
+            '/nexverse/creator/uploads/' + encodeURIComponent(sessionId) + '/resumable/chunks/',
+            {
+              method: 'PUT',
+              body: chunk,
+              signal: controller.signal,
+              headers: {
+                'Content-Type': 'application/octet-stream',
+                'Content-Range': 'bytes ' + offset + '-' + (endExclusive - 1) + '/' + blob.size,
+              },
+            },
+          );
+          if (result.acknowledgedOffsetBytes > offset) {
+            offset = result.acknowledgedOffsetBytes;
+            accepted = true;
+            onProgress(Math.min(100, Math.round((offset / blob.size) * 100)));
+            continue;
+          }
+          lastError = new Error('Server belum mengonfirmasi kemajuan chunk.');
+        } catch (cause) {
+          if (controller.signal.aborted) throw new Error('Upload dibatalkan.');
+          lastError = cause;
+        }
+
+        status = await nexverseApiRequest<ResumableUploadStatus>(
+          '/nexverse/creator/uploads/' + encodeURIComponent(sessionId) + '/resumable/status/',
+          { signal: controller.signal },
+        );
+        if (status.acknowledgedOffsetBytes > offset) {
+          offset = status.acknowledgedOffsetBytes;
+          accepted = true;
+          onProgress(Math.min(100, Math.round((offset / blob.size) * 100)));
+        } else if (attempt < 2) {
+          await new Promise<void>(resolve => setTimeout(resolve, 500 * (attempt + 1)));
+        }
+      }
+
+      if (!accepted) {
+        throw lastError instanceof Error
+          ? lastError
+          : new Error('Chunk tidak berhasil dikonfirmasi oleh server.');
+      }
+    }
+  } finally {
+    onCancelReady?.(() => undefined);
+  }
+  return true;
+}
+
 export async function uploadCreatorAsset(
   workId: string,
   assetType: UploadAssetType,
@@ -121,35 +233,49 @@ export async function uploadCreatorAsset(
       );
     };
 
-    const storage = getStorage(getApp());
-    const task = uploadBytesResumable(ref(storage, session.storagePath), blob, {
-      contentType: asset.mimeType,
-    });
-
-    onProgress(0);
-    onCancelReady?.(() => task.cancel());
-
+    let cancelled = false;
     try {
-      await new Promise<void>((resolve, reject) => {
-        task.on(
-          'state_changed',
-          snapshot => {
-            const progress = snapshot.totalBytes > 0
-              ? Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100)
-              : 0;
-            onProgress(progress);
-          },
-          reject,
-          resolve,
-        );
-      });
+      const usedResumableApi = await transferViaResumableApi(
+        session.id,
+        blob,
+        onProgress,
+        cancel => onCancelReady?.(() => {
+          cancelled = true;
+          cancel();
+        }),
+      );
+
+      if (!usedResumableApi) {
+        const storage = getStorage(getApp());
+        const task = uploadBytesResumable(ref(storage, session.storagePath), blob, {
+          contentType: asset.mimeType,
+        });
+        onProgress(0);
+        onCancelReady?.(() => {
+          cancelled = true;
+          task.cancel();
+        });
+        await new Promise<void>((resolve, reject) => {
+          task.on(
+            'state_changed',
+            snapshot => {
+              const progress = snapshot.totalBytes > 0
+                ? Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100)
+                : 0;
+              onProgress(progress);
+            },
+            reject,
+            resolve,
+          );
+        });
+      }
     } catch (cause) {
       lastTransferError = cause;
       try {
         await closeUnfinishedSession();
         await forgetPendingUpload(session.id);
       } catch { /* server expiry is the fallback; recovery metadata is retained */ }
-      if (task.snapshot.state === 'canceled') {
+      if (cancelled || (cause instanceof Error && cause.message === 'Upload dibatalkan.')) {
         throw new Error('Upload dibatalkan. Sesi yang belum selesai telah ditutup.');
       }
       if (attempt === maxAttempts) break;
