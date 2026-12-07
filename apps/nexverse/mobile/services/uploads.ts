@@ -113,7 +113,9 @@ async function transferViaResumableApi(
     throw new Error('Konfigurasi sesi resumable tidak cocok dengan berkas yang dipilih.');
   }
 
-  const fileBytes = await blob.arrayBuffer();
+  if (start.acknowledgedOffsetBytes < 0 || start.acknowledgedOffsetBytes > blob.size) {
+    throw new Error('Offset resumable dari server berada di luar ukuran berkas.');
+  }
   const controller = new AbortController();
   onCancelReady?.(() => controller.abort());
   let offset = start.acknowledgedOffsetBytes;
@@ -122,12 +124,15 @@ async function transferViaResumableApi(
     { signal: controller.signal },
   );
   offset = status.acknowledgedOffsetBytes;
+  if (offset < 0 || offset > blob.size) {
+    throw new Error('Offset resumable dari server berada di luar ukuran berkas.');
+  }
   onProgress(Math.min(100, Math.round((offset / blob.size) * 100)));
 
   try {
     while (offset < blob.size) {
       const endExclusive = Math.min(offset + start.chunkSizeBytes, blob.size);
-      const chunk = fileBytes.slice(offset, endExclusive);
+      const chunk = blob.slice(offset, endExclusive);
       let accepted = false;
       let lastError: unknown;
 
