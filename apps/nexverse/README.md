@@ -675,3 +675,6 @@ Important limitations: API chunk proxying currently buffers one bounded chunk in
 - Provider session URI and ciphertext remain server-side and are excluded from API responses.
 - API tests now include mocked session creation, status reconciliation, malformed range rejection and provider-acknowledged chunk transfer.
 - The mobile client is connected to these endpoints and sends Blob slices so it does not buffer the entire source file in memory. Production server request-body limits, expiry/cancellation race tests, cross-user API tests, Firebase bucket integration and Android restart tests remain outstanding.
+
+- Terminal session hygiene: after verified completion, cancellation, expiry or metadata rejection, the backend clears the encrypted provider session URI and resets its persisted offset/timestamp. The provider URI is not retained beyond the active upload lifecycle.
+- Regression coverage verifies completion removes the encrypted bearer credential from the session state and response.
