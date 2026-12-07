@@ -716,3 +716,11 @@ Important limitations: API chunk proxying currently buffers one bounded chunk in
 - Added completion and cancellation regression cases proving a session that is not returned by the owner-scoped query is reported as not found; tests assert both the authenticated owner and work-author ownership filters are applied.
 - Added an expired-completion regression case verifying the API transitions the session to the terminal expired state, clears encrypted provider credentials and acknowledged offsets, and does not contact Firebase Storage.
 - These are backend API regression tests using the Django test harness and mocked storage/query boundaries. They do not replace an integration test against a real database with concurrent transactions or a configured Firebase bucket.
+
+
+## Engineering Update — bounded-memory mobile upload reads
+
+- Nexverse mobile now opens native local files through the Expo SDK 54 FileSystem `FileHandle` API and reads only the requested upload chunk at its byte offset. The authenticated resumable transport no longer calls `fetch(uri).blob()` or keeps a full-file Blob in memory on Android/iOS.
+- The browser path retains Blob slicing. The legacy Firebase SDK compatibility fallback still materializes a full Blob because `uploadBytesResumable` requires a Blob-like payload; this allocation is now limited to the explicit fallback path when the backend resumable endpoint is unavailable.
+- File handles are closed in a `finally` block, and each native chunk read verifies the exact requested byte count. The Expo FileSystem dependency is pinned to the SDK 54-compatible `~19.0.24`.
+- This reduces peak memory for the normal authenticated resumable path but is not yet a content fingerprint or automatic source-file recovery implementation. Android/iOS device validation and mobile typecheck are required before release.
