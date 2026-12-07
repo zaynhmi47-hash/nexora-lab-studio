@@ -145,18 +145,18 @@ class NexverseResumableUploadApiTests(TestCase):
         registry_class.return_value.storage.return_value.bucket = Mock()
         transport = transport_class.return_value
         transport.get_status.return_value = ProviderUploadState(0, False)
-        transport.upload_chunk.return_value = ProviderUploadState(16, False)
+        transport.upload_chunk.return_value = ProviderUploadState(256 * 1024, False)
         request = self.request(
             "put",
             f"/creator/uploads/{self.session_id}/resumable/chunks/",
-            data=b"x" * 16,
+            data=b"x" * (256 * 1024),
             content_type="application/octet-stream",
-            HTTP_CONTENT_RANGE=f"bytes 0-15/{self.session.expected_size_bytes}",
+            HTTP_CONTENT_RANGE=f"bytes 0-{(256 * 1024) - 1}/{self.session.expected_size_bytes}",
         )
         response = upload_api.NexverseResumableUploadChunkView.as_view()(
             request, session_id=self.session_id
         )
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data["acknowledgedOffsetBytes"], 16)
-        self.assertEqual(self.session.resumable_offset_bytes, 16)
+        self.assertEqual(response.data["acknowledgedOffsetBytes"], 256 * 1024)
+        self.assertEqual(self.session.resumable_offset_bytes, 256 * 1024)
         transport.upload_chunk.assert_called_once()
