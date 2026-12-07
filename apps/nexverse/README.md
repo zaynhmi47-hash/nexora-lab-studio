@@ -606,3 +606,12 @@ PDF page bookmarks are unique per account/document/page. Re-saving a page is ide
 - The completion request is deliberately outside the transfer retry loop. If completion fails after Firebase has stored the object, the client does not upload the binary again; the existing idempotent completion endpoint can be called again.
 - This is bounded automatic retry, not durable resume across app restarts. Firebase task state is still in memory; persistent resumable upload checkpoints, background transfer, and explicit recovery of an existing session remain future work.
 - CI and device-level transfer tests must verify transient network failure, repeated failure, cancellation during retry, and completion API failure before production rollout.
+
+## Engineering Update — Persistent creator upload recovery
+
+- The mobile client stores a bounded list of unfinished upload session identifiers and safe file metadata in React Native AsyncStorage. Firebase ID tokens and signed Storage URLs are never stored in this recovery record.
+- When the creator reopens Upload Center, the app asks the backend completion endpoint to reconcile each still-valid session against the actual Firebase object metadata. If the object finished uploading before the app closed, the backend can finalize it and the client clears the local recovery record.
+- If Firebase has no complete object yet, the record remains pending until the session expires; the Upload Center tells the creator that the source file must be selected again. Expired, missing and metadata-rejected sessions are removed from the local recovery queue.
+- This is durable session reconciliation, not byte-level resumable upload. Firebase Web SDK task state is process-local; an interrupted partial transfer cannot be continued from its last byte by this implementation. Background transfer and persisted resumable upload URLs remain separate work.
+- Recovery records are capped at 30 and scoped to the current work when reconciled. The backend remains authoritative for ownership, session expiry and object verification.
+- Validation still required in Codespaces/device: Android restart during transfer, restart after binary completion but before API completion, expired session, unavailable network during reconciliation, and switching between creator works/accounts.
