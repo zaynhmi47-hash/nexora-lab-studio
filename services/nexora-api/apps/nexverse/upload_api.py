@@ -378,7 +378,14 @@ class NexverseResumableUploadStatusView(APIView):
                 return Response({"detail": "Upload session is not active.", "code": "UPLOAD_SESSION_INACTIVE"}, status=409)
             if session.expires_at <= timezone.now():
                 session.status = NexverseUploadSession.Status.EXPIRED
-                session.save(update_fields=("status", "updated_at"))
+                _clear_resumable_state(session)
+                session.save(update_fields=(
+                    "status",
+                    "resumable_session_uri_encrypted",
+                    "resumable_offset_bytes",
+                    "resumable_session_created_at",
+                    "updated_at",
+                ))
                 return Response({"detail": "Upload session expired.", "code": "UPLOAD_SESSION_EXPIRED"}, status=410)
             if not session.resumable_session_uri_encrypted:
                 return Response({"detail": "Resumable upload has not been initialized.", "code": "RESUMABLE_UPLOAD_NOT_STARTED"}, status=409)
@@ -439,7 +446,14 @@ class NexverseResumableUploadChunkView(APIView):
                 return Response({"detail": "Upload session is not active.", "code": "UPLOAD_SESSION_INACTIVE"}, status=409)
             if session.expires_at <= timezone.now():
                 session.status = NexverseUploadSession.Status.EXPIRED
-                session.save(update_fields=("status", "updated_at"))
+                _clear_resumable_state(session)
+                session.save(update_fields=(
+                    "status",
+                    "resumable_session_uri_encrypted",
+                    "resumable_offset_bytes",
+                    "resumable_session_created_at",
+                    "updated_at",
+                ))
                 return Response({"detail": "Upload session expired.", "code": "UPLOAD_SESSION_EXPIRED"}, status=410)
             if not session.resumable_session_uri_encrypted:
                 return Response({"detail": "Resumable upload has not been initialized.", "code": "RESUMABLE_UPLOAD_NOT_STARTED"}, status=409)
