@@ -128,3 +128,17 @@ Current operational caveats:
 - Cancellation marks the application session inactive, so subsequent proxy calls are rejected. Provider-side resumable-session cancellation and orphan object cleanup still need a dedicated cleanup job.
 - After app restart, the current local recovery metadata can finalize an object that had already completed. It cannot safely resume an incomplete file until the user reselects it and a stable content fingerprint is validated. Full automatic cross-restart byte resume is not yet complete.
 - Validate the configured bucket, service account permissions, exact allowed provider hostname and SDK behavior in a non-production Firebase project before enabling this path in production.
+
+
+## Authenticated API orchestration — implementation stage
+
+The API routes are registered under the creator upload namespace:
+
+- `POST /api/v1/nexverse/creator/uploads/{session_id}/resumable/start/` creates the provider session idempotently and returns only the Nexverse session ID, chunk size, expected size, server offset and expiry.
+- `GET /api/v1/nexverse/creator/uploads/{session_id}/resumable/status/` queries Cloud Storage and persists the provider-confirmed offset.
+- `PUT /api/v1/nexverse/creator/uploads/{session_id}/resumable/chunks/` accepts a bounded binary chunk and Content-Range header, verifies owner/work/session state and expiry, reconciles provider status before writing, and persists only the provider-acknowledged offset.
+- The provider URI and its ciphertext are never included in response payloads.
+- The chunk endpoint rejects missing/invalid Content-Length, chunks above the configured 5 MiB limit, malformed Content-Range, mismatched byte counts, total-size mismatches and stale offsets before transfer.
+- API tests cover session creation response secrecy, provider offset persistence, malformed range rejection and provider-acknowledged chunk offsets.
+
+The current API orchestration still needs stronger integration coverage for cross-user access, expiry/cancellation races, request-body behavior under the production ASGI/WSGI server, provider errors and full upload completion. The mobile client is not yet wired to these routes. Keep the legacy upload path available until the mobile implementation and real Firebase bucket tests pass.
