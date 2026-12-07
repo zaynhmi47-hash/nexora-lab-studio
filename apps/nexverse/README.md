@@ -636,7 +636,7 @@ PDF page bookmarks are unique per account/document/page. Re-saving a page is ide
 
 ## Engineering Update — Resumable upload encrypted state foundation
 
-- Added backend-only encrypted storage fields for the provider resumable URI, acknowledged offset, session creation time and bounded chunk size to the existing Nexverse upload session model. Migration: `0019_nexverse_resumable_upload_state`.
+- Added backend-only encrypted storage fields for the provider resumable URI, acknowledged offset, session creation time and bounded chunk size to the existing Nexverse upload session model. Migration: `0020_nexverse_resumable_upload_state`.
 - Added Fernet encryption/decryption helpers with fail-closed behavior when the encryption key is missing, invalid or the ciphertext is tampered with.
 - Provider URIs are restricted to HTTPS and exact configured hosts through `NEXVERSE_RESUMABLE_ALLOWED_HOSTS`; arbitrary hosts, embedded credentials and fragments are rejected to reduce SSRF risk in the future proxy.
 - Added `NEXVERSE_RESUMABLE_ENCRYPTION_KEY` as a server-side secret setting and declared `cryptography` explicitly. The key must be injected from the deployment secret manager and must never enter mobile configuration or source control.
