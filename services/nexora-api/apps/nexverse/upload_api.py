@@ -291,7 +291,7 @@ class NexverseResumableUploadStartView(APIView):
                     expected_size_bytes=session.expected_size_bytes,
                     chunk_size_bytes=DEFAULT_CHUNK_SIZE_BYTES,
                 )
-            except (ResumableUploadProviderError, Exception):
+            except Exception:
                 return Response({"detail": "Could not initialize resumable upload.", "code": "RESUMABLE_UPLOAD_START_FAILED"}, status=503)
 
             session.resumable_session_uri_encrypted = ciphertext
@@ -358,7 +358,7 @@ class NexverseResumableUploadStatusView(APIView):
 class NexverseResumableUploadChunkView(APIView):
     authentication_classes = [FirebaseIdentityAuthentication]
     permission_classes = [IsAuthenticated]
-    RANGE_PATTERN = re.compile(r"^bytes (\\d+)-(\\d+)/(\\d+)$")
+    RANGE_PATTERN = re.compile(r"^bytes (\d+)-(\d+)/(\d+)$")
 
     def put(self, request, session_id):
         content_length = request.META.get("CONTENT_LENGTH")
