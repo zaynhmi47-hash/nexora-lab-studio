@@ -173,7 +173,7 @@ export default function UploadCenterScreen() {
         setProgress,
         cancel => { cancelUploadRef.current = cancel; },
         (attempt, maxAttempts) => {
-          setRetryStatus('Koneksi terputus. Mencoba ulang (' + attempt + '/' + maxAttempts + ') dengan sesi upload baru…');
+          setRetryStatus('Koneksi terputus. Mencoba ulang (' + attempt + '/' + maxAttempts + ') dari offset yang dikonfirmasi server…');
         },
       );
       setRetryStatus('');
