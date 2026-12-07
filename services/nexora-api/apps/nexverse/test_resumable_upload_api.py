@@ -255,6 +255,23 @@ class NexverseResumableUploadApiTests(TestCase):
         self.session.save.assert_called_once()
         self.assertNotIn("encrypted-bearer-token", str(response.data))
 
+    def test_cancel_hides_session_owned_by_another_account(self):
+        self.query.filter.return_value.first.return_value = None
+
+        request = self.request("post", f"/creator/uploads/{self.session_id}/cancel/")
+        response = upload_api.NexverseUploadCancelView.as_view()(
+            request, session_id=self.session_id
+        )
+
+        self.assertEqual(response.status_code, 404)
+        self.manager.select_for_update.assert_called_once()
+        self.query.filter.assert_called_once_with(
+            pk=self.session_id,
+            owner=self.user,
+            work__author__user=self.user,
+            deleted_at__isnull=True,
+        )
+
     def test_cancel_is_idempotent_for_expired_session_and_clears_stale_ciphertext(self):
         self.session.status = NexverseUploadSession.Status.EXPIRED
         self.session.resumable_session_uri_encrypted = "stale-ciphertext"
