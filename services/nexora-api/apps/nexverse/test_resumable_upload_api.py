@@ -175,3 +175,42 @@ class NexverseResumableUploadApiTests(TestCase):
         self.assertEqual(response.data["acknowledgedOffsetBytes"], 256 * 1024)
         self.assertEqual(self.session.resumable_offset_bytes, 256 * 1024)
         transport.upload_chunk.assert_called_once()
+
+
+    def test_cancel_locks_session_and_clears_provider_credential_atomically(self):
+        self.session.resumable_session_uri_encrypted = "encrypted-bearer-token"
+        self.session.resumable_offset_bytes = 256 * 1024
+        self.session.resumable_session_created_at = timezone.now()
+
+        request = self.request("post", f"/creator/uploads/{self.session_id}/cancel/")
+        response = upload_api.NexverseUploadCancelView.as_view()(
+            request, session_id=self.session_id
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.session.status, NexverseUploadSession.Status.EXPIRED)
+        self.assertEqual(self.session.resumable_session_uri_encrypted, "")
+        self.assertEqual(self.session.resumable_offset_bytes, 0)
+        self.assertIsNone(self.session.resumable_session_created_at)
+        self.manager.select_for_update.assert_called_once()
+        self.session.save.assert_called_once()
+        self.assertNotIn("encrypted-bearer-token", str(response.data))
+
+    def test_cancel_is_idempotent_for_expired_session_and_clears_stale_ciphertext(self):
+        self.session.status = NexverseUploadSession.Status.EXPIRED
+        self.session.resumable_session_uri_encrypted = "stale-ciphertext"
+        self.session.resumable_offset_bytes = 512
+        self.session.resumable_session_created_at = timezone.now()
+
+        request = self.request("post", f"/creator/uploads/{self.session_id}/cancel/")
+        response = upload_api.NexverseUploadCancelView.as_view()(
+            request, session_id=self.session_id
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.session.resumable_session_uri_encrypted, "")
+        self.assertEqual(self.session.resumable_offset_bytes, 0)
+        self.assertIsNone(self.session.resumable_session_created_at)
+        self.manager.select_for_update.assert_called_once()
+        self.session.save.assert_called_once()
+        self.assertNotIn("stale-ciphertext", str(response.data))
