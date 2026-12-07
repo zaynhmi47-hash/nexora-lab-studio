@@ -75,73 +75,89 @@ export async function uploadCreatorAsset(
   asset: LocalUploadAsset,
   onProgress: (progress: number) => void,
   onCancelReady?: (cancel: () => void) => void,
+  onRetry?: (attempt: number, maxAttempts: number) => void,
 ): Promise<Omit<UploadSession, 'storagePath'>> {
-  const session = await nexverseApiRequest<UploadSession>(
-    '/nexverse/creator/works/' + encodeURIComponent(workId) + '/uploads/',
-    {
-      method: 'POST',
-      body: JSON.stringify({
-        assetType,
-        filename: asset.name,
-        contentType: asset.mimeType,
-        sizeBytes: asset.size,
-      }),
-    },
-  );
+  // Read the local file once. Every transfer retry gets a fresh server session
+  // and object path, so a partially written Firebase object is never reused.
+  const fileResponse = await fetch(asset.uri);
+  if (!fileResponse.ok) throw new Error('Berkas lokal tidak dapat dibaca.');
+  const blob = await fileResponse.blob();
+  if (blob.size !== asset.size) {
+    throw new Error('Ukuran berkas berubah setelah sesi upload dibuat. Silakan pilih ulang berkas.');
+  }
 
-  const closeUnfinishedSession = async () => {
-    await nexverseApiRequest<UploadSession>(
-      '/nexverse/creator/uploads/' + encodeURIComponent(session.id) + '/cancel/',
+  const maxAttempts = 3;
+  let lastTransferError: unknown;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const session = await nexverseApiRequest<UploadSession>(
+      '/nexverse/creator/works/' + encodeURIComponent(workId) + '/uploads/',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          assetType,
+          filename: asset.name,
+          contentType: asset.mimeType,
+          sizeBytes: asset.size,
+        }),
+      },
+    );
+
+    const closeUnfinishedSession = async () => {
+      await nexverseApiRequest<UploadSession>(
+        '/nexverse/creator/uploads/' + encodeURIComponent(session.id) + '/cancel/',
+        { method: 'POST', body: '{}' },
+      );
+    };
+
+    const storage = getStorage(getApp());
+    const task = uploadBytesResumable(ref(storage, session.storagePath), blob, {
+      contentType: asset.mimeType,
+    });
+
+    onProgress(0);
+    onCancelReady?.(() => task.cancel());
+
+    try {
+      await new Promise<void>((resolve, reject) => {
+        task.on(
+          'state_changed',
+          snapshot => {
+            const progress = snapshot.totalBytes > 0
+              ? Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100)
+              : 0;
+            onProgress(progress);
+          },
+          reject,
+          resolve,
+        );
+      });
+    } catch (cause) {
+      lastTransferError = cause;
+      try { await closeUnfinishedSession(); } catch { /* server expiry is the fallback */ }
+      if (task.snapshot.state === 'canceled') {
+        throw new Error('Upload dibatalkan. Sesi yang belum selesai telah ditutup.');
+      }
+      if (attempt === maxAttempts) break;
+
+      onRetry?.(attempt + 1, maxAttempts);
+      await new Promise<void>(resolve => setTimeout(resolve, 1000 * attempt));
+      continue;
+    } finally {
+      onCancelReady?.(() => undefined);
+    }
+
+    // Do not repeat the binary transfer when completion fails: the object may
+    // already exist and the idempotent completion endpoint can be retried safely.
+    return nexverseApiRequest<Omit<UploadSession, 'storagePath'>>(
+      '/nexverse/creator/uploads/' + encodeURIComponent(session.id) + '/complete/',
       { method: 'POST', body: '{}' },
     );
-  };
-
-  let blob: Blob;
-  try {
-    const fileResponse = await fetch(asset.uri);
-    if (!fileResponse.ok) throw new Error('Berkas lokal tidak dapat dibaca.');
-    blob = await fileResponse.blob();
-    if (blob.size !== asset.size) {
-      throw new Error('Ukuran berkas berubah setelah sesi upload dibuat. Silakan pilih ulang berkas.');
-    }
-  } catch (cause) {
-    try { await closeUnfinishedSession(); } catch { /* expiry cleanup is the fallback */ }
-    throw cause;
   }
 
-  const storage = getStorage(getApp());
-  const objectRef = ref(storage, session.storagePath);
-  const task = uploadBytesResumable(objectRef, blob, { contentType: asset.mimeType });
-
-  onCancelReady?.(() => task.cancel());
-  try {
-    await new Promise<void>((resolve, reject) => {
-      task.on(
-        'state_changed',
-        snapshot => {
-          const progress = snapshot.totalBytes > 0
-            ? Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100)
-            : 0;
-          onProgress(progress);
-        },
-        reject,
-        resolve,
-      );
-    });
-  } catch (cause) {
-    try { await closeUnfinishedSession(); } catch { /* expiry cleanup is the fallback */ }
-    if (task.snapshot.state === 'canceled') {
-      throw new Error('Upload dibatalkan. Sesi yang belum selesai telah ditutup.');
-    }
-    throw cause;
-  } finally {
-    onCancelReady?.(() => undefined);
-  }
-
-  return nexverseApiRequest<Omit<UploadSession, 'storagePath'>>(
-    '/nexverse/creator/uploads/' + encodeURIComponent(session.id) + '/complete/',
-    { method: 'POST', body: '{}' },
-  );
+  throw lastTransferError instanceof Error
+    ? new Error('Upload gagal setelah ' + maxAttempts + ' percobaan. ' + lastTransferError.message)
+    : new Error('Upload gagal setelah ' + maxAttempts + ' percobaan. Periksa koneksi lalu coba lagi.');
 }
 
 export function processCreatorAsset(sessionId: string) {
