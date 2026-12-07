@@ -1,6 +1,7 @@
 import { getApp } from 'firebase/app';
 import { getStorage, ref, uploadBytesResumable } from 'firebase/storage';
 import { nexverseApiRequest } from './moderation';
+import { forgetPendingUpload, rememberPendingUpload } from './uploadRecovery';
 
 export type UploadAssetType = 'manuscript' | 'cover' | 'attachment';
 export type LocalUploadAsset = {
@@ -103,6 +104,16 @@ export async function uploadCreatorAsset(
       },
     );
 
+    await rememberPendingUpload({
+      sessionId: session.id,
+      workId,
+      filename: session.filename,
+      assetType,
+      expectedSizeBytes: asset.size,
+      expiresAt: session.expiresAt,
+      createdAt: new Date().toISOString(),
+    });
+
     const closeUnfinishedSession = async () => {
       await nexverseApiRequest<UploadSession>(
         '/nexverse/creator/uploads/' + encodeURIComponent(session.id) + '/cancel/',
@@ -134,7 +145,10 @@ export async function uploadCreatorAsset(
       });
     } catch (cause) {
       lastTransferError = cause;
-      try { await closeUnfinishedSession(); } catch { /* server expiry is the fallback */ }
+      try {
+        await closeUnfinishedSession();
+        await forgetPendingUpload(session.id);
+      } catch { /* server expiry is the fallback; recovery metadata is retained */ }
       if (task.snapshot.state === 'canceled') {
         throw new Error('Upload dibatalkan. Sesi yang belum selesai telah ditutup.');
       }
@@ -149,10 +163,12 @@ export async function uploadCreatorAsset(
 
     // Do not repeat the binary transfer when completion fails: the object may
     // already exist and the idempotent completion endpoint can be retried safely.
-    return nexverseApiRequest<Omit<UploadSession, 'storagePath'>>(
+    const completed = await nexverseApiRequest<Omit<UploadSession, 'storagePath'>>(
       '/nexverse/creator/uploads/' + encodeURIComponent(session.id) + '/complete/',
       { method: 'POST', body: '{}' },
     );
+    await forgetPendingUpload(session.id);
+    return completed;
   }
 
   throw lastTransferError instanceof Error
