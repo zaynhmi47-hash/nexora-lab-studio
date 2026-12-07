@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
-from django.test import SimpleTestCase, override_settings
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIRequestFactory, force_authenticate
 
@@ -12,7 +12,7 @@ from apps.nexverse.assets import NexverseUploadSession
 from infrastructure.firebase.providers.resumable_storage import ProviderUploadState
 
 
-class NexverseResumableUploadApiTests(SimpleTestCase):
+class NexverseResumableUploadApiTests(TestCase):
     def setUp(self):
         self.factory = APIRequestFactory()
         self.user = SimpleNamespace(pk=uuid4(), is_authenticated=True)
