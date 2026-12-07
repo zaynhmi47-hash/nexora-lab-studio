@@ -6,7 +6,7 @@ from django.test import SimpleTestCase, override_settings
 
 from infrastructure.common.types import ObjectReference
 
-from apps.nexverse.resumable_upload_provider import (
+from infrastructure.firebase.providers.resumable_storage import (
     CHUNK_ALIGNMENT_BYTES,
     GoogleCloudResumableUploadTransport,
     ResumableUploadConflict,
