@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { palette } from '@/constants/theme';
+import { recoverPendingUploads } from '@/services/uploadRecovery';
 import {
   getCreatorUploadLibrary,
   getCreatorAssetPreview,
@@ -53,8 +54,30 @@ export default function UploadCenterScreen() {
   }, [id]);
 
   useEffect(() => {
-    void refreshLibrary();
-  }, [refreshLibrary]);
+    let active = true;
+    const restore = async () => {
+      if (!id) return;
+      try {
+        const recovery = await recoverPendingUploads(id);
+        if (!active) return;
+        if (recovery.reconciled > 0) {
+          setSuccess(recovery.reconciled + ' unggahan yang sudah tersimpan berhasil disinkronkan kembali.');
+        }
+        if (recovery.waiting > 0) {
+          setError(recovery.waiting + ' sesi upload belum memiliki berkas lengkap di penyimpanan. Pilih ulang berkas jika transfer sebelumnya terputus.');
+        }
+        if (recovery.unavailable > 0) {
+          setError('Status ' + recovery.unavailable + ' sesi upload belum dapat diperiksa. Coba muat ulang saat koneksi tersedia.');
+        }
+      } catch {
+        if (active) setError('Riwayat pemulihan upload belum dapat dibaca. Periksa koneksi lalu muat ulang.');
+      } finally {
+        if (active) await refreshLibrary();
+      }
+    };
+    void restore();
+    return () => { active = false; };
+  }, [id, refreshLibrary]);
 
   useEffect(() => {
     if (!library?.items.some(item => item.status === 'processing')) return;
