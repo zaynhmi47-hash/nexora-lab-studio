@@ -136,6 +136,21 @@ class NexverseResumableUploadApiTests(TestCase):
         self.assertEqual(response.data["code"], "INVALID_CONTENT_RANGE")
         self.manager.select_for_update.assert_not_called()
 
+    def test_chunk_rejects_non_aligned_non_final_chunk(self):
+        self.session.resumable_session_uri_encrypted = "ciphertext"
+        request = self.request(
+            "put",
+            f"/creator/uploads/{self.session_id}/resumable/chunks/",
+            data=b"x" * 16,
+            content_type="application/octet-stream",
+            HTTP_CONTENT_RANGE=f"bytes 0-15/{self.session.expected_size_bytes}",
+        )
+        response = upload_api.NexverseResumableUploadChunkView.as_view()(
+            request, session_id=self.session_id
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data["code"], "INVALID_CHUNK_ALIGNMENT")
+
     @patch("apps.nexverse.upload_api.GoogleCloudResumableUploadTransport")
     @patch("apps.nexverse.upload_api.FirebaseProviderRegistry")
     def test_chunk_persists_provider_acknowledgement_not_client_claim(
