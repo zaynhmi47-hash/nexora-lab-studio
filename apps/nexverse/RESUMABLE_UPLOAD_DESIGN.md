@@ -6,7 +6,7 @@ Status: security-corrected contract plus encrypted session-state foundation. Byt
 
 Implemented in the current backend branch:
 
-- Added encrypted provider-session URI storage and server-acknowledged offset/chunk metadata fields to the existing Nexverse upload-session model, with migration `0019_nexverse_resumable_upload_state`.
+- Added encrypted provider-session URI storage and server-acknowledged offset/chunk metadata fields to the existing Nexverse upload-session model, with migration `0020_nexverse_resumable_upload_state`.
 - Added Fernet-based encrypt/decrypt helpers. The helper fails closed when the encryption key is missing or malformed; plaintext fallback is not permitted.
 - Provider session URIs are accepted only over HTTPS, without embedded credentials or fragments, and only for exact hosts listed in `NEXVERSE_RESUMABLE_ALLOWED_HOSTS`. This allowlist is also an SSRF boundary for the future proxy transport.
 - Added `NEXVERSE_RESUMABLE_ENCRYPTION_KEY` configuration and an explicit `cryptography` dependency.
