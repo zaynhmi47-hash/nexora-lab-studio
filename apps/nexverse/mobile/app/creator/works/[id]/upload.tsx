@@ -12,12 +12,13 @@ import {
   View,
 } from 'react-native';
 import { palette } from '@/constants/theme';
-import { recoverPendingUploads } from '@/services/uploadRecovery';
+import { getPendingUploadRecoveryRecords, recoverPendingUploads, type PendingUploadRecoveryRecord } from '@/services/uploadRecovery';
 import {
   getCreatorUploadLibrary,
   getCreatorAssetPreview,
   processCreatorAsset,
   uploadCreatorAsset,
+  resumeCreatorUploadAsset,
   type UploadAssetType,
   type UploadLibraryItem,
   type UploadLibraryResponse,
@@ -36,6 +37,8 @@ export default function UploadCenterScreen() {
   const [library, setLibrary] = useState<UploadLibraryResponse | null>(null);
   const [loadingLibrary, setLoadingLibrary] = useState(true);
   const [libraryError, setLibraryError] = useState('');
+  const [pendingUploads, setPendingUploads] = useState<PendingUploadRecoveryRecord[]>([]);
+  const [resumingId, setResumingId] = useState<string | null>(null);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [previewingId, setPreviewingId] = useState<string | null>(null);
   const cancelUploadRef = useRef<(() => void) | null>(null);
@@ -59,7 +62,9 @@ export default function UploadCenterScreen() {
       if (!id) return;
       try {
         const recovery = await recoverPendingUploads(id);
+        const pending = await getPendingUploadRecoveryRecords(id);
         if (!active) return;
+        setPendingUploads(pending);
         if (recovery.reconciled > 0) {
           setSuccess(recovery.reconciled + ' unggahan yang sudah tersimpan berhasil disinkronkan kembali.');
         }
@@ -178,9 +183,58 @@ export default function UploadCenterScreen() {
       setRetryStatus('');
       setError(cause instanceof Error ? cause.message : 'Upload gagal. Periksa koneksi lalu coba lagi.');
       // Keep the server-created session visible so a failed transfer is not hidden.
+      setPendingUploads(await getPendingUploadRecoveryRecords(id));
       await refreshLibrary();
     } finally {
       cancelUploadRef.current = null;
+      setUploading(false);
+    }
+  };
+
+
+  const resumePending = async (record: PendingUploadRecoveryRecord) => {
+    setError('');
+    setSuccess('');
+    const picked = await DocumentPicker.getDocumentAsync({
+      type: record.assetType === 'cover'
+        ? ['image/jpeg', 'image/png', 'image/webp']
+        : record.assetType === 'attachment'
+          ? ['application/pdf', 'image/jpeg', 'image/png']
+          : ['application/pdf', 'application/epub+zip', 'text/plain'],
+      copyToCacheDirectory: true,
+      multiple: false,
+    });
+    if (picked.canceled || !picked.assets?.[0]) return;
+    const file = picked.assets[0];
+    if (!file.size || file.size > MAX_BYTES || !file.mimeType) {
+      setError('Berkas harus berukuran 1 byte sampai 50 MB dan memiliki format yang dikenali.');
+      return;
+    }
+
+    setUploading(true);
+    setResumingId(record.sessionId);
+    setProgress(0);
+    setRetryStatus('');
+    setCurrentLabel(file.name);
+    try {
+      const result = await resumeCreatorUploadAsset(
+        record.sessionId,
+        id,
+        { uri: file.uri, name: file.name, mimeType: file.mimeType, size: file.size },
+        setProgress,
+        cancel => { cancelUploadRef.current = cancel; },
+        (attempt, maxAttempts) => setRetryStatus('Menyambungkan ulang chunk (' + attempt + '/' + maxAttempts + ')…'),
+      );
+      setSuccess(result.filename + ' berhasil dilanjutkan dan disinkronkan.');
+      setPendingUploads(await getPendingUploadRecoveryRecords(id));
+      await refreshLibrary();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Pemulihan upload gagal.');
+      setPendingUploads(await getPendingUploadRecoveryRecords(id));
+    } finally {
+      setRetryStatus('');
+      cancelUploadRef.current = null;
+      setResumingId(null);
       setUploading(false);
     }
   };
@@ -205,6 +259,24 @@ export default function UploadCenterScreen() {
         </View>
       </View>
 
+      {pendingUploads.length > 0 ? (
+        <>
+          <Text style={s.section}>Upload yang dapat dilanjutkan</Text>
+          <Text style={s.cardBody}>Pilih ulang berkas asli. Nexverse memeriksa SHA-256 sebelum melanjutkan dari offset yang dikonfirmasi server.</Text>
+          {pendingUploads.map(record => (
+            <View key={record.sessionId} style={s.assetRow}>
+              <View style={s.assetIcon}><Ionicons name="cloud-upload-outline" size={20} color={palette.green} /></View>
+              <View style={s.assetCopy}>
+                <Text style={s.assetName} numberOfLines={1}>{record.filename}</Text>
+                <Text style={s.cardBody}>{record.sha256 ? 'Fingerprint tersedia · sesi aktif' : 'Sesi lama · perlu upload ulang'}</Text>
+              </View>
+              <Pressable disabled={uploading || !record.sha256} onPress={() => void resumePending(record)} style={s.processButton}>
+                <Text style={s.processText}>{resumingId === record.sessionId ? 'Memeriksa…' : 'Lanjutkan'}</Text>
+              </Pressable>
+            </View>
+          ))}
+        </>
+      ) : null}
       <Text style={s.section}>Pilih jenis berkas</Text>
       <Pressable disabled={uploading} onPress={() => void chooseAndUpload('manuscript')} style={s.uploadCard}>
         <View style={s.fileIcon}><Ionicons name="document-text-outline" size={24} color={palette.green} /></View>
