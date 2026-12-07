@@ -643,3 +643,12 @@ PDF page bookmarks are unique per account/document/page. Re-saving a page is ide
 - Key rotation/re-encryption is not implemented. Keep the key stable while encrypted sessions may still be active; implement a versioned keyring before rotating it.
 - Focused backend tests have been added but have not been executed in this environment. Migration application and Django checks are also pending.
 - The new encrypted fields/helper are not yet connected to live upload endpoints. Provider session creation, status/chunk proxying, offset reconciliation, cleanup and mobile transport remain the next implementation stages.
+
+
+## Engineering Update — Cloud Storage resumable transport foundation
+
+- Added a backend-only Google Cloud Storage transport adapter using the documented `Blob.create_resumable_upload_session` method and a create-only generation precondition (`if_generation_match=0`).
+- The adapter encrypts and validates the provider session URI before returning from session creation. Status checks and chunk writes decrypt the URI only inside the backend transport and disable HTTP redirects.
+- Added provider offset parsing for Cloud Storage `308` range responses and completed `200/201` responses. Non-final chunks must align to 256 KiB; chunk length and expected offset are validated before any provider request.
+- Added focused mocked transport tests for encrypted session creation, create-only precondition, zero/partial/completed offsets, chunk range headers, stale offsets and invalid chunk alignment.
+- The adapter is not yet wired into authenticated Nexverse API endpoints. No mobile byte-transfer path is enabled. Backend authorization checks, bounded request-body handling, cancellation/expiry enforcement and end-to-end Firebase bucket verification remain required before use.
