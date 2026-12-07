@@ -687,6 +687,9 @@ importers:
       expo-document-picker:
         specifier: ~14.0.6
         version: 14.0.6(expo@54.0.38)
+      '@noble/hashes':
+        specifier: 1.8.0
+        version: 1.8.0
       expo-file-system:
         specifier: ~19.0.24
         version: 19.0.24(expo@54.0.38)(react-native@0.81.4(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.1.17)(react@19.1.0))
@@ -10287,6 +10290,10 @@ packages:
         optional: true
       react:
         optional: true
+  '@noble/hashes@1.8.0':
+    resolution: {integrity: sha512-jCs9ldd7NwzpgXDIf6P3+NrHh9/sD6CQdxHyjQI+h/6rDNo88ypBxxz45UDuZHz9r3tNz7N/VInSVoVdtXEI4A==}
+    engines: {node: '^14.21.3 || >=16'}
+
       use-sync-external-store:
         optional: true
 
@@ -22957,3 +22964,5 @@ snapshots:
       '@types/react': 19.2.18
       react: 19.2.3
       use-sync-external-store: 1.7.0(react@19.2.3)
+
+  '@noble/hashes@1.8.0': {}
