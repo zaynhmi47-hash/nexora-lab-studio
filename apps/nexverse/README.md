@@ -615,3 +615,11 @@ PDF page bookmarks are unique per account/document/page. Re-saving a page is ide
 - This is durable session reconciliation, not byte-level resumable upload. Firebase Web SDK task state is process-local; an interrupted partial transfer cannot be continued from its last byte by this implementation. Background transfer and persisted resumable upload URLs remain separate work.
 - Recovery records are capped at 30 and scoped to the current work when reconciled. The backend remains authoritative for ownership, session expiry and object verification.
 - Validation still required in Codespaces/device: Android restart during transfer, restart after binary completion but before API completion, expired session, unavailable network during reconciliation, and switching between creator works/accounts.
+
+## Engineering Update — Resumable upload protocol contract
+
+- Added `RESUMABLE_UPLOAD_DESIGN.md` to define the backend-owned Cloud Storage resumable-session architecture, API contract, security requirements and release tests.
+- The resumable session URI is a bearer capability. It must be encrypted at rest on the backend, redacted from logs, and returned only to the authenticated owner over HTTPS. It must not be stored in AsyncStorage.
+- The client must reconcile the committed byte offset with the storage provider after interruption; local progress is display-only and is not a resume checkpoint.
+- The existing Firebase JS SDK task cannot be treated as a durable cross-process checkpoint. The custom transport must use the provider's documented resumable protocol through a provider-neutral backend adapter.
+- Byte-level resume across app restarts is not implemented in this commit. The design contract deliberately blocks a false production claim until backend endpoints, encryption/key management, provider integration and Android restart tests are complete.
