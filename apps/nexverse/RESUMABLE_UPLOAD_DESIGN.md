@@ -107,3 +107,24 @@ The backend adapter lives at `services/nexora-api/infrastructure/firebase/provid
 - The adapter deliberately returns safe error messages without provider response bodies or session URI values.
 
 This is an infrastructure foundation, not an enabled feature. Do not call the adapter from mobile or expose ciphertext/provider credentials through API responses. The next step is authenticated API orchestration that locks the upload session, verifies owner/work/status/expiry on every request, reconciles provider offsets, limits request-body memory, persists only provider-acknowledged offsets, and integrates cancellation/cleanup. Then implement the mobile chunk transport against those endpoints.
+
+
+## Authenticated API orchestration and mobile transport
+
+The following API routes are now wired under the existing Nexverse creator upload namespace:
+
+- `POST /creator/uploads/{session_id}/resumable/start/` — idempotently creates the backend-owned Cloud Storage session and returns non-secret session metadata only.
+- `GET /creator/uploads/{session_id}/resumable/status/` — asks Cloud Storage for the authoritative acknowledged offset and persists that value.
+- `PUT /creator/uploads/{session_id}/resumable/chunks/` — accepts a bounded binary chunk with `Content-Range`, verifies ownership/session/expiry, reconciles provider state, forwards the chunk and persists only the provider-confirmed offset.
+
+All three endpoints require Firebase identity authentication and verify both upload owner and work author. The provider session URI and its ciphertext are never included in responses. Application expiry is checked on every operation, independently of the longer provider session lifetime.
+
+The mobile upload service now attempts this backend path first. It uses the provider-confirmed status after a failed or ambiguous chunk response before retrying, preventing client-side progress from being treated as authoritative. A compatibility fallback to the existing Firebase SDK upload is retained only for deployments that explicitly report the resumable API unavailable or do not yet expose the endpoint.
+
+Current operational caveats:
+
+- The backend proxy currently buffers one chunk (maximum 5 MiB) and holds the upload-session row lock during the provider status/write call. Before production scale, move to a bounded streaming request handler or otherwise prove memory and lock contention under concurrent uploads.
+- The application-level session expires after 20 minutes. The provider URI remains encrypted and backend-only.
+- Cancellation marks the application session inactive, so subsequent proxy calls are rejected. Provider-side resumable-session cancellation and orphan object cleanup still need a dedicated cleanup job.
+- After app restart, the current local recovery metadata can finalize an object that had already completed. It cannot safely resume an incomplete file until the user reselects it and a stable content fingerprint is validated. Full automatic cross-restart byte resume is not yet complete.
+- Validate the configured bucket, service account permissions, exact allowed provider hostname and SDK behavior in a non-production Firebase project before enabling this path in production.
