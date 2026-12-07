@@ -32,6 +32,7 @@ class NexverseResumableUploadApiTests(TestCase):
         self.manager = Mock()
         self.manager.select_for_update.return_value = self.query
         self.manager.filter.return_value.first.return_value = self.session
+        self.manager.filter.return_value.select_related.return_value.first.return_value = self.session
         self.manager_cls = patch.object(
             upload_api.NexverseUploadSession,
             "objects",
