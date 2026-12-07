@@ -1,6 +1,26 @@
 # Nexverse Resumable Upload — Implementation Contract
 
-Status: security-corrected design contract. Byte-level resume across app restarts is not implemented.
+Status: security-corrected contract plus encrypted session-state foundation. Byte-level resume across app restarts is not implemented.
+
+## Implementation status — encrypted session state foundation
+
+Implemented in the current backend branch:
+
+- Added encrypted provider-session URI storage and server-acknowledged offset/chunk metadata fields to the existing Nexverse upload-session model, with migration `0019_nexverse_resumable_upload_state`.
+- Added Fernet-based encrypt/decrypt helpers. The helper fails closed when the encryption key is missing or malformed; plaintext fallback is not permitted.
+- Provider session URIs are accepted only over HTTPS, without embedded credentials or fragments, and only for exact hosts listed in `NEXVERSE_RESUMABLE_ALLOWED_HOSTS`. This allowlist is also an SSRF boundary for the future proxy transport.
+- Added `NEXVERSE_RESUMABLE_ENCRYPTION_KEY` configuration and an explicit `cryptography` dependency.
+- Added focused tests for missing/invalid keys, ciphertext round-trip/tampering, HTTPS enforcement and host allowlisting. These tests have been authored but have not yet been executed in this environment.
+
+Deployment requirements:
+
+- Inject a dedicated Fernet key through the deployment secret manager as `NEXVERSE_RESUMABLE_ENCRYPTION_KEY`; generate it with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. Never commit the value or put it in client configuration.
+- Set `NEXVERSE_RESUMABLE_ALLOWED_HOSTS` to the exact provider upload host(s) verified against the configured Firebase Storage bucket. Do not use wildcards.
+- Keep the key stable while any session encrypted with it can still be active. Key rotation/re-encryption support is not implemented yet; coordinate rotation only after active sessions have expired or add a versioned keyring first.
+- The migration must be applied before using the new fields.
+
+Still not implemented: provider session creation/status/chunk proxy endpoints, Google Cloud Storage resumable transport, offset reconciliation, cancellation/cleanup integration, mobile chunk transport and device tests. The encrypted fields are not yet used by a live endpoint.
+
 
 ## Why the current flow is insufficient
 
