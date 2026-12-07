@@ -1,10 +1,9 @@
 from __future__ import annotations
 
-from datetime import timedelta
 import re
+from datetime import timedelta
 from pathlib import PurePath
 from uuid import uuid4
-import re
 
 from django.conf import settings
 from django.db import transaction
@@ -19,14 +18,15 @@ from apps.identity.authentication import FirebaseIdentityAuthentication
 from infrastructure.common.types import ObjectReference
 from infrastructure.firebase.registry import FirebaseProviderRegistry
 
-from .assets import NexverseUploadSession
-from .models import NexverseAssetProcessingJob, NexverseWork
 from infrastructure.firebase.providers.resumable_storage import (
     DEFAULT_CHUNK_SIZE_BYTES,
     GoogleCloudResumableUploadTransport,
     ResumableUploadConflict,
     ResumableUploadProviderError,
 )
+
+from .assets import NexverseUploadSession
+from .models import NexverseAssetProcessingJob, NexverseWork
 
 
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
