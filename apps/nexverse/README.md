@@ -700,3 +700,12 @@ Important limitations: API chunk proxying currently buffers one bounded chunk in
 - Added regression tests for cancellation locking, terminal-state cleanup and repeated cancellation.
 - This prevents a cancellation request from racing a chunk/status operation that has already loaded stale session state. It does not revoke the Cloud Storage bearer URI itself; all later application proxy requests remain denied by the terminal session state.
 - CI must pass on the PR head before this hardening is considered merged. Firebase bucket integration, Android device tests, proxy streaming/load optimization and automatic file-fingerprint resume after process restart remain release gates.
+
+
+## Engineering Update — upload completion race hardening
+
+- The completion endpoint now acquires the upload-session row lock inside a database transaction, matching cancellation, resumable status and chunk operations.
+- Provider object metadata is checked while the session lock is held. A concurrent cancellation therefore cannot expire the session while completion is verifying and transitioning it to uploaded.
+- Repeated completion remains idempotent for already-uploaded sessions, while cancelled/expired sessions are rejected before any provider metadata lookup.
+- Added regression coverage for lock acquisition and for refusing completion of a cancelled session without contacting Firebase Storage.
+- The trade-off is that the database row lock remains held during the provider metadata request. Measure provider latency and database lock contention under realistic load before production rollout; a future design may use a short-lived verification lease/state transition if this becomes a bottleneck.
