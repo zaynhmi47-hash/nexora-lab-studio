@@ -663,3 +663,15 @@ PDF page bookmarks are unique per account/document/page. Re-saving a page is ide
 - Added focused API tests for session initialization, status reconciliation, malformed range rejection and provider-acknowledged offset persistence.
 
 Important limitations: API chunk proxying currently buffers one bounded chunk in backend request memory and holds a database row lock while it checks/transfers that chunk. Production load testing, request streaming, lock-duration optimization, provider cancellation/cleanup, full app-restart file fingerprint validation and Android end-to-end tests remain outstanding. The current recovery list can reconcile completed objects; an incomplete transfer after app restart still requires the user to reselect the source file. Do not advertise cross-restart byte resume as complete yet.
+
+
+## Engineering Update — authenticated resumable upload API
+
+- Registered authenticated start, status and chunk-transfer endpoints for creator upload sessions.
+- Every endpoint scopes the session to the authenticated owner and the owner's work, and checks session status and expiry.
+- Start is idempotent for an existing provider session and returns only the Nexverse session ID, chunk size, expected size, server-confirmed offset and expiry.
+- Status reconciliation queries Cloud Storage and persists its acknowledged offset.
+- Chunk transfer validates Content-Length, Content-Range, total size, chunk bounds and current provider offset. It persists only the offset returned by Cloud Storage.
+- Provider session URI and ciphertext remain server-side and are excluded from API responses.
+- API tests now include mocked session creation, status reconciliation, malformed range rejection and provider-acknowledged chunk transfer.
+- The mobile client has not yet been connected to these endpoints. Production server request-body limits, expiry/cancellation race tests, cross-user API tests, Firebase bucket integration and Android restart tests remain outstanding.
