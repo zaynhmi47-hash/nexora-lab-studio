@@ -62,6 +62,13 @@ def _safe_filename(value: str) -> str:
     return name or "upload"
 
 
+def _clear_resumable_state(session):
+    """Discard encrypted provider bearer credentials after a terminal transition."""
+    session.resumable_session_uri_encrypted = ""
+    session.resumable_offset_bytes = 0
+    session.resumable_session_created_at = None
+
+
 def _session_payload(session, *, include_storage_path=False):
     payload = {
         "id": str(session.id),
@@ -217,12 +224,27 @@ class NexverseUploadCompleteView(APIView):
         if session is None:
             return Response({"detail": "Upload session not found."}, status=404)
         if session.status == NexverseUploadSession.Status.UPLOADED:
+            if session.resumable_session_uri_encrypted:
+                _clear_resumable_state(session)
+                session.save(update_fields=(
+                    "resumable_session_uri_encrypted",
+                    "resumable_offset_bytes",
+                    "resumable_session_created_at",
+                    "updated_at",
+                ))
             return Response(_session_payload(session))
         if session.status != NexverseUploadSession.Status.CREATED:
             return Response({"detail": "Upload session is not active.", "code": "UPLOAD_SESSION_INACTIVE"}, status=409)
         if session.expires_at <= timezone.now():
             session.status = NexverseUploadSession.Status.EXPIRED
-            session.save(update_fields=("status", "updated_at"))
+            _clear_resumable_state(session)
+            session.save(update_fields=(
+                "status",
+                "resumable_session_uri_encrypted",
+                "resumable_offset_bytes",
+                "resumable_session_created_at",
+                "updated_at",
+            ))
             return Response({"detail": "Upload session expired. Start a new upload.", "code": "UPLOAD_SESSION_EXPIRED"}, status=410)
 
         reference = ObjectReference(namespace="nexverse", key=session.storage_path.removeprefix("nexverse/"))
@@ -233,14 +255,31 @@ class NexverseUploadCompleteView(APIView):
 
         if metadata.size_bytes != session.expected_size_bytes or metadata.content_type != session.content_type:
             session.status = NexverseUploadSession.Status.REJECTED
-            session.save(update_fields=("status", "updated_at"))
+            _clear_resumable_state(session)
+            session.save(update_fields=(
+                "status",
+                "resumable_session_uri_encrypted",
+                "resumable_offset_bytes",
+                "resumable_session_created_at",
+                "updated_at",
+            ))
             return Response({"detail": "Uploaded object metadata does not match the upload session.", "code": "UPLOAD_METADATA_MISMATCH"}, status=400)
 
         session.status = NexverseUploadSession.Status.UPLOADED
         session.uploaded_size_bytes = metadata.size_bytes
         session.checksum_md5 = metadata.checksum or ""
         session.uploaded_at = timezone.now()
-        session.save(update_fields=("status", "uploaded_size_bytes", "checksum_md5", "uploaded_at", "updated_at"))
+        _clear_resumable_state(session)
+        session.save(update_fields=(
+            "status",
+            "uploaded_size_bytes",
+            "checksum_md5",
+            "uploaded_at",
+            "resumable_session_uri_encrypted",
+            "resumable_offset_bytes",
+            "resumable_session_created_at",
+            "updated_at",
+        ))
         return Response(_session_payload(session), status=200)
 
 
@@ -265,7 +304,14 @@ class NexverseResumableUploadStartView(APIView):
                 return Response({"detail": "Upload session is not active.", "code": "UPLOAD_SESSION_INACTIVE"}, status=409)
             if session.expires_at <= timezone.now():
                 session.status = NexverseUploadSession.Status.EXPIRED
-                session.save(update_fields=("status", "updated_at"))
+                _clear_resumable_state(session)
+                session.save(update_fields=(
+                    "status",
+                    "resumable_session_uri_encrypted",
+                    "resumable_offset_bytes",
+                    "resumable_session_created_at",
+                    "updated_at",
+                ))
                 return Response({"detail": "Upload session expired.", "code": "UPLOAD_SESSION_EXPIRED"}, status=410)
             if session.resumable_session_uri_encrypted:
                 return Response({
@@ -564,6 +610,9 @@ class NexverseUploadCancelView(APIView):
             deleted_at__isnull=True,
         ).update(
             status=NexverseUploadSession.Status.EXPIRED,
+            resumable_session_uri_encrypted="",
+            resumable_offset_bytes=0,
+            resumable_session_created_at=None,
             updated_at=timezone.now(),
         )
         session.refresh_from_db()
