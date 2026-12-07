@@ -104,7 +104,9 @@ class GoogleCloudResumableUploadTransport:
             # Cloud Storage returns Range: bytes=0-N for the committed prefix.
             prefix = "bytes=0-"
             if not value.startswith(prefix):
-                raise ResumableUploadProviderError("Cloud Storage returned an invalid upload range.")
+                raise ResumableUploadProviderError(
+                    "Cloud Storage returned an invalid upload range."
+                )
             try:
                 offset = int(value[len(prefix):]) + 1
             except ValueError as exc:
@@ -112,7 +114,9 @@ class GoogleCloudResumableUploadTransport:
                     "Cloud Storage returned an invalid upload range."
                 ) from exc
         if offset < 0 or offset > expected_size_bytes:
-            raise ResumableUploadProviderError("Cloud Storage returned an out-of-bounds upload offset.")
+            raise ResumableUploadProviderError(
+                "Cloud Storage returned an out-of-bounds upload offset."
+            )
         return ProviderUploadState(offset, False)
 
     def get_status(self, ciphertext: str, *, expected_size_bytes: int) -> ProviderUploadState:
@@ -168,7 +172,9 @@ class GoogleCloudResumableUploadTransport:
                 data=chunk,
                 headers={
                     "Content-Length": str(len(chunk)),
-                    "Content-Range": f"bytes {start_offset_bytes}-{end_offset}/{expected_size_bytes}",
+                    "Content-Range": (
+                        f"bytes {start_offset_bytes}-{end_offset}/{expected_size_bytes}"
+                    ),
                 },
                 timeout=HTTP_TIMEOUT_SECONDS,
                 allow_redirects=False,
