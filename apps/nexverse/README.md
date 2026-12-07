@@ -686,3 +686,7 @@ Important limitations: API chunk proxying currently buffers one bounded chunk in
 - The API rejects non-final chunks that are not aligned to 256 KiB and rejects chunks larger than the session's configured chunk size before calling Cloud Storage.
 - Added regression coverage for misaligned chunks. CI is the source of truth for whether the new request-body path and tests pass.
 - The Nexora Office unit-test failures remain isolated in the shared workspace frontend job; they do not fail Nexverse mobile typecheck.
+
+
+- Retry behavior refinement: transient failures on the backend resumable path now reuse the same Nexverse upload session. The next attempt queries Cloud Storage and continues from the provider-confirmed offset instead of allocating a new object path. The legacy Firebase SDK fallback still receives a fresh session after a failed transfer because a partial object may exist at the previous path.
+- If all resumable attempts fail, the pending session metadata is retained for later reconciliation/expiry rather than falsely marking the transfer complete. Automatic selection and fingerprint validation of a local file after process restart are still not implemented.
