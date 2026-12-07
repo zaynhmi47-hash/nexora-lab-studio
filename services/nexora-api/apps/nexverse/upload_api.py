@@ -610,6 +610,14 @@ class NexverseUploadCancelView(APIView):
         if session is None:
             return Response({"detail": "Upload session not found."}, status=404)
         if session.status == NexverseUploadSession.Status.EXPIRED:
+            if session.resumable_session_uri_encrypted:
+                _clear_resumable_state(session)
+                session.save(update_fields=(
+                    "resumable_session_uri_encrypted",
+                    "resumable_offset_bytes",
+                    "resumable_session_created_at",
+                    "updated_at",
+                ))
             return Response(_session_payload(session))
         if session.status != NexverseUploadSession.Status.CREATED:
             return Response(
