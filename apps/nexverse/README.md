@@ -690,3 +690,13 @@ Important limitations: API chunk proxying currently buffers one bounded chunk in
 
 - Retry behavior refinement: transient failures on the backend resumable path now reuse the same Nexverse upload session. The next attempt queries Cloud Storage and continues from the provider-confirmed offset instead of allocating a new object path. The legacy Firebase SDK fallback still receives a fresh session after a failed transfer because a partial object may exist at the previous path.
 - If all resumable attempts fail, the pending session metadata is retained for later reconciliation/expiry rather than falsely marking the transfer complete. Automatic selection and fingerprint validation of a local file after process restart are still not implemented.
+
+
+## Engineering Update — upload cancellation race hardening
+
+- The cancel endpoint now acquires a row-level database lock inside a transaction, using the same locking strategy as resumable status and chunk operations.
+- Cancellation changes the session to its terminal expired state and clears the encrypted provider-session URI, acknowledged offset and provider-session timestamp while holding that lock.
+- Repeated cancellation of an already expired session remains idempotent and also clears any stale encrypted provider credential.
+- Added regression tests for cancellation locking, terminal-state cleanup and repeated cancellation.
+- This prevents a cancellation request from racing a chunk/status operation that has already loaded stale session state. It does not revoke the Cloud Storage bearer URI itself; all later application proxy requests remain denied by the terminal session state.
+- CI must pass on the PR head before this hardening is considered merged. Firebase bucket integration, Android device tests, proxy streaming/load optimization and automatic file-fingerprint resume after process restart remain release gates.
