@@ -429,7 +429,9 @@ class NexverseResumableUploadChunkView(APIView):
             return Response({"detail": "Content-Range does not match the request body size.", "code": "CONTENT_RANGE_SIZE_MISMATCH"}, status=400)
 
         # Read only after the declared size and range have been bounded.
-        chunk = request.body
+        # DRF's Request wraps Django's HttpRequest; consume the bounded raw body
+        # directly so octet-stream chunks do not require a JSON/Form parser.
+        chunk = request._request.body
         if len(chunk) != body_length:
             return Response({"detail": "Chunk body size does not match Content-Length.", "code": "CONTENT_LENGTH_MISMATCH"}, status=400)
 
