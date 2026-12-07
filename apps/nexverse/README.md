@@ -632,3 +632,14 @@ PDF page bookmarks are unique per account/document/page. Re-saving a page is ide
 - This avoids a copied provider URI bypassing Nexora authorization after app-session expiry. The trade-off is backend bandwidth and proxy request cost, which must be measured before rollout.
 - Provider session cancellation is not assumed to revoke the URI. The backend must deny all later proxy requests and clean up incomplete objects; the URI remains server-side and redacted.
 - The previous design's direct mobile-to-provider URI flow is superseded. Byte-level resume remains unimplemented; retry and session reconciliation remain the active fallback.
+
+
+## Engineering Update — Resumable upload encrypted state foundation
+
+- Added backend-only encrypted storage fields for the provider resumable URI, acknowledged offset, session creation time and bounded chunk size to the existing Nexverse upload session model. Migration: `0019_nexverse_resumable_upload_state`.
+- Added Fernet encryption/decryption helpers with fail-closed behavior when the encryption key is missing, invalid or the ciphertext is tampered with.
+- Provider URIs are restricted to HTTPS and exact configured hosts through `NEXVERSE_RESUMABLE_ALLOWED_HOSTS`; arbitrary hosts, embedded credentials and fragments are rejected to reduce SSRF risk in the future proxy.
+- Added `NEXVERSE_RESUMABLE_ENCRYPTION_KEY` as a server-side secret setting and declared `cryptography` explicitly. The key must be injected from the deployment secret manager and must never enter mobile configuration or source control.
+- Key rotation/re-encryption is not implemented. Keep the key stable while encrypted sessions may still be active; implement a versioned keyring before rotating it.
+- Focused backend tests have been added but have not been executed in this environment. Migration application and Django checks are also pending.
+- The new encrypted fields/helper are not yet connected to live upload endpoints. Provider session creation, status/chunk proxying, offset reconciliation, cleanup and mobile transport remain the next implementation stages.
