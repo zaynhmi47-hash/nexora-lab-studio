@@ -4,7 +4,7 @@ import { File, FileMode } from 'expo-file-system';
 import { Platform } from 'react-native';
 import { calculateSha256 } from './uploadFingerprint';
 import { ModerationApiError, nexverseApiRequest } from './moderation';
-import { forgetPendingUpload, rememberPendingUpload } from './uploadRecovery';
+import { forgetPendingUpload, getPendingUploadRecoveryRecord, rememberPendingUpload } from './uploadRecovery';
 
 export type UploadAssetType = 'manuscript' | 'cover' | 'attachment';
 export type LocalUploadAsset = {
@@ -284,6 +284,7 @@ export async function uploadCreatorAsset(
   try {
     if (source.size <= 0) throw new Error('Berkas kosong tidak dapat diunggah.');
 
+    const fingerprint = await source.fingerprint();
     const maxAttempts = 3;
     let session = await createCreatorUploadSession(workId, assetType, asset);
     const rememberSession = () => rememberPendingUpload({
@@ -292,6 +293,8 @@ export async function uploadCreatorAsset(
       filename: session.filename,
       assetType,
       expectedSizeBytes: source.size,
+      mimeType: asset.mimeType,
+      sha256: fingerprint,
       expiresAt: session.expiresAt,
       createdAt: new Date().toISOString(),
     });
@@ -380,6 +383,13 @@ export async function uploadCreatorAsset(
         onCancelReady?.(() => undefined);
       }
 
+      if (await source.fingerprint() !== fingerprint) {
+        try {
+          await closeSession();
+          await forgetPendingUpload(session.id);
+        } catch { /* terminal expiry remains the backend cleanup fallback */ }
+        throw new Error('Isi berkas berubah selama upload. Sesi dibatalkan dan tidak akan difinalisasi.');
+      }
       const completed = await nexverseApiRequest<Omit<UploadSession, 'storagePath'>>(
         '/nexverse/creator/uploads/' + encodeURIComponent(session.id) + '/complete/',
         { method: 'POST', body: '{}' },
@@ -395,6 +405,91 @@ export async function uploadCreatorAsset(
     source.close();
   }
 }
+
+export async function resumeCreatorUploadAsset(
+  sessionId: string,
+  workId: string,
+  asset: LocalUploadAsset,
+  onProgress: (progress: number) => void,
+  onCancelReady?: (cancel: () => void) => void,
+  onRetry?: (attempt: number, maxAttempts: number) => void,
+): Promise<Omit<UploadSession, 'storagePath'>> {
+  const record = await getPendingUploadRecoveryRecord(sessionId);
+  if (!record || record.workId !== workId) {
+    throw new Error('Sesi pemulihan tidak ditemukan untuk karya ini.');
+  }
+  if (Date.parse(record.expiresAt) <= Date.now()) {
+    await forgetPendingUpload(sessionId);
+    throw new Error('Sesi upload telah kedaluwarsa. Unggah berkas sebagai sesi baru.');
+  }
+  if (!record.sha256 || !record.mimeType) {
+    throw new Error('Sesi lama belum memiliki fingerprint. Unggah ulang berkas untuk membuat sesi yang dapat dipulihkan.');
+  }
+
+  const source = await openUploadFileSource(asset);
+  try {
+    if (source.size !== record.expectedSizeBytes || asset.mimeType !== record.mimeType) {
+      throw new Error('Ukuran atau format berkas tidak cocok dengan sesi upload sebelumnya.');
+    }
+    const expectedFingerprint = record.sha256;
+    if (await source.fingerprint() !== expectedFingerprint) {
+      throw new Error('Fingerprint SHA-256 berbeda. Berkas ini bukan sumber upload sebelumnya.');
+    }
+
+    const maxAttempts = 3;
+    let lastError: unknown;
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      let cancelled = false;
+      try {
+        const supported = await transferViaResumableApi(
+          sessionId,
+          source,
+          onProgress,
+          cancel => onCancelReady?.(() => {
+            cancelled = true;
+            cancel();
+          }),
+        );
+        if (!supported) {
+          throw new Error('Backend resumable upload tidak tersedia; sesi lama tidak dapat dilanjutkan dengan aman.');
+        }
+        if (await source.fingerprint() !== expectedFingerprint) {
+          throw new Error('Isi berkas berubah selama pemulihan. Upload tidak akan difinalisasi.');
+        }
+        const completed = await nexverseApiRequest<Omit<UploadSession, 'storagePath'>>(
+          '/nexverse/creator/uploads/' + encodeURIComponent(sessionId) + '/complete/',
+          { method: 'POST', body: '{}' },
+        );
+        await forgetPendingUpload(sessionId);
+        return completed;
+      } catch (cause) {
+        lastError = cause;
+        if (cancelled || (cause instanceof Error && cause.message === 'Upload dibatalkan.')) {
+          try {
+            await nexverseApiRequest<UploadSession>(
+              '/nexverse/creator/uploads/' + encodeURIComponent(sessionId) + '/cancel/',
+              { method: 'POST', body: '{}' },
+            );
+            await forgetPendingUpload(sessionId);
+          } catch { /* server expiry remains the cleanup fallback */ }
+          throw new Error('Pemulihan upload dibatalkan.');
+        }
+        if (attempt < maxAttempts) {
+          onRetry?.(attempt + 1, maxAttempts);
+          await new Promise<void>(resolve => setTimeout(resolve, 1000 * attempt));
+        }
+      } finally {
+        onCancelReady?.(() => undefined);
+      }
+    }
+    throw lastError instanceof Error
+      ? new Error('Pemulihan gagal setelah ' + maxAttempts + ' percobaan. ' + lastError.message)
+      : new Error('Pemulihan upload gagal. Periksa koneksi lalu coba lagi.');
+  } finally {
+    source.close();
+  }
+}
+
 
 export function processCreatorAsset(sessionId: string) {
   return nexverseApiRequest<UploadLibraryItem>(
