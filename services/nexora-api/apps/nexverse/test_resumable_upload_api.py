@@ -99,6 +99,48 @@ class NexverseResumableUploadApiTests(TestCase):
         registry_class.assert_not_called()
         self.session.save.assert_not_called()
 
+    @patch("apps.nexverse.upload_api.FirebaseProviderRegistry")
+    def test_complete_hides_session_owned_by_another_account(self, registry_class):
+        self.query.filter.return_value.first.return_value = None
+
+        request = self.request("post", f"/creator/uploads/{self.session_id}/complete/")
+        response = upload_api.NexverseUploadCompleteView.as_view()(
+            request, session_id=self.session_id
+        )
+
+        self.assertEqual(response.status_code, 404)
+        self.manager.select_for_update.assert_called_once()
+        self.query.filter.assert_called_once_with(
+            pk=self.session_id,
+            owner=self.user,
+            work__author__user=self.user,
+            deleted_at__isnull=True,
+        )
+        registry_class.assert_not_called()
+
+    @patch("apps.nexverse.upload_api.FirebaseProviderRegistry")
+    def test_complete_expires_session_and_clears_credentials_before_provider_lookup(
+        self, registry_class
+    ):
+        self.session.expires_at = timezone.now() - timedelta(seconds=1)
+        self.session.resumable_session_uri_encrypted = "expired-session-ciphertext"
+        self.session.resumable_offset_bytes = 256 * 1024
+        self.session.resumable_session_created_at = timezone.now()
+
+        request = self.request("post", f"/creator/uploads/{self.session_id}/complete/")
+        response = upload_api.NexverseUploadCompleteView.as_view()(
+            request, session_id=self.session_id
+        )
+
+        self.assertEqual(response.status_code, 410)
+        self.assertEqual(response.data["code"], "UPLOAD_SESSION_EXPIRED")
+        self.assertEqual(self.session.status, NexverseUploadSession.Status.EXPIRED)
+        self.assertEqual(self.session.resumable_session_uri_encrypted, "")
+        self.assertEqual(self.session.resumable_offset_bytes, 0)
+        self.assertIsNone(self.session.resumable_session_created_at)
+        self.session.save.assert_called_once()
+        registry_class.assert_not_called()
+
     @override_settings(
         NEXVERSE_RESUMABLE_ENCRYPTION_KEY="test-key-placeholder",
         NEXVERSE_RESUMABLE_ALLOWED_HOSTS=["storage.googleapis.com"],
