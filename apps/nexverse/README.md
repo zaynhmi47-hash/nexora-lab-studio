@@ -652,3 +652,14 @@ PDF page bookmarks are unique per account/document/page. Re-saving a page is ide
 - Added provider offset parsing for Cloud Storage `308` range responses and completed `200/201` responses. Non-final chunks must align to 256 KiB; chunk length and expected offset are validated before any provider request.
 - Added focused mocked transport tests for encrypted session creation, create-only precondition, zero/partial/completed offsets, chunk range headers, stale offsets and invalid chunk alignment.
 - The adapter is not yet wired into authenticated Nexverse API endpoints. No mobile byte-transfer path is enabled. Backend authorization checks, bounded request-body handling, cancellation/expiry enforcement and end-to-end Firebase bucket verification remain required before use.
+
+
+## Engineering Update — authenticated resumable API and mobile transfer
+
+- Added authenticated endpoints to initialize a provider session, reconcile provider status, and transfer a bounded binary chunk. Every endpoint checks the Nexora user, work ownership, active session state and the 20-minute application expiry.
+- The API never returns the provider URI or its ciphertext. The mobile client receives only session ID, chunk size, expected size, expiry and provider-acknowledged byte offset.
+- Chunk requests require a valid `Content-Range`, a matching declared body length and a maximum body size of 5 MiB. The backend checks provider status before each write and persists only the offset acknowledged by Cloud Storage.
+- Mobile upload service now prefers the authenticated backend chunk transport, reconciles the provider offset when a response is lost, and retries boundedly. It retains the Firebase SDK transfer only as a compatibility fallback when the server explicitly reports resumable upload unavailable or the endpoint is not deployed.
+- Added focused API tests for session initialization, status reconciliation, malformed range rejection and provider-acknowledged offset persistence.
+
+Important limitations: API chunk proxying currently buffers one bounded chunk in backend request memory and holds a database row lock while it checks/transfers that chunk. Production load testing, request streaming, lock-duration optimization, provider cancellation/cleanup, full app-restart file fingerprint validation and Android end-to-end tests remain outstanding. The current recovery list can reconcile completed objects; an incomplete transfer after app restart still requires the user to reselect the source file. Do not advertise cross-restart byte resume as complete yet.
