@@ -623,3 +623,12 @@ PDF page bookmarks are unique per account/document/page. Re-saving a page is ide
 - The client must reconcile the committed byte offset with the storage provider after interruption; local progress is display-only and is not a resume checkpoint.
 - The existing Firebase JS SDK task cannot be treated as a durable cross-process checkpoint. The custom transport must use the provider's documented resumable protocol through a provider-neutral backend adapter.
 - Byte-level resume across app restarts is not implemented in this commit. The design contract deliberately blocks a false production claim until backend endpoints, encryption/key management, provider integration and Android restart tests are complete.
+
+
+## Engineering Update — Resumable upload security boundary
+
+- Corrected the resumable upload design after reviewing Cloud Storage's documented session URI behavior: the URI is a bearer credential and can outlive Nexverse's 20-minute application session.
+- The provider URI will remain encrypted on the backend and will not be returned to the mobile app. All chunk writes and offset checks must pass through authenticated, owner-scoped backend proxy endpoints that revalidate session expiry and cancellation on every request.
+- This avoids a copied provider URI bypassing Nexora authorization after app-session expiry. The trade-off is backend bandwidth and proxy request cost, which must be measured before rollout.
+- Provider session cancellation is not assumed to revoke the URI. The backend must deny all later proxy requests and clean up incomplete objects; the URI remains server-side and redacted.
+- The previous design's direct mobile-to-provider URI flow is superseded. Byte-level resume remains unimplemented; retry and session reconciliation remain the active fallback.
