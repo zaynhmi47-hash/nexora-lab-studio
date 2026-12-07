@@ -101,11 +101,11 @@ async function openUploadFileSource(asset: LocalUploadAsset): Promise<UploadFile
     const response = await fetch(asset.uri);
     if (!response.ok) throw new Error('Berkas lokal tidak dapat dibaca.');
     const blob = await response.blob();
-    if (blob.size !== asset.size) {
+    if (source.size !== asset.size) {
       throw new Error('Ukuran berkas berubah setelah dipilih. Silakan pilih ulang berkas.');
     }
     return {
-      size: blob.size,
+      size: source.size,
       readChunk: async (offset, length) => blob.slice(offset, offset + length),
       toBlob: async () => blob,
       close: () => undefined,
@@ -181,7 +181,7 @@ async function transferViaResumableApi(
     { signal: controller.signal },
   );
   offset = status.acknowledgedOffsetBytes;
-  if (offset < 0 || offset > blob.size) {
+  if (offset < 0 || offset > source.size) {
     throw new Error('Offset resumable dari server berada di luar ukuran berkas.');
   }
   onProgress(Math.min(100, Math.round((offset / source.size) * 100)));
@@ -210,7 +210,7 @@ async function transferViaResumableApi(
           if (result.acknowledgedOffsetBytes > offset) {
             offset = result.acknowledgedOffsetBytes;
             accepted = true;
-            onProgress(Math.min(100, Math.round((offset / blob.size) * 100)));
+            onProgress(Math.min(100, Math.round((offset / source.size) * 100)));
             continue;
           }
           lastError = new Error('Server belum mengonfirmasi kemajuan chunk.');
@@ -226,7 +226,7 @@ async function transferViaResumableApi(
         if (status.acknowledgedOffsetBytes > offset) {
           offset = status.acknowledgedOffsetBytes;
           accepted = true;
-          onProgress(Math.min(100, Math.round((offset / blob.size) * 100)));
+          onProgress(Math.min(100, Math.round((offset / source.size) * 100)));
         } else if (attempt < 2) {
           await new Promise<void>(resolve => setTimeout(resolve, 500 * (attempt + 1)));
         }
