@@ -29,6 +29,7 @@ export default function UploadCenterScreen() {
   const [progress, setProgress] = useState(0);
   const [uploading, setUploading] = useState(false);
   const [currentLabel, setCurrentLabel] = useState('');
+  const [retryStatus, setRetryStatus] = useState('');
   const [success, setSuccess] = useState('');
   const [error, setError] = useState('');
   const [library, setLibrary] = useState<UploadLibraryResponse | null>(null);
@@ -134,6 +135,7 @@ export default function UploadCenterScreen() {
 
     setUploading(true);
     setProgress(0);
+    setRetryStatus('');
     setCurrentLabel(file.name);
     try {
       const uploaded = await uploadCreatorAsset(
@@ -142,10 +144,15 @@ export default function UploadCenterScreen() {
         { uri: file.uri, name: file.name, mimeType: file.mimeType, size: file.size },
         setProgress,
         cancel => { cancelUploadRef.current = cancel; },
+        (attempt, maxAttempts) => {
+          setRetryStatus('Koneksi terputus. Mencoba ulang (' + attempt + '/' + maxAttempts + ') dengan sesi upload baru…');
+        },
       );
+      setRetryStatus('');
       setSuccess(uploaded.filename + ' berhasil diunggah dan menunggu pemeriksaan.');
       await refreshLibrary();
     } catch (cause) {
+      setRetryStatus('');
       setError(cause instanceof Error ? cause.message : 'Upload gagal. Periksa koneksi lalu coba lagi.');
       // Keep the server-created session visible so a failed transfer is not hidden.
       await refreshLibrary();
@@ -209,6 +216,7 @@ export default function UploadCenterScreen() {
             <Text style={s.percent}>{progress}%</Text>
           </View>
           <View style={s.track}><View style={[s.fill, { width: (String(progress) + '%') as `${number}%` }]} /></View>
+          {retryStatus ? <Text style={s.cardBody}>{retryStatus}</Text> : null}
           <View style={s.progressFooter}>
             <Text style={[s.cardBody, { flex: 1 }]}>Upload dapat dibatalkan. Sesi yang belum selesai akan ditutup.</Text>
             <Pressable onPress={() => cancelUploadRef.current?.()} style={s.cancelButton}>
