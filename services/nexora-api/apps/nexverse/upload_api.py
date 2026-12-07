@@ -19,6 +19,7 @@ from infrastructure.common.types import ObjectReference
 from infrastructure.firebase.registry import FirebaseProviderRegistry
 
 from infrastructure.firebase.providers.resumable_storage import (
+    CHUNK_ALIGNMENT_BYTES,
     DEFAULT_CHUNK_SIZE_BYTES,
     GoogleCloudResumableUploadTransport,
     ResumableUploadConflict,
@@ -461,6 +462,10 @@ class NexverseResumableUploadChunkView(APIView):
                 return Response({"detail": "Resumable upload has not been initialized.", "code": "RESUMABLE_UPLOAD_NOT_STARTED"}, status=409)
             if total != session.expected_size_bytes or end >= total:
                 return Response({"detail": "Content-Range does not match the upload session.", "code": "UPLOAD_RANGE_MISMATCH"}, status=400)
+            if body_length > session.resumable_chunk_size_bytes:
+                return Response({"detail": "Chunk exceeds the configured session chunk size.", "code": "INVALID_CHUNK_SIZE"}, status=413)
+            if end + 1 < total and body_length % CHUNK_ALIGNMENT_BYTES:
+                return Response({"detail": "Non-final chunks must align to 256 KiB.", "code": "INVALID_CHUNK_ALIGNMENT"}, status=400)
             if start != session.resumable_offset_bytes:
                 return Response({
                     "detail": "Upload offset changed. Reconcile the provider status before sending another chunk.",
