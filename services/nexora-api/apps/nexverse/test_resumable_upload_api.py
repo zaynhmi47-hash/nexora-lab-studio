@@ -81,6 +81,23 @@ class NexverseResumableUploadApiTests(TestCase):
         self.assertEqual(self.session.resumable_session_uri_encrypted, "")
         self.assertEqual(self.session.resumable_offset_bytes, 0)
         self.assertNotIn("encrypted-bearer-token", str(response.data))
+        self.manager.select_for_update.assert_called_once()
+
+    @patch("apps.nexverse.upload_api.FirebaseProviderRegistry")
+    def test_complete_rejects_cancelled_session_without_provider_lookup(self, registry_class):
+        self.session.status = NexverseUploadSession.Status.EXPIRED
+        self.session.resumable_session_uri_encrypted = "stale-ciphertext"
+
+        request = self.request("post", f"/creator/uploads/{self.session_id}/complete/")
+        response = upload_api.NexverseUploadCompleteView.as_view()(
+            request, session_id=self.session_id
+        )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.data["code"], "UPLOAD_SESSION_INACTIVE")
+        self.manager.select_for_update.assert_called_once()
+        registry_class.assert_not_called()
+        self.session.save.assert_not_called()
 
     @override_settings(
         NEXVERSE_RESUMABLE_ENCRYPTION_KEY="test-key-placeholder",
