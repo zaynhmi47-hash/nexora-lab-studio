@@ -1,0 +1,127 @@
+from datetime import timedelta
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+from uuid import uuid4
+
+from django.test import SimpleTestCase, override_settings
+from django.utils import timezone
+from rest_framework.test import APIRequestFactory, force_authenticate
+
+from apps.nexverse import upload_api
+from apps.nexverse.assets import NexverseUploadSession
+from infrastructure.firebase.providers.resumable_storage import ProviderUploadState
+
+
+class NexverseResumableUploadApiTests(SimpleTestCase):
+    def setUp(self):
+        self.factory = APIRequestFactory()
+        self.user = SimpleNamespace(pk=uuid4())
+        self.session_id = uuid4()
+        self.session = Mock()
+        self.session.pk = self.session_id
+        self.session.status = NexverseUploadSession.Status.CREATED
+        self.session.expires_at = timezone.now() + timedelta(minutes=10)
+        self.session.expected_size_bytes = 1024 * 1024
+        self.session.content_type = "application/pdf"
+        self.session.storage_path = "nexverse/firebase-user/uploads/example.pdf"
+        self.session.resumable_session_uri_encrypted = ""
+        self.session.resumable_offset_bytes = 0
+        self.session.resumable_chunk_size_bytes = 5 * 1024 * 1024
+        self.query = Mock()
+        self.query.filter.return_value.first.return_value = self.session
+        self.manager = Mock()
+        self.manager.select_for_update.return_value = self.query
+        self.manager.filter.return_value.first.return_value = self.session
+        self.manager_cls = patch.object(
+            upload_api.NexverseUploadSession,
+            "objects",
+            self.manager,
+        )
+        self.manager_cls.start()
+
+    def tearDown(self):
+        self.manager_cls.stop()
+
+    def request(self, method, path, data=None, **kwargs):
+        request = getattr(self.factory, method)(path, data=data, **kwargs)
+        force_authenticate(request, user=self.user)
+        return request
+
+    @override_settings(
+        NEXVERSE_RESUMABLE_ENCRYPTION_KEY="test-key-placeholder",
+        NEXVERSE_RESUMABLE_ALLOWED_HOSTS=["storage.googleapis.com"],
+    )
+    @patch("apps.nexverse.upload_api.GoogleCloudResumableUploadTransport")
+    @patch("apps.nexverse.upload_api.FirebaseProviderRegistry")
+    def test_start_creates_provider_session_without_exposing_ciphertext_or_uri(
+        self, registry_class, transport_class
+    ):
+        self.session.resumable_session_uri_encrypted = ""
+        registry_class.return_value.storage.return_value.bucket = Mock()
+        transport_class.return_value.create_session.return_value = "encrypted-token"
+        request = self.request("post", f"/creator/uploads/{self.session_id}/resumable/start/")
+        response = upload_api.NexverseResumableUploadStartView.as_view()(
+            request, session_id=self.session_id
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertNotIn("encrypted-token", str(response.data))
+        self.assertNotIn("upload_id", str(response.data))
+        self.assertEqual(response.data["acknowledgedOffsetBytes"], 0)
+        self.assertEqual(self.session.resumable_session_uri_encrypted, "encrypted-token")
+        self.session.save.assert_called_once()
+
+    @patch("apps.nexverse.upload_api.GoogleCloudResumableUploadTransport")
+    @patch("apps.nexverse.upload_api.FirebaseProviderRegistry")
+    def test_status_persists_only_provider_acknowledged_offset(
+        self, registry_class, transport_class
+    ):
+        self.session.resumable_session_uri_encrypted = "ciphertext"
+        registry_class.return_value.storage.return_value.bucket = Mock()
+        transport_class.return_value.get_status.return_value = ProviderUploadState(512, False)
+        request = self.request("get", f"/creator/uploads/{self.session_id}/resumable/status/")
+        response = upload_api.NexverseResumableUploadStatusView.as_view()(
+            request, session_id=self.session_id
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["acknowledgedOffsetBytes"], 512)
+        self.assertEqual(self.session.resumable_offset_bytes, 512)
+
+    def test_chunk_rejects_malformed_content_range_before_database_access(self):
+        request = self.request(
+            "put",
+            f"/creator/uploads/{self.session_id}/resumable/chunks/",
+            data=b"x" * 16,
+            content_type="application/octet-stream",
+            HTTP_CONTENT_RANGE="bytes nope",
+        )
+        response = upload_api.NexverseResumableUploadChunkView.as_view()(
+            request, session_id=self.session_id
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data["code"], "INVALID_CONTENT_RANGE")
+        self.manager.select_for_update.assert_not_called()
+
+    @patch("apps.nexverse.upload_api.GoogleCloudResumableUploadTransport")
+    @patch("apps.nexverse.upload_api.FirebaseProviderRegistry")
+    def test_chunk_persists_provider_acknowledgement_not_client_claim(
+        self, registry_class, transport_class
+    ):
+        self.session.resumable_session_uri_encrypted = "ciphertext"
+        registry_class.return_value.storage.return_value.bucket = Mock()
+        transport = transport_class.return_value
+        transport.get_status.return_value = ProviderUploadState(0, False)
+        transport.upload_chunk.return_value = ProviderUploadState(16, False)
+        request = self.request(
+            "put",
+            f"/creator/uploads/{self.session_id}/resumable/chunks/",
+            data=b"x" * 16,
+            content_type="application/octet-stream",
+            HTTP_CONTENT_RANGE=f"bytes 0-15/{self.session.expected_size_bytes}",
+        )
+        response = upload_api.NexverseResumableUploadChunkView.as_view()(
+            request, session_id=self.session_id
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["acknowledgedOffsetBytes"], 16)
+        self.assertEqual(self.session.resumable_offset_bytes, 16)
+        transport.upload_chunk.assert_called_once()
