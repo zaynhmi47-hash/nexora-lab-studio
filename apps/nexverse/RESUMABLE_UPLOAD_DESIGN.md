@@ -106,7 +106,7 @@ The backend adapter lives at `services/nexora-api/infrastructure/firebase/provid
 - Chunk writes enforce the caller's expected offset, the configured maximum chunk size and 256 KiB alignment for non-final chunks.
 - The adapter deliberately returns safe error messages without provider response bodies or session URI values.
 
-This is an infrastructure foundation, not an enabled feature. Do not call the adapter from mobile or expose ciphertext/provider credentials through API responses. The next step is authenticated API orchestration that locks the upload session, verifies owner/work/status/expiry on every request, reconciles provider offsets, limits request-body memory, persists only provider-acknowledged offsets, and integrates cancellation/cleanup. Then implement the mobile chunk transport against those endpoints.
+The adapter is now wired through authenticated backend start/status/chunk endpoints, and the mobile upload service uses those endpoints. The provider URI and ciphertext remain server-side. The current implementation is still behind the release gate: production request-body behavior, lock duration, cancellation/cleanup, Firebase bucket integration and Android device tests remain outstanding.
 
 
 ## Authenticated API orchestration and mobile transport
@@ -141,4 +141,4 @@ The API routes are registered under the creator upload namespace:
 - The chunk endpoint rejects missing/invalid Content-Length, chunks above the configured 5 MiB limit, malformed Content-Range, mismatched byte counts, total-size mismatches and stale offsets before transfer.
 - API tests cover session creation response secrecy, provider offset persistence, malformed range rejection and provider-acknowledged chunk offsets.
 
-The current API orchestration still needs stronger integration coverage for cross-user access, expiry/cancellation races, request-body behavior under the production ASGI/WSGI server, provider errors and full upload completion. The mobile client is not yet wired to these routes. Keep the legacy upload path available until the mobile implementation and real Firebase bucket tests pass.
+The current API orchestration still needs stronger integration coverage for cross-user access, expiry/cancellation races, request-body behavior under the production ASGI/WSGI server, provider errors and full upload completion. The mobile client is wired to the routes and uses Blob slices to bound client memory. Keep the legacy upload path available until real Firebase bucket tests and Android device tests pass.
