@@ -1,6 +1,22 @@
 # Nexverse Resumable Upload — Implementation Contract
 
-Status: security-corrected contract plus encrypted session-state foundation. Byte-level resume across app restarts is not implemented.
+## Current verified status — 7 December 2026
+
+The authenticated backend-proxy start/status/chunk flow and mobile chunk transport are implemented in PR #70 and merged to `main`. The backend keeps the Cloud Storage resumable-session URI encrypted and server-side; the mobile client receives only safe session metadata and provider-confirmed offsets. Completion/cancellation/expiry hygiene clears the encrypted bearer credential.
+
+Verification on the final PR head:
+- Backend CI: passed, including Django checks, migration consistency/application, Ruff and backend tests.
+- Nexora API Guardrails: passed.
+- Dependency Boundaries: passed.
+- Nexverse mobile typecheck: passed.
+- Day-Date Date Planner CI: passed.
+- Shared Frontend CI: failed only in the separate Nexora Office web unit-test job; Nexverse mobile typecheck passed.
+
+This is not yet a production rollout sign-off. The backend proxy buffers a bounded chunk (up to 5 MiB) and holds a database row lock during provider calls. Firebase bucket/service-account integration and Android end-to-end tests, production load/streaming optimization, provider-side orphan cleanup, and content-fingerprint-based automatic resume after app restart remain outstanding. The current recovery flow can reconcile an object that completed before restart; an incomplete transfer still requires the user to reselect the source file.
+
+The provider session URI remains a bearer credential: it must never be returned to mobile, persisted in AsyncStorage, or written to logs. Configure the encryption key from a secret manager and exact verified provider hosts only. Key rotation/keyring support is not implemented; keep the key stable while active encrypted sessions may exist.
+
+Byte-level resume across app restarts is not complete.
 
 ## Implementation status — encrypted session state foundation
 
