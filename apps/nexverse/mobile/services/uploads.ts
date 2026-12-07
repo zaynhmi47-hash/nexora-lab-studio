@@ -1,6 +1,6 @@
 import { getApp } from 'firebase/app';
 import { getStorage, ref, uploadBytesResumable } from 'firebase/storage';
-import { File, FileMode } from 'expo-file-system';
+import { File } from 'expo-file-system';
 import { Platform } from 'react-native';
 import { calculateSha256 } from './uploadFingerprint';
 import { ModerationApiError, nexverseApiRequest } from './moderation';
@@ -92,6 +92,7 @@ type ResumableUploadStatus = {
 
 type UploadFileSource = {
   size: number;
+  readBytes: (offset: number, length: number) => Promise<Uint8Array>;
   readChunk: (offset: number, length: number) => Promise<Blob>;
   toBlob: () => Promise<Blob>;
   close: () => void;
@@ -119,7 +120,7 @@ async function openUploadFileSource(asset: LocalUploadAsset): Promise<UploadFile
   }
 
   const file = new File(asset.uri);
-  const handle = file.open(FileMode.ReadOnly);
+  const handle = file.open();
   if (handle.size !== asset.size) {
     handle.close();
     throw new Error('Ukuran berkas berubah setelah dipilih. Silakan pilih ulang berkas.');
