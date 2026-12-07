@@ -19,7 +19,7 @@ Deployment requirements:
 - Keep the key stable while any session encrypted with it can still be active. Key rotation/re-encryption support is not implemented yet; coordinate rotation only after active sessions have expired or add a versioned keyring first.
 - The migration must be applied before using the new fields.
 
-Still not implemented: provider session creation/status/chunk proxy endpoints, Google Cloud Storage resumable transport, offset reconciliation, cancellation/cleanup integration, mobile chunk transport and device tests. The encrypted fields are not yet used by a live endpoint.
+Implemented after the encrypted state foundation: a backend-only Google Cloud Storage transport adapter that creates sessions with a create-only generation precondition, encrypts/validates the provider URI before returning, queries provider offsets, and proxies bounded chunk requests with 256 KiB alignment checks. Mocked adapter tests cover session creation, status offsets, chunk ranges and invalid offsets. The adapter is not yet wired into authenticated Nexverse API endpoints; server-side owner/expiry/cancellation checks, request-body limits, endpoint-level tests, mobile chunk transport and device tests remain outstanding. The encrypted fields are still not used by a live endpoint.
 
 
 ## Why the current flow is insufficient
@@ -93,3 +93,17 @@ The server-side provider URI must be encrypted at rest. If a managed encryption 
 ### Release gate
 
 Do not describe the feature as resumable across restarts until backend tests, mobile tests and Android device tests pass against the configured Firebase project. Keep the current bounded retry/reconciliation flow as fallback until the proxy transport is proven.
+
+
+## Implementation status — provider transport adapter
+
+The backend adapter lives at `services/nexora-api/infrastructure/firebase/providers/resumable_storage.py`.
+
+- Session creation uses the official Google Cloud Storage Python client's `Blob.create_resumable_upload_session` method and `if_generation_match=0` to prevent overwriting an existing object generation.
+- The adapter immediately validates and encrypts the returned provider URI. Its public return value is ciphertext only.
+- Status and chunk operations decrypt the URI only for the backend HTTP call, use HTTPS host validation from the security helper, set explicit timeouts and disable redirects.
+- A Cloud Storage `308` response is interpreted using its acknowledged `Range` header; no range means zero committed bytes. `200/201` means the full expected object is committed.
+- Chunk writes enforce the caller's expected offset, the configured maximum chunk size and 256 KiB alignment for non-final chunks.
+- The adapter deliberately returns safe error messages without provider response bodies or session URI values.
+
+This is an infrastructure foundation, not an enabled feature. Do not call the adapter from mobile or expose ciphertext/provider credentials through API responses. The next step is authenticated API orchestration that locks the upload session, verifies owner/work/status/expiry on every request, reconciles provider offsets, limits request-body memory, persists only provider-acknowledged offsets, and integrates cancellation/cleanup. Then implement the mobile chunk transport against those endpoints.
