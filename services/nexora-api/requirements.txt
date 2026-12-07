@@ -8,3 +8,4 @@ pypdf>=5.0,<7.0
 pypdfium2>=4.30,<5.0
 pytesseract>=0.3.13,<0.4
 cryptography>=44,<47
+requests>=2.32,<3.0
