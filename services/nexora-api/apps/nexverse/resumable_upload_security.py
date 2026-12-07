@@ -14,6 +14,7 @@ def _validate_provider_uri(uri: str) -> None:
     try:
         parsed = urlsplit(uri)
         host = (parsed.hostname or "").lower()
+        port = parsed.port
     except ValueError as exc:
         raise ResumableSessionEncryptionError("Provider session URI is invalid.") from exc
 
@@ -28,7 +29,7 @@ def _validate_provider_uri(uri: str) -> None:
         or host not in allowed_hosts
         or parsed.username is not None
         or parsed.password is not None
-        or parsed.port not in (None, 443)
+        or port not in (None, 443)
         or parsed.fragment
     ):
         raise ResumableSessionEncryptionError("Provider session URI host or format is not allowed.")
