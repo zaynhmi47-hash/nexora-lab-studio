@@ -142,3 +142,6 @@ The API routes are registered under the creator upload namespace:
 - API tests cover session creation response secrecy, provider offset persistence, malformed range rejection and provider-acknowledged chunk offsets.
 
 The current API orchestration still needs stronger integration coverage for cross-user access, expiry/cancellation races, request-body behavior under the production ASGI/WSGI server, provider errors and full upload completion. The mobile client is wired to the routes and uses Blob slices to bound client memory. Keep the legacy upload path available until real Firebase bucket tests and Android device tests pass.
+
+- Terminal session hygiene: after verified completion, cancellation, expiry or metadata rejection, the backend clears the encrypted provider session URI and resets its persisted offset/timestamp. The provider URI is not retained beyond the active upload lifecycle.
+- Regression coverage verifies completion removes the encrypted bearer credential from the session state and response.
