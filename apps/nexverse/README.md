@@ -724,3 +724,13 @@ Important limitations: API chunk proxying currently buffers one bounded chunk in
 - The browser path retains Blob slicing. The legacy Firebase SDK compatibility fallback still materializes a full Blob because `uploadBytesResumable` requires a Blob-like payload; this allocation is now limited to the explicit fallback path when the backend resumable endpoint is unavailable.
 - File handles are closed in a `finally` block, and each native chunk read verifies the exact requested byte count. The Expo FileSystem dependency is pinned to the SDK 54-compatible `~19.0.24`.
 - This reduces peak memory for the normal authenticated resumable path but is not yet a content fingerprint or automatic source-file recovery implementation. Android/iOS device validation and mobile typecheck are required before release.
+
+
+## Engineering Update — SHA-256 verified upload recovery
+
+- New upload sessions calculate a full-file SHA-256 using incremental 1 MiB reads backed by Expo FileSystem FileHandle on Android/iOS and Blob slices on web. Fingerprinting does not materialize the full file in memory.
+- The bounded AsyncStorage recovery record now stores the digest and MIME type alongside session ID, work ID, expected byte size and expiry. Legacy records without a digest remain readable but cannot resume; they can still be reconciled if the object had already completed.
+- Upload Center lists pending sessions. The creator can reselect the source file; the client verifies byte size, MIME type and SHA-256 before calling the authenticated resumable API to reconcile the provider-confirmed offset and continue the same session.
+- The source is hashed again after transfer and before completion, preventing a file that changes during upload from being finalized.
+- Resume is restricted to the backend resumable transport. It does not fall back to a new Firebase SDK upload for an existing session.
+- This is client-side source identity verification. The digest is not yet persisted/verified by the backend against the completed Cloud Storage object; backend checksum binding, automated mobile tests, and Android/iOS device validation remain release gates.
