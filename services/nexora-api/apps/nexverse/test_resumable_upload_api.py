@@ -15,7 +15,7 @@ from infrastructure.firebase.providers.resumable_storage import ProviderUploadSt
 class NexverseResumableUploadApiTests(SimpleTestCase):
     def setUp(self):
         self.factory = APIRequestFactory()
-        self.user = SimpleNamespace(pk=uuid4())
+        self.user = SimpleNamespace(pk=uuid4(), is_authenticated=True)
         self.session_id = uuid4()
         self.session = Mock()
         self.session.pk = self.session_id
