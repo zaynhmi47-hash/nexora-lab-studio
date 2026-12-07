@@ -145,3 +145,8 @@ The current API orchestration still needs stronger integration coverage for cros
 
 - Terminal session hygiene: after verified completion, cancellation, expiry or metadata rejection, the backend clears the encrypted provider session URI and resets its persisted offset/timestamp. The provider URI is not retained beyond the active upload lifecycle.
 - Regression coverage verifies completion removes the encrypted bearer credential from the session state and response.
+
+
+## Request-body and chunk-boundary hardening
+
+The authenticated chunk view reads the bounded raw Django request body rather than asking DRF to parse `application/octet-stream` as JSON or form data. It validates declared Content-Length against the actual bytes, rejects chunks larger than the session's configured chunk size, and enforces 256 KiB alignment for non-final chunks before contacting Cloud Storage. The regression suite includes an explicit misaligned-chunk rejection case and a successful mocked binary-chunk transfer.
