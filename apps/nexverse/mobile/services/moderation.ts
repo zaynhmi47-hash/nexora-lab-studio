@@ -113,12 +113,13 @@ export async function nexverseApiRequest<T>(path: string, init: RequestInit = {}
     Accept: 'application/json',
     Authorization: 'Bearer ' + token,
   };
-  if (init.body && !(init.headers && 'Content-Type' in init.headers)) {
+  const providedHeaders = new Headers(init.headers);
+  if (init.body && !providedHeaders.has('Content-Type')) {
     requestHeaders['Content-Type'] = 'application/json';
   }
-  if (init.headers && !(init.headers instanceof Headers)) {
-    Object.assign(requestHeaders, init.headers);
-  }
+  providedHeaders.forEach((value, key) => {
+    requestHeaders[key] = value;
+  });
   try {
     response = await fetch(apiBaseUrl() + path, {
       ...init,
