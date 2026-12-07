@@ -187,6 +187,25 @@ async function transferViaResumableApi(
   return true;
 }
 
+async function createCreatorUploadSession(
+  workId: string,
+  assetType: UploadAssetType,
+  asset: LocalUploadAsset,
+): Promise<UploadSession> {
+  return nexverseApiRequest<UploadSession>(
+    '/nexverse/creator/works/' + encodeURIComponent(workId) + '/uploads/',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        assetType,
+        filename: asset.name,
+        contentType: asset.mimeType,
+        sizeBytes: asset.size,
+      }),
+    },
+  );
+}
+
 export async function uploadCreatorAsset(
   workId: string,
   assetType: UploadAssetType,
@@ -195,8 +214,6 @@ export async function uploadCreatorAsset(
   onCancelReady?: (cancel: () => void) => void,
   onRetry?: (attempt: number, maxAttempts: number) => void,
 ): Promise<Omit<UploadSession, 'storagePath'>> {
-  // Read the local file once. Every transfer retry gets a fresh server session
-  // and object path, so a partially written Firebase object is never reused.
   const fileResponse = await fetch(asset.uri);
   if (!fileResponse.ok) throw new Error('Berkas lokal tidak dapat dibaca.');
   const blob = await fileResponse.blob();
@@ -205,39 +222,26 @@ export async function uploadCreatorAsset(
   }
 
   const maxAttempts = 3;
+  let session = await createCreatorUploadSession(workId, assetType, asset);
+  const rememberSession = () => rememberPendingUpload({
+    sessionId: session.id,
+    workId,
+    filename: session.filename,
+    assetType,
+    expectedSizeBytes: asset.size,
+    expiresAt: session.expiresAt,
+    createdAt: new Date().toISOString(),
+  });
+  const closeSession = async () => nexverseApiRequest<UploadSession>(
+    '/nexverse/creator/uploads/' + encodeURIComponent(session.id) + '/cancel/',
+    { method: 'POST', body: '{}' },
+  );
+  await rememberSession();
+
   let lastTransferError: unknown;
+  let transferMode: 'resumable' | 'firebase' | null = null;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    const session = await nexverseApiRequest<UploadSession>(
-      '/nexverse/creator/works/' + encodeURIComponent(workId) + '/uploads/',
-      {
-        method: 'POST',
-        body: JSON.stringify({
-          assetType,
-          filename: asset.name,
-          contentType: asset.mimeType,
-          sizeBytes: asset.size,
-        }),
-      },
-    );
-
-    await rememberPendingUpload({
-      sessionId: session.id,
-      workId,
-      filename: session.filename,
-      assetType,
-      expectedSizeBytes: asset.size,
-      expiresAt: session.expiresAt,
-      createdAt: new Date().toISOString(),
-    });
-
-    const closeUnfinishedSession = async () => {
-      await nexverseApiRequest<UploadSession>(
-        '/nexverse/creator/uploads/' + encodeURIComponent(session.id) + '/cancel/',
-        { method: 'POST', body: '{}' },
-      );
-    };
-
     let cancelled = false;
     try {
       const usedResumableApi = await transferViaResumableApi(
@@ -249,6 +253,7 @@ export async function uploadCreatorAsset(
           cancel();
         }),
       );
+      transferMode = usedResumableApi ? 'resumable' : 'firebase';
 
       if (!usedResumableApi) {
         const storage = getStorage(getApp());
@@ -276,15 +281,38 @@ export async function uploadCreatorAsset(
       }
     } catch (cause) {
       lastTransferError = cause;
-      try {
-        await closeUnfinishedSession();
-        await forgetPendingUpload(session.id);
-      } catch { /* server expiry is the fallback; recovery metadata is retained */ }
       if (cancelled || (cause instanceof Error && cause.message === 'Upload dibatalkan.')) {
+        try {
+          await closeSession();
+          await forgetPendingUpload(session.id);
+        } catch { /* application expiry remains the server-side fallback */ }
         throw new Error('Upload dibatalkan. Sesi yang belum selesai telah ditutup.');
       }
-      if (attempt === maxAttempts) break;
 
+      if (attempt === maxAttempts) {
+        // Keep an incomplete resumable session so its provider offset remains
+        // recoverable; direct Firebase fallback sessions are not byte-resumable.
+        if (transferMode === 'firebase') {
+          try {
+            await closeSession();
+            await forgetPendingUpload(session.id);
+          } catch { /* expiry remains the cleanup fallback */ }
+        }
+        break;
+      }
+
+      if (transferMode === 'firebase') {
+        // A Firebase SDK task may have left a partial object. Never reuse its
+        // object path for another attempt; allocate a fresh session instead.
+        try {
+          await closeSession();
+          await forgetPendingUpload(session.id);
+        } catch { /* expired session will be rejected by the API */ }
+        session = await createCreatorUploadSession(workId, assetType, asset);
+        await rememberSession();
+      }
+      // For the resumable API, retry the SAME backend session. Its next status
+      // request reconciles Cloud Storage's committed offset before another PUT.
       onRetry?.(attempt + 1, maxAttempts);
       await new Promise<void>(resolve => setTimeout(resolve, 1000 * attempt));
       continue;
@@ -292,8 +320,8 @@ export async function uploadCreatorAsset(
       onCancelReady?.(() => undefined);
     }
 
-    // Do not repeat the binary transfer when completion fails: the object may
-    // already exist and the idempotent completion endpoint can be retried safely.
+    // Completion is deliberately outside the transfer retry handler: if it
+    // fails, the object may already be committed and must not be re-uploaded.
     const completed = await nexverseApiRequest<Omit<UploadSession, 'storagePath'>>(
       '/nexverse/creator/uploads/' + encodeURIComponent(session.id) + '/complete/',
       { method: 'POST', body: '{}' },
