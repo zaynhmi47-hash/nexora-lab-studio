@@ -596,3 +596,13 @@ PDF page bookmarks are unique per account/document/page. Re-saving a page is ide
 
 - The mobile reading service now models the backend `staleProgress` response explicitly. The work detail screen does not present an outdated page as a resume position and instead tells the reader that the previous position is no longer valid after the source page-count metadata changed.
 - The embedded PDF viewer remains a separate integration milestone. The current Nexverse mobile package does not declare `react-native-webview`; do not add it without installing the SDK-compatible native dependency and regenerating `pnpm-lock.yaml` in the Codespace. External-link rendering remains in place until that native dependency and build are verified.
+
+## Engineering Update — Creator upload retry and recovery
+
+- The mobile Upload Center now retries transient Firebase transfer failures up to two times after the initial attempt.
+- Each retry creates a fresh backend upload session and a fresh Storage object path. A failed partial transfer is not reused; its unfinished session is closed best-effort and otherwise expires through the existing server lifecycle.
+- The local file is read once before transfer attempts. Progress resets for each attempt, and the Upload Center displays the retry count while recovery is in progress.
+- User cancellation is not retried. The active unfinished session is closed best-effort.
+- The completion request is deliberately outside the transfer retry loop. If completion fails after Firebase has stored the object, the client does not upload the binary again; the existing idempotent completion endpoint can be called again.
+- This is bounded automatic retry, not durable resume across app restarts. Firebase task state is still in memory; persistent resumable upload checkpoints, background transfer, and explicit recovery of an existing session remain future work.
+- CI and device-level transfer tests must verify transient network failure, repeated failure, cancellation during retry, and completion API failure before production rollout.
