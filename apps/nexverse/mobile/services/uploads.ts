@@ -2,6 +2,7 @@ import { getApp } from 'firebase/app';
 import { getStorage, ref, uploadBytesResumable } from 'firebase/storage';
 import { File, FileMode } from 'expo-file-system';
 import { Platform } from 'react-native';
+import { calculateSha256 } from './uploadFingerprint';
 import { ModerationApiError, nexverseApiRequest } from './moderation';
 import { forgetPendingUpload, rememberPendingUpload } from './uploadRecovery';
 
@@ -94,6 +95,7 @@ type UploadFileSource = {
   readChunk: (offset: number, length: number) => Promise<Blob>;
   toBlob: () => Promise<Blob>;
   close: () => void;
+  fingerprint: () => Promise<string>;
 };
 
 async function openUploadFileSource(asset: LocalUploadAsset): Promise<UploadFileSource> {
@@ -101,13 +103,17 @@ async function openUploadFileSource(asset: LocalUploadAsset): Promise<UploadFile
     const response = await fetch(asset.uri);
     if (!response.ok) throw new Error('Berkas lokal tidak dapat dibaca.');
     const blob = await response.blob();
-    if (source.size !== asset.size) {
+    if (blob.size !== asset.size) {
       throw new Error('Ukuran berkas berubah setelah dipilih. Silakan pilih ulang berkas.');
     }
+    const readBytes = async (offset: number, length: number) =>
+      new Uint8Array(await blob.slice(offset, offset + length).arrayBuffer());
     return {
-      size: source.size,
-      readChunk: async (offset, length) => blob.slice(offset, offset + length),
+      size: blob.size,
+      readBytes,
+      readChunk: async (offset, length) => new Blob([await readBytes(offset, length)], { type: asset.mimeType }),
       toBlob: async () => blob,
+      fingerprint: () => calculateSha256(blob.size, readBytes),
       close: () => undefined,
     };
   }
@@ -118,17 +124,20 @@ async function openUploadFileSource(asset: LocalUploadAsset): Promise<UploadFile
     handle.close();
     throw new Error('Ukuran berkas berubah setelah dipilih. Silakan pilih ulang berkas.');
   }
+  const readBytes = async (offset: number, length: number) => {
+    handle.offset = offset;
+    const bytes = await handle.readBytes(length);
+    if (bytes.byteLength !== length) {
+      throw new Error('Berkas lokal berubah atau tidak dapat dibaca sampai akhir.');
+    }
+    return bytes;
+  };
 
   return {
     size: asset.size,
-    readChunk: async (offset, length) => {
-      handle.offset = offset;
-      const bytes = await handle.readBytes(length);
-      if (bytes.byteLength !== length) {
-        throw new Error('Berkas lokal berubah atau tidak dapat dibaca sampai akhir.');
-      }
-      return new Blob([bytes], { type: asset.mimeType });
-    },
+    readBytes,
+    readChunk: async (offset, length) => new Blob([await readBytes(offset, length)], { type: asset.mimeType }),
+    fingerprint: () => calculateSha256(asset.size, readBytes),
     toBlob: async () => {
       const parts: BlobPart[] = [];
       handle.offset = 0;
