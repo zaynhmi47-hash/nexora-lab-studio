@@ -674,4 +674,4 @@ Important limitations: API chunk proxying currently buffers one bounded chunk in
 - Chunk transfer validates Content-Length, Content-Range, total size, chunk bounds and current provider offset. It persists only the offset returned by Cloud Storage.
 - Provider session URI and ciphertext remain server-side and are excluded from API responses.
 - API tests now include mocked session creation, status reconciliation, malformed range rejection and provider-acknowledged chunk transfer.
-- The mobile client has not yet been connected to these endpoints. Production server request-body limits, expiry/cancellation race tests, cross-user API tests, Firebase bucket integration and Android restart tests remain outstanding.
+- The mobile client is connected to these endpoints and sends Blob slices so it does not buffer the entire source file in memory. Production server request-body limits, expiry/cancellation race tests, cross-user API tests, Firebase bucket integration and Android restart tests remain outstanding.
