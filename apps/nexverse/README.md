@@ -709,3 +709,10 @@ Important limitations: API chunk proxying currently buffers one bounded chunk in
 - Repeated completion remains idempotent for already-uploaded sessions, while cancelled/expired sessions are rejected before any provider metadata lookup.
 - Added regression coverage for lock acquisition and for refusing completion of a cancelled session without contacting Firebase Storage.
 - The trade-off is that the database row lock remains held during the provider metadata request. Measure provider latency and database lock contention under realistic load before production rollout; a future design may use a short-lived verification lease/state transition if this becomes a bottleneck.
+
+
+## Engineering Update — upload ownership and expiry regression coverage
+
+- Added completion and cancellation regression cases proving a session that is not returned by the owner-scoped query is reported as not found; tests assert both the authenticated owner and work-author ownership filters are applied.
+- Added an expired-completion regression case verifying the API transitions the session to the terminal expired state, clears encrypted provider credentials and acknowledged offsets, and does not contact Firebase Storage.
+- These are backend API regression tests using the Django test harness and mocked storage/query boundaries. They do not replace an integration test against a real database with concurrent transactions or a configured Firebase bucket.
