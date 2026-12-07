@@ -56,6 +56,7 @@ class NexverseResumableSessionEncryptionTests(SimpleTestCase):
             "http://storage.googleapis.com/upload?upload_id=secret",
             "https://attacker.example.test/upload?upload_id=secret",
             "https://user:password@storage.googleapis.com/upload?upload_id=secret",
+            "https://storage.googleapis.com:bad/upload?upload_id=secret",
         ):
             with self.subTest(uri=uri):
                 with self.assertRaises(ResumableSessionEncryptionError):
