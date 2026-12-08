@@ -22,6 +22,7 @@ class NexverseResumableUploadApiTests(TestCase):
         self.session.status = NexverseUploadSession.Status.CREATED
         self.session.expires_at = timezone.now() + timedelta(minutes=10)
         self.session.expected_size_bytes = 1024 * 1024
+        self.session.expected_sha256 = ""
         self.session.content_type = "application/pdf"
         self.session.storage_path = "nexverse/firebase-user/uploads/example.pdf"
         self.session.resumable_session_uri_encrypted = ""
