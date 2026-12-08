@@ -111,6 +111,7 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
+  # Office web is a legacy client; the supported Nexora Office client is Expo mobile.
   workspace-typecheck:
     name: Workspace app typecheck
     runs-on: ubuntu-latest
@@ -131,9 +132,6 @@ jobs:
             script: typecheck
           - app: Dignity web
             package: '@nexora/dignity-web'
-            script: typecheck
-          - app: Nexora Office web
-            package: '@nexora/nexora-office-web'
             script: typecheck
           - app: Nexora Office mobile
             package: '@nexora/nexora-office-mobile'
@@ -163,7 +161,3 @@ jobs:
       - name: Run Day-Date date/time unit tests
         if: matrix.app == 'Dating mobile'
         run: node --test apps/dating-social-professional/mobile/src/date-time.test.mjs
-
-      - name: Run Nexora Office unit tests
-        if: matrix.app == 'Nexora Office web'
-        run: pnpm --filter "${{ matrix.package }}" test
