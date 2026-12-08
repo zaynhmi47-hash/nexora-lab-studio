@@ -9,6 +9,7 @@ from rest_framework.test import APIRequestFactory, force_authenticate
 
 from apps.nexverse import upload_api
 from apps.nexverse.assets import NexverseUploadSession
+from infrastructure.common.types import ObjectReference
 from infrastructure.firebase.providers.resumable_storage import ProviderUploadState
 
 
