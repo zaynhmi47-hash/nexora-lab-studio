@@ -1,0 +1,24 @@
+{
+  "expo": {
+    "name": "Nexora Office",
+    "slug": "nexora-office",
+    "scheme": "nexora-office",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "plugins": [
+      "expo-router"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.nexora.office"
+    },
+    "android": {
+      "package": "com.nexora.office"
+    }
+  }
+}
