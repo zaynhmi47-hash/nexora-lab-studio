@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import re
 from datetime import timedelta
 from pathlib import PurePath
@@ -61,6 +62,21 @@ def _safe_filename(value: str) -> str:
     name = PurePath(value.replace("\\", "/")).name.strip()
     name = re.sub(r"[^A-Za-z0-9._-]+", "-", name)[:180].strip(".-")
     return name or "upload"
+
+
+def _sha256_storage_object(storage, reference: ObjectReference) -> str:
+    """Hash the completed Cloud Storage object using bounded-memory reads."""
+    digest = hashlib.sha256()
+    blob = storage.bucket.blob(
+        f"{reference.namespace.rstrip('/')}/{reference.key.lstrip('/')}"
+    )
+    with blob.open("rb", chunk_size=1024 * 1024) as stream:
+        while True:
+            chunk = stream.read(1024 * 1024)
+            if not chunk:
+                break
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def _clear_resumable_state(session):
@@ -178,6 +194,9 @@ class NexverseUploadSessionListCreateView(APIView):
             size_bytes = int(request.data.get("sizeBytes", 0))
         except (TypeError, ValueError):
             size_bytes = 0
+        expected_sha256 = str(request.data.get("sha256", "")).strip().lower()
+        if expected_sha256 and not re.fullmatch(r"[a-f0-9]{64}", expected_sha256):
+            return Response({"detail": "SHA-256 must be a 64-character hexadecimal digest.", "code": "INVALID_SHA256"}, status=400)
 
         rules = ALLOWED_ASSETS.get(asset_type)
         extension = PurePath(filename).suffix.lower()
@@ -207,6 +226,7 @@ class NexverseUploadSessionListCreateView(APIView):
             original_filename=filename,
             content_type=content_type,
             expected_size_bytes=size_bytes,
+            expected_sha256=expected_sha256,
             storage_path=storage_path,
             expires_at=expires_at,
         )
@@ -258,8 +278,9 @@ class NexverseUploadCompleteView(APIView):
                 namespace="nexverse",
                 key=session.storage_path.removeprefix("nexverse/"),
             )
+            storage = FirebaseProviderRegistry().storage()
             try:
-                metadata = FirebaseProviderRegistry().storage().metadata(reference)
+                metadata = storage.metadata(reference)
             except Exception:
                 return Response({"detail": "File was not found in Firebase Storage yet.", "code": "UPLOAD_OBJECT_NOT_FOUND"}, status=409)
 
@@ -274,6 +295,23 @@ class NexverseUploadCompleteView(APIView):
                     "updated_at",
                 ))
                 return Response({"detail": "Uploaded object metadata does not match the upload session.", "code": "UPLOAD_METADATA_MISMATCH"}, status=400)
+
+            if session.expected_sha256:
+                try:
+                    actual_sha256 = _sha256_storage_object(storage, reference)
+                except Exception:
+                    return Response({"detail": "Uploaded object checksum could not be verified.", "code": "UPLOAD_CHECKSUM_UNAVAILABLE"}, status=503)
+                if actual_sha256 != session.expected_sha256:
+                    session.status = NexverseUploadSession.Status.REJECTED
+                    _clear_resumable_state(session)
+                    session.save(update_fields=(
+                        "status",
+                        "resumable_session_uri_encrypted",
+                        "resumable_offset_bytes",
+                        "resumable_session_created_at",
+                        "updated_at",
+                    ))
+                    return Response({"detail": "Uploaded object SHA-256 does not match the declared source fingerprint.", "code": "UPLOAD_CHECKSUM_MISMATCH"}, status=400)
 
             session.status = NexverseUploadSession.Status.UPLOADED
             session.uploaded_size_bytes = metadata.size_bytes
