@@ -19,6 +19,10 @@ This audit covers the application frontend layout under `apps/` and establishes 
 | Nexora Studio | Not initialized | Not present in monorepo root | Placeholder | Initialize when product implementation starts |
 | Nexverse | Not initialized | Not present in monorepo root | Placeholder | Initialize when product implementation starts |
 
+## Nexora Office implementation note
+
+Nexora Office is the private owner/employee control center for the Nexora ecosystem. Its target client is `apps/nexora-office/mobile` (Expo Router + React Native). The previous `apps/nexora-office/web` codebase is legacy and must not be treated as the product target or copied into the mobile app. The backend contract is owned by `services/nexora-api/apps/control_plane` and protected by Firebase identity verification plus Control Plane RBAC.
+
 ## Standard mobile architecture
 
 Every Nexora mobile app that is activated will use Expo + React Native + Expo Router.
