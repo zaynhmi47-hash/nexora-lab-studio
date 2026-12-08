@@ -62,3 +62,35 @@ export function getOfficePrincipals() {
 export function updateOfficePrincipal(input: { user_id: string; role?: string; enabled?: boolean }) {
   return officeApi<OfficePrincipal>("principals/", { method: "PATCH", body: input });
 }
+
+
+export type OfficeSecurityEvent = {
+  event_type: string;
+  occurred_at: string;
+  user_id: string;
+  email: string;
+  device: { display_name: string; platform: string } | null;
+};
+
+export type OfficeSecurityDevice = {
+  id: string;
+  user_id: string;
+  email: string;
+  display_name: string;
+  platform: string;
+  first_seen_at: string;
+  last_seen_at: string;
+  trusted_at: string | null;
+  revoked_at: string | null;
+};
+
+export type OfficeSecurityOverview = {
+  checked_at: string;
+  summary: { login_events_returned: number; active_devices: number; revoked_devices: number };
+  events: OfficeSecurityEvent[];
+  devices: OfficeSecurityDevice[];
+};
+
+export function getOfficeSecurityOverview(limit = 30) {
+  return officeApi<OfficeSecurityOverview>(`security/?limit=${encodeURIComponent(String(limit))}`);
+}
