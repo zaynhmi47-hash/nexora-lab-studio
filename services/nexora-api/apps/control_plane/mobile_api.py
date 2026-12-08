@@ -126,7 +126,7 @@ class ControlCenterMobilePrincipalsView(APIView):
         actor = self._actor(request.user)
         if actor is None:
             return Response({"detail": "An enabled Nexora Office operator account is required."}, status=403)
-        if actor.role != "owner":
+        if actor.role != ControlPlaneRole.OWNER:
             return Response({"detail": "Owner permission is required to manage operators."}, status=403)
 
         principals = (
@@ -143,7 +143,7 @@ class ControlCenterMobilePrincipalsView(APIView):
         actor = self._actor(request.user)
         if actor is None:
             return Response({"detail": "An enabled Nexora Office operator account is required."}, status=403)
-        if actor.role != "owner":
+        if actor.role != ControlPlaneRole.OWNER:
             return Response({"detail": "Owner permission is required to manage operators."}, status=403)
 
         payload = request.data
