@@ -188,6 +188,19 @@ def test_mobile_principals_owner_can_change_role_and_enabled_status():
     assert target.control_plane_principal.role == ControlPlaneRole.PLATFORM_ADMIN
     assert target.control_plane_principal.enabled is True
 
+    from apps.control_plane.audit import ControlPlaneAuditEvent, ControlPlaneAuditEventType
+
+    assert ControlPlaneAuditEvent.objects.filter(
+        event_type=ControlPlaneAuditEventType.PRINCIPAL_ROLE_CHANGED,
+        actor=owner,
+        target=target,
+    ).exists()
+    assert ControlPlaneAuditEvent.objects.filter(
+        event_type=ControlPlaneAuditEventType.PRINCIPAL_ENABLED,
+        actor=owner,
+        target=target,
+    ).exists()
+
 
 @pytest.mark.django_db
 def test_mobile_principals_prevents_removing_last_active_owner():
