@@ -376,7 +376,7 @@ export async function uploadCreatorAsset(
             await closeSession();
             await forgetPendingUpload(session.id);
           } catch { /* expired session will be rejected by the API */ }
-          session = await createCreatorUploadSession(workId, assetType, asset);
+          session = await createCreatorUploadSession(workId, assetType, asset, fingerprint);
           await rememberSession();
         }
         onRetry?.(attempt + 1, maxAttempts);
