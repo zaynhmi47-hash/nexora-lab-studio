@@ -745,3 +745,7 @@ Important limitations: API chunk proxying currently buffers one bounded chunk in
 - The checksum verification adds one full object read at completion (up to the 50 MB upload limit); measure Firebase download cost and completion latency before production rollout.
 - Firebase SDK fallback retries now preserve the original SHA-256 digest when creating a replacement session, so the backend checksum contract remains intact across retries.
 - Added a focused backend regression test that exercises the bounded-memory object hashing helper and its 1 MiB stream configuration.
+- Completion verification now uses a short database lease: the session transitions from `created` to `verifying` under a row lock, then Firebase metadata and SHA-256 reads run outside the transaction. A second short transaction finalizes only if the lease token still matches.
+- Cancellation can invalidate an in-flight verification lease. A verifier that returns after cancellation cannot transition the session to uploaded/rejected. Concurrent completion requests receive an in-progress conflict rather than duplicating the provider read.
+- Verification leases expire after 10 minutes and can be reclaimed on a later completion attempt if a worker died. The old verifier is fenced by its replaced token.
+- Added backend regression coverage for active lease conflicts, abandoned lease recovery, cancellation during verification and bounded streaming reads. These tests use mocked provider/database boundaries; real PostgreSQL concurrency and Firebase integration are still release gates.
