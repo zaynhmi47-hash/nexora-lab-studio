@@ -2,6 +2,12 @@ from __future__ import annotations
 
 APPLICATION_REGISTRY = [
     {
+        "id": "nexora-office", "name": "Nexora Office", "kind": "internal",
+        "description": "Private Nexora owner and employee control center for application registry, operations, security and audit.",
+        "route_prefixes": ["/api/v1/control-center/"],
+        "status": "active",
+    },
+    {
         "id": "nexora-core", "name": "Nexora Core", "kind": "platform",
         "description": "Shared backend foundation and cross-application services.",
         "route_prefixes": ["/api/v1/identity/", "/api/v1/app-state/", "/api/v1/capabilities/"],
