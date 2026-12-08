@@ -749,3 +749,13 @@ Important limitations: API chunk proxying currently buffers one bounded chunk in
 - Cancellation can invalidate an in-flight verification lease. A verifier that returns after cancellation cannot transition the session to uploaded/rejected. Concurrent completion requests receive an in-progress conflict rather than duplicating the provider read.
 - Verification leases expire after 10 minutes and can be reclaimed on a later completion attempt if a worker died. The old verifier is fenced by its replaced token.
 - Added backend regression coverage for active lease conflicts, abandoned lease recovery, cancellation during verification and bounded streaming reads. These tests use mocked provider/database boundaries; real PostgreSQL concurrency and Firebase integration are still release gates.
+
+
+## Engineering Update — Creator chapter edit conflict protection
+
+- Chapter API payloads now include an `updatedAt` version token.
+- Creator chapter PATCH accepts `expectedUpdatedAt`; the backend locks the owned work and chapter in a transaction, then rejects stale editor versions with HTTP 409 and code `CHAPTER_VERSION_CONFLICT`.
+- The mobile Chapter Studio sends the version it loaded. On conflict it preserves the local draft and exposes an explicit, confirmed action to reload the server copy rather than silently overwriting either version.
+- Added API regression tests for stale-version rejection and current-version updates.
+- This is optimistic concurrency protection, not autosave or revision history. Those remain separate work.
+- Verification for this change must be recorded from CI; no local Django or Expo command was executed through the GitHub connector.
