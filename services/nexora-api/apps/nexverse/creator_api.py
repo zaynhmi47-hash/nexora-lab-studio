@@ -54,6 +54,7 @@ def _chapter_payload(chapter):
         "freePreview": chapter.is_free_preview,
         "status": chapter.status,
         "publishedAt": chapter.published_at.isoformat() if chapter.published_at else None,
+        "updatedAt": chapter.updated_at.isoformat(),
     }
 
 
@@ -245,33 +246,49 @@ class NexverseCreatorChapterDetailView(APIView):
     permission_classes = [IsAuthenticated]
 
     def patch(self, request, work_id, chapter_id):
-        work = _owned_work(request.user, work_id)
-        if work is None:
-            return Response({"detail": "Work not found."}, status=404)
-        if work.review_status == NexverseWork.ReviewStatus.SUBMITTED:
-            return Response({"detail": "A submitted work cannot be edited until review is complete."}, status=409)
-        if _is_published_or_approved(work):
-            return Response({"detail": "Published works are locked. A revision workflow is required before editing."}, status=409)
-        chapter = work.chapters.filter(pk=chapter_id).first()
-        if chapter is None:
-            return Response({"detail": "Chapter not found."}, status=404)
-        fields = {"title": (255, False), "summary": (500, True), "content": (500000, False)}
-        for key, (limit, allow_empty) in fields.items():
-            if key in request.data:
-                value = str(request.data[key])
-                if len(value) > limit or (not allow_empty and not value.strip()):
-                    return Response({"detail": f"Invalid {key}."}, status=400)
-                setattr(chapter, key, value)
-        if "freePreview" in request.data:
-            if not isinstance(request.data["freePreview"], bool):
-                return Response({"detail": "freePreview must be a boolean."}, status=400)
-            chapter.is_free_preview = request.data["freePreview"]
-        chapter.save()
-        if work.review_status == NexverseWork.ReviewStatus.REJECTED:
-            work.review_status = NexverseWork.ReviewStatus.DRAFT
-            work.review_note = ""
-            work.reviewed_at = None
-            work.save(update_fields=("review_status", "review_note", "reviewed_at", "updated_at"))
+        expected_updated_at = request.data.get("expectedUpdatedAt")
+        if expected_updated_at is not None and not isinstance(expected_updated_at, str):
+            return Response({"detail": "expectedUpdatedAt must be an ISO timestamp."}, status=400)
+
+        with transaction.atomic():
+            work = NexverseWork.objects.select_for_update().filter(
+                author__user=request.user, pk=work_id
+            ).first()
+            if work is None:
+                return Response({"detail": "Work not found."}, status=404)
+            if work.review_status == NexverseWork.ReviewStatus.SUBMITTED:
+                return Response({"detail": "A submitted work cannot be edited until review is complete."}, status=409)
+            if _is_published_or_approved(work):
+                return Response({"detail": "Published works are locked. A revision workflow is required before editing."}, status=409)
+            chapter = work.chapters.select_for_update().filter(pk=chapter_id).first()
+            if chapter is None:
+                return Response({"detail": "Chapter not found."}, status=404)
+
+            current_version = chapter.updated_at.isoformat()
+            if expected_updated_at is not None and expected_updated_at != current_version:
+                return Response({
+                    "detail": "This chapter changed after it was loaded. Reload the server version before saving again.",
+                    "code": "CHAPTER_VERSION_CONFLICT",
+                    "currentUpdatedAt": current_version,
+                }, status=409)
+
+            fields = {"title": (255, False), "summary": (500, True), "content": (500000, False)}
+            for key, (limit, allow_empty) in fields.items():
+                if key in request.data:
+                    value = str(request.data[key])
+                    if len(value) > limit or (not allow_empty and not value.strip()):
+                        return Response({"detail": f"Invalid {key}."}, status=400)
+                    setattr(chapter, key, value)
+            if "freePreview" in request.data:
+                if not isinstance(request.data["freePreview"], bool):
+                    return Response({"detail": "freePreview must be a boolean."}, status=400)
+                chapter.is_free_preview = request.data["freePreview"]
+            chapter.save()
+            if work.review_status == NexverseWork.ReviewStatus.REJECTED:
+                work.review_status = NexverseWork.ReviewStatus.DRAFT
+                work.review_note = ""
+                work.reviewed_at = None
+                work.save(update_fields=("review_status", "review_note", "reviewed_at", "updated_at"))
         return Response(_chapter_payload(chapter))
 
 
