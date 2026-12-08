@@ -1,0 +1,40 @@
+# Nexora Office — Mobile and Backend Foundation
+
+## Product decision
+
+Nexora Office is the private internal control and operations application for Nexora owners and explicitly authorized employees. The former document-product definition in this directory is superseded by this decision. Document editing, spreadsheets, presentations and PDF tools must not be presented as Office's internal administration scope.
+
+## Runtime architecture
+
+- Client: Expo Router, React Native, TypeScript.
+- API: Django REST Framework under `services/nexora-api`.
+- Authentication: Firebase Authentication ID token.
+- Canonical identity: internal Nexora UUID resolved by the existing Firebase identity authentication adapter.
+- Authorization: enabled `ControlPlanePrincipal` and server-side `ControlPlanePermission`.
+- Persistence: Django/PostgreSQL. Firebase remains an external provider for authentication and selected infrastructure integrations.
+
+## First API contract
+
+`GET /api/v1/control-center/overview/`
+
+Requires Firebase Bearer authentication and `dashboard.read` on an enabled Control Plane principal.
+
+Returns:
+- operator email and Control Plane role;
+- overall status;
+- database, Firebase configuration and API diagnostics;
+- registered application inventory and route counts;
+- checked timestamp.
+
+The endpoint must not return secrets, ID tokens, raw provider configuration or request bodies.
+
+## Delivery sequence
+
+1. Mobile shell, Firebase sign-in and authenticated API client.
+2. Read-only overview and application registry.
+3. Principal management and role/permission views.
+4. Security events and audit explorer.
+5. Operations monitoring, alerts and controlled actions.
+6. Integration status and ecosystem-wide audit.
+
+Each privileged action requires backend permission enforcement, audit recording and negative authorization tests.
