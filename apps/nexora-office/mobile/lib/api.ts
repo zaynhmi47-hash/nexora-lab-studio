@@ -64,6 +64,7 @@ export function updateOfficePrincipal(input: { user_id: string; role?: string; e
 }
 
 
+// Control Center security DTOs deliberately exclude provider claims and raw device identifiers.
 export type OfficeSecurityEvent = {
   event_type: string;
   occurred_at: string;
