@@ -776,17 +776,23 @@ class NexverseUploadCancelView(APIView):
                 return Response({"detail": "Upload session not found."}, status=404)
 
             if session.status == NexverseUploadSession.Status.EXPIRED:
-                if session.resumable_session_uri_encrypted:
+                if session.resumable_session_uri_encrypted or session.completion_verification_token:
                     _clear_resumable_state(session)
+                    _clear_completion_verification(session)
                     session.save(update_fields=(
                         "resumable_session_uri_encrypted",
                         "resumable_offset_bytes",
                         "resumable_session_created_at",
+                        "completion_verification_token",
+                        "completion_verification_started_at",
                         "updated_at",
                     ))
                 return Response(_session_payload(session))
 
-            if session.status != NexverseUploadSession.Status.CREATED:
+            if session.status not in {
+                NexverseUploadSession.Status.CREATED,
+                NexverseUploadSession.Status.VERIFYING,
+            }:
                 return Response(
                     {"detail": "Only an unfinished upload can be cancelled.", "code": "UPLOAD_NOT_CANCELLABLE"},
                     status=409,
@@ -794,11 +800,14 @@ class NexverseUploadCancelView(APIView):
 
             session.status = NexverseUploadSession.Status.EXPIRED
             _clear_resumable_state(session)
+            _clear_completion_verification(session)
             session.save(update_fields=(
                 "status",
                 "resumable_session_uri_encrypted",
                 "resumable_offset_bytes",
                 "resumable_session_created_at",
+                "completion_verification_token",
+                "completion_verification_started_at",
                 "updated_at",
             ))
             return Response(_session_payload(session))
