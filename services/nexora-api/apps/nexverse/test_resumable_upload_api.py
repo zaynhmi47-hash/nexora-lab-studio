@@ -158,7 +158,58 @@ class NexverseResumableUploadApiTests(TestCase):
         self.assertEqual(self.session.resumable_session_uri_encrypted, "")
         self.assertEqual(self.session.resumable_offset_bytes, 0)
         self.assertNotIn("encrypted-bearer-token", str(response.data))
-        self.manager.select_for_update.assert_called_once()
+        self.manager.select_for_update.assert_called()
+        self.assertGreaterEqual(self.manager.select_for_update.call_count, 2)
+
+    @patch("apps.nexverse.upload_api.FirebaseProviderRegistry")
+    def test_complete_rejects_a_live_verification_lease_without_provider_lookup(self, registry_class):
+        self.session.status = NexverseUploadSession.Status.VERIFYING
+        self.session.completion_verification_token = uuid4()
+        self.session.completion_verification_started_at = timezone.now()
+
+        request = self.request("post", f"/creator/uploads/{self.session_id}/complete/")
+        response = upload_api.NexverseUploadCompleteView.as_view()(
+            request, session_id=self.session_id
+        )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.data["code"], "UPLOAD_VERIFICATION_IN_PROGRESS")
+        registry_class.assert_not_called()
+
+    def test_cancel_invalidates_an_in_flight_verification_lease(self):
+        self.session.status = NexverseUploadSession.Status.VERIFYING
+        self.session.completion_verification_token = uuid4()
+        self.session.completion_verification_started_at = timezone.now()
+
+        request = self.request("post", f"/creator/uploads/{self.session_id}/cancel/")
+        response = upload_api.NexverseUploadCancelView.as_view()(
+            request, session_id=self.session_id
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.session.status, NexverseUploadSession.Status.EXPIRED)
+        self.assertIsNone(self.session.completion_verification_token)
+        self.assertIsNone(self.session.completion_verification_started_at)
+
+    @patch("apps.nexverse.upload_api.FirebaseProviderRegistry")
+    def test_complete_recovers_an_abandoned_verification_lease(self, registry_class):
+        self.session.status = NexverseUploadSession.Status.VERIFYING
+        self.session.completion_verification_token = uuid4()
+        self.session.completion_verification_started_at = timezone.now() - timedelta(minutes=11)
+        registry_class.return_value.storage.return_value.metadata.return_value = Mock(
+            size_bytes=self.session.expected_size_bytes,
+            content_type=self.session.content_type,
+            checksum="verified-checksum",
+        )
+
+        request = self.request("post", f"/creator/uploads/{self.session_id}/complete/")
+        response = upload_api.NexverseUploadCompleteView.as_view()(
+            request, session_id=self.session_id
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.session.status, NexverseUploadSession.Status.UPLOADED)
+        self.assertIsNone(self.session.completion_verification_token)
 
     @patch("apps.nexverse.upload_api.FirebaseProviderRegistry")
     def test_complete_rejects_cancelled_session_without_provider_lookup(self, registry_class):
