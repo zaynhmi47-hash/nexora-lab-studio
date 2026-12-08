@@ -743,3 +743,5 @@ Important limitations: API chunk proxying currently buffers one bounded chunk in
 - A mismatch moves the session to `REJECTED`, clears encrypted resumable credentials and prevents asset processing. A checksum read/provider failure returns a retryable service error without marking the upload complete.
 - Legacy sessions without a declared digest retain the previous metadata-only completion behavior.
 - The checksum verification adds one full object read at completion (up to the 50 MB upload limit); measure Firebase download cost and completion latency before production rollout.
+- Firebase SDK fallback retries now preserve the original SHA-256 digest when creating a replacement session, so the backend checksum contract remains intact across retries.
+- Added a focused backend regression test that exercises the bounded-memory object hashing helper and its 1 MiB stream configuration.
