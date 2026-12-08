@@ -17,6 +17,7 @@ from .diagnostics import (
 from .models import ControlPlanePermission, ControlPlanePrincipal, ControlPlaneRole
 from .registry import application_snapshot
 from .services import ControlPlaneRoleManagementError, manage_control_plane_principal
+from apps.identity.models import IdentityDevice, IdentityLoginEvent
 
 
 @method_decorator(never_cache, name="dispatch")
@@ -176,3 +177,72 @@ class ControlCenterMobilePrincipalsView(APIView):
         except Exception:
             return Response({"detail": "Operator management request could not be completed."}, status=500)
         return Response(self._serialize(target))
+
+
+
+@method_decorator(never_cache, name="dispatch")
+class ControlCenterMobileSecurityView(APIView):
+    """Read-only security overview for Control Center roles with security.read."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        principal = (
+            ControlPlanePrincipal.objects.select_related("user")
+            .filter(user_id=request.user.pk, enabled=True, deleted_at__isnull=True)
+            .first()
+        )
+        if principal is None or not principal.has_permission(ControlPlanePermission.SECURITY_READ):
+            return Response({"detail": "Security Center permission is required."}, status=403)
+
+        try:
+            limit = min(100, max(1, int(request.query_params.get("limit", "30"))))
+        except (TypeError, ValueError):
+            return Response({"detail": "limit must be an integer."}, status=400)
+
+        events = (
+            IdentityLoginEvent.objects.filter(deleted_at__isnull=True)
+            .select_related("user", "device")
+            .order_by("-occurred_at")[:limit]
+        )
+        devices = (
+            IdentityDevice.objects.filter(deleted_at__isnull=True)
+            .select_related("user")
+            .order_by("-last_seen_at")[:100]
+        )
+        active_devices = IdentityDevice.objects.filter(
+            deleted_at__isnull=True, revoked_at__isnull=True
+        ).count()
+        revoked_devices = IdentityDevice.objects.filter(
+            deleted_at__isnull=True, revoked_at__isnull=False
+        ).count()
+
+        return Response({
+            "checked_at": timezone.now().isoformat(),
+            "summary": {
+                "login_events_returned": len(events),
+                "active_devices": active_devices,
+                "revoked_devices": revoked_devices,
+            },
+            "events": [{
+                "event_type": event.event_type,
+                "occurred_at": event.occurred_at.isoformat(),
+                "user_id": str(event.user_id),
+                "email": event.user.email,
+                "device": {
+                    "display_name": event.device.display_name,
+                    "platform": event.device.platform,
+                } if event.device else None,
+            } for event in events],
+            "devices": [{
+                "id": str(device.id),
+                "user_id": str(device.user_id),
+                "email": device.user.email,
+                "display_name": device.display_name,
+                "platform": device.platform,
+                "first_seen_at": device.first_seen_at.isoformat(),
+                "last_seen_at": device.last_seen_at.isoformat(),
+                "trusted_at": device.trusted_at.isoformat() if device.trusted_at else None,
+                "revoked_at": device.revoked_at.isoformat() if device.revoked_at else None,
+            } for device in devices],
+        })
