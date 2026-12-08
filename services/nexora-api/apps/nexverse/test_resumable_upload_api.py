@@ -62,6 +62,28 @@ class NexverseResumableUploadApiTests(TestCase):
         self.assertIsNone(self.session.resumable_session_created_at)
 
 
+    @patch("apps.nexverse.upload_api.hashlib.sha256")
+    def test_sha256_storage_object_streams_in_bounded_chunks(self, sha256_factory):
+        import io
+
+        payload = b"nexverse-checksum-payload"
+        stream = io.BytesIO(payload)
+        blob = Mock()
+        blob.open.return_value.__enter__.return_value = stream
+        storage = Mock()
+        storage.bucket.blob.return_value = blob
+        digest = Mock()
+        digest.hexdigest.return_value = "f" * 64
+        sha256_factory.return_value = digest
+        reference = ObjectReference(namespace="nexverse", key="uploads/book.pdf")
+
+        result = upload_api._sha256_storage_object(storage, reference)
+
+        self.assertEqual(result, "f" * 64)
+        storage.bucket.blob.assert_called_once_with("nexverse/uploads/book.pdf")
+        blob.open.assert_called_once_with("rb", chunk_size=1024 * 1024)
+        digest.update.assert_called_once_with(payload)
+
     def test_sha256_validation_rejects_malformed_digest(self):
         self.assertFalse(upload_api._is_valid_sha256("not-a-sha256"))
         self.assertFalse(upload_api._is_valid_sha256("a" * 63))
