@@ -46,7 +46,7 @@ export default function ChapterStudioScreen() {
     [chapters, selectedId],
   );
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (preferredChapterId?: string) => {
     if (!id) return;
     setLoading(true);
     setError('');
@@ -55,8 +55,9 @@ export default function ChapterStudioScreen() {
       const nextChapters = result.chapters ?? [];
       setWork(result);
       setChapters(nextChapters);
-      const nextSelected = nextChapters.some(chapter => chapter.id === chapterId)
-        ? chapterId ?? null
+      const preferredId = preferredChapterId ?? chapterId;
+      const nextSelected = nextChapters.some(chapter => chapter.id === preferredId)
+        ? preferredId ?? null
         : nextChapters[0]?.id ?? null;
       setSelectedId(nextSelected);
       const active = nextChapters.find(chapter => chapter.id === nextSelected);
@@ -122,7 +123,7 @@ export default function ChapterStudioScreen() {
       'Perubahan lokal yang belum tersimpan pada bab ini akan diganti dengan versi terbaru dari server.',
       [
         { text: 'Batal', style: 'cancel' },
-        { text: 'Muat versi server', style: 'destructive', onPress: () => { setVersionConflict(false); void load(); } },
+        { text: 'Muat versi server', style: 'destructive', onPress: () => { setVersionConflict(false); void load(selectedId ?? undefined); } },
       ],
     );
   };
