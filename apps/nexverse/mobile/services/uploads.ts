@@ -258,6 +258,7 @@ async function createCreatorUploadSession(
   workId: string,
   assetType: UploadAssetType,
   asset: LocalUploadAsset,
+  sha256: string,
 ): Promise<UploadSession> {
   return nexverseApiRequest<UploadSession>(
     '/nexverse/creator/works/' + encodeURIComponent(workId) + '/uploads/',
@@ -268,6 +269,7 @@ async function createCreatorUploadSession(
         filename: asset.name,
         contentType: asset.mimeType,
         sizeBytes: asset.size,
+        sha256,
       }),
     },
   );
@@ -287,7 +289,7 @@ export async function uploadCreatorAsset(
 
     const fingerprint = await source.fingerprint();
     const maxAttempts = 3;
-    let session = await createCreatorUploadSession(workId, assetType, asset);
+    let session = await createCreatorUploadSession(workId, assetType, asset, fingerprint);
     const rememberSession = () => rememberPendingUpload({
       sessionId: session.id,
       workId,
