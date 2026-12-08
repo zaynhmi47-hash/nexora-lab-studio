@@ -94,6 +94,7 @@ def test_mobile_overview_returns_minimal_operational_data(monkeypatch):
 
     response = client.get("/api/v1/control-center/overview/")
     assert response.status_code == 200
+    assert "no-store" in response["Cache-Control"]
     payload = response.json()
     assert payload["status"] == "healthy"
     assert payload["operator"]["email"] == "office-owner@example.com"
