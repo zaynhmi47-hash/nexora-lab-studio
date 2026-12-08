@@ -211,3 +211,47 @@ class NexverseCreatorApiTests(APITestCase):
         ):
             response = self.client.put(url, payload, format="json")
             self.assertEqual(response.status_code, 400)
+
+
+    def test_chapter_update_rejects_stale_editor_version(self):
+        author = NexverseAuthor.objects.create(
+            user=self.writer, slug="versioned-author", pen_name="Versioned Author"
+        )
+        work = NexverseWork.objects.create(
+            author=author, slug="versioned-work", title="Versioned Work"
+        )
+        chapter = NexverseChapter.objects.create(
+            work=work, chapter_number=1, slug="versioned-chapter",
+            title="Original", content="Original body",
+        )
+        stale_version = "2000-01-01T00:00:00+00:00"
+        response = self.client.patch(
+            f"/api/v1/nexverse/creator/works/{work.id}/chapters/{chapter.id}/",
+            {"title": "Overwritten", "expectedUpdatedAt": stale_version},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.data["code"], "CHAPTER_VERSION_CONFLICT")
+        self.assertIn("currentUpdatedAt", response.data)
+        chapter.refresh_from_db()
+        self.assertEqual(chapter.title, "Original")
+
+    def test_chapter_update_accepts_current_editor_version(self):
+        author = NexverseAuthor.objects.create(
+            user=self.writer, slug="current-author", pen_name="Current Author"
+        )
+        work = NexverseWork.objects.create(
+            author=author, slug="current-work", title="Current Work"
+        )
+        chapter = NexverseChapter.objects.create(
+            work=work, chapter_number=1, slug="current-chapter",
+            title="Original", content="Original body",
+        )
+        response = self.client.patch(
+            f"/api/v1/nexverse/creator/works/{work.id}/chapters/{chapter.id}/",
+            {"title": "Updated", "expectedUpdatedAt": chapter.updated_at.isoformat()},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["title"], "Updated")
+        self.assertIn("updatedAt", response.data)
