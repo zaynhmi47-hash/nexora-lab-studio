@@ -46,6 +46,7 @@ class NexverseUploadSession(AuditableBaseModel):
     expires_at = models.DateTimeField(db_index=True)
     uploaded_size_bytes = models.PositiveBigIntegerField(null=True, blank=True)
     checksum_md5 = models.CharField(max_length=64, blank=True)
+    expected_sha256 = models.CharField(max_length=64, blank=True)
     uploaded_at = models.DateTimeField(null=True, blank=True)
     malware_scan_status = models.CharField(max_length=24, choices=MalwareScanStatus.choices, default=MalwareScanStatus.PENDING, db_index=True)
     malware_scanned_at = models.DateTimeField(null=True, blank=True)
