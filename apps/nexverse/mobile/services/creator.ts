@@ -1,5 +1,5 @@
 import { nexverseApiRequest } from './moderation';
-export type CreatorChapter={id:string;number:number;title:string;summary:string;content:string;freePreview:boolean;status:'draft'|'published'};
+export type CreatorChapter={id:string;number:number;title:string;summary:string;content:string;freePreview:boolean;status:'draft'|'published';updatedAt?:string};
 export type CreatorWork={id:string;title:string;synopsis:string;genre:string;language:string;reviewStatus:'draft'|'submitted'|'approved'|'rejected';publicationStatus:string;reviewNote:string;chapters?:CreatorChapter[]};
 export type CreatorProfile={isCreator:boolean;penName?:string;bio?:string};
 export const getCreatorProfile=()=>nexverseApiRequest<CreatorProfile>('/nexverse/creator/profile/');
@@ -39,7 +39,7 @@ export const deactivateCreatorChapterPrice = (workId: string, chapterId: string)
 export const updateCreatorChapter = (
   workId: string,
   chapterId: string,
-  input: Partial<Pick<CreatorChapter, 'title' | 'summary' | 'content' | 'freePreview'>>,
+  input: Partial<Pick<CreatorChapter, 'title' | 'summary' | 'content' | 'freePreview'>> & { expectedUpdatedAt?: string },
 ) => nexverseApiRequest<CreatorChapter>(
   '/nexverse/creator/works/' + encodeURIComponent(workId) + '/chapters/' + encodeURIComponent(chapterId) + '/',
   { method: 'PATCH', body: JSON.stringify(input) },
