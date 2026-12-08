@@ -1,11 +1,8 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getApp, getApps, initializeApp } from "firebase/app";
-import {
-  getAuth,
-  getReactNativePersistence,
-  initializeAuth,
-  type Auth,
-} from "firebase/auth";
+import * as FirebaseAuth from "firebase/auth";
+import { getAuth, initializeAuth, type Auth, type Persistence } from "firebase/auth";
+import { Platform } from "react-native";
 
 const config = {
   apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY ?? "",
@@ -22,13 +19,24 @@ let firebaseAuth: Auth | null = null;
 
 if (firebaseConfigured) {
   const app = getApps().length ? getApp() : initializeApp(config);
-  try {
-    firebaseAuth = initializeAuth(app, {
-      persistence: getReactNativePersistence(AsyncStorage),
-    });
-  } catch {
-    // Fast Refresh may have initialized the Firebase Auth singleton already.
+  if (Platform.OS === "web") {
     firebaseAuth = getAuth(app);
+  } else {
+    // Firebase 12.19 exposes this from its React Native runtime entry,
+    // but its published TypeScript declarations omit the named export.
+    const getReactNativePersistence = (
+      FirebaseAuth as unknown as {
+        getReactNativePersistence: (storage: typeof AsyncStorage) => Persistence;
+      }
+    ).getReactNativePersistence;
+    try {
+      firebaseAuth = initializeAuth(app, {
+        persistence: getReactNativePersistence(AsyncStorage),
+      });
+    } catch {
+      // Fast Refresh may have initialized the Firebase Auth singleton already.
+      firebaseAuth = getAuth(app);
+    }
   }
 }
 
