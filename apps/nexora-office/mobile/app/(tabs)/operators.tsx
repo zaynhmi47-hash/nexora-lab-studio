@@ -146,4 +146,5 @@ const styles = StyleSheet.create({
   errorText: { color: theme.colors.danger, lineHeight: 19 },
   retry: { color: theme.colors.primary, fontWeight: "700", marginTop: 7 },
   footnote: { color: theme.colors.muted, fontSize: 11, lineHeight: 17, marginTop: 7 },
+  muted: { color: theme.colors.muted, fontSize: 12 },
 });
