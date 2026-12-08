@@ -14,8 +14,9 @@ from .diagnostics import (
     overall_operations_status,
     route_inventory,
 )
-from .models import ControlPlanePermission, ControlPlanePrincipal
+from .models import ControlPlanePermission, ControlPlanePrincipal, ControlPlaneRole
 from .registry import application_snapshot
+from .services import ControlPlaneRoleManagementError, manage_control_plane_principal
 
 
 @method_decorator(never_cache, name="dispatch")
@@ -91,3 +92,87 @@ class ControlCenterMobileOverviewView(APIView):
                 for app in applications
             ],
         })
+
+
+
+@method_decorator(never_cache, name="dispatch")
+class ControlCenterMobilePrincipalsView(APIView):
+    """Owner-only operator inventory and role/status management for Office mobile."""
+
+    permission_classes = [IsAuthenticated]
+
+    @staticmethod
+    def _actor(user):
+        return (
+            ControlPlanePrincipal.objects.select_related("user")
+            .filter(user_id=user.pk, enabled=True, deleted_at__isnull=True)
+            .first()
+        )
+
+    @staticmethod
+    def _serialize(principal):
+        return {
+            "user_id": str(principal.user_id),
+            "email": principal.user.email,
+            "role": principal.role,
+            "enabled": principal.enabled,
+            "last_authenticated_at": (
+                principal.last_authenticated_at.isoformat()
+                if principal.last_authenticated_at else None
+            ),
+        }
+
+    def get(self, request):
+        actor = self._actor(request.user)
+        if actor is None:
+            return Response({"detail": "An enabled Nexora Office operator account is required."}, status=403)
+        if actor.role != "owner":
+            return Response({"detail": "Owner permission is required to manage operators."}, status=403)
+
+        principals = (
+            ControlPlanePrincipal.objects.select_related("user")
+            .filter(deleted_at__isnull=True)
+            .order_by("user__email")
+        )
+        return Response({
+            "principals": [self._serialize(item) for item in principals],
+            "roles": [{"value": value, "label": label} for value, label in ControlPlaneRole.choices],
+        })
+
+    def patch(self, request):
+        actor = self._actor(request.user)
+        if actor is None:
+            return Response({"detail": "An enabled Nexora Office operator account is required."}, status=403)
+        if actor.role != "owner":
+            return Response({"detail": "Owner permission is required to manage operators."}, status=403)
+
+        payload = request.data
+        if not isinstance(payload, dict):
+            return Response({"detail": "Request body must be a JSON object."}, status=400)
+        allowed = {"user_id", "role", "enabled"}
+        if set(payload) - allowed:
+            return Response({"detail": "Unsupported operator fields were supplied."}, status=400)
+        target_user_id = payload.get("user_id")
+        if not isinstance(target_user_id, str) or not target_user_id.strip():
+            return Response({"detail": "user_id is required."}, status=400)
+        if "role" not in payload and "enabled" not in payload:
+            return Response({"detail": "At least one of role or enabled is required."}, status=400)
+        role = payload.get("role")
+        enabled = payload.get("enabled")
+        if role is not None and not isinstance(role, str):
+            return Response({"detail": "role must be a string."}, status=400)
+        if enabled is not None and not isinstance(enabled, bool):
+            return Response({"detail": "enabled must be a boolean."}, status=400)
+
+        try:
+            target = manage_control_plane_principal(
+                actor=actor,
+                target_user_id=target_user_id.strip(),
+                role=role,
+                enabled=enabled,
+            )
+        except ControlPlaneRoleManagementError as exc:
+            return Response({"detail": str(exc)}, status=400)
+        except Exception:
+            return Response({"detail": "Operator management request could not be completed."}, status=500)
+        return Response(self._serialize(target))
