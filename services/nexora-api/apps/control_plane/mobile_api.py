@@ -182,7 +182,11 @@ class ControlCenterMobilePrincipalsView(APIView):
 
 @method_decorator(never_cache, name="dispatch")
 class ControlCenterMobileSecurityView(APIView):
-    """Read-only security overview for Control Center roles with security.read."""
+    """Read-only security overview for Control Center roles with security.read.
+
+    This view intentionally consumes the canonical Identity device and login-event
+    records and never returns raw provider claims or device fingerprint material.
+    """
 
     permission_classes = [IsAuthenticated]
 
