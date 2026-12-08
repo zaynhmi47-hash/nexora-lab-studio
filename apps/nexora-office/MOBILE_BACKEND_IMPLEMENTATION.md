@@ -40,3 +40,12 @@ The endpoint must not return secrets, ID tokens, raw provider configuration or r
 6. Integration status and ecosystem-wide audit.
 
 Each privileged action requires backend permission enforcement, audit recording and negative authorization tests.
+
+
+## Security Center mobile contract
+
+`GET /api/v1/control-center/security/?limit=30` returns a permission-gated, read-only overview for enabled Control Plane principals with `security.read`. It reuses the existing IdentityLoginEvent and IdentityDevice records; it does not create a second login-history or device store.
+
+The response is capped at 100 login events and 100 devices. It exposes event type/time, associated Nexora user email, and minimal device presentation fields. Raw provider claims, auth_time, device fingerprint hashes, IP addresses and inferred geographic locations are excluded. The response is marked no-store.
+
+Firebase session revocation is intentionally not exposed as a per-device action: the current provider adapter revokes refresh tokens account-wide. A future administrative action must clearly confirm that scope, require `security.manage`, record an audit event, and preserve a safe reauthentication path.
