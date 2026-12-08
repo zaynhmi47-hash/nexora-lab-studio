@@ -44,7 +44,7 @@ export default function SecurityScreen() {
   return (
     <ScrollView contentContainerStyle={styles.page} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load(); }} />}>
       <Text style={styles.eyebrow}>NEXORA CONTROL PLANE</Text>
-      <Text style={styles.title}>Security Center</Text>
+      <Text accessibilityRole="header" style={styles.title}>Security Center</Text>
       <Text style={styles.subtitle}>Pantau autentikasi dan inventaris perangkat lintas akun. Data bersumber dari catatan Identity; lokasi dan alamat IP tidak disimpulkan.</Text>
       {error ? <View style={styles.errorBox}><Text style={styles.errorText}>{error}</Text></View> : null}
       {data ? <>
@@ -53,7 +53,7 @@ export default function SecurityScreen() {
           <View style={styles.metric}><Text style={styles.metricValue}>{data.summary.revoked_devices}</Text><Text style={styles.metricLabel}>Perangkat dicabut</Text></View>
           <View style={styles.metric}><Text style={styles.metricValue}>{data.summary.login_events_returned}</Text><Text style={styles.metricLabel}>Aktivitas terbaru</Text></View>
         </View>
-        <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Riwayat autentikasi</Text><Text style={styles.sectionMeta}>30 peristiwa terakhir</Text></View>
+        <View style={styles.sectionHeader}><Text accessibilityRole="header" style={styles.sectionTitle}>Riwayat autentikasi</Text><Text style={styles.sectionMeta}>30 peristiwa terakhir</Text></View>
         {data.events.length ? data.events.map((event, index) => (
           <View key={`${event.user_id}-${event.occurred_at}-${index}`} style={styles.card}>
             <View style={styles.eventTop}>
@@ -67,7 +67,7 @@ export default function SecurityScreen() {
             <Text style={styles.timestamp}>{formatDate(event.occurred_at)}</Text>
           </View>
         )) : <View style={styles.empty}><Text style={styles.emptyText}>Belum ada peristiwa autentikasi yang tercatat.</Text></View>}
-        <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Inventaris perangkat</Text><Text style={styles.sectionMeta}>Maksimal 100 perangkat</Text></View>
+        <View style={styles.sectionHeader}><Text accessibilityRole="header" style={styles.sectionTitle}>Inventaris perangkat</Text><Text style={styles.sectionMeta}>Maksimal 100 perangkat</Text></View>
         {data.devices.length ? data.devices.map((device) => (
           <View key={device.id} style={styles.deviceCard}>
             <View style={styles.deviceTop}>
