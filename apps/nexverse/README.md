@@ -734,3 +734,12 @@ Important limitations: API chunk proxying currently buffers one bounded chunk in
 - The source is hashed again after transfer and before completion, preventing a file that changes during upload from being finalized.
 - Resume is restricted to the backend resumable transport. It does not fall back to a new Firebase SDK upload for an existing session.
 - This is client-side source identity verification. The digest is not yet persisted/verified by the backend against the completed Cloud Storage object; backend checksum binding, automated mobile tests, and Android/iOS device validation remain release gates.
+
+
+## Backend checksum binding
+
+- New upload session creation accepts an optional lowercase SHA-256 source digest and persists it in `expected_sha256`. The mobile upload client sends its incremental fingerprint when creating the session.
+- Before finalizing a session, the backend validates object size and MIME type, then streams the completed Firebase Storage object in bounded 1 MiB reads and calculates SHA-256.
+- A mismatch moves the session to `REJECTED`, clears encrypted resumable credentials and prevents asset processing. A checksum read/provider failure returns a retryable service error without marking the upload complete.
+- Legacy sessions without a declared digest retain the previous metadata-only completion behavior.
+- The checksum verification adds one full object read at completion (up to the 50 MB upload limit); measure Firebase download cost and completion latency before production rollout.
