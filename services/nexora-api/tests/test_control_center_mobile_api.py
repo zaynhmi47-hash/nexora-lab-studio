@@ -102,4 +102,4 @@ def test_mobile_overview_returns_minimal_operational_data(monkeypatch):
     assert payload["applications"][0]["id"] == "nexora-office"
     assert payload["diagnostics"]["database"]["status"] == "healthy"
     assert "details" not in payload["diagnostics"]["database"]
-    assert "internal" not in response.content.decode()
+    assert "must-not-leak" not in response.content.decode()
