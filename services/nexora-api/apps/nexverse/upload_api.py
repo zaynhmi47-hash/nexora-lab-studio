@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import re
 from datetime import timedelta
 from pathlib import PurePath
@@ -33,6 +34,7 @@ from .models import NexverseAssetProcessingJob, NexverseWork
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 MAX_ACTIVE_UPLOADS = 5
 MAX_LIBRARY_ITEMS = 100
+COMPLETION_VERIFICATION_LEASE = timedelta(minutes=10)
 ALLOWED_ASSETS = {
     NexverseUploadSession.AssetType.MANUSCRIPT: {
         "application/pdf": {".pdf"},
@@ -61,6 +63,81 @@ def _safe_filename(value: str) -> str:
     name = PurePath(value.replace("\\", "/")).name.strip()
     name = re.sub(r"[^A-Za-z0-9._-]+", "-", name)[:180].strip(".-")
     return name or "upload"
+
+
+def _is_valid_sha256(value: str) -> bool:
+    return bool(re.fullmatch(r"[a-f0-9]{64}", value))
+
+
+def _sha256_storage_object(storage, reference: ObjectReference) -> str:
+    """Hash the completed Cloud Storage object using bounded-memory reads."""
+    digest = hashlib.sha256()
+    blob = storage.bucket.blob(
+        f"{reference.namespace.rstrip('/')}/{reference.key.lstrip('/')}"
+    )
+    with blob.open("rb", chunk_size=1024 * 1024) as stream:
+        while True:
+            chunk = stream.read(1024 * 1024)
+            if not chunk:
+                break
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _clear_completion_verification(session):
+    session.completion_verification_token = None
+    session.completion_verification_started_at = None
+
+
+def _restore_upload_verification(session_id, verification_token):
+    with transaction.atomic():
+        session = NexverseUploadSession.objects.select_for_update().filter(
+            pk=session_id,
+            status=NexverseUploadSession.Status.VERIFYING,
+            completion_verification_token=verification_token,
+        ).first()
+        if session is None:
+            return False
+        if session.expires_at <= timezone.now():
+            session.status = NexverseUploadSession.Status.EXPIRED
+            _clear_resumable_state(session)
+        else:
+            session.status = NexverseUploadSession.Status.CREATED
+        _clear_completion_verification(session)
+        session.save(update_fields=(
+            "status",
+            "resumable_session_uri_encrypted",
+            "resumable_offset_bytes",
+            "resumable_session_created_at",
+            "completion_verification_token",
+            "completion_verification_started_at",
+            "updated_at",
+        ))
+        return True
+
+
+def _finalize_upload_verification(session_id, verification_token, status_value):
+    with transaction.atomic():
+        session = NexverseUploadSession.objects.select_for_update().filter(
+            pk=session_id,
+            status=NexverseUploadSession.Status.VERIFYING,
+            completion_verification_token=verification_token,
+        ).first()
+        if session is None:
+            return False
+        session.status = status_value
+        _clear_resumable_state(session)
+        _clear_completion_verification(session)
+        session.save(update_fields=(
+            "status",
+            "resumable_session_uri_encrypted",
+            "resumable_offset_bytes",
+            "resumable_session_created_at",
+            "completion_verification_token",
+            "completion_verification_started_at",
+            "updated_at",
+        ))
+        return True
 
 
 def _clear_resumable_state(session):
@@ -178,6 +255,9 @@ class NexverseUploadSessionListCreateView(APIView):
             size_bytes = int(request.data.get("sizeBytes", 0))
         except (TypeError, ValueError):
             size_bytes = 0
+        expected_sha256 = str(request.data.get("sha256", "")).strip().lower()
+        if expected_sha256 and not _is_valid_sha256(expected_sha256):
+            return Response({"detail": "SHA-256 must be a 64-character hexadecimal digest.", "code": "INVALID_SHA256"}, status=400)
 
         rules = ALLOWED_ASSETS.get(asset_type)
         extension = PurePath(filename).suffix.lower()
@@ -207,6 +287,7 @@ class NexverseUploadSessionListCreateView(APIView):
             original_filename=filename,
             content_type=content_type,
             expected_size_bytes=size_bytes,
+            expected_sha256=expected_sha256,
             storage_path=storage_path,
             expires_at=expires_at,
         )
@@ -218,70 +299,165 @@ class NexverseUploadCompleteView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, session_id):
-        session = NexverseUploadSession.objects.filter(
-            pk=session_id, owner=request.user, work__author__user=request.user,
-            deleted_at__isnull=True,
-        ).select_related("work").first()
-        if session is None:
-            return Response({"detail": "Upload session not found."}, status=404)
-        if session.status == NexverseUploadSession.Status.UPLOADED:
-            if session.resumable_session_uri_encrypted:
+        # Claim verification under a short row lock, then release the lock before
+        # network I/O. The lease token makes the final transition conditional.
+        with transaction.atomic():
+            session = NexverseUploadSession.objects.select_for_update().filter(
+                pk=session_id,
+                owner=request.user,
+                work__author__user=request.user,
+                deleted_at__isnull=True,
+            ).first()
+            if session is None:
+                return Response({"detail": "Upload session not found."}, status=404)
+            if session.status == NexverseUploadSession.Status.UPLOADED:
+                if session.resumable_session_uri_encrypted:
+                    _clear_resumable_state(session)
+                    session.save(update_fields=(
+                        "resumable_session_uri_encrypted",
+                        "resumable_offset_bytes",
+                        "resumable_session_created_at",
+                        "updated_at",
+                    ))
+                return Response(_session_payload(session))
+            if session.status == NexverseUploadSession.Status.VERIFYING:
+                lease_started_at = session.completion_verification_started_at
+                lease_expired = (
+                    lease_started_at is None
+                    or lease_started_at <= timezone.now() - COMPLETION_VERIFICATION_LEASE
+                )
+                if not lease_expired:
+                    return Response(
+                        {"detail": "Upload completion is already being verified.", "code": "UPLOAD_VERIFICATION_IN_PROGRESS"},
+                        status=409,
+                    )
+                # Recover a lease left behind by a crashed worker. The old
+                # verifier cannot finalize after this token is replaced.
+                session.status = NexverseUploadSession.Status.CREATED
+                _clear_completion_verification(session)
+                session.save(update_fields=(
+                    "status",
+                    "completion_verification_token",
+                    "completion_verification_started_at",
+                    "updated_at",
+                ))
+            if session.status != NexverseUploadSession.Status.CREATED:
+                return Response({"detail": "Upload session is not active.", "code": "UPLOAD_SESSION_INACTIVE"}, status=409)
+            if session.expires_at <= timezone.now():
+                session.status = NexverseUploadSession.Status.EXPIRED
                 _clear_resumable_state(session)
                 session.save(update_fields=(
+                    "status",
                     "resumable_session_uri_encrypted",
                     "resumable_offset_bytes",
                     "resumable_session_created_at",
                     "updated_at",
                 ))
-            return Response(_session_payload(session))
-        if session.status != NexverseUploadSession.Status.CREATED:
-            return Response({"detail": "Upload session is not active.", "code": "UPLOAD_SESSION_INACTIVE"}, status=409)
-        if session.expires_at <= timezone.now():
-            session.status = NexverseUploadSession.Status.EXPIRED
-            _clear_resumable_state(session)
+                return Response({"detail": "Upload session expired. Start a new upload.", "code": "UPLOAD_SESSION_EXPIRED"}, status=410)
+
+            verification_token = uuid4()
+            session.status = NexverseUploadSession.Status.VERIFYING
+            session.completion_verification_token = verification_token
+            session.completion_verification_started_at = timezone.now()
             session.save(update_fields=(
                 "status",
-                "resumable_session_uri_encrypted",
-                "resumable_offset_bytes",
-                "resumable_session_created_at",
+                "completion_verification_token",
+                "completion_verification_started_at",
                 "updated_at",
             ))
-            return Response({"detail": "Upload session expired. Start a new upload.", "code": "UPLOAD_SESSION_EXPIRED"}, status=410)
+            reference = ObjectReference(
+                namespace="nexverse",
+                key=session.storage_path.removeprefix("nexverse/"),
+            )
+            expected_size_bytes = session.expected_size_bytes
+            expected_content_type = session.content_type
+            expected_sha256 = session.expected_sha256
 
-        reference = ObjectReference(namespace="nexverse", key=session.storage_path.removeprefix("nexverse/"))
+        # Firebase metadata and content reads can take seconds. They deliberately
+        # happen outside the database transaction and row lock.
         try:
-            metadata = FirebaseProviderRegistry().storage().metadata(reference)
+            storage = FirebaseProviderRegistry().storage()
+            metadata = storage.metadata(reference)
         except Exception:
+            if not _restore_upload_verification(session_id, verification_token):
+                return Response({"detail": "Upload state changed during verification.", "code": "UPLOAD_VERIFICATION_LEASE_LOST"}, status=409)
             return Response({"detail": "File was not found in Firebase Storage yet.", "code": "UPLOAD_OBJECT_NOT_FOUND"}, status=409)
 
-        if metadata.size_bytes != session.expected_size_bytes or metadata.content_type != session.content_type:
-            session.status = NexverseUploadSession.Status.REJECTED
-            _clear_resumable_state(session)
-            session.save(update_fields=(
+        if metadata.size_bytes != expected_size_bytes or metadata.content_type != expected_content_type:
+            if not _finalize_upload_verification(
+                session_id,
+                verification_token,
+                NexverseUploadSession.Status.REJECTED,
+            ):
+                return Response({"detail": "Upload state changed during verification.", "code": "UPLOAD_VERIFICATION_LEASE_LOST"}, status=409)
+            return Response({"detail": "Uploaded object metadata does not match the upload session.", "code": "UPLOAD_METADATA_MISMATCH"}, status=400)
+
+        if expected_sha256:
+            try:
+                actual_sha256 = _sha256_storage_object(storage, reference)
+            except Exception:
+                if not _restore_upload_verification(session_id, verification_token):
+                    return Response({"detail": "Upload state changed during verification.", "code": "UPLOAD_VERIFICATION_LEASE_LOST"}, status=409)
+                return Response({"detail": "Uploaded object checksum could not be verified.", "code": "UPLOAD_CHECKSUM_UNAVAILABLE"}, status=503)
+            if actual_sha256 != expected_sha256:
+                if not _finalize_upload_verification(
+                    session_id,
+                    verification_token,
+                    NexverseUploadSession.Status.REJECTED,
+                ):
+                    return Response({"detail": "Upload state changed during verification.", "code": "UPLOAD_VERIFICATION_LEASE_LOST"}, status=409)
+                return Response({"detail": "Uploaded object SHA-256 does not match the declared source fingerprint.", "code": "UPLOAD_CHECKSUM_MISMATCH"}, status=400)
+
+        with transaction.atomic():
+            current = NexverseUploadSession.objects.select_for_update().filter(
+                pk=session_id,
+                owner=request.user,
+                work__author__user=request.user,
+                deleted_at__isnull=True,
+            ).first()
+            if (
+                current is None
+                or current.status != NexverseUploadSession.Status.VERIFYING
+                or current.completion_verification_token != verification_token
+            ):
+                return Response(
+                    {"detail": "Upload state changed while completion was being verified.", "code": "UPLOAD_VERIFICATION_LEASE_LOST"},
+                    status=409,
+                )
+            if current.expires_at <= timezone.now():
+                current.status = NexverseUploadSession.Status.EXPIRED
+                _clear_resumable_state(current)
+                _clear_completion_verification(current)
+                current.save(update_fields=(
+                    "status",
+                    "resumable_session_uri_encrypted",
+                    "resumable_offset_bytes",
+                    "resumable_session_created_at",
+                    "completion_verification_token",
+                    "completion_verification_started_at",
+                    "updated_at",
+                ))
+                return Response({"detail": "Upload session expired during verification.", "code": "UPLOAD_SESSION_EXPIRED"}, status=410)
+
+            current.status = NexverseUploadSession.Status.UPLOADED
+            current.uploaded_size_bytes = metadata.size_bytes
+            current.checksum_md5 = metadata.checksum or ""
+            current.uploaded_at = timezone.now()
+            _clear_resumable_state(current)
+            _clear_completion_verification(current)
+            current.save(update_fields=(
                 "status",
+                "uploaded_size_bytes",
+                "checksum_md5",
+                "uploaded_at",
                 "resumable_session_uri_encrypted",
                 "resumable_offset_bytes",
                 "resumable_session_created_at",
+                "completion_verification_token",
+                "completion_verification_started_at",
                 "updated_at",
             ))
-            return Response({"detail": "Uploaded object metadata does not match the upload session.", "code": "UPLOAD_METADATA_MISMATCH"}, status=400)
-
-        session.status = NexverseUploadSession.Status.UPLOADED
-        session.uploaded_size_bytes = metadata.size_bytes
-        session.checksum_md5 = metadata.checksum or ""
-        session.uploaded_at = timezone.now()
-        _clear_resumable_state(session)
-        session.save(update_fields=(
-            "status",
-            "uploaded_size_bytes",
-            "checksum_md5",
-            "uploaded_at",
-            "resumable_session_uri_encrypted",
-            "resumable_offset_bytes",
-            "resumable_session_created_at",
-            "updated_at",
-        ))
-        return Response(_session_payload(session), status=200)
+            return Response(_session_payload(current), status=200)
 
 
 
@@ -608,46 +784,51 @@ class NexverseUploadCancelView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, session_id):
-        session = NexverseUploadSession.objects.filter(
-            pk=session_id,
-            owner=request.user,
-            work__author__user=request.user,
-            deleted_at__isnull=True,
-        ).first()
-        if session is None:
-            return Response({"detail": "Upload session not found."}, status=404)
-        if session.status == NexverseUploadSession.Status.EXPIRED:
-            if session.resumable_session_uri_encrypted:
-                _clear_resumable_state(session)
-                session.save(update_fields=(
-                    "resumable_session_uri_encrypted",
-                    "resumable_offset_bytes",
-                    "resumable_session_created_at",
-                    "updated_at",
-                ))
-            return Response(_session_payload(session))
-        if session.status != NexverseUploadSession.Status.CREATED:
-            return Response(
-                {"detail": "Only an unfinished upload can be cancelled.", "code": "UPLOAD_NOT_CANCELLABLE"},
-                status=409,
-            )
+        # Serialize cancellation with status/chunk operations. A conditional
+        # UPDATE alone can race a chunk request that already holds stale state.
+        with transaction.atomic():
+            session = NexverseUploadSession.objects.select_for_update().filter(
+                pk=session_id,
+                owner=request.user,
+                work__author__user=request.user,
+                deleted_at__isnull=True,
+            ).first()
+            if session is None:
+                return Response({"detail": "Upload session not found."}, status=404)
 
-        cancelled = NexverseUploadSession.objects.filter(
-            pk=session.pk,
-            owner=request.user,
-            status=NexverseUploadSession.Status.CREATED,
-            deleted_at__isnull=True,
-        ).update(
-            status=NexverseUploadSession.Status.EXPIRED,
-            resumable_session_uri_encrypted="",
-            resumable_offset_bytes=0,
-            resumable_session_created_at=None,
-            updated_at=timezone.now(),
-        )
-        session.refresh_from_db()
-        if cancelled != 1 and session.status != NexverseUploadSession.Status.EXPIRED:
-            return Response(
-                {"detail": "Upload state changed before cancellation completed.", "code": "UPLOAD_CANCEL_CONFLICT"},
-                status=409,
-            )
-        return Response(_session_payload(session))
+            if session.status == NexverseUploadSession.Status.EXPIRED:
+                if session.resumable_session_uri_encrypted or session.completion_verification_token:
+                    _clear_resumable_state(session)
+                    _clear_completion_verification(session)
+                    session.save(update_fields=(
+                        "resumable_session_uri_encrypted",
+                        "resumable_offset_bytes",
+                        "resumable_session_created_at",
+                        "completion_verification_token",
+                        "completion_verification_started_at",
+                        "updated_at",
+                    ))
+                return Response(_session_payload(session))
+
+            if session.status not in {
+                NexverseUploadSession.Status.CREATED,
+                NexverseUploadSession.Status.VERIFYING,
+            }:
+                return Response(
+                    {"detail": "Only an unfinished upload can be cancelled.", "code": "UPLOAD_NOT_CANCELLABLE"},
+                    status=409,
+                )
+
+            session.status = NexverseUploadSession.Status.EXPIRED
+            _clear_resumable_state(session)
+            _clear_completion_verification(session)
+            session.save(update_fields=(
+                "status",
+                "resumable_session_uri_encrypted",
+                "resumable_offset_bytes",
+                "resumable_session_created_at",
+                "completion_verification_token",
+                "completion_verification_started_at",
+                "updated_at",
+            ))
+            return Response(_session_payload(session))

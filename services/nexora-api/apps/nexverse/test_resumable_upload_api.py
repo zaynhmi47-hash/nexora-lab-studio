@@ -1,6 +1,6 @@
 from datetime import timedelta
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 from uuid import uuid4
 
 from django.test import TestCase, override_settings
@@ -9,6 +9,7 @@ from rest_framework.test import APIRequestFactory, force_authenticate
 
 from apps.nexverse import upload_api
 from apps.nexverse.assets import NexverseUploadSession
+from infrastructure.common.types import ObjectReference
 from infrastructure.firebase.providers.resumable_storage import ProviderUploadState
 
 
@@ -22,6 +23,7 @@ class NexverseResumableUploadApiTests(TestCase):
         self.session.status = NexverseUploadSession.Status.CREATED
         self.session.expires_at = timezone.now() + timedelta(minutes=10)
         self.session.expected_size_bytes = 1024 * 1024
+        self.session.expected_sha256 = ""
         self.session.content_type = "application/pdf"
         self.session.storage_path = "nexverse/firebase-user/uploads/example.pdf"
         self.session.resumable_session_uri_encrypted = ""
@@ -59,6 +61,81 @@ class NexverseResumableUploadApiTests(TestCase):
         self.assertEqual(self.session.resumable_offset_bytes, 0)
         self.assertIsNone(self.session.resumable_session_created_at)
 
+
+    @patch("apps.nexverse.upload_api.hashlib.sha256")
+    def test_sha256_storage_object_streams_in_bounded_chunks(self, sha256_factory):
+        import io
+
+        payload = b"nexverse-checksum-payload"
+        stream = io.BytesIO(payload)
+        blob = Mock()
+        blob.open.return_value = MagicMock()
+        blob.open.return_value.__enter__.return_value = stream
+        storage = Mock()
+        storage.bucket.blob.return_value = blob
+        digest = Mock()
+        digest.hexdigest.return_value = "f" * 64
+        sha256_factory.return_value = digest
+        reference = ObjectReference(namespace="nexverse", key="uploads/book.pdf")
+
+        result = upload_api._sha256_storage_object(storage, reference)
+
+        self.assertEqual(result, "f" * 64)
+        storage.bucket.blob.assert_called_once_with("nexverse/uploads/book.pdf")
+        blob.open.assert_called_once_with("rb", chunk_size=1024 * 1024)
+        digest.update.assert_called_once_with(payload)
+
+    def test_sha256_validation_rejects_malformed_digest(self):
+        self.assertFalse(upload_api._is_valid_sha256("not-a-sha256"))
+        self.assertFalse(upload_api._is_valid_sha256("a" * 63))
+        self.assertFalse(upload_api._is_valid_sha256("g" * 64))
+        self.assertTrue(upload_api._is_valid_sha256("a" * 64))
+
+    @patch("apps.nexverse.upload_api._sha256_storage_object")
+    @patch("apps.nexverse.upload_api.FirebaseProviderRegistry")
+    def test_complete_rejects_object_with_mismatched_sha256(self, registry_class, hash_object):
+        self.session.expected_sha256 = "a" * 64
+        storage = registry_class.return_value.storage.return_value
+        storage.metadata.return_value = Mock(
+            size_bytes=self.session.expected_size_bytes,
+            content_type=self.session.content_type,
+            checksum="md5",
+        )
+        hash_object.return_value = "b" * 64
+
+        request = self.request("post", f"/creator/uploads/{self.session_id}/complete/")
+        response = upload_api.NexverseUploadCompleteView.as_view()(
+            request, session_id=self.session_id
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data["code"], "UPLOAD_CHECKSUM_MISMATCH")
+        self.assertEqual(self.session.status, NexverseUploadSession.Status.REJECTED)
+        self.assertEqual(self.session.resumable_session_uri_encrypted, "")
+
+    @patch("apps.nexverse.upload_api._sha256_storage_object")
+    @patch("apps.nexverse.upload_api.FirebaseProviderRegistry")
+    def test_complete_accepts_matching_sha256(self, registry_class, hash_object):
+        self.session.expected_sha256 = "a" * 64
+        storage = registry_class.return_value.storage.return_value
+        storage.metadata.return_value = Mock(
+            size_bytes=self.session.expected_size_bytes,
+            content_type=self.session.content_type,
+            checksum="md5",
+        )
+        hash_object.return_value = "a" * 64
+
+        request = self.request("post", f"/creator/uploads/{self.session_id}/complete/")
+        response = upload_api.NexverseUploadCompleteView.as_view()(
+            request, session_id=self.session_id
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.session.status, NexverseUploadSession.Status.UPLOADED)
+        hash_object.assert_called_once_with(storage, ObjectReference(
+            namespace="nexverse", key=self.session.storage_path.removeprefix("nexverse/")
+        ))
+
     @patch("apps.nexverse.upload_api.FirebaseProviderRegistry")
     def test_complete_clears_provider_credentials_after_metadata_verification(self, registry_class):
         self.session.resumable_session_uri_encrypted = "encrypted-bearer-token"
@@ -81,6 +158,116 @@ class NexverseResumableUploadApiTests(TestCase):
         self.assertEqual(self.session.resumable_session_uri_encrypted, "")
         self.assertEqual(self.session.resumable_offset_bytes, 0)
         self.assertNotIn("encrypted-bearer-token", str(response.data))
+        self.manager.select_for_update.assert_called()
+        self.assertGreaterEqual(self.manager.select_for_update.call_count, 2)
+
+    @patch("apps.nexverse.upload_api.FirebaseProviderRegistry")
+    def test_complete_rejects_a_live_verification_lease_without_provider_lookup(self, registry_class):
+        self.session.status = NexverseUploadSession.Status.VERIFYING
+        self.session.completion_verification_token = uuid4()
+        self.session.completion_verification_started_at = timezone.now()
+
+        request = self.request("post", f"/creator/uploads/{self.session_id}/complete/")
+        response = upload_api.NexverseUploadCompleteView.as_view()(
+            request, session_id=self.session_id
+        )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.data["code"], "UPLOAD_VERIFICATION_IN_PROGRESS")
+        registry_class.assert_not_called()
+
+    def test_cancel_invalidates_an_in_flight_verification_lease(self):
+        self.session.status = NexverseUploadSession.Status.VERIFYING
+        self.session.completion_verification_token = uuid4()
+        self.session.completion_verification_started_at = timezone.now()
+
+        request = self.request("post", f"/creator/uploads/{self.session_id}/cancel/")
+        response = upload_api.NexverseUploadCancelView.as_view()(
+            request, session_id=self.session_id
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.session.status, NexverseUploadSession.Status.EXPIRED)
+        self.assertIsNone(self.session.completion_verification_token)
+        self.assertIsNone(self.session.completion_verification_started_at)
+
+    @patch("apps.nexverse.upload_api.FirebaseProviderRegistry")
+    def test_complete_recovers_an_abandoned_verification_lease(self, registry_class):
+        self.session.status = NexverseUploadSession.Status.VERIFYING
+        self.session.completion_verification_token = uuid4()
+        self.session.completion_verification_started_at = timezone.now() - timedelta(minutes=11)
+        registry_class.return_value.storage.return_value.metadata.return_value = Mock(
+            size_bytes=self.session.expected_size_bytes,
+            content_type=self.session.content_type,
+            checksum="verified-checksum",
+        )
+
+        request = self.request("post", f"/creator/uploads/{self.session_id}/complete/")
+        response = upload_api.NexverseUploadCompleteView.as_view()(
+            request, session_id=self.session_id
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.session.status, NexverseUploadSession.Status.UPLOADED)
+        self.assertIsNone(self.session.completion_verification_token)
+
+    @patch("apps.nexverse.upload_api.FirebaseProviderRegistry")
+    def test_complete_rejects_cancelled_session_without_provider_lookup(self, registry_class):
+        self.session.status = NexverseUploadSession.Status.EXPIRED
+        self.session.resumable_session_uri_encrypted = "stale-ciphertext"
+
+        request = self.request("post", f"/creator/uploads/{self.session_id}/complete/")
+        response = upload_api.NexverseUploadCompleteView.as_view()(
+            request, session_id=self.session_id
+        )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.data["code"], "UPLOAD_SESSION_INACTIVE")
+        self.manager.select_for_update.assert_called_once()
+        registry_class.assert_not_called()
+        self.session.save.assert_not_called()
+
+    @patch("apps.nexverse.upload_api.FirebaseProviderRegistry")
+    def test_complete_hides_session_owned_by_another_account(self, registry_class):
+        self.query.filter.return_value.first.return_value = None
+
+        request = self.request("post", f"/creator/uploads/{self.session_id}/complete/")
+        response = upload_api.NexverseUploadCompleteView.as_view()(
+            request, session_id=self.session_id
+        )
+
+        self.assertEqual(response.status_code, 404)
+        self.manager.select_for_update.assert_called_once()
+        self.query.filter.assert_called_once_with(
+            pk=self.session_id,
+            owner=self.user,
+            work__author__user=self.user,
+            deleted_at__isnull=True,
+        )
+        registry_class.assert_not_called()
+
+    @patch("apps.nexverse.upload_api.FirebaseProviderRegistry")
+    def test_complete_expires_session_and_clears_credentials_before_provider_lookup(
+        self, registry_class
+    ):
+        self.session.expires_at = timezone.now() - timedelta(seconds=1)
+        self.session.resumable_session_uri_encrypted = "expired-session-ciphertext"
+        self.session.resumable_offset_bytes = 256 * 1024
+        self.session.resumable_session_created_at = timezone.now()
+
+        request = self.request("post", f"/creator/uploads/{self.session_id}/complete/")
+        response = upload_api.NexverseUploadCompleteView.as_view()(
+            request, session_id=self.session_id
+        )
+
+        self.assertEqual(response.status_code, 410)
+        self.assertEqual(response.data["code"], "UPLOAD_SESSION_EXPIRED")
+        self.assertEqual(self.session.status, NexverseUploadSession.Status.EXPIRED)
+        self.assertEqual(self.session.resumable_session_uri_encrypted, "")
+        self.assertEqual(self.session.resumable_offset_bytes, 0)
+        self.assertIsNone(self.session.resumable_session_created_at)
+        self.session.save.assert_called_once()
+        registry_class.assert_not_called()
 
     @override_settings(
         NEXVERSE_RESUMABLE_ENCRYPTION_KEY="test-key-placeholder",
@@ -175,3 +362,59 @@ class NexverseResumableUploadApiTests(TestCase):
         self.assertEqual(response.data["acknowledgedOffsetBytes"], 256 * 1024)
         self.assertEqual(self.session.resumable_offset_bytes, 256 * 1024)
         transport.upload_chunk.assert_called_once()
+
+
+    def test_cancel_locks_session_and_clears_provider_credential_atomically(self):
+        self.session.resumable_session_uri_encrypted = "encrypted-bearer-token"
+        self.session.resumable_offset_bytes = 256 * 1024
+        self.session.resumable_session_created_at = timezone.now()
+
+        request = self.request("post", f"/creator/uploads/{self.session_id}/cancel/")
+        response = upload_api.NexverseUploadCancelView.as_view()(
+            request, session_id=self.session_id
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.session.status, NexverseUploadSession.Status.EXPIRED)
+        self.assertEqual(self.session.resumable_session_uri_encrypted, "")
+        self.assertEqual(self.session.resumable_offset_bytes, 0)
+        self.assertIsNone(self.session.resumable_session_created_at)
+        self.manager.select_for_update.assert_called_once()
+        self.session.save.assert_called_once()
+        self.assertNotIn("encrypted-bearer-token", str(response.data))
+
+    def test_cancel_hides_session_owned_by_another_account(self):
+        self.query.filter.return_value.first.return_value = None
+
+        request = self.request("post", f"/creator/uploads/{self.session_id}/cancel/")
+        response = upload_api.NexverseUploadCancelView.as_view()(
+            request, session_id=self.session_id
+        )
+
+        self.assertEqual(response.status_code, 404)
+        self.manager.select_for_update.assert_called_once()
+        self.query.filter.assert_called_once_with(
+            pk=self.session_id,
+            owner=self.user,
+            work__author__user=self.user,
+            deleted_at__isnull=True,
+        )
+
+    def test_cancel_is_idempotent_for_expired_session_and_clears_stale_ciphertext(self):
+        self.session.status = NexverseUploadSession.Status.EXPIRED
+        self.session.resumable_session_uri_encrypted = "stale-ciphertext"
+        self.session.resumable_offset_bytes = 512
+        self.session.resumable_session_created_at = timezone.now()
+
+        request = self.request("post", f"/creator/uploads/{self.session_id}/cancel/")
+        response = upload_api.NexverseUploadCancelView.as_view()(
+            request, session_id=self.session_id
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.session.resumable_session_uri_encrypted, "")
+        self.assertEqual(self.session.resumable_offset_bytes, 0)
+        self.assertIsNone(self.session.resumable_session_created_at)
+        self.manager.select_for_update.assert_called_once()
+        self.session.save.assert_called_once()
+        self.assertNotIn("stale-ciphertext", str(response.data))

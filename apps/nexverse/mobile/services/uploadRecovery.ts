@@ -9,6 +9,8 @@ export type PendingUploadRecoveryRecord = {
   filename: string;
   assetType: 'manuscript' | 'cover' | 'attachment';
   expectedSizeBytes: number;
+  mimeType?: string;
+  sha256?: string;
   expiresAt: string;
   createdAt: string;
 };
@@ -55,6 +57,14 @@ export async function rememberPendingUpload(record: PendingUploadRecoveryRecord)
   ]);
 }
 
+export async function getPendingUploadRecoveryRecords(workId: string): Promise<PendingUploadRecoveryRecord[]> {
+  return (await readRecords()).filter(item => item.workId === workId && Date.parse(item.expiresAt) > Date.now());
+}
+
+export async function getPendingUploadRecoveryRecord(sessionId: string): Promise<PendingUploadRecoveryRecord | null> {
+  return (await readRecords()).find(item => item.sessionId === sessionId) ?? null;
+}
+
 export async function forgetPendingUpload(sessionId: string) {
   const records = await readRecords();
   await writeRecords(records.filter(item => item.sessionId !== sessionId));
@@ -63,8 +73,8 @@ export async function forgetPendingUpload(sessionId: string) {
 /**
  * Reconcile sessions left behind when the app was closed during a transfer.
  * The backend completion endpoint verifies the actual Firebase object metadata.
- * This can finalize an object that finished uploading before the app closed;
- * it does not resume an incomplete Firebase transfer from a byte checkpoint.
+ * This can finalize an object that finished uploading before the app closed.
+ * Incomplete resumable sessions remain available for source-file reselection and verification.
  */
 export async function recoverPendingUploads(workId: string): Promise<UploadRecoverySummary> {
   const records = (await readRecords()).filter(item => item.workId === workId);

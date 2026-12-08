@@ -690,3 +690,62 @@ Important limitations: API chunk proxying currently buffers one bounded chunk in
 
 - Retry behavior refinement: transient failures on the backend resumable path now reuse the same Nexverse upload session. The next attempt queries Cloud Storage and continues from the provider-confirmed offset instead of allocating a new object path. The legacy Firebase SDK fallback still receives a fresh session after a failed transfer because a partial object may exist at the previous path.
 - If all resumable attempts fail, the pending session metadata is retained for later reconciliation/expiry rather than falsely marking the transfer complete. Automatic selection and fingerprint validation of a local file after process restart are still not implemented.
+
+
+## Engineering Update — upload cancellation race hardening
+
+- The cancel endpoint now acquires a row-level database lock inside a transaction, using the same locking strategy as resumable status and chunk operations.
+- Cancellation changes the session to its terminal expired state and clears the encrypted provider-session URI, acknowledged offset and provider-session timestamp while holding that lock.
+- Repeated cancellation of an already expired session remains idempotent and also clears any stale encrypted provider credential.
+- Added regression tests for cancellation locking, terminal-state cleanup and repeated cancellation.
+- This prevents a cancellation request from racing a chunk/status operation that has already loaded stale session state. It does not revoke the Cloud Storage bearer URI itself; all later application proxy requests remain denied by the terminal session state.
+- CI must pass on the PR head before this hardening is considered merged. Firebase bucket integration, Android device tests, proxy streaming/load optimization and automatic file-fingerprint resume after process restart remain release gates.
+
+
+## Engineering Update — upload completion race hardening
+
+- The completion endpoint now acquires the upload-session row lock inside a database transaction, matching cancellation, resumable status and chunk operations.
+- Provider object metadata is checked while the session lock is held. A concurrent cancellation therefore cannot expire the session while completion is verifying and transitioning it to uploaded.
+- Repeated completion remains idempotent for already-uploaded sessions, while cancelled/expired sessions are rejected before any provider metadata lookup.
+- Added regression coverage for lock acquisition and for refusing completion of a cancelled session without contacting Firebase Storage.
+- The trade-off is that the database row lock remains held during the provider metadata request. Measure provider latency and database lock contention under realistic load before production rollout; a future design may use a short-lived verification lease/state transition if this becomes a bottleneck.
+
+
+## Engineering Update — upload ownership and expiry regression coverage
+
+- Added completion and cancellation regression cases proving a session that is not returned by the owner-scoped query is reported as not found; tests assert both the authenticated owner and work-author ownership filters are applied.
+- Added an expired-completion regression case verifying the API transitions the session to the terminal expired state, clears encrypted provider credentials and acknowledged offsets, and does not contact Firebase Storage.
+- These are backend API regression tests using the Django test harness and mocked storage/query boundaries. They do not replace an integration test against a real database with concurrent transactions or a configured Firebase bucket.
+
+
+## Engineering Update — bounded-memory mobile upload reads
+
+- Nexverse mobile now opens native local files through the Expo SDK 54 FileSystem `FileHandle` API and reads only the requested upload chunk at its byte offset. The authenticated resumable transport no longer calls `fetch(uri).blob()` or keeps a full-file Blob in memory on Android/iOS.
+- The browser path retains Blob slicing. The legacy Firebase SDK compatibility fallback still materializes a full Blob because `uploadBytesResumable` requires a Blob-like payload; this allocation is now limited to the explicit fallback path when the backend resumable endpoint is unavailable.
+- File handles are closed in a `finally` block, and each native chunk read verifies the exact requested byte count. The Expo FileSystem dependency is pinned to the SDK 54-compatible `~19.0.24`.
+- This reduces peak memory for the normal authenticated resumable path but is not yet a content fingerprint or automatic source-file recovery implementation. Android/iOS device validation and mobile typecheck are required before release.
+
+
+## Engineering Update — SHA-256 verified upload recovery
+
+- New upload sessions calculate a full-file SHA-256 using incremental 1 MiB reads backed by Expo FileSystem FileHandle on Android/iOS and Blob slices on web. Fingerprinting does not materialize the full file in memory.
+- The bounded AsyncStorage recovery record now stores the digest and MIME type alongside session ID, work ID, expected byte size and expiry. Legacy records without a digest remain readable but cannot resume; they can still be reconciled if the object had already completed.
+- Upload Center lists pending sessions. The creator can reselect the source file; the client verifies byte size, MIME type and SHA-256 before calling the authenticated resumable API to reconcile the provider-confirmed offset and continue the same session.
+- The source is hashed again after transfer and before completion, preventing a file that changes during upload from being finalized.
+- Resume is restricted to the backend resumable transport. It does not fall back to a new Firebase SDK upload for an existing session.
+- This is client-side source identity verification. The digest is not yet persisted/verified by the backend against the completed Cloud Storage object; backend checksum binding, automated mobile tests, and Android/iOS device validation remain release gates.
+
+
+## Backend checksum binding
+
+- New upload session creation accepts an optional lowercase SHA-256 source digest and persists it in `expected_sha256`. The mobile upload client sends its incremental fingerprint when creating the session.
+- Before finalizing a session, the backend validates object size and MIME type, then streams the completed Firebase Storage object in bounded 1 MiB reads and calculates SHA-256.
+- A mismatch moves the session to `REJECTED`, clears encrypted resumable credentials and prevents asset processing. A checksum read/provider failure returns a retryable service error without marking the upload complete.
+- Legacy sessions without a declared digest retain the previous metadata-only completion behavior.
+- The checksum verification adds one full object read at completion (up to the 50 MB upload limit); measure Firebase download cost and completion latency before production rollout.
+- Firebase SDK fallback retries now preserve the original SHA-256 digest when creating a replacement session, so the backend checksum contract remains intact across retries.
+- Added a focused backend regression test that exercises the bounded-memory object hashing helper and its 1 MiB stream configuration.
+- Completion verification now uses a short database lease: the session transitions from `created` to `verifying` under a row lock, then Firebase metadata and SHA-256 reads run outside the transaction. A second short transaction finalizes only if the lease token still matches.
+- Cancellation can invalidate an in-flight verification lease. A verifier that returns after cancellation cannot transition the session to uploaded/rejected. Concurrent completion requests receive an in-progress conflict rather than duplicating the provider read.
+- Verification leases expire after 10 minutes and can be reclaimed on a later completion attempt if a worker died. The old verifier is fenced by its replaced token.
+- Added backend regression coverage for active lease conflicts, abandoned lease recovery, cancellation during verification and bounded streaming reads. These tests use mocked provider/database boundaries; real PostgreSQL concurrency and Firebase integration are still release gates.

@@ -1,7 +1,10 @@
 import { getApp } from 'firebase/app';
 import { getStorage, ref, uploadBytesResumable } from 'firebase/storage';
+import { File } from 'expo-file-system';
+import { Platform } from 'react-native';
+import { calculateSha256 } from './uploadFingerprint';
 import { ModerationApiError, nexverseApiRequest } from './moderation';
-import { forgetPendingUpload, rememberPendingUpload } from './uploadRecovery';
+import { forgetPendingUpload, getPendingUploadRecoveryRecord, rememberPendingUpload } from './uploadRecovery';
 
 export type UploadAssetType = 'manuscript' | 'cover' | 'attachment';
 export type LocalUploadAsset = {
@@ -87,9 +90,73 @@ type ResumableUploadStatus = {
   expiresAt: string;
 };
 
+type UploadFileSource = {
+  size: number;
+  readBytes: (offset: number, length: number) => Promise<Uint8Array>;
+  readChunk: (offset: number, length: number) => Promise<Blob>;
+  toBlob: () => Promise<Blob>;
+  close: () => void;
+  fingerprint: () => Promise<string>;
+};
+
+async function openUploadFileSource(asset: LocalUploadAsset): Promise<UploadFileSource> {
+  if (Platform.OS === 'web') {
+    const response = await fetch(asset.uri);
+    if (!response.ok) throw new Error('Berkas lokal tidak dapat dibaca.');
+    const blob = await response.blob();
+    if (blob.size !== asset.size) {
+      throw new Error('Ukuran berkas berubah setelah dipilih. Silakan pilih ulang berkas.');
+    }
+    const readBytes = async (offset: number, length: number) =>
+      new Uint8Array(await blob.slice(offset, offset + length).arrayBuffer());
+    return {
+      size: blob.size,
+      readBytes,
+      readChunk: async (offset, length) => new Blob([await readBytes(offset, length)], { type: asset.mimeType }),
+      toBlob: async () => blob,
+      fingerprint: () => calculateSha256(blob.size, readBytes),
+      close: () => undefined,
+    };
+  }
+
+  const file = new File(asset.uri);
+  const handle = file.open();
+  if (handle.size !== asset.size) {
+    handle.close();
+    throw new Error('Ukuran berkas berubah setelah dipilih. Silakan pilih ulang berkas.');
+  }
+  const readBytes = async (offset: number, length: number) => {
+    handle.offset = offset;
+    const bytes = await handle.readBytes(length);
+    if (bytes.byteLength !== length) {
+      throw new Error('Berkas lokal berubah atau tidak dapat dibaca sampai akhir.');
+    }
+    return bytes;
+  };
+
+  return {
+    size: asset.size,
+    readBytes,
+    readChunk: async (offset, length) => new Blob([await readBytes(offset, length)], { type: asset.mimeType }),
+    fingerprint: () => calculateSha256(asset.size, readBytes),
+    toBlob: async () => {
+      const parts: BlobPart[] = [];
+      handle.offset = 0;
+      while (handle.offset !== null && handle.offset < asset.size) {
+        const remaining = asset.size - handle.offset;
+        const bytes = await handle.readBytes(Math.min(5 * 1024 * 1024, remaining));
+        if (bytes.byteLength === 0) throw new Error('Berkas lokal terpotong saat dibaca.');
+        parts.push(bytes);
+      }
+      return new Blob(parts, { type: asset.mimeType });
+    },
+    close: () => handle.close(),
+  };
+}
+
 async function transferViaResumableApi(
   sessionId: string,
-  blob: Blob,
+  source: UploadFileSource,
   onProgress: (progress: number) => void,
   onCancelReady?: (cancel: () => void) => void,
 ): Promise<boolean> {
@@ -107,13 +174,13 @@ async function transferViaResumableApi(
     throw cause;
   }
 
-  if (start.expectedSizeBytes !== blob.size
+  if (start.expectedSizeBytes !== source.size
     || start.chunkSizeBytes < 256 * 1024
     || start.chunkSizeBytes % (256 * 1024) !== 0) {
     throw new Error('Konfigurasi sesi resumable tidak cocok dengan berkas yang dipilih.');
   }
 
-  if (start.acknowledgedOffsetBytes < 0 || start.acknowledgedOffsetBytes > blob.size) {
+  if (start.acknowledgedOffsetBytes < 0 || start.acknowledgedOffsetBytes > source.size) {
     throw new Error('Offset resumable dari server berada di luar ukuran berkas.');
   }
   const controller = new AbortController();
@@ -124,15 +191,15 @@ async function transferViaResumableApi(
     { signal: controller.signal },
   );
   offset = status.acknowledgedOffsetBytes;
-  if (offset < 0 || offset > blob.size) {
+  if (offset < 0 || offset > source.size) {
     throw new Error('Offset resumable dari server berada di luar ukuran berkas.');
   }
-  onProgress(Math.min(100, Math.round((offset / blob.size) * 100)));
+  onProgress(Math.min(100, Math.round((offset / source.size) * 100)));
 
   try {
-    while (offset < blob.size) {
-      const endExclusive = Math.min(offset + start.chunkSizeBytes, blob.size);
-      const chunk = blob.slice(offset, endExclusive);
+    while (offset < source.size) {
+      const endExclusive = Math.min(offset + start.chunkSizeBytes, source.size);
+      const chunk = await source.readChunk(offset, endExclusive - offset);
       let accepted = false;
       let lastError: unknown;
 
@@ -146,14 +213,14 @@ async function transferViaResumableApi(
               signal: controller.signal,
               headers: {
                 'Content-Type': 'application/octet-stream',
-                'Content-Range': 'bytes ' + offset + '-' + (endExclusive - 1) + '/' + blob.size,
+                'Content-Range': 'bytes ' + offset + '-' + (endExclusive - 1) + '/' + source.size,
               },
             },
           );
           if (result.acknowledgedOffsetBytes > offset) {
             offset = result.acknowledgedOffsetBytes;
             accepted = true;
-            onProgress(Math.min(100, Math.round((offset / blob.size) * 100)));
+            onProgress(Math.min(100, Math.round((offset / source.size) * 100)));
             continue;
           }
           lastError = new Error('Server belum mengonfirmasi kemajuan chunk.');
@@ -169,7 +236,7 @@ async function transferViaResumableApi(
         if (status.acknowledgedOffsetBytes > offset) {
           offset = status.acknowledgedOffsetBytes;
           accepted = true;
-          onProgress(Math.min(100, Math.round((offset / blob.size) * 100)));
+          onProgress(Math.min(100, Math.round((offset / source.size) * 100)));
         } else if (attempt < 2) {
           await new Promise<void>(resolve => setTimeout(resolve, 500 * (attempt + 1)));
         }
@@ -191,6 +258,7 @@ async function createCreatorUploadSession(
   workId: string,
   assetType: UploadAssetType,
   asset: LocalUploadAsset,
+  sha256: string,
 ): Promise<UploadSession> {
   return nexverseApiRequest<UploadSession>(
     '/nexverse/creator/works/' + encodeURIComponent(workId) + '/uploads/',
@@ -201,6 +269,7 @@ async function createCreatorUploadSession(
         filename: asset.name,
         contentType: asset.mimeType,
         sizeBytes: asset.size,
+        sha256,
       }),
     },
   );
@@ -214,126 +283,216 @@ export async function uploadCreatorAsset(
   onCancelReady?: (cancel: () => void) => void,
   onRetry?: (attempt: number, maxAttempts: number) => void,
 ): Promise<Omit<UploadSession, 'storagePath'>> {
-  const fileResponse = await fetch(asset.uri);
-  if (!fileResponse.ok) throw new Error('Berkas lokal tidak dapat dibaca.');
-  const blob = await fileResponse.blob();
-  if (blob.size !== asset.size) {
-    throw new Error('Ukuran berkas berubah setelah sesi upload dibuat. Silakan pilih ulang berkas.');
-  }
+  const source = await openUploadFileSource(asset);
+  try {
+    if (source.size <= 0) throw new Error('Berkas kosong tidak dapat diunggah.');
 
-  const maxAttempts = 3;
-  let session = await createCreatorUploadSession(workId, assetType, asset);
-  const rememberSession = () => rememberPendingUpload({
-    sessionId: session.id,
-    workId,
-    filename: session.filename,
-    assetType,
-    expectedSizeBytes: asset.size,
-    expiresAt: session.expiresAt,
-    createdAt: new Date().toISOString(),
-  });
-  const closeSession = async () => nexverseApiRequest<UploadSession>(
-    '/nexverse/creator/uploads/' + encodeURIComponent(session.id) + '/cancel/',
-    { method: 'POST', body: '{}' },
-  );
-  await rememberSession();
+    const fingerprint = await source.fingerprint();
+    const maxAttempts = 3;
+    let session = await createCreatorUploadSession(workId, assetType, asset, fingerprint);
+    const rememberSession = () => rememberPendingUpload({
+      sessionId: session.id,
+      workId,
+      filename: session.filename,
+      assetType,
+      expectedSizeBytes: source.size,
+      mimeType: asset.mimeType,
+      sha256: fingerprint,
+      expiresAt: session.expiresAt,
+      createdAt: new Date().toISOString(),
+    });
+    const closeSession = async () => nexverseApiRequest<UploadSession>(
+      '/nexverse/creator/uploads/' + encodeURIComponent(session.id) + '/cancel/',
+      { method: 'POST', body: '{}' },
+    );
+    await rememberSession();
 
-  let lastTransferError: unknown;
-  let transferMode: 'resumable' | 'firebase' | null = null;
+    let lastTransferError: unknown;
+    let transferMode: 'resumable' | 'firebase' | null = null;
 
-  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    let cancelled = false;
-    try {
-      const usedResumableApi = await transferViaResumableApi(
-        session.id,
-        blob,
-        onProgress,
-        cancel => onCancelReady?.(() => {
-          cancelled = true;
-          cancel();
-        }),
-      );
-      transferMode = usedResumableApi ? 'resumable' : 'firebase';
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      let cancelled = false;
+      try {
+        const usedResumableApi = await transferViaResumableApi(
+          session.id,
+          source,
+          onProgress,
+          cancel => onCancelReady?.(() => {
+            cancelled = true;
+            cancel();
+          }),
+        );
+        transferMode = usedResumableApi ? 'resumable' : 'firebase';
 
-      if (!usedResumableApi) {
-        const storage = getStorage(getApp());
-        const task = uploadBytesResumable(ref(storage, session.storagePath), blob, {
-          contentType: asset.mimeType,
-        });
-        onProgress(0);
-        onCancelReady?.(() => {
-          cancelled = true;
-          task.cancel();
-        });
-        await new Promise<void>((resolve, reject) => {
-          task.on(
-            'state_changed',
-            snapshot => {
-              const progress = snapshot.totalBytes > 0
-                ? Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100)
-                : 0;
-              onProgress(progress);
-            },
-            reject,
-            resolve,
-          );
-        });
-      }
-    } catch (cause) {
-      lastTransferError = cause;
-      if (cancelled || (cause instanceof Error && cause.message === 'Upload dibatalkan.')) {
-        try {
-          await closeSession();
-          await forgetPendingUpload(session.id);
-        } catch { /* application expiry remains the server-side fallback */ }
-        throw new Error('Upload dibatalkan. Sesi yang belum selesai telah ditutup.');
-      }
+        if (!usedResumableApi) {
+          // The compatibility Firebase SDK requires a whole Blob. Keep this
+          // allocation off the normal resumable path and use it only as fallback.
+          const blob = await source.toBlob();
+          const storage = getStorage(getApp());
+          const task = uploadBytesResumable(ref(storage, session.storagePath), blob, {
+            contentType: asset.mimeType,
+          });
+          onProgress(0);
+          onCancelReady?.(() => {
+            cancelled = true;
+            task.cancel();
+          });
+          await new Promise<void>((resolve, reject) => {
+            task.on(
+              'state_changed',
+              snapshot => {
+                const progress = snapshot.totalBytes > 0
+                  ? Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100)
+                  : 0;
+                onProgress(progress);
+              },
+              reject,
+              resolve,
+            );
+          });
+        }
+      } catch (cause) {
+        lastTransferError = cause;
+        if (cancelled || (cause instanceof Error && cause.message === 'Upload dibatalkan.')) {
+          try {
+            await closeSession();
+            await forgetPendingUpload(session.id);
+          } catch { /* application expiry remains the server-side fallback */ }
+          throw new Error('Upload dibatalkan. Sesi yang belum selesai telah ditutup.');
+        }
 
-      if (attempt === maxAttempts) {
-        // Keep an incomplete resumable session so its provider offset remains
-        // recoverable; direct Firebase fallback sessions are not byte-resumable.
+        if (attempt === maxAttempts) {
+          if (transferMode === 'firebase') {
+            try {
+              await closeSession();
+              await forgetPendingUpload(session.id);
+            } catch { /* expiry remains the cleanup fallback */ }
+          }
+          break;
+        }
+
         if (transferMode === 'firebase') {
           try {
             await closeSession();
             await forgetPendingUpload(session.id);
-          } catch { /* expiry remains the cleanup fallback */ }
+          } catch { /* expired session will be rejected by the API */ }
+          session = await createCreatorUploadSession(workId, assetType, asset, fingerprint);
+          await rememberSession();
         }
-        break;
+        onRetry?.(attempt + 1, maxAttempts);
+        await new Promise<void>(resolve => setTimeout(resolve, 1000 * attempt));
+        continue;
+      } finally {
+        onCancelReady?.(() => undefined);
       }
 
-      if (transferMode === 'firebase') {
-        // A Firebase SDK task may have left a partial object. Never reuse its
-        // object path for another attempt; allocate a fresh session instead.
+      if (await source.fingerprint() !== fingerprint) {
         try {
           await closeSession();
           await forgetPendingUpload(session.id);
-        } catch { /* expired session will be rejected by the API */ }
-        session = await createCreatorUploadSession(workId, assetType, asset);
-        await rememberSession();
+        } catch { /* terminal expiry remains the backend cleanup fallback */ }
+        throw new Error('Isi berkas berubah selama upload. Sesi dibatalkan dan tidak akan difinalisasi.');
       }
-      // For the resumable API, retry the SAME backend session. Its next status
-      // request reconciles Cloud Storage's committed offset before another PUT.
-      onRetry?.(attempt + 1, maxAttempts);
-      await new Promise<void>(resolve => setTimeout(resolve, 1000 * attempt));
-      continue;
-    } finally {
-      onCancelReady?.(() => undefined);
+      const completed = await nexverseApiRequest<Omit<UploadSession, 'storagePath'>>(
+        '/nexverse/creator/uploads/' + encodeURIComponent(session.id) + '/complete/',
+        { method: 'POST', body: '{}' },
+      );
+      await forgetPendingUpload(session.id);
+      return completed;
     }
 
-    // Completion is deliberately outside the transfer retry handler: if it
-    // fails, the object may already be committed and must not be re-uploaded.
-    const completed = await nexverseApiRequest<Omit<UploadSession, 'storagePath'>>(
-      '/nexverse/creator/uploads/' + encodeURIComponent(session.id) + '/complete/',
-      { method: 'POST', body: '{}' },
-    );
-    await forgetPendingUpload(session.id);
-    return completed;
+    throw lastTransferError instanceof Error
+      ? new Error('Upload gagal setelah ' + maxAttempts + ' percobaan. ' + lastTransferError.message)
+      : new Error('Upload gagal setelah ' + maxAttempts + ' percobaan. Periksa koneksi lalu coba lagi.');
+  } finally {
+    source.close();
+  }
+}
+
+export async function resumeCreatorUploadAsset(
+  sessionId: string,
+  workId: string,
+  asset: LocalUploadAsset,
+  onProgress: (progress: number) => void,
+  onCancelReady?: (cancel: () => void) => void,
+  onRetry?: (attempt: number, maxAttempts: number) => void,
+): Promise<Omit<UploadSession, 'storagePath'>> {
+  const record = await getPendingUploadRecoveryRecord(sessionId);
+  if (!record || record.workId !== workId) {
+    throw new Error('Sesi pemulihan tidak ditemukan untuk karya ini.');
+  }
+  if (Date.parse(record.expiresAt) <= Date.now()) {
+    await forgetPendingUpload(sessionId);
+    throw new Error('Sesi upload telah kedaluwarsa. Unggah berkas sebagai sesi baru.');
+  }
+  if (!record.sha256 || !record.mimeType) {
+    throw new Error('Sesi lama belum memiliki fingerprint. Unggah ulang berkas untuk membuat sesi yang dapat dipulihkan.');
   }
 
-  throw lastTransferError instanceof Error
-    ? new Error('Upload gagal setelah ' + maxAttempts + ' percobaan. ' + lastTransferError.message)
-    : new Error('Upload gagal setelah ' + maxAttempts + ' percobaan. Periksa koneksi lalu coba lagi.');
+  const source = await openUploadFileSource(asset);
+  try {
+    if (source.size !== record.expectedSizeBytes || asset.mimeType !== record.mimeType) {
+      throw new Error('Ukuran atau format berkas tidak cocok dengan sesi upload sebelumnya.');
+    }
+    const expectedFingerprint = record.sha256;
+    if (await source.fingerprint() !== expectedFingerprint) {
+      throw new Error('Fingerprint SHA-256 berbeda. Berkas ini bukan sumber upload sebelumnya.');
+    }
+
+    const maxAttempts = 3;
+    let lastError: unknown;
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      let cancelled = false;
+      try {
+        const supported = await transferViaResumableApi(
+          sessionId,
+          source,
+          onProgress,
+          cancel => onCancelReady?.(() => {
+            cancelled = true;
+            cancel();
+          }),
+        );
+        if (!supported) {
+          throw new Error('Backend resumable upload tidak tersedia; sesi lama tidak dapat dilanjutkan dengan aman.');
+        }
+        if (await source.fingerprint() !== expectedFingerprint) {
+          throw new Error('Isi berkas berubah selama pemulihan. Upload tidak akan difinalisasi.');
+        }
+        const completed = await nexverseApiRequest<Omit<UploadSession, 'storagePath'>>(
+          '/nexverse/creator/uploads/' + encodeURIComponent(sessionId) + '/complete/',
+          { method: 'POST', body: '{}' },
+        );
+        await forgetPendingUpload(sessionId);
+        return completed;
+      } catch (cause) {
+        lastError = cause;
+        if (cancelled || (cause instanceof Error && cause.message === 'Upload dibatalkan.')) {
+          try {
+            await nexverseApiRequest<UploadSession>(
+              '/nexverse/creator/uploads/' + encodeURIComponent(sessionId) + '/cancel/',
+              { method: 'POST', body: '{}' },
+            );
+            await forgetPendingUpload(sessionId);
+          } catch { /* server expiry remains the cleanup fallback */ }
+          throw new Error('Pemulihan upload dibatalkan.');
+        }
+        if (attempt < maxAttempts) {
+          onRetry?.(attempt + 1, maxAttempts);
+          await new Promise<void>(resolve => setTimeout(resolve, 1000 * attempt));
+        }
+      } finally {
+        onCancelReady?.(() => undefined);
+      }
+    }
+    throw lastError instanceof Error
+      ? new Error('Pemulihan gagal setelah ' + maxAttempts + ' percobaan. ' + lastError.message)
+      : new Error('Pemulihan upload gagal. Periksa koneksi lalu coba lagi.');
+  } finally {
+    source.close();
+  }
 }
+
 
 export function processCreatorAsset(sessionId: string) {
   return nexverseApiRequest<UploadLibraryItem>(
