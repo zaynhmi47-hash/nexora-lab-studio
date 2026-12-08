@@ -253,3 +253,91 @@ def test_mobile_principals_rejects_empty_or_unknown_update_fields():
     )
     assert empty.status_code == 400
     assert unknown.status_code == 400
+
+
+@pytest.mark.django_db
+def test_mobile_security_requires_authenticated_identity():
+    response = APIClient().get("/api/v1/control-center/security/")
+    assert response.status_code == 401
+
+
+@pytest.mark.django_db
+def test_mobile_security_requires_security_read_permission():
+    user = NexoraUser.objects.create(
+        email="platform-admin@example.com",
+        display_name="Platform Admin",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    ControlPlanePrincipal.objects.create(user=user, role=ControlPlaneRole.PLATFORM_ADMIN)
+    client = APIClient()
+    client.force_authenticate(user=user)
+
+    response = client.get("/api/v1/control-center/security/")
+    assert response.status_code == 403
+
+
+@pytest.mark.django_db
+def test_mobile_security_returns_bounded_cross_account_events_and_devices():
+    from django.utils import timezone
+
+    from apps.identity.models import IdentityDevice, IdentityLoginEvent
+
+    security_admin = NexoraUser.objects.create(
+        email="security-admin@example.com",
+        display_name="Security Admin",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    user = NexoraUser.objects.create(
+        email="member@example.com",
+        display_name="Member",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    ControlPlanePrincipal.objects.create(user=security_admin, role=ControlPlaneRole.SECURITY_ADMIN)
+    device = IdentityDevice.objects.create(
+        user=user,
+        fingerprint_hash="a" * 64,
+        display_name="Android phone",
+        platform=IdentityDevice.Platform.ANDROID,
+        first_seen_at=timezone.now(),
+        last_seen_at=timezone.now(),
+    )
+    IdentityLoginEvent.objects.create(
+        user=user,
+        device=device,
+        event_type=IdentityLoginEvent.Type.LOGIN_VERIFIED,
+        occurred_at=timezone.now(),
+        metadata={"auth_time": 123456, "sign_in_provider": "password"},
+    )
+    client = APIClient()
+    client.force_authenticate(user=security_admin)
+
+    response = client.get("/api/v1/control-center/security/?limit=1")
+    assert response.status_code == 200
+    assert "no-store" in response["Cache-Control"]
+    payload = response.json()
+    assert payload["summary"]["active_devices"] == 1
+    assert payload["summary"]["revoked_devices"] == 0
+    assert len(payload["events"]) == 1
+    assert payload["events"][0]["email"] == user.email
+    assert payload["events"][0]["device"]["platform"] == IdentityDevice.Platform.ANDROID
+    assert len(payload["devices"]) == 1
+    assert payload["devices"][0]["email"] == user.email
+    assert payload["devices"][0]["display_name"] == "Android phone"
+    assert "metadata" not in payload["events"][0]
+    assert "fingerprint_hash" not in response.content.decode()
+    assert "auth_time" not in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_mobile_security_rejects_invalid_event_limit():
+    user = NexoraUser.objects.create(
+        email="security-auditor@example.com",
+        display_name="Security Auditor",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    ControlPlanePrincipal.objects.create(user=user, role=ControlPlaneRole.AUDITOR)
+    client = APIClient()
+    client.force_authenticate(user=user)
+
+    response = client.get("/api/v1/control-center/security/?limit=invalid")
+    assert response.status_code == 400
