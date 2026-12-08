@@ -133,6 +133,7 @@ jobs:
           - app: Dignity web
             package: '@nexora/dignity-web'
             script: typecheck
+          # Includes authenticated overview, operator RBAC and read-only Security Center screens.
           - app: Nexora Office mobile
             package: '@nexora/nexora-office-mobile'
             script: typecheck
