@@ -71,7 +71,7 @@ def test_mobile_overview_returns_minimal_operational_data(monkeypatch):
 
     monkeypatch.setattr(mobile_api, "database_diagnostic", diagnostic)
     monkeypatch.setattr(mobile_api, "firebase_configuration_diagnostic", diagnostic)
-    monkeypatch.setattr(mobile_api, "api_route_diagnostic", diagnostic)
+    monkeypatch.setattr(mobile_api, "api_route_diagnostic", lambda routes, **kwargs: diagnostic(**kwargs))
     monkeypatch.setattr(mobile_api, "overall_operations_status", lambda diagnostics: "healthy")
     monkeypatch.setattr(
         mobile_api,
