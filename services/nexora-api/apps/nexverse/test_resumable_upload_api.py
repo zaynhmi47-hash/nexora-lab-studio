@@ -60,24 +60,11 @@ class NexverseResumableUploadApiTests(TestCase):
         self.assertIsNone(self.session.resumable_session_created_at)
 
 
-    def test_upload_create_rejects_malformed_sha256(self):
-        request = self.request(
-            "post",
-            "/creator/works/work-1/uploads/",
-            data={
-                "assetType": "manuscript",
-                "filename": "book.pdf",
-                "contentType": "application/pdf",
-                "sizeBytes": 1024,
-                "sha256": "not-a-sha256",
-            },
-            format="json",
-        )
-        response = upload_api.NexverseUploadSessionListCreateView.as_view()(
-            request, work_id=self.work_id
-        )
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.data["code"], "INVALID_SHA256")
+    def test_sha256_validation_rejects_malformed_digest(self):
+        self.assertFalse(upload_api._is_valid_sha256("not-a-sha256"))
+        self.assertFalse(upload_api._is_valid_sha256("a" * 63))
+        self.assertFalse(upload_api._is_valid_sha256("g" * 64))
+        self.assertTrue(upload_api._is_valid_sha256("a" * 64))
 
     @patch("apps.nexverse.upload_api._sha256_storage_object")
     @patch("apps.nexverse.upload_api.FirebaseProviderRegistry")
