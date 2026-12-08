@@ -1,6 +1,6 @@
 from datetime import timedelta
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 from uuid import uuid4
 
 from django.test import TestCase, override_settings
@@ -69,6 +69,7 @@ class NexverseResumableUploadApiTests(TestCase):
         payload = b"nexverse-checksum-payload"
         stream = io.BytesIO(payload)
         blob = Mock()
+        blob.open.return_value = MagicMock()
         blob.open.return_value.__enter__.return_value = stream
         storage = Mock()
         storage.bucket.blob.return_value = blob
