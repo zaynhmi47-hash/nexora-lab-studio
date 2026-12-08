@@ -1,0 +1,25 @@
+# Nexora Office Mobile
+
+Internal Nexora owner/employee operations app. Built with Expo, React Native, Expo Router and TypeScript.
+
+## Setup
+
+1. Copy `.env.example` to `.env`.
+2. Set `EXPO_PUBLIC_NEXORA_API_URL` to the reachable Django API base URL.
+3. Set Firebase web-app configuration values for the Firebase project used by Nexora Authentication.
+4. Install dependencies from the monorepo root with `pnpm install`.
+5. Run `pnpm --filter @nexora/nexora-office-mobile start`.
+
+For a physical device, do not use `localhost` for the API URL. Use the development machine's reachable LAN address or a secure development tunnel.
+
+## Security
+
+The app obtains Firebase ID tokens through Firebase Authentication and sends them to Django as Bearer tokens. It does not contain Firebase Admin credentials or direct privileged database access. Django remains authoritative for ControlPlanePrincipal status and permissions.
+
+## Initial implementation scope
+
+- Firebase email/password sign-in foundation.
+- Authenticated Django API client.
+- Operations overview and application registry read views.
+- Operator account and sign-out.
+- Security, audit search and management actions are not yet implemented in this phase.
