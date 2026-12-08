@@ -379,29 +379,33 @@ class NexverseUploadCompleteView(APIView):
             storage = FirebaseProviderRegistry().storage()
             metadata = storage.metadata(reference)
         except Exception:
-            _restore_upload_verification(session_id, verification_token)
+            if not _restore_upload_verification(session_id, verification_token):
+                return Response({"detail": "Upload state changed during verification.", "code": "UPLOAD_VERIFICATION_LEASE_LOST"}, status=409)
             return Response({"detail": "File was not found in Firebase Storage yet.", "code": "UPLOAD_OBJECT_NOT_FOUND"}, status=409)
 
         if metadata.size_bytes != expected_size_bytes or metadata.content_type != expected_content_type:
-            _finalize_upload_verification(
+            if not _finalize_upload_verification(
                 session_id,
                 verification_token,
                 NexverseUploadSession.Status.REJECTED,
-            )
+            ):
+                return Response({"detail": "Upload state changed during verification.", "code": "UPLOAD_VERIFICATION_LEASE_LOST"}, status=409)
             return Response({"detail": "Uploaded object metadata does not match the upload session.", "code": "UPLOAD_METADATA_MISMATCH"}, status=400)
 
         if expected_sha256:
             try:
                 actual_sha256 = _sha256_storage_object(storage, reference)
             except Exception:
-                _restore_upload_verification(session_id, verification_token)
+                if not _restore_upload_verification(session_id, verification_token):
+                    return Response({"detail": "Upload state changed during verification.", "code": "UPLOAD_VERIFICATION_LEASE_LOST"}, status=409)
                 return Response({"detail": "Uploaded object checksum could not be verified.", "code": "UPLOAD_CHECKSUM_UNAVAILABLE"}, status=503)
             if actual_sha256 != expected_sha256:
-                _finalize_upload_verification(
+                if not _finalize_upload_verification(
                     session_id,
                     verification_token,
                     NexverseUploadSession.Status.REJECTED,
-                )
+                ):
+                    return Response({"detail": "Upload state changed during verification.", "code": "UPLOAD_VERIFICATION_LEASE_LOST"}, status=409)
                 return Response({"detail": "Uploaded object SHA-256 does not match the declared source fingerprint.", "code": "UPLOAD_CHECKSUM_MISMATCH"}, status=400)
 
         with transaction.atomic():
