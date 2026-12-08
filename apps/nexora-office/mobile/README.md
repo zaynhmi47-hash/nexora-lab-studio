@@ -12,6 +12,10 @@ Internal Nexora owner/employee operations app. Built with Expo, React Native, Ex
 
 For a physical device, do not use `localhost` for the API URL. Use the development machine's reachable LAN address or a secure development tunnel.
 
+## Quality checks
+
+Run `pnpm --filter @nexora/nexora-office-mobile typecheck` from the monorepo root after changing screens or API contracts.
+
 ## Security
 
 The app obtains Firebase ID tokens through Firebase Authentication and sends them to Django as Bearer tokens. It does not contain Firebase Admin credentials or direct privileged database access. Django remains authoritative for ControlPlanePrincipal status and permissions.
