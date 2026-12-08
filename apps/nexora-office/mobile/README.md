@@ -22,4 +22,5 @@ The app obtains Firebase ID tokens through Firebase Authentication and sends the
 - Authenticated Django API client.
 - Operations overview and application registry read views.
 - Operator account and sign-out.
-- Security, audit search and management actions are not yet implemented in this phase.
+- Owner-only operator inventory, role changes and account enable/disable controls.
+- Security event explorer, session management and broader audit workflows remain future phases.
