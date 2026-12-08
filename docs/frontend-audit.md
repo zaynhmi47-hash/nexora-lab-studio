@@ -14,14 +14,14 @@ This audit covers the application frontend layout under `apps/` and establishes 
 | Nexora Finance | Expo Router foundation | Existing web work is separate | Active frontend | Use as reference implementation |
 | Nexora Launch | Not initialized | Not present in monorepo root | Placeholder | Initialize when product implementation starts |
 | Nexora News | Not initialized | Not present in monorepo root | Placeholder | Initialize when product implementation starts |
-| Nexora Office | Mobile not initialized | Existing web frontend | Web-first | Add mobile only when mobile requirements are defined |
+| Nexora Office | Expo Router + React Native | Legacy web frontend | Active mobile foundation | Continue internal operations, RBAC, security and audit workflows |
 | Nexora Social | Not initialized | Not present in monorepo root | Placeholder | Initialize when product implementation starts |
 | Nexora Studio | Not initialized | Not present in monorepo root | Placeholder | Initialize when product implementation starts |
 | Nexverse | Not initialized | Not present in monorepo root | Placeholder | Initialize when product implementation starts |
 
 ## Nexora Office implementation note
 
-Nexora Office is the private owner/employee control center for the Nexora ecosystem. Its target client is `apps/nexora-office/mobile` (Expo Router + React Native). The previous `apps/nexora-office/web` codebase is legacy and must not be treated as the product target or copied into the mobile app. The backend contract is owned by `services/nexora-api/apps/control_plane` and protected by Firebase identity verification plus Control Plane RBAC.
+Nexora Office is the private owner/employee control center for the Nexora ecosystem. Its target client is `apps/nexora-office/mobile` (Expo Router + React Native). The previous `apps/nexora-office/web` codebase is legacy and must not be treated as the product target or copied into the mobile app. The backend contract is owned by `services/nexora-api/apps/control_plane` and protected by Firebase identity verification plus Control Plane RBAC. The mobile client currently includes overview, application registry, owner-only operator management, and a read-only Security Center consuming existing Nexora Identity login-event and device records.
 
 ## Standard mobile architecture
 
