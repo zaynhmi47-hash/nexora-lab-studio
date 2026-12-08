@@ -103,3 +103,140 @@ def test_mobile_overview_returns_minimal_operational_data(monkeypatch):
     assert payload["diagnostics"]["database"]["status"] == "healthy"
     assert "details" not in payload["diagnostics"]["database"]
     assert "must-not-leak" not in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_mobile_principals_requires_authenticated_identity():
+    response = APIClient().get("/api/v1/control-center/principals/")
+    assert response.status_code == 401
+
+
+@pytest.mark.django_db
+def test_mobile_principals_is_owner_only():
+    user = NexoraUser.objects.create(
+        email="office-auditor@example.com",
+        display_name="Office Auditor",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    ControlPlanePrincipal.objects.create(
+        user=user,
+        enabled=True,
+        role=ControlPlaneRole.AUDITOR,
+    )
+    client = APIClient()
+    client.force_authenticate(user=user)
+
+    response = client.get("/api/v1/control-center/principals/")
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Owner permission is required to manage operators."
+
+
+@pytest.mark.django_db
+def test_mobile_principals_lists_operator_inventory_for_owner():
+    owner = NexoraUser.objects.create(
+        email="inventory-owner@example.com",
+        display_name="Inventory Owner",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    target = NexoraUser.objects.create(
+        email="inventory-auditor@example.com",
+        display_name="Inventory Auditor",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    ControlPlanePrincipal.objects.create(user=owner, role=ControlPlaneRole.OWNER)
+    ControlPlanePrincipal.objects.create(user=target, role=ControlPlaneRole.AUDITOR, enabled=False)
+    client = APIClient()
+    client.force_authenticate(user=owner)
+
+    response = client.get("/api/v1/control-center/principals/")
+    assert response.status_code == 200
+    payload = response.json()
+    assert len(payload["principals"]) == 2
+    target_data = next(item for item in payload["principals"] if item["email"] == target.email)
+    assert target_data["role"] == ControlPlaneRole.AUDITOR
+    assert target_data["enabled"] is False
+    assert {item["value"] for item in payload["roles"]} == set(ControlPlaneRole.values)
+    assert "no-store" in response["Cache-Control"]
+
+
+@pytest.mark.django_db
+def test_mobile_principals_owner_can_change_role_and_enabled_status():
+    owner = NexoraUser.objects.create(
+        email="manager-owner@example.com",
+        display_name="Manager Owner",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    target = NexoraUser.objects.create(
+        email="manager-target@example.com",
+        display_name="Manager Target",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    ControlPlanePrincipal.objects.create(user=owner, role=ControlPlaneRole.OWNER)
+    ControlPlanePrincipal.objects.create(user=target, role=ControlPlaneRole.AUDITOR, enabled=False)
+    client = APIClient()
+    client.force_authenticate(user=owner)
+
+    response = client.patch(
+        "/api/v1/control-center/principals/",
+        {"user_id": str(target.pk), "role": ControlPlaneRole.PLATFORM_ADMIN, "enabled": True},
+        format="json",
+    )
+    assert response.status_code == 200
+    assert response.json()["role"] == ControlPlaneRole.PLATFORM_ADMIN
+    assert response.json()["enabled"] is True
+    target.refresh_from_db()
+    assert target.control_plane_principal.role == ControlPlaneRole.PLATFORM_ADMIN
+    assert target.control_plane_principal.enabled is True
+
+
+@pytest.mark.django_db
+def test_mobile_principals_prevents_removing_last_active_owner():
+    owner = NexoraUser.objects.create(
+        email="last-owner@example.com",
+        display_name="Last Owner",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    ControlPlanePrincipal.objects.create(user=owner, role=ControlPlaneRole.OWNER)
+    client = APIClient()
+    client.force_authenticate(user=owner)
+
+    response = client.patch(
+        "/api/v1/control-center/principals/",
+        {"user_id": str(owner.pk), "enabled": False},
+        format="json",
+    )
+    assert response.status_code == 400
+    assert "At least one active Control Center owner" in response.json()["detail"]
+    owner.refresh_from_db()
+    assert owner.control_plane_principal.enabled is True
+
+
+@pytest.mark.django_db
+def test_mobile_principals_rejects_empty_or_unknown_update_fields():
+    owner = NexoraUser.objects.create(
+        email="validation-owner@example.com",
+        display_name="Validation Owner",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    target = NexoraUser.objects.create(
+        email="validation-target@example.com",
+        display_name="Validation Target",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    ControlPlanePrincipal.objects.create(user=owner, role=ControlPlaneRole.OWNER)
+    ControlPlanePrincipal.objects.create(user=target, role=ControlPlaneRole.AUDITOR)
+    client = APIClient()
+    client.force_authenticate(user=owner)
+
+    empty = client.patch(
+        "/api/v1/control-center/principals/",
+        {"user_id": str(target.pk)},
+        format="json",
+    )
+    unknown = client.patch(
+        "/api/v1/control-center/principals/",
+        {"user_id": str(target.pk), "is_superuser": True},
+        format="json",
+    )
+    assert empty.status_code == 400
+    assert unknown.status_code == 400
