@@ -135,6 +135,9 @@ jobs:
           - app: Nexora Office web
             package: '@nexora/nexora-office-web'
             script: typecheck
+          - app: Nexora Office mobile
+            package: '@nexora/nexora-office-mobile'
+            script: typecheck
     steps:
       - name: Checkout
         uses: actions/checkout@v5
