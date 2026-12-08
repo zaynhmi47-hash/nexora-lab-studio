@@ -64,6 +64,10 @@ def _safe_filename(value: str) -> str:
     return name or "upload"
 
 
+def _is_valid_sha256(value: str) -> bool:
+    return bool(re.fullmatch(r"[a-f0-9]{64}", value))
+
+
 def _sha256_storage_object(storage, reference: ObjectReference) -> str:
     """Hash the completed Cloud Storage object using bounded-memory reads."""
     digest = hashlib.sha256()
@@ -195,7 +199,7 @@ class NexverseUploadSessionListCreateView(APIView):
         except (TypeError, ValueError):
             size_bytes = 0
         expected_sha256 = str(request.data.get("sha256", "")).strip().lower()
-        if expected_sha256 and not re.fullmatch(r"[a-f0-9]{64}", expected_sha256):
+        if expected_sha256 and not _is_valid_sha256(expected_sha256):
             return Response({"detail": "SHA-256 must be a 64-character hexadecimal digest.", "code": "INVALID_SHA256"}, status=400)
 
         rules = ALLOWED_ASSETS.get(asset_type)
