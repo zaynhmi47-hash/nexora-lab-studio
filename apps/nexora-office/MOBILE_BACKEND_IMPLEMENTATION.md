@@ -28,6 +28,8 @@ Returns:
 
 The endpoint must not return secrets, ID tokens, raw provider configuration or request bodies.
 
+`GET /api/v1/control-center/principals/` returns the operator inventory and available roles to an enabled owner only. `PATCH /api/v1/control-center/principals/` updates an existing operator role and/or enabled state. Both operations use the Firebase Bearer identity, server-side owner enforcement, immutable audit events, and last-active-owner protection. This does not provision new Nexora identities or send invitations; those require a separate identity onboarding flow.
+
 ## Delivery sequence
 
 1. Mobile shell, Firebase sign-in and authenticated API client.
