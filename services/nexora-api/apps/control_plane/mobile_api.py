@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from django.utils import timezone
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -16,6 +18,7 @@ from .models import ControlPlanePermission, ControlPlanePrincipal
 from .registry import application_snapshot
 
 
+@method_decorator(never_cache, name="dispatch")
 class ControlCenterMobileOverviewView(APIView):
     """Authenticated mobile overview for explicitly authorized Office operators."""
 
