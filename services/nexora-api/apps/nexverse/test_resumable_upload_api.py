@@ -59,6 +59,71 @@ class NexverseResumableUploadApiTests(TestCase):
         self.assertEqual(self.session.resumable_offset_bytes, 0)
         self.assertIsNone(self.session.resumable_session_created_at)
 
+
+    def test_upload_create_rejects_malformed_sha256(self):
+        request = self.request(
+            "post",
+            "/creator/works/work-1/uploads/",
+            data={
+                "assetType": "manuscript",
+                "filename": "book.pdf",
+                "contentType": "application/pdf",
+                "sizeBytes": 1024,
+                "sha256": "not-a-sha256",
+            },
+            format="json",
+        )
+        response = upload_api.NexverseUploadSessionListCreateView.as_view()(
+            request, work_id=self.work_id
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data["code"], "INVALID_SHA256")
+
+    @patch("apps.nexverse.upload_api._sha256_storage_object")
+    @patch("apps.nexverse.upload_api.FirebaseProviderRegistry")
+    def test_complete_rejects_object_with_mismatched_sha256(self, registry_class, hash_object):
+        self.session.expected_sha256 = "a" * 64
+        storage = registry_class.return_value.storage.return_value
+        storage.metadata.return_value = Mock(
+            size_bytes=self.session.expected_size_bytes,
+            content_type=self.session.content_type,
+            checksum="md5",
+        )
+        hash_object.return_value = "b" * 64
+
+        request = self.request("post", f"/creator/uploads/{self.session_id}/complete/")
+        response = upload_api.NexverseUploadCompleteView.as_view()(
+            request, session_id=self.session_id
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data["code"], "UPLOAD_CHECKSUM_MISMATCH")
+        self.assertEqual(self.session.status, NexverseUploadSession.Status.REJECTED)
+        self.assertEqual(self.session.resumable_session_uri_encrypted, "")
+
+    @patch("apps.nexverse.upload_api._sha256_storage_object")
+    @patch("apps.nexverse.upload_api.FirebaseProviderRegistry")
+    def test_complete_accepts_matching_sha256(self, registry_class, hash_object):
+        self.session.expected_sha256 = "a" * 64
+        storage = registry_class.return_value.storage.return_value
+        storage.metadata.return_value = Mock(
+            size_bytes=self.session.expected_size_bytes,
+            content_type=self.session.content_type,
+            checksum="md5",
+        )
+        hash_object.return_value = "a" * 64
+
+        request = self.request("post", f"/creator/uploads/{self.session_id}/complete/")
+        response = upload_api.NexverseUploadCompleteView.as_view()(
+            request, session_id=self.session_id
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.session.status, NexverseUploadSession.Status.UPLOADED)
+        hash_object.assert_called_once_with(storage, ObjectReference(
+            namespace="nexverse", key=self.session.storage_path.removeprefix("nexverse/")
+        ))
+
     @patch("apps.nexverse.upload_api.FirebaseProviderRegistry")
     def test_complete_clears_provider_credentials_after_metadata_verification(self, registry_class):
         self.session.resumable_session_uri_encrypted = "encrypted-bearer-token"
