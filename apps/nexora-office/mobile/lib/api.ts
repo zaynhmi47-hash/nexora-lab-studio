@@ -29,14 +29,19 @@ export type OfficeOverview = {
   operator: { email: string; role: string };
 };
 
-export async function officeApi<T>(path: string): Promise<T> {
+export type OfficePrincipal = { user_id: string; email: string; role: string; enabled: boolean; last_authenticated_at: string | null };
+export type OfficeRole = { value: string; label: string };
+export type OfficePrincipalInventory = { principals: OfficePrincipal[]; roles: OfficeRole[] };
+
+export async function officeApi<T>(path: string, options: { method?: "GET" | "PATCH"; body?: unknown } = {}): Promise<T> {
   if (!API_BASE_URL) throw new Error("EXPO_PUBLIC_NEXORA_API_URL belum dikonfigurasi.");
   const user = getFirebaseAuth().currentUser;
   if (!user) throw new Error("Sesi login tidak ditemukan. Silakan login kembali.");
   const token = await user.getIdToken();
   const response = await fetch(`${API_BASE_URL}/api/v1/control-center/${path.replace(/^\/+/, "")}`, {
-    method: "GET",
-    headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
+    method: options.method ?? "GET",
+    headers: { Accept: "application/json", Authorization: `Bearer ${token}`, ...(options.body === undefined ? {} : { "Content-Type": "application/json" }) },
+    ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -48,4 +53,12 @@ export async function officeApi<T>(path: string): Promise<T> {
 
 export function getOfficeOverview() {
   return officeApi<OfficeOverview>("overview/");
+}
+
+export function getOfficePrincipals() {
+  return officeApi<OfficePrincipalInventory>("principals/");
+}
+
+export function updateOfficePrincipal(input: { user_id: string; role?: string; enabled?: boolean }) {
+  return officeApi<OfficePrincipal>("principals/", { method: "PATCH", body: input });
 }
