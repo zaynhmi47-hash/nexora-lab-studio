@@ -322,3 +322,17 @@ No application runtime code was changed by this audit. Test execution was not pe
 - Added the Dignity mobile TypeScript check to Frontend CI.
 - The Dignity Web auth flow remains demo/local-storage based and is not yet integrated; organization membership and server-side Dignity role authorization are also still pending.
 - Validation is pending the new GitHub Actions run. Firebase project settings and a reachable API URL must be supplied in the local Expo environment before runtime sign-in can be exercised.
+
+
+## Nexora Office mobile Control Center — Security Center slice (2026-12-09)
+
+Verified in source and committed directly to `main`:
+
+- Nexora Office's supported client is `apps/nexora-office/mobile` using Expo Router and React Native; the prior web client is legacy.
+- Added owner-only operator inventory and role/status management mobile APIs and UI. Role/status changes reuse Control Plane audit services and last-active-owner protection.
+- Added `GET /api/v1/control-center/security/`, protected by the existing Control Plane `security.read` permission.
+- Security Center reuses existing `IdentityLoginEvent` and `IdentityDevice` records. It does not create a duplicate login or device store.
+- Security API returns up to 100 login events and 100 devices, with no-store responses. It omits raw device fingerprint hashes, provider claims/auth_time, IP addresses, and inferred locations.
+- Mobile Security Center is read-only. Existing Firebase session revocation is account-wide, not per-device; no misleading per-device revoke control is exposed.
+- Added tests for unauthenticated access, RBAC denial, bounded security data, response privacy, and invalid limits.
+- Backend CI / API Guardrails and the new Nexora Office mobile typecheck must pass before treating this slice as CI-verified. The GitHub remote editing session does not itself execute local Django or Expo tests.
