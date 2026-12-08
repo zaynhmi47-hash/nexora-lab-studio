@@ -34,6 +34,7 @@ from .models import NexverseAssetProcessingJob, NexverseWork
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 MAX_ACTIVE_UPLOADS = 5
 MAX_LIBRARY_ITEMS = 100
+COMPLETION_VERIFICATION_LEASE = timedelta(minutes=10)
 ALLOWED_ASSETS = {
     NexverseUploadSession.AssetType.MANUSCRIPT: {
         "application/pdf": {".pdf"},
@@ -320,10 +321,26 @@ class NexverseUploadCompleteView(APIView):
                     ))
                 return Response(_session_payload(session))
             if session.status == NexverseUploadSession.Status.VERIFYING:
-                return Response(
-                    {"detail": "Upload completion is already being verified.", "code": "UPLOAD_VERIFICATION_IN_PROGRESS"},
-                    status=409,
+                lease_started_at = session.completion_verification_started_at
+                lease_expired = (
+                    lease_started_at is None
+                    or lease_started_at <= timezone.now() - COMPLETION_VERIFICATION_LEASE
                 )
+                if not lease_expired:
+                    return Response(
+                        {"detail": "Upload completion is already being verified.", "code": "UPLOAD_VERIFICATION_IN_PROGRESS"},
+                        status=409,
+                    )
+                # Recover a lease left behind by a crashed worker. The old
+                # verifier cannot finalize after this token is replaced.
+                session.status = NexverseUploadSession.Status.CREATED
+                _clear_completion_verification(session)
+                session.save(update_fields=(
+                    "status",
+                    "completion_verification_token",
+                    "completion_verification_started_at",
+                    "updated_at",
+                ))
             if session.status != NexverseUploadSession.Status.CREATED:
                 return Response({"detail": "Upload session is not active.", "code": "UPLOAD_SESSION_INACTIVE"}, status=409)
             if session.expires_at <= timezone.now():
