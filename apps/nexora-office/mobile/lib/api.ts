@@ -152,7 +152,8 @@ export type OfficeOperationsSnapshot = {
     firebase: ServiceDiagnostic;
     api: ServiceDiagnostic;
   };
-  metrics: { api_route_count: number | null; failed_audit_events_24h: number | null };
+  metrics: { api_route_count: number | null; failed_audit_events_24h: number | null; background_jobs: { queues_monitored: number; jobs_total: number; pending: number; processing: number; failed: number; stale_processing: number; overdue_pending: number } | null };
+  job_monitoring: { status: "healthy" | "degraded" | "unavailable"; queues_monitored: number };
   alerts: OfficeOperationalAlert[];
   alert_count: number;
   note: string;
@@ -189,4 +190,59 @@ export type OfficeIntegrationsSnapshot = {
 
 export function getOfficeIntegrations() {
   return officeApi<OfficeIntegrationsSnapshot>("integrations/");
+}
+
+
+export type OfficeJobQueue = {
+  id: string;
+  application: string;
+  name: string;
+  status: "healthy" | "degraded";
+  stale_after_minutes: number;
+  jobs_total: number;
+  counts: {
+    pending: number;
+    processing: number;
+    succeeded: number;
+    failed: number;
+    cancelled: number;
+    retrying: number;
+    stale_processing: number;
+    overdue_pending: number;
+  };
+};
+
+export type OfficeJobFailure = {
+  id: string;
+  queue_id: string;
+  application: string;
+  queue_name: string;
+  attempts: number;
+  failed_at: string;
+  error_present: boolean;
+};
+
+export type OfficeJobsSnapshot = {
+  checked_at: string;
+  status: "healthy" | "degraded";
+  summary: {
+    queues_monitored: number;
+    jobs_total: number;
+    pending: number;
+    processing: number;
+    succeeded: number;
+    failed: number;
+    cancelled: number;
+    retrying: number;
+    stale_processing: number;
+    overdue_pending: number;
+  };
+  queues: OfficeJobQueue[];
+  recent_failures: OfficeJobFailure[];
+  alerts: OfficeOperationalAlert[];
+  limitations: string[];
+};
+
+export function getOfficeJobs() {
+  return officeApi<OfficeJobsSnapshot>("jobs/");
 }
