@@ -9,7 +9,7 @@ function formatDate(value: string) {
 }
 
 function eventLabel(value: string) {
-  return value.replaceAll("_", " ").toLowerCase().replace(/(^|\\s)\\S/g, (letter) => letter.toUpperCase());
+  return value.replace(/_/g, " ").toLowerCase().replace(/(^|\\s)\\S/g, (letter) => letter.toUpperCase());
 }
 
 export default function AuditScreen() {
@@ -120,7 +120,7 @@ export default function AuditScreen() {
           {Object.keys(event.metadata_summary).length ? (
             <View style={styles.metadata}>
               {Object.entries(event.metadata_summary).map(([key, value]) => (
-                <Text key={key} style={styles.metadataText}>{key.replaceAll("_", " ")}: {String(value)}</Text>
+                <Text key={key} style={styles.metadataText}>{key.replace(/_/g, " ")}: {String(value)}</Text>
               ))}
             </View>
           ) : null}
