@@ -32,3 +32,11 @@ The app obtains Firebase ID tokens through Firebase Authentication and sends the
 - Read-only Operations Monitoring and Alert Center with database/Firebase-configuration/API-inventory checks and 24-hour failed-audit alerts.
 - Cross-account security data requires the Control Plane `security.read` permission; responses are no-store and omit raw device fingerprints, auth claims, IP addresses and inferred locations.
 - Session revocation remains a separate follow-up workflow; the Audit Explorer requires `audit.read`, and Operations Monitoring requires `services.read`.
+
+## Ecosystem Integration Monitoring
+
+- Read-only `GET /api/v1/control-center/integrations/` uses the canonical application registry and Django route inventory; it does not create a second registry.
+- The mobile Integrations tab shows route registration per registered application and Firebase configuration state.
+- Route registration is evidence that a Django URL is mounted, not proof of application uptime or successful end-to-end requests. Firebase is checked for configuration only.
+- Cross-application sync failures are explicitly marked not instrumented because no central sync-job ledger is currently available. Do not interpret this as zero failures.
+- Access uses the existing `services.read` permission. Responses are no-store and no credentials or provider secrets are exposed.
