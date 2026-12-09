@@ -83,3 +83,13 @@ Monitoring scope is intentionally explicit: Firebase is checked for configuratio
 - Operations API and Alert Center now include failed jobs, stale leases and overdue queue backlog.
 - Recent failures expose only job reference, queue, attempt count, timestamp and a boolean indicating whether an error exists. Raw exception messages and object/user secrets are not returned.
 - The dashboard reports durable database state only; it does not prove worker or scheduler liveness. Cross-app data synchronization remains a separate uninstrumented capability.
+
+
+## Worker Execution Heartbeats
+
+- Added `ControlPlaneWorkerHeartbeat` and migration `0008_controlplaneworkerheartbeat` to store execution evidence for registered management-command workers and scheduled tasks.
+- Added `apps/control_plane/worker_monitoring.py` with a context manager that records start, success/failure, run count and exception class. The exception message is never stored by this telemetry helper.
+- Instrumented Nexverse asset/manuscript workers and Day-Date Moment media/moderation, push-delivery and date-reminder commands.
+- Extended the existing permission-gated `GET /api/v1/control-center/jobs/` response with `worker_monitoring`; the Jobs tab displays per-component execution status.
+- Instance identifiers are retained internally for multi-instance separation and omitted from API output. Set `NEXORA_WORKER_INSTANCE_ID` explicitly when a deployment requires stable instance identity.
+- This is command execution telemetry, not process liveness. A stale `running` heartbeat (>30 minutes) is flagged; no schedule interval is assumed because production scheduler configuration is not present in the repository. Missed-schedule detection and live process probes remain outstanding.
