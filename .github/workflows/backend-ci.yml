@@ -58,7 +58,7 @@ jobs:
           ALLOWED_HOSTS: localhost,127.0.0.1
         run: python manage.py migrate --noinput
 
-      # Lint the domains changed in this feature; legacy repository-wide lint debt is tracked separately.
+      # Lint changed domains, including Nexverse transfer incident capture and operator reconciliation; legacy repository-wide lint debt is tracked separately.
       - name: Ruff (changed domains)
         run: ruff check apps/control_plane/mobile_api.py tests/test_control_center_mobile_api.py apps/access apps/nexverse apps/places apps/finance
 
