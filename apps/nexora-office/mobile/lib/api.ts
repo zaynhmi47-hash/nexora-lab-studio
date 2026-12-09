@@ -95,3 +95,40 @@ export type OfficeSecurityOverview = {
 export function getOfficeSecurityOverview(limit = 30) {
   return officeApi<OfficeSecurityOverview>(`security/?limit=${encodeURIComponent(String(limit))}`);
 }
+
+
+export type OfficeAuditEvent = {
+  id: string;
+  event_type: string;
+  success: boolean;
+  occurred_at: string;
+  actor: { user_id: string; email: string } | null;
+  target: { user_id: string; email: string } | null;
+  metadata_summary: Record<string, string | boolean | number | null>;
+};
+
+export type OfficeAuditResult = {
+  events: OfficeAuditEvent[];
+  pagination: { page: number; page_size: number; total: number; total_pages: number };
+  event_types: { value: string; label: string }[];
+};
+
+export type OfficeAuditFilters = {
+  page?: number;
+  page_size?: number;
+  event_type?: string;
+  success?: "true" | "false" | "";
+  actor?: string;
+  target?: string;
+  occurred_after?: string;
+  occurred_before?: string;
+};
+
+export function getOfficeAudit(filters: OfficeAuditFilters = {}) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== undefined && value !== "") params.set(key, String(value));
+  }
+  const query = params.toString();
+  return officeApi<OfficeAuditResult>(`audit/${query ? `?${query}` : ""}`);
+}
