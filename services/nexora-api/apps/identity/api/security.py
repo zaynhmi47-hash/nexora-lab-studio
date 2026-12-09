@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers, status
@@ -22,6 +23,13 @@ class DeviceRegistrationSerializer(serializers.Serializer):
     )
 
 
+class DevicePushTokenSerializer(serializers.Serializer):
+    device_id = serializers.CharField(min_length=16, max_length=256, trim_whitespace=True)
+    push_token = serializers.CharField(min_length=20, max_length=4096, trim_whitespace=True)
+    display_name = serializers.CharField(max_length=80, required=False, allow_blank=True)
+    platform = serializers.ChoiceField(choices=(("android", "Android"), ("ios", "iOS")))
+
+
 def _serialize_device(device):
     return {
         "id": str(device.id),
@@ -32,6 +40,8 @@ def _serialize_device(device):
         "trusted_at": device.trusted_at.isoformat() if device.trusted_at else None,
         "revoked_at": device.revoked_at.isoformat() if device.revoked_at else None,
         "is_currently_revoked": device.revoked_at is not None,
+        "push_enabled": bool(device.push_enabled and device.push_token_ciphertext),
+        "push_token_updated_at": device.push_token_updated_at.isoformat() if device.push_token_updated_at else None,
     }
 
 
@@ -57,6 +67,84 @@ class IdentityDevicesView(APIView):
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response({"data": _serialize_device(device)}, status=status.HTTP_201_CREATED)
+
+
+class IdentityDevicePushTokenView(APIView):
+    """Register or disable the current user's FCM token without exposing it again."""
+
+    permission_classes = (IsAuthenticated,)
+
+    def post(self, request):
+        serializer = DevicePushTokenSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        encryption_key = getattr(settings, "NEXORA_PUSH_TOKEN_ENCRYPTION_KEY", "")
+        if not encryption_key:
+            return Response(
+                {"detail": "Push token encryption is not configured on this API."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        try:
+            from cryptography.fernet import Fernet
+            cipher = Fernet(encryption_key.encode("ascii"))
+            token = serializer.validated_data["push_token"]
+            encrypted = cipher.encrypt(token.encode("utf-8")).decode("ascii")
+        except (ImportError, ValueError, UnicodeEncodeError):
+            return Response(
+                {"detail": "Push token encryption is unavailable or misconfigured."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        from django.utils.crypto import salted_hmac
+        token_hash = salted_hmac(
+            "nexora.identity.push-token.v1", token, secret=settings.SECRET_KEY, algorithm="sha256"
+        ).hexdigest()
+        try:
+            device = register_device(
+                user=request.user,
+                device_id=serializer.validated_data["device_id"],
+                display_name=serializer.validated_data.get("display_name", ""),
+                platform=serializer.validated_data["platform"],
+            )
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        with transaction.atomic():
+            collision = IdentityDevice.objects.filter(
+                push_token_hash=token_hash, push_enabled=True, deleted_at__isnull=True
+            ).exclude(pk=device.pk).exists()
+            if collision:
+                return Response(
+                    {"detail": "This push token is already registered to another device."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            device.push_token_ciphertext = encrypted
+            device.push_token_hash = token_hash
+            device.push_token_updated_at = timezone.now()
+            device.push_enabled = True
+            device.save(update_fields=[
+                "push_token_ciphertext", "push_token_hash", "push_token_updated_at",
+                "push_enabled", "updated_at",
+            ])
+        return Response({"data": _serialize_device(device)}, status=status.HTTP_200_OK)
+
+    def delete(self, request):
+        device_id = request.data.get("device_id")
+        if not isinstance(device_id, str) or not device_id:
+            return Response({"detail": "device_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+        from apps.identity.services.device_security import fingerprint_hash
+        try:
+            digest = fingerprint_hash(device_id)
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        updated = IdentityDevice.objects.filter(
+            user=request.user, fingerprint_hash=digest, deleted_at__isnull=True
+        ).update(
+            push_token_ciphertext="", push_token_hash="", push_enabled=False,
+            push_token_updated_at=timezone.now(), updated_at=timezone.now(),
+        )
+        if not updated:
+            return Response({"detail": "Device not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response({"status": "disabled"})
 
 
 class IdentityDeviceTrustView(APIView):
@@ -127,7 +215,12 @@ class IdentitySessionRevocationView(APIView):
         with transaction.atomic():
             if device is not None:
                 device.revoked_at = now
-                device.save(update_fields=["revoked_at", "updated_at"])
+                device.push_token_ciphertext = ""
+                device.push_token_hash = ""
+                device.push_enabled = False
+                device.save(update_fields=[
+                    "revoked_at", "push_token_ciphertext", "push_token_hash", "push_enabled", "updated_at"
+                ])
                 record_security_event(
                     user=request.user,
                     device=device,
@@ -135,6 +228,10 @@ class IdentitySessionRevocationView(APIView):
                     metadata={"scope": "all_firebase_sessions"},
                 )
             else:
+                IdentityDevice.objects.filter(user=request.user, deleted_at__isnull=True).update(
+                    push_token_ciphertext="", push_token_hash="", push_enabled=False,
+                    updated_at=now,
+                )
                 record_security_event(
                     user=request.user,
                     event_type=IdentityLoginEvent.Type.ALL_SESSIONS_REVOKED,
@@ -145,6 +242,7 @@ class IdentitySessionRevocationView(APIView):
             "scope": "all_firebase_sessions",
             "message": "Firebase refresh tokens for this account were revoked. Sign in again on devices that should remain active.",
         })
+
 
 class IdentityLoginHistoryView(APIView):
     permission_classes = (IsAuthenticated,)
