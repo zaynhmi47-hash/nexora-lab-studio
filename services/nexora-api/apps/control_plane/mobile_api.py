@@ -324,8 +324,10 @@ class ControlCenterMobileAuditView(APIView):
                     summary[key] = value
             elif key in {"action_id", "session_id"}:
                 from uuid import UUID
+                if not isinstance(value, str):
+                    continue
                 try:
-                    summary[key] = str(UUID(value)) if isinstance(value, str) else None
+                    summary[key] = str(UUID(value))
                 except (TypeError, ValueError, AttributeError):
                     continue
             elif key == "action_type":
