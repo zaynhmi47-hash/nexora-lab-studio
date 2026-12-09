@@ -418,3 +418,48 @@ class NexverseResumableUploadApiTests(TestCase):
         self.manager.select_for_update.assert_called_once()
         self.session.save.assert_called_once()
         self.assertNotIn("stale-ciphertext", str(response.data))
+
+
+    @patch("apps.nexverse.upload_api.record_control_plane_audit")
+    @patch("apps.nexverse.upload_api.FirebaseProviderRegistry")
+    def test_chunk_provider_failure_records_sanitized_transfer_incident(self, registry_class, audit):
+        from infrastructure.firebase.providers.resumable_storage import ResumableUploadProviderError
+
+        self.session.resumable_session_uri_encrypted = "encrypted-bearer-token"
+        self.session.expected_size_bytes = 4
+        self.session.resumable_offset_bytes = 0
+        transport = Mock()
+        transport.get_status.return_value = ProviderUploadState(0, False)
+        transport.upload_chunk.side_effect = ResumableUploadProviderError(
+            "provider response contains no safe diagnostic details"
+        )
+        registry_class.return_value.storage.return_value.bucket = Mock()
+        with patch(
+            "apps.nexverse.upload_api.GoogleCloudResumableUploadTransport",
+            return_value=transport,
+        ):
+            request = self.request(
+                "put",
+                f"/creator/uploads/{self.session_id}/resumable/chunks/",
+                data=b"data",
+                content_type="application/octet-stream",
+                HTTP_CONTENT_RANGE="bytes 0-3/4",
+            )
+            request.META["CONTENT_LENGTH"] = "4"
+            response = upload_api.NexverseResumableUploadChunkView.as_view()(
+                request,
+                session_id=self.session_id,
+            )
+
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(response.data["code"], "RESUMABLE_CHUNK_FAILED")
+        audit.assert_called_once()
+        audit_kwargs = audit.call_args.kwargs
+        self.assertEqual(
+            audit_kwargs["event_type"],
+            upload_api.ControlPlaneAuditEventType.NEXVERSE_UPLOAD_TRANSFER_FAILED,
+        )
+        self.assertEqual(audit_kwargs["metadata"]["failure_stage"], "chunk_transfer")
+        self.assertEqual(audit_kwargs["metadata"]["error_type"], "ResumableUploadProviderError")
+        self.assertNotIn("encrypted-bearer-token", str(audit_kwargs))
+        self.assertNotIn("provider response", str(audit_kwargs))
