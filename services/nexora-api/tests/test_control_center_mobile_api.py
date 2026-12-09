@@ -1010,3 +1010,78 @@ def test_mobile_upload_snapshot_includes_sanitized_transfer_incidents():
     assert payload["transfer_incidents"][0]["error_type"] == "ResumableUploadProviderError"
     assert payload["actions"]["can_reconcile"] is True
     assert "provider" not in str(payload["transfer_incidents"][0]).lower()
+
+
+@pytest.mark.django_db
+def test_mobile_upload_reconciliation_failure_is_audited_without_provider_details(monkeypatch):
+    from types import SimpleNamespace
+    from datetime import timedelta
+    from django.utils import timezone
+    from apps.control_plane.audit import ControlPlaneAuditEvent, ControlPlaneAuditEventType
+    from apps.control_plane import mobile_api
+    from apps.nexverse.assets import NexverseUploadSession
+    from apps.nexverse.models import NexverseAuthor, NexverseWork
+    from infrastructure.firebase.providers.resumable_storage import ResumableUploadProviderError
+
+    operator = NexoraUser.objects.create(
+        email="upload-reconcile-failure@example.com",
+        display_name="Upload Reconcile Failure",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    ControlPlanePrincipal.objects.create(user=operator, role=ControlPlaneRole.OWNER)
+    author = NexverseAuthor.objects.create(
+        user=operator,
+        slug="upload-reconcile-failure-author",
+        pen_name="Upload Reconcile Failure",
+    )
+    work = NexverseWork.objects.create(
+        author=author,
+        slug="upload-reconcile-failure-work",
+        title="Upload Reconcile Failure Work",
+    )
+    session = NexverseUploadSession.objects.create(
+        work=work,
+        owner=operator,
+        asset_type=NexverseUploadSession.AssetType.MANUSCRIPT,
+        original_filename="private.pdf",
+        content_type="application/pdf",
+        expected_size_bytes=2048,
+        storage_path="nexverse/private/reconcile-failure.pdf",
+        expires_at=timezone.now() + timedelta(minutes=10),
+        resumable_session_uri_encrypted="encrypted-provider-session",
+    )
+    transport = SimpleNamespace(
+        get_status=lambda *args, **kwargs: (_ for _ in ()).throw(
+            ResumableUploadProviderError("provider body must not be stored")
+        )
+    )
+    monkeypatch.setattr(
+        mobile_api,
+        "FirebaseProviderRegistry",
+        lambda: SimpleNamespace(storage=lambda: SimpleNamespace(bucket=object())),
+    )
+    monkeypatch.setattr(
+        mobile_api,
+        "GoogleCloudResumableUploadTransport",
+        lambda bucket: transport,
+    )
+    client = APIClient()
+    client.force_authenticate(user=operator)
+
+    response = client.post(
+        f"/api/v1/control-center/uploads/{session.pk}/reconcile/",
+        {},
+        format="json",
+    )
+
+    assert response.status_code == 502
+    event = ControlPlaneAuditEvent.objects.get(
+        event_type=ControlPlaneAuditEventType.NEXVERSE_UPLOAD_TRANSFER_FAILED
+    )
+    assert event.metadata["failure_stage"] == "operator_reconcile"
+    assert event.metadata["error_type"] == "ResumableUploadProviderError"
+    assert "provider body" not in str(event.metadata)
+    assert "encrypted-provider-session" not in response.content.decode()
+    session.refresh_from_db()
+    assert session.resumable_offset_bytes == 0
+    assert session.status == NexverseUploadSession.Status.CREATED
