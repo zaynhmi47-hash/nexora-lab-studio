@@ -63,7 +63,7 @@ export default function UploadsScreen() {
     <ScrollView contentContainerStyle={styles.page} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load(); }} />}>
       <Text style={styles.eyebrow}>NEXORA CONTROL PLANE</Text>
       <Text accessibilityRole="header" style={styles.title}>Nexverse upload lifecycle</Text>
-      <Text style={styles.subtitle}>Pemantauan read-only atas sesi upload, verifikasi, pemrosesan aset, dan kegagalan. Tidak ada aksi retry atau penghapusan dari dashboard.</Text>
+      <Text style={styles.subtitle}>Pemantauan lifecycle dan kebijakan pemulihan. Dashboard hanya mengizinkan pembacaan ulang status provider pada sesi yang masih valid; transfer byte tidak pernah di-retry dari Control Plane.</Text>
       {error ? <View style={styles.errorBox}><Text style={styles.errorText}>{error}</Text><Pressable onPress={() => void load()}><Text style={styles.retry}>Coba lagi</Text></Pressable></View> : null}
       {notice ? <View style={styles.infoBox}><Text style={styles.body}>{notice}</Text></View> : null}
       {data ? <>
@@ -119,16 +119,22 @@ export default function UploadsScreen() {
             <Text style={styles.muted}>Sesi {item.session_id}</Text>
             <Text style={styles.muted}>Error type: {item.error_type} · {formatDate(item.occurred_at)}</Text>
             {item.correlation_id ? <Text style={styles.muted}>Correlation: {item.correlation_id}</Text> : null}
-            {data.actions.can_reconcile ? (
+            <Text style={styles.body}>Kebijakan: {item.recovery_policy.action_label}</Text>
+            <Text style={styles.muted}>{item.recovery_policy.reason}</Text>
+            {item.recovery_policy.action === "reconcile_provider_status" && data.actions.can_reconcile ? (
               <Pressable
                 accessibilityRole="button"
                 disabled={recoveringId !== null}
                 onPress={() => void reconcile(item.session_id)}
                 style={[styles.reconcileButton, recoveringId === item.session_id && styles.reconcileButtonDisabled]}
               >
-                <Text style={styles.reconcileButtonText}>{recoveringId === item.session_id ? "Memeriksa provider..." : "Rekonsiliasi status provider"}</Text>
+                <Text style={styles.reconcileButtonText}>{recoveringId === item.session_id ? "Memeriksa provider..." : item.recovery_policy.action_label}</Text>
               </Pressable>
-            ) : <Text style={styles.muted}>Aksi rekonsiliasi memerlukan izin operations.manage.</Text>}
+            ) : item.recovery_policy.action === "reconcile_provider_status" ? (
+              <Text style={styles.muted}>Aksi ini memerlukan izin operations.manage.</Text>
+            ) : (
+              <Text style={styles.muted}>Tidak ada aksi pemulihan operator yang diizinkan untuk kondisi ini.</Text>
+            )}
           </View>
         )) : <View style={styles.empty}><Text style={styles.emptyTitle}>Tidak ada insiden transfer tercatat</Text></View>}
         <Text accessibilityRole="header" style={styles.sectionTitle}>Kegagalan pemrosesan dan sesi</Text>
