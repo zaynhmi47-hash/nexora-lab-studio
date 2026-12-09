@@ -1102,11 +1102,11 @@ def test_mobile_upload_reconciliation_failure_is_audited_without_provider_detail
         expires_at=timezone.now() + timedelta(minutes=10),
         resumable_session_uri_encrypted="encrypted-provider-session",
     )
-    transport = SimpleNamespace(
-        get_status=lambda *args, **kwargs: (_ for _ in ()).throw(
-            ResumableUploadProviderError("provider body must not be stored")
-        )
-    )
+    provider_calls = {"count": 0}
+    def get_status(*args, **kwargs):
+        provider_calls["count"] += 1
+        raise ResumableUploadProviderError("provider body must not be stored")
+    transport = SimpleNamespace(get_status=get_status)
     monkeypatch.setattr(
         mobile_api,
         "FirebaseProviderRegistry",
@@ -1128,6 +1128,16 @@ def test_mobile_upload_reconciliation_failure_is_audited_without_provider_detail
     )
 
     assert response.status_code == 502
+    replay = client.post(
+        f"/api/v1/control-center/uploads/{session.pk}/reconcile/",
+        {},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="upload-reconcile-failure-0001",
+    )
+    assert replay.status_code == 502
+    assert replay["Idempotency-Replayed"] == "true"
+    assert replay.json() == response.json()
+    assert provider_calls["count"] == 1
     event = ControlPlaneAuditEvent.objects.get(
         event_type=ControlPlaneAuditEventType.NEXVERSE_UPLOAD_TRANSFER_FAILED
     )
