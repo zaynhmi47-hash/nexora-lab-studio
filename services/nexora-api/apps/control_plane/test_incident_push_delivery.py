@@ -1,3 +1,5 @@
+from contextlib import nullcontext
+from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -8,6 +10,8 @@ from django.utils import timezone
 from infrastructure.common.exceptions import MessagingError
 
 from .incident_push_delivery import (
+    MAX_ATTEMPTS,
+    _claim_delivery,
     _invalid_token_error,
     _safe_error_code,
     _send_one,
@@ -93,6 +97,29 @@ class IncidentPushDeliveryUnitTests(SimpleTestCase):
         with self.assertRaises(ValueError):
             process_incident_push_deliveries(limit=1001)
 
+
+    def test_stale_claim_at_attempt_limit_is_failed_without_resending(self):
+        now = timezone.now()
+        delivery = SimpleNamespace(
+            pk="delivery-id",
+            status=ControlPlaneIncidentPushDelivery.Status.SENDING,
+            last_attempt_at=now - timedelta(minutes=11),
+            next_attempt_at=now,
+            attempt_count=MAX_ATTEMPTS,
+            save=SimpleNamespace(),
+        )
+        delivery.save = __import__("unittest.mock", fromlist=["Mock"]).Mock()
+        with (
+            patch("apps.control_plane.incident_push_delivery.transaction.atomic", return_value=nullcontext()),
+            patch("apps.control_plane.incident_push_delivery.ControlPlaneIncidentPushDelivery.objects.select_for_update") as query,
+        ):
+            query.return_value.select_related.return_value.filter.return_value.first.return_value = delivery
+            claimed = _claim_delivery(delivery.pk, now=now)
+
+        self.assertIsNone(claimed)
+        self.assertEqual(delivery.status, ControlPlaneIncidentPushDelivery.Status.FAILED)
+        self.assertEqual(delivery.last_error_code, "AttemptsExhausted")
+        delivery.save.assert_called_once_with(update_fields=["status", "last_error_code"])
 
     def test_send_uses_stable_notification_tag_for_android_redelivery(self):
         with (
