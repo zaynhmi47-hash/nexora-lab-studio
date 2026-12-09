@@ -17,6 +17,7 @@ export default function TabLayout() {
     <Tabs.Screen name="audit" options={{ title: "Audit", tabBarIcon: ({ color, size }) => <Ionicons name="document-text-outline" color={color} size={size} /> }} />
     <Tabs.Screen name="operations" options={{ title: "Operations", tabBarIcon: ({ color, size }) => <Ionicons name="pulse-outline" color={color} size={size} /> }} />
     <Tabs.Screen name="integrations" options={{ title: "Integrations", tabBarIcon: ({ color, size }) => <Ionicons name="git-network-outline" color={color} size={size} /> }} />
+    <Tabs.Screen name="jobs" options={{ title: "Jobs", tabBarIcon: ({ color, size }) => <Ionicons name="layers-outline" color={color} size={size} /> }} />
     <Tabs.Screen name="account" options={{ title: "Account", tabBarIcon: ({ color, size }) => <Ionicons name="person-circle-outline" color={color} size={size} /> }} />
   </Tabs>;
 }
