@@ -28,7 +28,6 @@ from apps.nexverse.assets import NexverseUploadSession
 from infrastructure.firebase.registry import FirebaseProviderRegistry
 from infrastructure.firebase.providers.resumable_storage import (
     GoogleCloudResumableUploadTransport,
-    ResumableUploadProviderError,
 )
 
 
