@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 import pytest
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -50,7 +52,7 @@ def test_worker_snapshot_marks_never_seen_and_stale_running():
         name="Nexverse asset worker",
         component_type=ControlPlaneWorkerHeartbeat.ComponentType.WORKER,
         status=ControlPlaneWorkerHeartbeat.Status.RUNNING,
-        last_started_at=now - timezone.timedelta(minutes=45),
+        last_started_at=now - timedelta(minutes=45),
         run_count=3,
     )
 
