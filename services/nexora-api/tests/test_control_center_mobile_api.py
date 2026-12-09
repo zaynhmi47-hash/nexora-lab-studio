@@ -1289,3 +1289,110 @@ def test_security_incident_triage_requires_permission_and_audits_transitions():
     assert ControlPlaneAuditEvent.objects.filter(
         event_type=ControlPlaneAuditEventType.SECURITY_INCIDENT_UPDATED
     ).count() == 1
+
+
+@pytest.mark.django_db
+def test_security_incident_escalation_is_sla_driven_idempotent_and_audited():
+    from datetime import timedelta
+
+    from django.utils import timezone
+    from apps.control_plane.audit import ControlPlaneAuditEvent, ControlPlaneAuditEventType
+    from apps.control_plane.incident_escalation import process_due_security_incident_escalations
+    from apps.control_plane.security_incidents import (
+        ControlPlaneIncidentNotification,
+        ControlPlaneSecurityIncident,
+    )
+
+    owner = NexoraUser.objects.create(
+        email="incident-escalation-owner@example.com",
+        display_name="Escalation Owner",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    ControlPlanePrincipal.objects.create(user=owner, role=ControlPlaneRole.OWNER)
+    now = timezone.now()
+    incident = ControlPlaneSecurityIncident.objects.create(
+        alert_id="operator-reconciliation-failures-1h",
+        source_key="escalation-test-unique",
+        source="operator_action_anomaly",
+        severity=ControlPlaneSecurityIncident.Severity.CRITICAL,
+        title="Critical incident",
+        summary="Test SLA escalation.",
+        created_by=owner,
+        acknowledgement_due_at=now - timedelta(minutes=1),
+        resolution_due_at=now + timedelta(minutes=30),
+    )
+
+    assert process_due_security_incident_escalations(now=now) == 1
+    incident.refresh_from_db()
+    assert incident.escalation_level == 1
+    assert ControlPlaneIncidentNotification.objects.filter(incident=incident, level=1).count() == 1
+    assert process_due_security_incident_escalations(now=now) == 0
+    assert ControlPlaneIncidentNotification.objects.filter(incident=incident, level=1).count() == 1
+
+    incident.resolution_due_at = now - timedelta(minutes=1)
+    incident.save(update_fields=["resolution_due_at"])
+    assert process_due_security_incident_escalations(now=now) == 1
+    incident.refresh_from_db()
+    assert incident.escalation_level == 2
+    assert ControlPlaneIncidentNotification.objects.filter(incident=incident).count() == 2
+    assert ControlPlaneAuditEvent.objects.filter(
+        event_type=ControlPlaneAuditEventType.SECURITY_INCIDENT_ESCALATED
+    ).count() == 2
+
+
+@pytest.mark.django_db
+def test_security_incident_notification_inbox_is_recipient_scoped_and_audited():
+    from apps.control_plane.audit import ControlPlaneAuditEvent, ControlPlaneAuditEventType
+    from apps.control_plane.security_incidents import ControlPlaneIncidentNotification, ControlPlaneSecurityIncident
+
+    owner = NexoraUser.objects.create(
+        email="incident-notification-owner@example.com",
+        display_name="Notification Owner",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    auditor = NexoraUser.objects.create(
+        email="incident-notification-auditor@example.com",
+        display_name="Notification Auditor",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    ControlPlanePrincipal.objects.create(user=owner, role=ControlPlaneRole.OWNER)
+    ControlPlanePrincipal.objects.create(user=auditor, role=ControlPlaneRole.AUDITOR)
+    incident = ControlPlaneSecurityIncident.objects.create(
+        alert_id="operator-idempotency-conflicts-24h",
+        source_key="notification-test-unique",
+        source="operator_action_anomaly",
+        severity="warning",
+        title="Repeated conflicts",
+        summary="Notification access test.",
+        created_by=owner,
+    )
+    notification = ControlPlaneIncidentNotification.objects.create(
+        incident=incident,
+        recipient=owner,
+        level=1,
+        title="Respons awal terlambat",
+        body="Tinjau insiden.",
+    )
+
+    auditor_client = APIClient()
+    auditor_client.force_authenticate(user=auditor)
+    denied = auditor_client.post(
+        f"/api/v1/control-center/incident-notifications/{notification.pk}/read/",
+        {},
+        format="json",
+    )
+    assert denied.status_code == 403
+
+    client = APIClient()
+    client.force_authenticate(user=owner)
+    response = client.post(
+        f"/api/v1/control-center/incident-notifications/{notification.pk}/read/",
+        {},
+        format="json",
+    )
+    assert response.status_code == 200
+    notification.refresh_from_db()
+    assert notification.read_at is not None
+    assert ControlPlaneAuditEvent.objects.filter(
+        event_type=ControlPlaneAuditEventType.SECURITY_INCIDENT_NOTIFICATION_READ
+    ).count() == 1
