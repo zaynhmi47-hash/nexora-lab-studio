@@ -35,6 +35,8 @@ class ControlPlaneAuditEventType(models.TextChoices):
     NEXVERSE_UPLOAD_TRANSFER_FAILED = "NEXVERSE_UPLOAD_TRANSFER_FAILED", "Nexverse upload transfer failed"
     NEXVERSE_UPLOAD_TRANSFER_RECONCILED = "NEXVERSE_UPLOAD_TRANSFER_RECONCILED", "Nexverse upload transfer reconciled"
     NEXVERSE_UPLOAD_RECOVERY_CONFLICT = "NEXVERSE_UPLOAD_RECOVERY_CONFLICT", "Nexverse upload recovery idempotency conflict"
+    SECURITY_INCIDENT_CREATED = "SECURITY_INCIDENT_CREATED", "Security incident created"
+    SECURITY_INCIDENT_UPDATED = "SECURITY_INCIDENT_UPDATED", "Security incident triage updated"
 
 
 class ControlPlaneAuditEvent(models.Model):

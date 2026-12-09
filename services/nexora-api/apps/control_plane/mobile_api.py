@@ -948,3 +948,248 @@ class ControlCenterMobileNexverseUploadReconcileView(APIView):
             action.response_payload = response_payload
             action.save(update_fields=("status", "response_status", "response_payload", "updated_at"))
             return Response(response_payload)
+
+
+
+@method_decorator(never_cache, name="dispatch")
+class ControlCenterMobileSecurityIncidentsView(APIView):
+    """Permission-gated incident intake and triage over existing anomaly signals."""
+
+    permission_classes = [IsAuthenticated]
+
+    @staticmethod
+    def _principal(user):
+        return ControlPlanePrincipal.objects.filter(
+            user_id=user.pk, enabled=True, deleted_at__isnull=True
+        ).first()
+
+    @staticmethod
+    def _serialize(incident):
+        return {
+            "id": str(incident.pk),
+            "alert_id": incident.alert_id,
+            "source": incident.source,
+            "severity": incident.severity,
+            "title": incident.title,
+            "summary": incident.summary,
+            "status": incident.status,
+            "assigned_to": (
+                {"user_id": str(incident.assigned_to_id), "email": incident.assigned_to.email}
+                if incident.assigned_to_id else None
+            ),
+            "created_by": incident.created_by.email,
+            "notes": incident.notes,
+            "resolution_code": incident.resolution_code or None,
+            "created_at": incident.created_at.isoformat(),
+            "updated_at": incident.updated_at.isoformat(),
+            "acknowledged_at": incident.acknowledged_at.isoformat() if incident.acknowledged_at else None,
+            "resolved_at": incident.resolved_at.isoformat() if incident.resolved_at else None,
+        }
+
+    def get(self, request):
+        principal = self._principal(request.user)
+        if principal is None or not any(principal.has_permission(permission) for permission in (
+            ControlPlanePermission.SECURITY_READ,
+            ControlPlanePermission.AUDIT_READ,
+            ControlPlanePermission.OPERATIONS_MANAGE,
+        )):
+            return Response({"detail": "Security incident access is required."}, status=403)
+
+        from .security_incidents import ControlPlaneSecurityIncident
+        from .operator_action_monitoring import collect_operator_action_monitoring_snapshot
+
+        status_filter = request.query_params.get("status", "").strip()
+        valid_statuses = set(ControlPlaneSecurityIncident.Status.values)
+        if status_filter and status_filter not in valid_statuses:
+            return Response({"detail": "Unknown incident status."}, status=400)
+        incidents = ControlPlaneSecurityIncident.objects.select_related(
+            "assigned_to", "created_by"
+        ).order_by("-updated_at")[:100]
+        if status_filter:
+            incidents = ControlPlaneSecurityIncident.objects.select_related(
+                "assigned_to", "created_by"
+            ).filter(status=status_filter).order_by("-updated_at")[:100]
+        try:
+            monitoring = collect_operator_action_monitoring_snapshot()
+            signals = monitoring["alerts"]
+        except Exception:
+            signals = []
+        return Response({
+            "checked_at": timezone.now().isoformat(),
+            "signals": signals,
+            "incidents": [self._serialize(item) for item in incidents],
+            "actions": {"can_manage": principal.has_permission(ControlPlanePermission.OPERATIONS_MANAGE)},
+            "limitations": [
+                "Sinyal adalah heuristik operasional, bukan bukti fraud atau kompromi.",
+                "Pembuatan kasus tidak memblokir operator atau mengubah lifecycle aplikasi.",
+                "Kasus dan catatan triage tidak menggantikan audit event append-only.",
+            ],
+        })
+
+    def post(self, request):
+        principal = self._principal(request.user)
+        if principal is None or not principal.has_permission(ControlPlanePermission.OPERATIONS_MANAGE):
+            return Response({"detail": "Incident triage requires operations.manage permission."}, status=403)
+        if not isinstance(request.data, dict) or set(request.data) != {"alert_id"}:
+            return Response({"detail": "Only alert_id is accepted."}, status=400)
+        alert_id = request.data.get("alert_id")
+        if not isinstance(alert_id, str) or len(alert_id) > 80:
+            return Response({"detail": "A valid alert_id is required."}, status=400)
+
+        from django.db import transaction
+        from .security_incidents import ControlPlaneSecurityIncident
+        from .operator_action_monitoring import collect_operator_action_monitoring_snapshot
+
+        try:
+            active_alerts = collect_operator_action_monitoring_snapshot()["alerts"]
+        except Exception:
+            return Response({"detail": "Anomaly signals are temporarily unavailable."}, status=503)
+        alert = next((item for item in active_alerts if item["id"] == alert_id), None)
+        if alert is None:
+            return Response({"detail": "The selected signal is no longer active."}, status=409)
+
+        now = timezone.now()
+        bucket = now.strftime("%Y%m%d") if alert_id.endswith("24h") else now.strftime("%Y%m%d%H")
+        source_key = f"{alert_id}:{bucket}"
+        with transaction.atomic():
+            incident, created = ControlPlaneSecurityIncident.objects.get_or_create(
+                source_key=source_key,
+                defaults={
+                    "alert_id": alert_id,
+                    "source": "operator_action_anomaly",
+                    "severity": alert["severity"],
+                    "title": alert["title"][:180],
+                    "summary": alert["message"][:500],
+                    "created_by": principal.user,
+                },
+            )
+            if created:
+                record_control_plane_audit(
+                    event_type=ControlPlaneAuditEventType.SECURITY_INCIDENT_CREATED,
+                    actor=principal.user,
+                    success=True,
+                    metadata={
+                        "incident_id": str(incident.pk),
+                        "alert_id": alert_id,
+                        "severity": incident.severity,
+                    },
+                )
+        return Response(
+            {"incident": self._serialize(incident), "created": created},
+            status=201 if created else 200,
+        )
+
+
+@method_decorator(never_cache, name="dispatch")
+class ControlCenterMobileSecurityIncidentDetailView(APIView):
+    """Audited state transitions, assignment and bounded operator notes."""
+
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, incident_id):
+        principal = ControlPlanePrincipal.objects.filter(
+            user_id=request.user.pk, enabled=True, deleted_at__isnull=True
+        ).first()
+        if principal is None or not principal.has_permission(ControlPlanePermission.OPERATIONS_MANAGE):
+            return Response({"detail": "Incident triage requires operations.manage permission."}, status=403)
+        if not isinstance(request.data, dict):
+            return Response({"detail": "Request body must be an object."}, status=400)
+        allowed = {"status", "assigned_to_user_id", "note", "resolution_code"}
+        if set(request.data) - allowed or not request.data:
+            return Response({"detail": "Unsupported or empty incident update."}, status=400)
+
+        from django.db import transaction
+        from .security_incidents import ControlPlaneSecurityIncident
+
+        with transaction.atomic():
+            incident = ControlPlaneSecurityIncident.objects.select_for_update().filter(pk=incident_id).first()
+            if incident is None:
+                return Response({"detail": "Security incident not found."}, status=404)
+            before_status = incident.status
+            changed = []
+            next_status = request.data.get("status")
+            transitions = {
+                ControlPlaneSecurityIncident.Status.OPEN: {
+                    ControlPlaneSecurityIncident.Status.ACKNOWLEDGED,
+                    ControlPlaneSecurityIncident.Status.INVESTIGATING,
+                    ControlPlaneSecurityIncident.Status.RESOLVED,
+                    ControlPlaneSecurityIncident.Status.FALSE_POSITIVE,
+                },
+                ControlPlaneSecurityIncident.Status.ACKNOWLEDGED: {
+                    ControlPlaneSecurityIncident.Status.INVESTIGATING,
+                    ControlPlaneSecurityIncident.Status.RESOLVED,
+                    ControlPlaneSecurityIncident.Status.FALSE_POSITIVE,
+                },
+                ControlPlaneSecurityIncident.Status.INVESTIGATING: {
+                    ControlPlaneSecurityIncident.Status.RESOLVED,
+                    ControlPlaneSecurityIncident.Status.FALSE_POSITIVE,
+                },
+                ControlPlaneSecurityIncident.Status.RESOLVED: set(),
+                ControlPlaneSecurityIncident.Status.FALSE_POSITIVE: set(),
+            }
+            if next_status is not None:
+                if next_status not in transitions.get(incident.status, set()):
+                    return Response({"detail": "Invalid incident status transition."}, status=409)
+                incident.status = next_status
+                changed.append("status")
+                if next_status == ControlPlaneSecurityIncident.Status.ACKNOWLEDGED:
+                    incident.acknowledged_at = timezone.now()
+                if next_status in {
+                    ControlPlaneSecurityIncident.Status.RESOLVED,
+                    ControlPlaneSecurityIncident.Status.FALSE_POSITIVE,
+                }:
+                    resolution = request.data.get("resolution_code")
+                    allowed_codes = {"confirmed_issue", "mitigated", "no_action_required", "false_positive"}
+                    if resolution not in allowed_codes:
+                        return Response({"detail": "A valid resolution_code is required when closing an incident."}, status=400)
+                    if next_status == ControlPlaneSecurityIncident.Status.FALSE_POSITIVE and resolution != "false_positive":
+                        return Response({"detail": "False-positive closure requires the false_positive resolution code."}, status=400)
+                    if next_status == ControlPlaneSecurityIncident.Status.RESOLVED and resolution == "false_positive":
+                        return Response({"detail": "Resolved incidents require a non-false-positive resolution code."}, status=400)
+                    incident.resolution_code = resolution
+                    incident.resolved_at = timezone.now()
+                    changed.append("resolution_code")
+            elif "resolution_code" in request.data:
+                return Response({"detail": "resolution_code can only be set during closure."}, status=400)
+
+            if "assigned_to_user_id" in request.data:
+                user_id = request.data["assigned_to_user_id"]
+                if user_id in (None, ""):
+                    incident.assigned_to = None
+                elif isinstance(user_id, str):
+                    assignee = ControlPlanePrincipal.objects.select_related("user").filter(
+                        user_id=user_id, enabled=True, deleted_at__isnull=True
+                    ).first()
+                    if assignee is None:
+                        return Response({"detail": "Assignee must be an enabled Control Center operator."}, status=400)
+                    incident.assigned_to = assignee.user
+                else:
+                    return Response({"detail": "assigned_to_user_id must be a string or null."}, status=400)
+                changed.append("assignment")
+
+            note = request.data.get("note")
+            if note is not None:
+                if not isinstance(note, str) or not note.strip() or len(note.strip()) > 1000:
+                    return Response({"detail": "note must contain 1-1000 characters."}, status=400)
+                entry = f"[{timezone.now().isoformat()}] {note.strip()}"
+                incident.notes = (f"{incident.notes}\n" if incident.notes else "") + entry
+                if len(incident.notes) > 12000:
+                    return Response({"detail": "Incident notes reached the maximum size."}, status=400)
+                changed.append("note_added")
+
+            if not changed:
+                return Response({"detail": "No supported change was supplied."}, status=400)
+            incident.updated_by = principal.user
+            incident.save()
+            record_control_plane_audit(
+                event_type=ControlPlaneAuditEventType.SECURITY_INCIDENT_UPDATED,
+                actor=principal.user,
+                success=True,
+                metadata={
+                    "incident_id": str(incident.pk),
+                    "status_before": before_status,
+                    "status_after": incident.status,
+                    "changed_fields": changed,
+                },
+            )
+        return Response({"incident": ControlCenterMobileSecurityIncidentsView._serialize(incident)})

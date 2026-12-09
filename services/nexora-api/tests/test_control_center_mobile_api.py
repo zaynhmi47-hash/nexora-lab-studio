@@ -1192,3 +1192,101 @@ def test_mobile_upload_reconciliation_failure_is_audited_without_provider_detail
     session.refresh_from_db()
     assert session.resumable_offset_bytes == 0
     assert session.status == NexverseUploadSession.Status.CREATED
+
+
+
+@pytest.mark.django_db
+def test_security_incident_triage_creates_deduplicated_case_from_active_signal(monkeypatch):
+    from apps.control_plane import mobile_api
+    from apps.control_plane.audit import ControlPlaneAuditEvent, ControlPlaneAuditEventType
+
+    owner = NexoraUser.objects.create(
+        email="incident-owner@example.com",
+        display_name="Incident Owner",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    ControlPlanePrincipal.objects.create(user=owner, role=ControlPlaneRole.OWNER)
+    monkeypatch.setattr(mobile_api, "collect_operator_action_monitoring_snapshot", lambda: {
+        "alerts": [{
+            "id": "operator-idempotency-conflicts-24h",
+            "severity": "warning",
+            "title": "Konflik idempotensi berulang",
+            "count": 3,
+            "message": "Tinjau konteks aktivitas.",
+        }]
+    })
+    client = APIClient()
+    client.force_authenticate(user=owner)
+
+    first = client.post(
+        "/api/v1/control-center/incidents/",
+        {"alert_id": "operator-idempotency-conflicts-24h"},
+        format="json",
+    )
+    second = client.post(
+        "/api/v1/control-center/incidents/",
+        {"alert_id": "operator-idempotency-conflicts-24h"},
+        format="json",
+    )
+    assert first.status_code == 201
+    assert second.status_code == 200
+    assert first.json()["incident"]["id"] == second.json()["incident"]["id"]
+    assert ControlPlaneAuditEvent.objects.filter(
+        event_type=ControlPlaneAuditEventType.SECURITY_INCIDENT_CREATED
+    ).count() == 1
+
+
+@pytest.mark.django_db
+def test_security_incident_triage_requires_permission_and_audits_transitions(monkeypatch):
+    from apps.control_plane import mobile_api
+    from apps.control_plane.audit import ControlPlaneAuditEvent, ControlPlaneAuditEventType
+    from apps.control_plane.security_incidents import ControlPlaneSecurityIncident
+
+    owner = NexoraUser.objects.create(
+        email="incident-triage-owner@example.com",
+        display_name="Incident Triage Owner",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    auditor = NexoraUser.objects.create(
+        email="incident-triage-auditor@example.com",
+        display_name="Incident Triage Auditor",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    ControlPlanePrincipal.objects.create(user=owner, role=ControlPlaneRole.OWNER)
+    ControlPlanePrincipal.objects.create(user=auditor, role=ControlPlaneRole.AUDITOR)
+    incident = ControlPlaneSecurityIncident.objects.create(
+        alert_id="operator-idempotency-conflicts-24h",
+        source_key="operator-idempotency-conflicts-24h:20261209",
+        source="operator_action_anomaly",
+        severity="warning",
+        title="Repeated conflicts",
+        summary="Triage this signal.",
+        created_by=owner,
+    )
+    auditor_client = APIClient()
+    auditor_client.force_authenticate(user=auditor)
+    denied = auditor_client.patch(
+        f"/api/v1/control-center/incidents/{incident.pk}/",
+        {"status": "acknowledged"},
+        format="json",
+    )
+    assert denied.status_code == 403
+
+    client = APIClient()
+    client.force_authenticate(user=owner)
+    acknowledged = client.patch(
+        f"/api/v1/control-center/incidents/{incident.pk}/",
+        {"status": "acknowledged", "note": "Reviewed initial signal."},
+        format="json",
+    )
+    assert acknowledged.status_code == 200
+    assert acknowledged.json()["incident"]["status"] == "acknowledged"
+    invalid = client.patch(
+        f"/api/v1/control-center/incidents/{incident.pk}/",
+        {"status": "open"},
+        format="json",
+    )
+    assert invalid.status_code == 409
+    assert ControlPlaneAuditEvent.objects.filter(
+        event_type=ControlPlaneAuditEventType.SECURITY_INCIDENT_UPDATED
+    ).count() == 1

@@ -442,3 +442,52 @@ export function reconcileOfficeNexverseUpload(sessionId: string, idempotencyKey:
     headers: { "Idempotency-Key": idempotencyKey },
   });
 }
+
+
+export type OfficeSecurityIncident = {
+  id: string;
+  alert_id: string;
+  source: string;
+  severity: "critical" | "warning" | "info";
+  title: string;
+  summary: string;
+  status: "open" | "acknowledged" | "investigating" | "resolved" | "false_positive";
+  assigned_to: { user_id: string; email: string } | null;
+  created_by: string;
+  notes: string;
+  resolution_code: string | null;
+  created_at: string;
+  updated_at: string;
+  acknowledged_at: string | null;
+  resolved_at: string | null;
+};
+
+export type OfficeSecurityIncidentsSnapshot = {
+  checked_at: string;
+  signals: { id: string; severity: "warning"; title: string; count: number; message: string }[];
+  incidents: OfficeSecurityIncident[];
+  actions: { can_manage: boolean };
+  limitations: string[];
+};
+
+export function getOfficeSecurityIncidents(status?: OfficeSecurityIncident["status"]) {
+  const query = status ? `?status=${encodeURIComponent(status)}` : "";
+  return officeApi<OfficeSecurityIncidentsSnapshot>(`incidents/${query}`);
+}
+
+export function createOfficeSecurityIncident(alertId: string) {
+  return officeApi<{ incident: OfficeSecurityIncident; created: boolean }>("incidents/", {
+    method: "POST",
+    body: { alert_id: alertId },
+  });
+}
+
+export function updateOfficeSecurityIncident(
+  incidentId: string,
+  input: { status?: OfficeSecurityIncident["status"]; assigned_to_user_id?: string | null; note?: string; resolution_code?: string },
+) {
+  return officeApi<{ incident: OfficeSecurityIncident }>(`incidents/${encodeURIComponent(incidentId)}/`, {
+    method: "PATCH",
+    body: input,
+  });
+}

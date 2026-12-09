@@ -1,0 +1,137 @@
+import { useCallback, useEffect, useState } from "react";
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { theme } from "@/constants/theme";
+import {
+  createOfficeSecurityIncident,
+  getOfficeSecurityIncidents,
+  updateOfficeSecurityIncident,
+  type OfficeSecurityIncident,
+  type OfficeSecurityIncidentsSnapshot,
+} from "@/lib/api";
+
+function dateLabel(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "Waktu tidak tersedia" : date.toLocaleString();
+}
+
+export default function IncidentsScreen() {
+  const [data, setData] = useState<OfficeSecurityIncidentsSnapshot | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    try {
+      setError("");
+      setData(await getOfficeSecurityIncidents());
+    } catch (value) {
+      setError(value instanceof Error ? value.message : "Gagal memuat kasus keamanan.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const createCase = useCallback(async (alertId: string) => {
+    try {
+      setBusy(alertId);
+      setError("");
+      await createOfficeSecurityIncident(alertId);
+      await load();
+    } catch (value) {
+      setError(value instanceof Error ? value.message : "Kasus tidak dapat dibuat.");
+    } finally {
+      setBusy("");
+    }
+  }, [load]);
+
+  const transition = useCallback(async (incident: OfficeSecurityIncident, status: OfficeSecurityIncident["status"]) => {
+    try {
+      setBusy(incident.id);
+      setError("");
+      const resolution_code = status === "resolved" ? "no_action_required" : status === "false_positive" ? "false_positive" : undefined;
+      await updateOfficeSecurityIncident(incident.id, { status, ...(resolution_code ? { resolution_code } : {}) });
+      await load();
+    } catch (value) {
+      setError(value instanceof Error ? value.message : "Perubahan status gagal.");
+    } finally {
+      setBusy("");
+    }
+  }, [load]);
+
+  if (loading && !data) {
+    return <View style={styles.center}><ActivityIndicator size="large" color={theme.colors.primary} /><Text style={styles.muted}>Memuat security incidents...</Text></View>;
+  }
+
+  return (
+    <ScrollView contentContainerStyle={styles.page} refreshControl={<RefreshControl refreshing={busy === "refresh"} onRefresh={() => { setBusy("refresh"); void load().finally(() => setBusy("")); }} />}>
+      <Text style={styles.eyebrow}>NEXORA CONTROL PLANE</Text>
+      <Text accessibilityRole="header" style={styles.title}>Security incident triage</Text>
+      <Text style={styles.subtitle}>Kasus berasal dari sinyal anomali operator. Pembuatan dan perubahan status dicatat pada audit log. Sinyal bukan bukti kompromi.</Text>
+      {error ? <View style={styles.error}><Text style={styles.errorText}>{error}</Text></View> : null}
+
+      <Text accessibilityRole="header" style={styles.section}>Sinyal aktif</Text>
+      {data?.signals.length ? data.signals.map((signal) => (
+        <View key={signal.id} style={styles.card}>
+          <Text style={styles.cardTitle}>{signal.title} · {signal.count}</Text>
+          <Text style={styles.body}>{signal.message}</Text>
+          {data.actions.can_manage ? (
+            <Pressable disabled={!!busy} onPress={() => void createCase(signal.id)} style={styles.button}>
+              <Text style={styles.buttonText}>{busy === signal.id ? "Membuat kasus..." : "Buat kasus triage"}</Text>
+            </Pressable>
+          ) : <Text style={styles.muted}>Memerlukan izin operations.manage untuk membuat kasus.</Text>}
+        </View>
+      )) : <Text style={styles.muted}>Tidak ada sinyal aktif dari pemantauan anomali.</Text>}
+
+      <Text accessibilityRole="header" style={styles.section}>Kasus tercatat</Text>
+      {data?.incidents.length ? data.incidents.map((incident) => (
+        <View key={incident.id} style={styles.card}>
+          <Text style={styles.cardTitle}>{incident.title}</Text>
+          <Text style={styles.meta}>{incident.severity.toUpperCase()} · {incident.status.replace(/_/g, " ").toUpperCase()}</Text>
+          <Text style={styles.body}>{incident.summary}</Text>
+          <Text style={styles.muted}>Dibuat {dateLabel(incident.created_at)} · Diperbarui {dateLabel(incident.updated_at)}</Text>
+          <Text style={styles.muted}>Penanggung jawab: {incident.assigned_to?.email ?? "Belum ditugaskan"}</Text>
+          {incident.notes ? <Text style={styles.body}>Catatan: {incident.notes}</Text> : null}
+          {data.actions.can_manage && incident.status !== "resolved" && incident.status !== "false_positive" ? (
+            <View style={styles.actions}>
+              {incident.status === "open" ? <Action label="Akui" disabled={!!busy} onPress={() => void transition(incident, "acknowledged")} /> : null}
+              {incident.status !== "investigating" ? <Action label="Investigasi" disabled={!!busy} onPress={() => void transition(incident, "investigating")} /> : null}
+              <Action label="Selesai" disabled={!!busy} onPress={() => void transition(incident, "resolved")} />
+              <Action label="False positive" disabled={!!busy} onPress={() => void transition(incident, "false_positive")} />
+            </View>
+          ) : null}
+          {incident.resolution_code ? <Text style={styles.muted}>Resolusi: {incident.resolution_code}</Text> : null}
+        </View>
+      )) : <Text style={styles.muted}>Belum ada kasus triage. Buat kasus dari sinyal aktif di atas.</Text>}
+
+      {data?.limitations.map((item, index) => <Text key={index} style={styles.muted}>• {item}</Text>)}
+    </ScrollView>
+  );
+}
+
+function Action({ label, disabled, onPress }: { label: string; disabled: boolean; onPress: () => void }) {
+  return <Pressable disabled={disabled} onPress={onPress} style={[styles.action, disabled && styles.disabled]}><Text style={styles.actionText}>{label}</Text></Pressable>;
+}
+
+const styles = StyleSheet.create({
+  page: { padding: 20, paddingBottom: 44 },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10 },
+  eyebrow: { color: theme.colors.primary, fontSize: 11, fontWeight: "800", letterSpacing: 1.1 },
+  title: { color: theme.colors.text, fontSize: 24, fontWeight: "800", marginTop: 5 },
+  subtitle: { color: theme.colors.muted, lineHeight: 20, marginTop: 7, marginBottom: 16 },
+  section: { color: theme.colors.text, fontSize: 16, fontWeight: "800", marginTop: 15, marginBottom: 9 },
+  card: { backgroundColor: theme.colors.surface, borderColor: theme.colors.border, borderWidth: 1, borderRadius: 13, padding: 13, marginBottom: 9, gap: 6 },
+  cardTitle: { color: theme.colors.text, fontWeight: "800", fontSize: 13 },
+  meta: { color: theme.colors.primary, fontSize: 10, fontWeight: "800" },
+  body: { color: theme.colors.muted, fontSize: 11, lineHeight: 17 },
+  muted: { color: theme.colors.muted, fontSize: 10, lineHeight: 16 },
+  button: { backgroundColor: theme.colors.primary, borderRadius: 9, padding: 10, alignSelf: "flex-start", marginTop: 5 },
+  buttonText: { color: "#FFFFFF", fontSize: 11, fontWeight: "800" },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 7 },
+  action: { backgroundColor: theme.colors.primarySoft, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8 },
+  actionText: { color: theme.colors.primary, fontSize: 10, fontWeight: "800" },
+  disabled: { opacity: 0.45 },
+  error: { backgroundColor: "#FCEDEE", borderRadius: 10, padding: 12, marginBottom: 12 },
+  errorText: { color: theme.colors.danger, fontSize: 11 },
+});

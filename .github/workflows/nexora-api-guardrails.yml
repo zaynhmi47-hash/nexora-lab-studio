@@ -64,7 +64,7 @@ jobs:
           DJANGO_SETTINGS_MODULE: config.settings.testing
           SECURE_SSL_REDIRECT: "False"
         run: |
-          pytest apps/control_plane tests/test_operator_action_monitoring.py -q
+          pytest apps/control_plane tests/test_operator_action_monitoring.py tests/test_control_center_mobile_api.py -q
 
       - name: Feature-domain regression tests
         env:
