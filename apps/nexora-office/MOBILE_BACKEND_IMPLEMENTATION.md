@@ -63,3 +63,13 @@ The endpoint reuses the immutable `ControlPlaneAuditEvent` model. It returns act
 `GET /api/v1/control-center/operations/` requires an enabled Control Plane principal with `services.read`. It returns no-store service diagnostics for the database, Firebase configuration and API route inventory, plus a 24-hour count of failed Control Plane audit events. Alerts are derived per request: unavailable service checks produce critical alerts; degraded checks and failed administrative audit events produce warnings. The endpoint does not create duplicate alert records, mutate services, restart processes or send push notifications.
 
 Monitoring scope is intentionally explicit: Firebase is checked for configuration only (no provider network probe), and API health reflects route inventory rather than external uptime. The UI refreshes on demand; alerts are not real-time notifications. Raw exception messages and failed-event identities/metadata are not exposed.
+
+## Nexora Office — Ecosystem Integration Monitoring
+
+- Added `GET /api/v1/control-center/integrations/` guarded by the existing enabled-principal + `services.read` permission.
+- Reuses `APPLICATION_REGISTRY`, `application_snapshot()` and `route_inventory()` to report route registration evidence per application; no duplicate application registry is created.
+- Reports Firebase configuration state through the existing configuration diagnostic. It does not claim a provider network/uptime check.
+- The mobile Integrations tab displays registered route counts, Firebase configuration and explicit monitoring limitations.
+- A central cross-application sync-job ledger was not present in the audited Control Plane sources. The API therefore returns `sync_monitoring.status=not_instrumented`; it does not fabricate a zero-failure metric.
+- No migration, new credential store, write action, alert delivery or remediation workflow is introduced.
+- Backend regression tests cover RBAC and the evidence/limitation contract. CI must be checked against the resulting commit before declaring this slice verified.
