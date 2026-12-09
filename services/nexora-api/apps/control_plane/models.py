@@ -3,7 +3,6 @@ from __future__ import annotations
 import uuid
 
 from django.db import models
-from django.utils import timezone
 
 from apps.core.models import AuditableBaseModel
 
@@ -182,5 +181,6 @@ from .audit import ControlPlaneAuditEvent  # noqa: E402,F401
 # Register the incident triage model with Django without coupling the audit module.
 from .security_incidents import (  # noqa: E402,F401
     ControlPlaneIncidentNotification,
+    ControlPlaneIncidentPushDelivery,
     ControlPlaneSecurityIncident,
 )
