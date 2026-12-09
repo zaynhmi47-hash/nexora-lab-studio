@@ -2,6 +2,7 @@ import uuid
 
 from django.db import migrations, models
 import django.db.models.deletion
+import django.utils.timezone
 
 
 class Migration(migrations.Migration):
@@ -38,7 +39,7 @@ class Migration(migrations.Migration):
                 ("level", models.PositiveSmallIntegerField(choices=[(1, "Acknowledgement overdue"), (2, "Resolution overdue")])),
                 ("title", models.CharField(max_length=160)),
                 ("body", models.CharField(max_length=320)),
-                ("created_at", models.DateTimeField(editable=False)),
+                ("created_at", models.DateTimeField(default=django.utils.timezone.now, editable=False)),
                 ("read_at", models.DateTimeField(blank=True, null=True)),
                 ("incident", models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name="notifications", to="control_plane.controlplanesecurityincident")),
                 ("recipient", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="control_plane_incident_notifications", to="identity.nexorauser")),
