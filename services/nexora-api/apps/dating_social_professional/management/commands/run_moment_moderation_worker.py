@@ -1,3 +1,4 @@
+from apps.control_plane.worker_monitoring import track_worker_execution
 from django.core.management.base import BaseCommand, CommandError
 
 from apps.dating_social_professional.moderation_provider import ModerationProviderNotConfigured
@@ -11,8 +12,9 @@ class Command(BaseCommand):
         parser.add_argument("--limit", type=int, default=20)
 
     def handle(self, *args, **options):
-        try:
-            count = process_pending_moderation_jobs(limit=options["limit"])
-        except ModerationProviderNotConfigured as exc:
-            raise CommandError(f"{exc} AI moderation remains disabled; human review queue is still active.")
-        self.stdout.write(self.style.SUCCESS(f"Assessed {count} Dating Moment(s). AI results are recommendations only."))
+        with track_worker_execution(component_id="day-date-moment-moderation-worker"):
+            try:
+                count = process_pending_moderation_jobs(limit=options["limit"])
+            except ModerationProviderNotConfigured as exc:
+                raise CommandError(f"{exc} AI moderation remains disabled; human review queue is still active.")
+            self.stdout.write(self.style.SUCCESS(f"Assessed {count} Dating Moment(s). AI results are recommendations only."))
