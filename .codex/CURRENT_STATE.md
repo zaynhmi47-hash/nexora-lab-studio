@@ -415,3 +415,14 @@ Verified in source and committed directly to `main`:
 - Nexora API Guardrails run `48271545327` passed on the same backend commit, including Control Plane and feature-domain regression tests.
 - Dependency Boundaries run `48271555276` passed on commit `cd74f5960c8da0ad14c8e608d045a5be954f089d`.
 - Frontend CI run `48271754724` and Dependency Boundaries run `48271754525` were triggered for the final Nexora Office UI update on commit `c2a20f12d1da0fbbd05c48ac167689389dc5bd16`; final completion is pending at documentation time.
+
+
+## Nexora Office — Cross-App Sync Workflow Discovery (2026-12-09)
+
+- Audited existing synchronization-like code paths before introducing a shared ledger.
+- Added `apps/control_plane/sync_discovery.py` as a static evidence catalogue surfaced through the existing permission-gated Integrations API.
+- Catalogued four observed workflows: learning-domain reconciliation into GamificationActivity (same-backend database reconciliation), Nexverse creator asset upload (Django resumable endpoint with Firebase Storage fallback), Nexora Muslim prayer reminder rescheduling (device-local notifications), and Dating Date Planner calendar synchronization (device-local calendar).
+- Explicitly classified these as non-cross-app transfer flows. The API returns `sync_monitoring.status=discovery_only` and `metrics_available=false`; it does not report runtime success/failure counts.
+- Updated the Expo Integrations screen to show workflow source, target, evidence and classification. No universal ledger, migration, retry mechanism or new telemetry was added because no approved cross-app sync contract/source of truth was identified.
+- Fixed the Nexora Office Operations DTO to include the existing `awaiting_first_run` scheduler state, addressing the TypeScript failure in Frontend CI run `48271754724`.
+- Backend/frontend CI must be verified against the new commits before this slice is marked complete.
