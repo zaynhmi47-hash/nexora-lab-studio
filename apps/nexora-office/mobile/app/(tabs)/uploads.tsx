@@ -161,7 +161,30 @@ export default function UploadsScreen() {
             </View>
           )) : <View style={styles.empty}><Text style={styles.emptyTitle}>Belum ada aksi operator</Text></View>}
         </> : null}
-        <Text accessibilityRole="header" style={styles.sectionTitle}>Kegagalan pemrosesan dan sesi</Text>
+        {data.operator_action_monitoring ? <>
+          <Text accessibilityRole="header" style={styles.sectionTitle}>Anomali aktivitas operator</Text>
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>STATUS DETEKSI · {data.operator_action_monitoring.status.toUpperCase()}</Text>
+            {data.operator_action_monitoring.summary ? <>
+              <View style={styles.metricsRow}>
+                <Metric value={data.operator_action_monitoring.summary.idempotency_conflicts_24h} label="Konflik key · 24 jam" />
+                <Metric value={data.operator_action_monitoring.summary.failed_reconciliations_1h} label="Rekonsiliasi gagal · 1 jam" />
+              </View>
+              <View style={styles.metricsRow}>
+                <Metric value={data.operator_action_monitoring.summary.operators_with_action_burst_1h} label="Operator dengan lonjakan" />
+                <Metric value={data.operator_action_monitoring.summary.actions_by_burst_operators_1h} label="Aksi pada kelompok" />
+              </View>
+            </> : <Text style={styles.muted}>Metrik anomali sementara tidak tersedia.</Text>}
+          </View>
+          {data.operator_action_monitoring.alerts.length ? data.operator_action_monitoring.alerts.map((alert) => (
+            <View key={alert.id} style={styles.alertCard}>
+              <Text style={styles.alertTitle}>{alert.title} · {alert.count}</Text>
+              <Text style={styles.body}>{alert.message}</Text>
+            </View>
+          )) : <View style={styles.empty}><Text style={styles.emptyTitle}>Tidak ada ambang anomali yang terlampaui</Text><Text style={styles.muted}>Ini bukan jaminan tidak ada aktivitas berisiko.</Text></View>}
+          {data.operator_action_monitoring.limitations.map((item, index) => <Text key={index} style={styles.muted}>• {item}</Text>)}
+        </> : null}
+                <Text accessibilityRole="header" style={styles.sectionTitle}>Kegagalan pemrosesan dan sesi</Text>
         <Text style={styles.muted}>{data.summary.processing_failures} kegagalan pemrosesan aset tercatat. Kegagalan request transfer yang tidak tersimpan di backend tidak dihitung sebagai processing failure.</Text>
         {data.recent_failures.length ? data.recent_failures.map((item) => (
           <View key={item.id} style={styles.card}>
