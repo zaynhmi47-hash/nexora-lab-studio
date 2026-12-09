@@ -36,6 +36,7 @@ class MessagePayload:
     title: str | None = None
     body: str | None = None
     data: Mapping[str, str] = field(default_factory=dict)
+    notification_tag: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
