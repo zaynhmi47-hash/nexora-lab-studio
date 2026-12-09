@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { theme } from "@/constants/theme";
-import { getOfficeJobs, type OfficeJobsSnapshot, type OfficeJobQueue } from "@/lib/api";
+import { getOfficeJobs, type OfficeJobsSnapshot, type OfficeJobQueue, type OfficeWorkerComponent } from "@/lib/api";
 
 function formatDate(value: string) {
   const date = new Date(value);
@@ -40,6 +40,33 @@ function QueueCard({ queue }: { queue: OfficeJobQueue }) {
         <Text style={styles.footerText}>Lease stale: {queue.counts.stale_processing}</Text>
         <Text style={styles.footerText}>Tertunda lama: {queue.counts.overdue_pending}</Text>
       </View>
+    </View>
+  );
+}
+
+function WorkerCard({ component }: { component: OfficeWorkerComponent }) {
+  const color = component.status === "healthy" ? theme.colors.success
+    : component.status === "running" ? theme.colors.primary
+    : component.status === "never_seen" ? theme.colors.muted : theme.colors.warning;
+  const latest = component.instances[0];
+  return (
+    <View style={styles.card}>
+      <View style={styles.cardHeader}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.queueName}>{component.name}</Text>
+          <Text style={styles.meta}>{component.application.toUpperCase()} · {component.component_type.toUpperCase()}</Text>
+        </View>
+        <View style={[styles.pill, { backgroundColor: color + "18" }]}>
+          <Text style={[styles.pillText, { color }]}>{component.status.replace("_", " ").toUpperCase()}</Text>
+        </View>
+      </View>
+      {latest ? <>
+        <Text style={styles.footerText}>Mulai terakhir: {formatDate(latest.last_started_at)}</Text>
+        <Text style={styles.footerText}>Selesai terakhir: {latest.last_finished_at ? formatDate(latest.last_finished_at) : "Masih berjalan / belum selesai"}</Text>
+        <Text style={styles.footerText}>Berhasil terakhir: {latest.last_success_at ? formatDate(latest.last_success_at) : "Belum ada"}</Text>
+        <Text style={styles.footerText}>Jumlah eksekusi: {latest.run_count}</Text>
+        {latest.last_error_type ? <Text style={styles.errorText}>Error type: {latest.last_error_type}</Text> : null}
+      </> : <Text style={styles.muted}>Belum ada heartbeat dari command ini pada database.</Text>}
     </View>
   );
 }
@@ -92,6 +119,18 @@ export default function JobsScreen() {
           <Metric value={data.summary.retrying} label="Menunggu retry" />
           <Metric value={data.summary.stale_processing} label="Lease stale" />
           <Metric value={data.summary.overdue_pending} label="Backlog >15 menit" />
+        </View>
+        <Text accessibilityRole="header" style={styles.sectionTitle}>Worker & scheduler execution</Text>
+        <Text style={styles.muted}>Status berasal dari eksekusi command terakhir yang tercatat, bukan probe uptime proses.</Text>
+        <View style={styles.metricsGrid}>
+          <Metric value={data.worker_monitoring.summary.components_seen} label="Pernah berjalan" />
+          <Metric value={data.worker_monitoring.summary.components_never_seen} label="Belum pernah tercatat" />
+          <Metric value={data.worker_monitoring.summary.components_degraded} label="Perlu diperiksa" />
+        </View>
+        {data.worker_monitoring.components.map((component) => <WorkerCard key={component.id} component={component} />)}
+        <View style={styles.infoBox}>
+          <Text style={styles.infoTitle}>Batas heartbeat</Text>
+          {data.worker_monitoring.limitations.map((item, index) => <Text key={index} style={styles.muted}>• {item}</Text>)}
         </View>
         <Text accessibilityRole="header" style={styles.sectionTitle}>Queue registry</Text>
         {data.queues.map((queue) => <QueueCard key={queue.id} queue={queue} />)}
