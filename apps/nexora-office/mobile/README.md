@@ -29,5 +29,6 @@ The app obtains Firebase ID tokens through Firebase Authentication and sends the
 - Owner-only operator inventory, role changes and account enable/disable controls.
 - Read-only Security Center backed by existing Nexora Identity login events and device registry.
 - Paginated Audit Explorer for Control Plane events, with event type, outcome, actor and target filters; metadata is reduced through a server-side allowlist.
+- Read-only Operations Monitoring and Alert Center with database/Firebase-configuration/API-inventory checks and 24-hour failed-audit alerts.
 - Cross-account security data requires the Control Plane `security.read` permission; responses are no-store and omit raw device fingerprints, auth claims, IP addresses and inferred locations.
-- Session revocation remains a separate follow-up workflow; the Audit Explorer is read-only and requires the Control Plane `audit.read` permission.
+- Session revocation remains a separate follow-up workflow; the Audit Explorer requires `audit.read`, and Operations Monitoring requires `services.read`.
