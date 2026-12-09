@@ -460,13 +460,29 @@ export type OfficeSecurityIncident = {
   updated_at: string;
   acknowledged_at: string | null;
   resolved_at: string | null;
+  acknowledgement_due_at: string | null;
+  resolution_due_at: string | null;
+  escalation_level: number;
+  escalated_at: string | null;
+};
+
+export type OfficeIncidentNotification = {
+  id: string;
+  incident_id: string;
+  level: number;
+  title: string;
+  body: string;
+  created_at: string;
+  read_at: string | null;
 };
 
 export type OfficeSecurityIncidentsSnapshot = {
   checked_at: string;
   signals: { id: string; severity: "warning"; title: string; count: number; message: string }[];
   incidents: OfficeSecurityIncident[];
-  actions: { can_manage: boolean };
+  notifications: OfficeIncidentNotification[];
+  unread_notification_count: number;
+  actions: { can_manage: boolean; can_read_notifications: boolean };
   limitations: string[];
 };
 
@@ -490,4 +506,12 @@ export function updateOfficeSecurityIncident(
     method: "PATCH",
     body: input,
   });
+}
+
+
+export function markOfficeIncidentNotificationRead(notificationId: string) {
+  return officeApi<{ id: string; read_at: string }>(
+    `incident-notifications/${encodeURIComponent(notificationId)}/read/`,
+    { method: "POST" },
+  );
 }
