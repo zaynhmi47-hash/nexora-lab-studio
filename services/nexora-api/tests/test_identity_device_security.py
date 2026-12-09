@@ -196,3 +196,80 @@ def test_verified_firebase_login_is_recorded_once_per_auth_time_and_linked_to_de
     )
     assert events.count() == 1
     assert events.first().device_id == device.id
+
+
+
+@pytest.mark.django_db
+def test_push_token_registration_encrypts_token_and_never_returns_it():
+    from cryptography.fernet import Fernet
+    from django.test import override_settings
+
+    user = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE)
+    client = APIClient()
+    client.force_authenticate(user=user)
+    raw_token = "fcm-device-registration-token-value-123456789"
+    encryption_key = Fernet.generate_key().decode("ascii")
+
+    with override_settings(NEXORA_PUSH_TOKEN_ENCRYPTION_KEY=encryption_key):
+        response = client.post(reverse("identity-device-push-token"), {
+            "device_id": "push-token-device-identifier-12345",
+            "push_token": raw_token,
+            "platform": "android",
+            "display_name": "Office Android",
+        }, format="json")
+
+    assert response.status_code == 200
+    assert raw_token not in str(response.data)
+    device = IdentityDevice.objects.get(user=user)
+    assert device.push_enabled is True
+    assert device.push_token_ciphertext != raw_token
+    assert Fernet(encryption_key.encode("ascii")).decrypt(
+        device.push_token_ciphertext.encode("ascii")
+    ).decode("utf-8") == raw_token
+
+
+@pytest.mark.django_db
+def test_push_token_registration_requires_encryption_key():
+    from django.test import override_settings
+
+    user = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE)
+    client = APIClient()
+    client.force_authenticate(user=user)
+
+    with override_settings(NEXORA_PUSH_TOKEN_ENCRYPTION_KEY=""):
+        response = client.post(reverse("identity-device-push-token"), {
+            "device_id": "push-token-device-identifier-12345",
+            "push_token": "fcm-device-registration-token-value-123456789",
+            "platform": "ios",
+        }, format="json")
+
+    assert response.status_code == 503
+    assert not IdentityDevice.objects.filter(user=user).exists()
+
+
+@pytest.mark.django_db
+def test_push_token_can_be_disabled_and_is_cleared_on_device():
+    from cryptography.fernet import Fernet
+    from django.test import override_settings
+
+    user = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE)
+    client = APIClient()
+    client.force_authenticate(user=user)
+    encryption_key = Fernet.generate_key().decode("ascii")
+
+    with override_settings(NEXORA_PUSH_TOKEN_ENCRYPTION_KEY=encryption_key):
+        registered = client.post(reverse("identity-device-push-token"), {
+            "device_id": "push-token-device-identifier-98765",
+            "push_token": "fcm-device-registration-token-value-987654321",
+            "platform": "ios",
+        }, format="json")
+        disabled = client.delete(reverse("identity-device-push-token"), {
+            "device_id": "push-token-device-identifier-98765",
+        }, format="json")
+
+    assert registered.status_code == 200
+    assert disabled.status_code == 200
+    device = IdentityDevice.objects.get(user=user)
+    assert device.push_enabled is False
+    assert device.push_token_ciphertext == ""
+    assert device.push_token_hash == ""
