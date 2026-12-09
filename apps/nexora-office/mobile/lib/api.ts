@@ -482,6 +482,7 @@ export type OfficeSecurityIncidentsSnapshot = {
   incidents: OfficeSecurityIncident[];
   notifications: OfficeIncidentNotification[];
   unread_notification_count: number;
+  assignable_operators: { user_id: string; email: string; role: string }[];
   actions: { can_manage: boolean; can_read_notifications: boolean };
   limitations: string[];
 };
