@@ -3,7 +3,7 @@ from django.urls import include, path
 from api.v1.app_state import CurrentAppStateView
 from api.v1.health import HealthView, LivenessView, ReadinessView
 from api.v1.identity import CurrentIdentityView
-from apps.control_plane.mobile_api import ControlCenterMobileAuditView, ControlCenterMobileIntegrationsView, ControlCenterMobileOperationsView, ControlCenterMobileOverviewView, ControlCenterMobilePrincipalsView, ControlCenterMobileSecurityView
+from apps.control_plane.mobile_api import ControlCenterMobileAuditView, ControlCenterMobileIntegrationsView, ControlCenterMobileJobsView, ControlCenterMobileOperationsView, ControlCenterMobileOverviewView, ControlCenterMobilePrincipalsView, ControlCenterMobileSecurityView
 from api.v1.health_profiles import HealthProfileAccessGrantView, HealthProfileDetailView, HealthProfileListCreateView
 from api.v1.health_medical_records import MedicalRecordDetailView, MedicalRecordListCreateView
 from apps.finance.api.reporting_views import FinanceCategoryBreakdownView
@@ -39,6 +39,7 @@ urlpatterns = [
     path("control-center/audit/", ControlCenterMobileAuditView.as_view(), name="control-center-mobile-audit"),
     path("control-center/operations/", ControlCenterMobileOperationsView.as_view(), name="control-center-mobile-operations"),
     path("control-center/integrations/", ControlCenterMobileIntegrationsView.as_view(), name="control-center-mobile-integrations"),
+    path("control-center/jobs/", ControlCenterMobileJobsView.as_view(), name="control-center-mobile-jobs"),
     path("identity/", include("apps.identity.api.urls")),
     path("identity/me/", CurrentIdentityView.as_view(), name="identity-me"),
     path("app-state/", CurrentAppStateView.as_view(), name="app-state"),
