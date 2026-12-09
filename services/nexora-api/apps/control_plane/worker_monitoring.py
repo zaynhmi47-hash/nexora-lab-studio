@@ -21,6 +21,7 @@ MONITORED_COMPONENTS = (
     {"id": "day-date-moment-moderation-worker", "application": "day-date", "name": "Moment moderation worker", "type": "worker"},
     {"id": "day-date-push-delivery-task", "application": "day-date", "name": "Push delivery task", "type": "scheduler"},
     {"id": "day-date-reminder-task", "application": "day-date", "name": "Date reminder task", "type": "scheduler"},
+    {"id": "control-plane-incident-escalation-task", "application": "nexora-office", "name": "Security incident escalation task", "type": "scheduler"},
 )
 
 RUNNING_STALE_AFTER = timedelta(minutes=30)
