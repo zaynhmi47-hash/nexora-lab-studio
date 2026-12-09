@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from django.db.models import Count, Q
+from django.db.models import Count, F, Q
 from django.utils import timezone
 
 from apps.nexverse.assets import NexverseUploadSession
@@ -53,7 +53,16 @@ def collect_nexverse_upload_snapshot(*, now=None, recent_limit=10) -> dict:
         resumable_session_uri_encrypted__gt="",
     ).order_by("-updated_at")
     transfer_progress = []
-    transfer_counts = {"in_progress": 0, "awaiting_completion": 0, "not_started": 0}
+    transfer_counts = {
+        "in_progress": resumable_sessions.filter(
+            resumable_offset_bytes__gt=0,
+            resumable_offset_bytes__lt=F("expected_size_bytes"),
+        ).count(),
+        "awaiting_completion": resumable_sessions.filter(
+            resumable_offset_bytes__gte=F("expected_size_bytes"),
+        ).count(),
+        "not_started": resumable_sessions.filter(resumable_offset_bytes=0).count(),
+    }
     for item in resumable_sessions[:20]:
         expected = item.expected_size_bytes
         acknowledged = min(item.resumable_offset_bytes, expected)
@@ -134,7 +143,7 @@ def collect_nexverse_upload_snapshot(*, now=None, recent_limit=10) -> dict:
             "rejected": counts[NexverseUploadSession.Status.REJECTED],
             "expired": counts[NexverseUploadSession.Status.EXPIRED],
             "expired_but_open": expired_but_open,
-            "resumable_sessions": resumable_sessions.count(),
+            "resumable_sessions": sum(transfer_counts.values()),
             "transfer_in_progress": transfer_counts["in_progress"],
             "transfer_awaiting_completion": transfer_counts["awaiting_completion"],
             "transfer_not_started": transfer_counts["not_started"],
