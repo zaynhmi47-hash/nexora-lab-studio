@@ -965,6 +965,8 @@ def test_mobile_upload_reconciliation_updates_provider_offset_and_audits_action(
     assert missing_key.status_code == 400
 
     headers = {"HTTP_IDEMPOTENCY_KEY": "upload-reconcile-success-0001"}
+    invalid_payload = client.post(url, {"unexpected": True}, format="json", **headers)
+    assert invalid_payload.status_code == 400
     response = client.post(url, {}, format="json", **headers)
 
     assert response.status_code == 200
