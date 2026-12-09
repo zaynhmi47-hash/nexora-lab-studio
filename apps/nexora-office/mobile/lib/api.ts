@@ -338,6 +338,16 @@ export type OfficeNexverseUploadFailure = {
   malware_scan_status: string;
 };
 
+export type OfficeNexverseTransferProgress = {
+  id: string;
+  asset_type: string;
+  acknowledged_bytes: number;
+  expected_bytes: number;
+  progress_percent: number | null;
+  state: "in_progress" | "awaiting_completion" | "not_started";
+  progress_source: "provider_acknowledged_offset";
+};
+
 export type OfficeNexverseUploadsSnapshot = {
   checked_at: string;
   status: "healthy" | "degraded";
@@ -354,7 +364,13 @@ export type OfficeNexverseUploadsSnapshot = {
     expired_but_open: number;
     stale_verification: number;
     stale_processing: number;
+    resumable_sessions: number;
+    transfer_in_progress: number;
+    transfer_awaiting_completion: number;
+    transfer_not_started: number;
+    processing_failures: number;
   };
+  transfer_progress: OfficeNexverseTransferProgress[];
   recent_failures: OfficeNexverseUploadFailure[];
   alerts: { id: string; severity: "warning" | "critical"; title: string; count: number; message: string }[];
   limitations: string[];
