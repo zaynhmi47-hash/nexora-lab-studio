@@ -11,6 +11,7 @@ from django.db.models import Count, F, Q
 from django.utils import timezone
 
 from apps.nexverse.assets import NexverseUploadSession
+from .audit import ControlPlaneAuditEvent, ControlPlaneAuditEventType
 
 
 def collect_nexverse_upload_snapshot(*, now=None, recent_limit=10) -> dict:
@@ -82,6 +83,25 @@ def collect_nexverse_upload_snapshot(*, now=None, recent_limit=10) -> dict:
             "progress_source": "provider_acknowledged_offset",
         })
 
+    incidents = ControlPlaneAuditEvent.objects.filter(
+        event_type=ControlPlaneAuditEventType.NEXVERSE_UPLOAD_TRANSFER_FAILED,
+    ).order_by("-occurred_at")[:20]
+    transfer_incidents = [
+        {
+            "id": str(event.id),
+            "session_id": str(event.metadata.get("session_id", "")),
+            "failure_stage": event.metadata.get("failure_stage", "unknown"),
+            "error_type": event.metadata.get("error_type", "UnknownError"),
+            "occurred_at": event.occurred_at.isoformat(),
+            "correlation_id": event.correlation_id or None,
+        }
+        for event in incidents
+        if isinstance(event.metadata, dict)
+        and isinstance(event.metadata.get("session_id"), str)
+        and isinstance(event.metadata.get("failure_stage"), str)
+        and isinstance(event.metadata.get("error_type"), str)
+    ]
+
     failures = [
         {
             "id": str(item.pk),
@@ -147,10 +167,12 @@ def collect_nexverse_upload_snapshot(*, now=None, recent_limit=10) -> dict:
             "transfer_awaiting_completion": transfer_counts["awaiting_completion"],
             "transfer_not_started": transfer_counts["not_started"],
             "processing_failures": counts[NexverseUploadSession.Status.FAILED],
+            "transfer_incidents": len(transfer_incidents),
             "stale_verification": stale_verification,
             "stale_processing": stale_processing,
         },
         "transfer_progress": transfer_progress,
+        "transfer_incidents": transfer_incidents,
         "recent_failures": failures,
         "alerts": alerts,
         "limitations": [
@@ -159,7 +181,7 @@ def collect_nexverse_upload_snapshot(*, now=None, recent_limit=10) -> dict:
             "Sesi upload dan job pemrosesan adalah lifecycle berbeda; status READY tidak membuktikan publikasi.",
             "Persentase transfer hanya memakai offset provider yang terakhir tersimpan; dashboard tidak melakukan probe provider secara langsung.",
             "Sesi fallback Firebase client-side tanpa resumable provider session tidak memiliki byte progress yang dapat diverifikasi.",
-            "Kegagalan request transfer yang hanya terjadi pada respons API tidak disimpan sebagai riwayat; transfer-failure count karena itu tidak tersedia.",
+            "Kegagalan transfer provider pada tahap start, status reconciliation, dan chunk transfer dicatat sebagai audit incident terstruktur; request validation dan konflik offset bukan insiden provider.",
             "Kegagalan pemrosesan aset dihitung terpisah dari transfer upload yang gagal atau belum selesai.",
             "Tidak ada retry, cancel, atau penghapusan otomatis yang dijalankan oleh dashboard ini.",
         ],
