@@ -119,3 +119,13 @@ The app obtains Firebase ID tokens through Firebase Authentication and sends the
 - The Incidents tab shows SLA deadlines, escalation level and the operator's notification inbox. Marking a notification read is audited.
 - Configure `NEXORA_SCHEDULE_INCIDENT_ESCALATION_SECONDS` to match the actual scheduler cadence. Blank means unconfigured; the code does not create a production schedule.
 - This stage provides in-app notifications only. Email, SMS and Expo push delivery are not included.
+
+
+## Native Security Push Token Registration
+
+- The Security Center offers explicit opt-in registration for Android native device push tokens using Expo Notifications.
+- Android native FCM tokens are sent to the authenticated Django Identity endpoint. The stable app-scoped device identifier is stored locally; the raw push token is never persisted in AsyncStorage or returned by the API.
+- Backend storage is encrypted using `NEXORA_PUSH_TOKEN_ENCRYPTION_KEY`; the API stores a keyed token hash for collision checks. Device/session revocation clears push credentials.
+- Android builds must include the `expo-notifications` config plugin and be rebuilt after native configuration changes. Expo Go is not a valid production push test environment.
+- This client path currently enables Android only. iOS APNs/FCM token mapping and live native verification require separate configuration.
+- Token registration is not message delivery. The server-side FCM sender, notification delivery outbox, bounded retry worker, and delivery receipts remain pending. Do not claim push delivery is active until those stages and a physical-device test pass.
