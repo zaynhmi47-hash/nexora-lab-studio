@@ -336,3 +336,13 @@ Verified in source and committed directly to `main`:
 - Mobile Security Center is read-only. Existing Firebase session revocation is account-wide, not per-device; no misleading per-device revoke control is exposed.
 - Added tests for unauthenticated access, RBAC denial, bounded security data, response privacy, and invalid limits.
 - Backend CI / API Guardrails and the new Nexora Office mobile typecheck must pass before treating this slice as CI-verified. The GitHub remote editing session does not itself execute local Django or Expo tests.
+
+
+## Nexora Office — Audit Explorer implementation
+
+- Added `GET /api/v1/control-center/audit/` guarded by enabled principal + `audit.read`.
+- Reused immutable `ControlPlaneAuditEvent`; no duplicate audit store or migration.
+- Added bounded pagination, event type/outcome/actor/target/time filters and no-store responses.
+- Metadata is serialized only through a strict allowlist; raw metadata and correlation IDs are not returned.
+- Added Expo mobile Audit tab/screen, typed API client, backend authorization/filter/redaction tests and docs.
+- Latest implementation commits are on `main`; GitHub Actions/check status for the latest SHA was not returned by the repository status API, so CI remains unverified.
