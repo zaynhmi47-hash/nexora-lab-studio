@@ -11,7 +11,7 @@ from apps.identity.models import IdentityDevice
 from infrastructure.common.types import MessagePayload, MessageRequest, MessageTarget
 from infrastructure.firebase.registry import FirebaseProviderRegistry
 
-from .security_incidents import ControlPlaneIncidentNotification, ControlPlaneIncidentPushDelivery
+from .models import ControlPlaneIncidentNotification, ControlPlaneIncidentPushDelivery
 
 
 MAX_ATTEMPTS = 5
@@ -59,7 +59,6 @@ def _seed_delivery_rows(*, limit: int, now):
                 created += 1
                 remaining -= 1
     return created
-
 def _claim_delivery(delivery_id, *, now):
     with transaction.atomic():
         delivery = (
