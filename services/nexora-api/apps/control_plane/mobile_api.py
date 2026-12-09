@@ -374,3 +374,126 @@ class ControlCenterMobileAuditView(APIView):
             },
             "event_types": [{"value": value, "label": label} for value, label in ControlPlaneAuditEventType.choices],
         })
+
+
+@method_decorator(never_cache, name="dispatch")
+class ControlCenterMobileOperationsView(APIView):
+    """Read-only operational snapshot and derived alerts for Office mobile."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        principal = (
+            ControlPlanePrincipal.objects.select_related("user")
+            .filter(user_id=request.user.pk, enabled=True, deleted_at__isnull=True)
+            .first()
+        )
+        if principal is None or not principal.has_permission(ControlPlanePermission.SERVICES_READ):
+            return Response({"detail": "Operations monitoring permission is required."}, status=403)
+
+        checked_at = timezone.now()
+        timestamp = checked_at.isoformat()
+        diagnostics = {}
+        try:
+            diagnostics["database"] = database_diagnostic(checked_at=timestamp)
+        except Exception as exc:
+            diagnostics["database"] = {
+                "status": "unavailable", "latency_ms": None, "checked_at": timestamp,
+                "details": {"error_type": exc.__class__.__name__},
+            }
+        try:
+            diagnostics["firebase"] = firebase_configuration_diagnostic(checked_at=timestamp)
+        except Exception as exc:
+            diagnostics["firebase"] = {
+                "status": "unavailable", "latency_ms": None, "checked_at": timestamp,
+                "details": {"error_type": exc.__class__.__name__},
+            }
+        try:
+            routes = route_inventory()
+            diagnostics["api"] = api_route_diagnostic(routes, checked_at=timestamp)
+        except Exception as exc:
+            diagnostics["api"] = {
+                "status": "unavailable", "latency_ms": None, "checked_at": timestamp,
+                "details": {"error_type": exc.__class__.__name__},
+            }
+
+        alerts = []
+        for service_name, label in (
+            ("database", "Database"),
+            ("firebase", "Firebase configuration"),
+            ("api", "API route inventory"),
+        ):
+            diagnostic = diagnostics[service_name]
+            if diagnostic["status"] != "healthy":
+                alerts.append({
+                    "id": f"service-{service_name}",
+                    "severity": "critical" if diagnostic["status"] == "unavailable" else "warning",
+                    "source": service_name,
+                    "title": f"{label} {diagnostic['status']}",
+                    "message": (
+                        f"{label} check returned {diagnostic['status']}. "
+                        "Inspect the service configuration and deployment logs."
+                    ),
+                    "occurred_at": diagnostic["checked_at"],
+                })
+
+        from datetime import timedelta
+        from apps.control_plane.audit import ControlPlaneAuditEvent, ControlPlaneAuditEventType
+
+        window_start = checked_at - timedelta(hours=24)
+        try:
+            failed_events = ControlPlaneAuditEvent.objects.filter(
+                success=False,
+                occurred_at__gte=window_start,
+            )
+            failed_count = failed_events.count()
+            latest_failure = failed_events.order_by("-occurred_at").values_list("occurred_at", flat=True).first()
+        except Exception:
+            failed_count = None
+            latest_failure = None
+
+        if failed_count is None:
+            alerts.append({
+                "id": "audit-failure-metrics-unavailable",
+                "severity": "warning",
+                "source": "audit",
+                "title": "Audit failure metrics unavailable",
+                "message": "The 24-hour failure metric could not be read; verify database and audit storage health.",
+                "occurred_at": timestamp,
+            })
+        elif failed_count > 0:
+            alerts.append({
+                "id": "audit-failed-actions-24h",
+                "severity": "warning",
+                "source": "audit",
+                "title": "Failed administrative actions detected",
+                "message": f"{failed_count} failed Control Plane audit event(s) were recorded in the last 24 hours.",
+                "occurred_at": latest_failure.isoformat() if latest_failure else timestamp,
+            })
+
+        status = overall_operations_status(diagnostics)
+        if any(alert["severity"] == "critical" for alert in alerts):
+            status = "unavailable" if diagnostics["database"]["status"] == "unavailable" else "degraded"
+        elif alerts and status == "healthy":
+            status = "degraded"
+
+        return Response({
+            "checked_at": timestamp,
+            "status": status,
+            "window": {"hours": 24, "started_at": window_start.isoformat()},
+            "diagnostics": {
+                key: {
+                    "status": value["status"],
+                    "latency_ms": value["latency_ms"],
+                    "checked_at": value["checked_at"],
+                }
+                for key, value in diagnostics.items()
+            },
+            "metrics": {
+                "api_route_count": diagnostics["api"].get("details", {}).get("api_route_count"),
+                "failed_audit_events_24h": failed_count,
+            },
+            "alerts": alerts,
+            "alert_count": len(alerts),
+            "note": "Firebase is configuration-checked only; API status reflects route inventory, not an external uptime probe.",
+        })
