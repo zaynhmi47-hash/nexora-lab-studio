@@ -527,7 +527,7 @@ async function identityApi<T>(path: string, options: { method?: "POST" | "DELETE
   const user = getFirebaseAuth().currentUser;
   if (!user) throw new Error("Sesi login tidak ditemukan. Silakan login kembali.");
   const token = await user.getIdToken();
-  const response = await fetch(`${API_BASE_URL}/api/v1/identity/${path.replace(/^\\/+/, "")}`, {
+  const response = await fetch(`${API_BASE_URL}/api/v1/identity/${path}`, {
     method: options.method ?? "POST",
     headers: { Accept: "application/json", "Content-Type": "application/json", Authorization: `Bearer ${token}` },
     ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
