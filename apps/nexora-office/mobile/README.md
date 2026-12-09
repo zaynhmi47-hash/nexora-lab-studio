@@ -90,3 +90,12 @@ The app obtains Firebase ID tokens through Firebase Authentication and sends the
 - Asset-processing failures remain a separate metric from transfer state. Transfer request failures returned transiently by upload APIs are not currently persisted as an incident stream and are therefore not counted as transfer failures.
 - Firebase client-side fallback sessions without a backend-owned resumable provider session remain unobservable at byte level. The dashboard does not query provider bearer URLs, retry chunks, cancel sessions, or mutate upload state.
 - The status endpoint used by the creator upload client remains responsible for reconciling the live provider offset. The Office monitoring endpoint is read-only and displays the last persisted acknowledgement.
+
+
+## Upload Failure Incidents & Controlled Reconciliation
+
+- Provider failures during resumable session initialization, provider status checks and chunk transfer are recorded as append-only Control Plane audit events. Event metadata contains only upload session ID, fixed failure stage and exception class; it excludes provider session URI, response body, filenames, object paths and raw error text.
+- Nexora Office shows a bounded list of recent transfer incidents. These are separate from asset-processing failures.
+- Operator-triggered provider reconciliation is available only to principals with `operations.manage`. It asks Cloud Storage for the acknowledged offset, persists that offset and writes a reconciliation audit event.
+- Reconciliation does not send chunks, retry transfer requests, cancel sessions, alter asset lifecycle status or mark an upload as complete. The creator completion endpoint must still verify the stored object before status can become `uploaded`.
+- No general-purpose retry or destructive recovery action is exposed in Office.
