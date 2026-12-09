@@ -26,6 +26,7 @@ from .worker_monitoring import collect_worker_execution_snapshot
 from .schedule_monitoring import collect_schedule_reliability_snapshot
 from .sync_discovery import collect_sync_workflow_discovery_snapshot
 from .nexverse_upload_monitoring import collect_nexverse_upload_snapshot
+from .operator_action_monitoring import collect_operator_action_monitoring_snapshot
 from .audit import ControlPlaneAuditEventType, record_control_plane_audit
 from apps.nexverse.assets import NexverseUploadSession
 from infrastructure.firebase.registry import FirebaseProviderRegistry
@@ -737,6 +738,17 @@ class ControlCenterMobileNexverseUploadsView(APIView):
                 "can_view_action_history": can_read_audit,
             }
             snapshot["operator_actions"] = []
+            snapshot["operator_action_monitoring"] = None
+            if can_read_audit:
+                try:
+                    snapshot["operator_action_monitoring"] = collect_operator_action_monitoring_snapshot()
+                except Exception:
+                    snapshot["operator_action_monitoring"] = {
+                        "status": "unavailable",
+                        "summary": None,
+                        "alerts": [],
+                        "limitations": ["Sinyal anomali sementara tidak tersedia; data upload dan riwayat audit tetap terpisah."],
+                    }
             if can_read_audit:
                 actions = (
                     ControlPlaneOperatorAction.objects.select_related("actor")
