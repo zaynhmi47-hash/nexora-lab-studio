@@ -22,6 +22,7 @@ from .job_monitoring import collect_job_monitoring_snapshot
 from .worker_monitoring import collect_worker_execution_snapshot
 from .schedule_monitoring import collect_schedule_reliability_snapshot
 from .sync_discovery import collect_sync_workflow_discovery_snapshot
+from .nexverse_upload_monitoring import collect_nexverse_upload_snapshot
 
 
 @method_decorator(never_cache, name="dispatch")
@@ -673,3 +674,24 @@ class ControlCenterMobileJobsView(APIView):
                 status=503,
             )
         return Response(snapshot)
+
+
+@method_decorator(never_cache, name="dispatch")
+class ControlCenterMobileNexverseUploadsView(APIView):
+    """Read-only Nexverse upload lifecycle metrics for authorized operators."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        principal = ControlPlanePrincipal.objects.filter(
+            user_id=request.user.pk, enabled=True, deleted_at__isnull=True
+        ).first()
+        if principal is None or not principal.has_permission(ControlPlanePermission.SERVICES_READ):
+            return Response({"detail": "Upload monitoring permission is required."}, status=403)
+        try:
+            return Response(collect_nexverse_upload_snapshot())
+        except Exception:
+            return Response(
+                {"detail": "Nexverse upload metrics are temporarily unavailable."},
+                status=503,
+            )
