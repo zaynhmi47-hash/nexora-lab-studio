@@ -302,7 +302,7 @@ class ControlCenterMobileAuditView(APIView):
         return summary
 
     def get(self, request):
-        from apps.control_plane.audit import ControlPlaneAuditEvent, ControlPlaneAuditEventType
+        from apps.control_plane.audit import ControlPlaneAuditEvent
 
         principal = (
             ControlPlanePrincipal.objects.select_related("user")
