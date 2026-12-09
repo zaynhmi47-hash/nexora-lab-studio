@@ -341,3 +341,110 @@ def test_mobile_security_rejects_invalid_event_limit():
 
     response = client.get("/api/v1/control-center/security/?limit=invalid")
     assert response.status_code == 400
+
+
+
+@pytest.mark.django_db
+def test_mobile_audit_requires_authenticated_identity():
+    response = APIClient().get("/api/v1/control-center/audit/")
+    assert response.status_code == 401
+
+
+@pytest.mark.django_db
+def test_mobile_audit_requires_audit_read_permission():
+    user = NexoraUser.objects.create(
+        email="audit-platform@example.com",
+        display_name="Platform Admin",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    ControlPlanePrincipal.objects.create(user=user, role=ControlPlaneRole.PLATFORM_ADMIN)
+    client = APIClient()
+    client.force_authenticate(user=user)
+
+    response = client.get("/api/v1/control-center/audit/")
+    assert response.status_code == 403
+
+
+@pytest.mark.django_db
+def test_mobile_audit_filters_paginates_and_redacts_metadata():
+    from django.utils import timezone
+
+    from apps.control_plane.audit import ControlPlaneAuditEvent, ControlPlaneAuditEventType
+
+    auditor = NexoraUser.objects.create(
+        email="audit-reader@example.com",
+        display_name="Audit Reader",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    actor = NexoraUser.objects.create(
+        email="audit-actor@example.com",
+        display_name="Audit Actor",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    target = NexoraUser.objects.create(
+        email="audit-target@example.com",
+        display_name="Audit Target",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    ControlPlanePrincipal.objects.create(user=auditor, role=ControlPlaneRole.AUDITOR)
+    ControlPlaneAuditEvent.objects.create(
+        event_type=ControlPlaneAuditEventType.PRINCIPAL_ROLE_CHANGED,
+        actor=actor,
+        target=target,
+        success=True,
+        occurred_at=timezone.now(),
+        metadata={
+            "role_before": "auditor",
+            "role_after": "security_admin",
+            "private_note": "must-not-leak",
+            "api_key": "must-never-appear",
+        },
+    )
+    ControlPlaneAuditEvent.objects.create(
+        event_type=ControlPlaneAuditEventType.LOGIN_FAILED,
+        actor=actor,
+        success=False,
+        occurred_at=timezone.now(),
+        metadata={"reason": "access_denied", "error_type": "ControlPlaneAccessDenied"},
+    )
+    client = APIClient()
+    client.force_authenticate(user=auditor)
+
+    response = client.get(
+        "/api/v1/control-center/audit/?event_type=PRINCIPAL_ROLE_CHANGED&actor=audit-actor&page=1&page_size=1"
+    )
+    assert response.status_code == 200
+    assert "no-store" in response["Cache-Control"]
+    payload = response.json()
+    assert payload["pagination"] == {"page": 1, "page_size": 1, "total": 1, "total_pages": 1}
+    event = payload["events"][0]
+    assert event["actor"]["email"] == actor.email
+    assert event["target"]["email"] == target.email
+    assert event["metadata_summary"] == {
+        "role_before": "auditor",
+        "role_after": "security_admin",
+    }
+    serialized = response.content.decode()
+    assert "must-not-leak" not in serialized
+    assert "api_key" not in serialized
+
+
+@pytest.mark.django_db
+def test_mobile_audit_rejects_invalid_pagination_and_filters():
+    auditor = NexoraUser.objects.create(
+        email="audit-validation@example.com",
+        display_name="Audit Validation",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    ControlPlanePrincipal.objects.create(user=auditor, role=ControlPlaneRole.AUDITOR)
+    client = APIClient()
+    client.force_authenticate(user=auditor)
+
+    invalid_page = client.get("/api/v1/control-center/audit/?page=0")
+    oversized_page = client.get("/api/v1/control-center/audit/?page_size=500")
+    invalid_event = client.get("/api/v1/control-center/audit/?event_type=UNKNOWN")
+    invalid_date = client.get("/api/v1/control-center/audit/?occurred_after=not-a-date")
+    assert invalid_page.status_code == 400
+    assert oversized_page.status_code == 400
+    assert invalid_event.status_code == 400
+    assert invalid_date.status_code == 400
