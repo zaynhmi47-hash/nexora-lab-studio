@@ -569,7 +569,7 @@ class ControlCenterMobileIntegrationsView(APIView):
                 "applications_total": len(app_integrations),
                 "applications_with_routes": sum(item["status"] == "registered" for item in app_integrations),
                 "applications_without_routes": sum(item["status"] == "no_routes" for item in app_integrations),
-                "firebase_configuration": integrations[-1]["status"] if integrations[-1]["id"] == "firebase-auth" else "unknown",
+                "firebase_configuration": "configured" if firebase["status"] == "healthy" else "not_configured",
             },
             "integrations": integrations,
             "sync_monitoring": {
