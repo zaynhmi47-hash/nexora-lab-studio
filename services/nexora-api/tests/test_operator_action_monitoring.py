@@ -4,6 +4,7 @@ import pytest
 from django.utils import timezone
 
 from apps.control_plane.audit import (
+    ControlPlaneAuditEvent,
     ControlPlaneAuditEventType,
     record_control_plane_audit,
 )
@@ -104,13 +105,13 @@ def test_operator_action_monitoring_ignores_events_outside_detection_windows():
     )
     old = timezone.now() - timedelta(hours=25)
     for _ in range(5):
-        event = record_control_plane_audit(
+        ControlPlaneAuditEvent.objects.create(
             event_type=ControlPlaneAuditEventType.NEXVERSE_UPLOAD_RECOVERY_CONFLICT,
             actor=actor,
             success=False,
+            occurred_at=old,
             metadata={"reason_code": "idempotency_key_reused_for_different_request"},
         )
-        type(event).objects.filter(pk=event.pk).update(occurred_at=old)
 
     snapshot = collect_operator_action_monitoring_snapshot()
     assert snapshot["summary"]["idempotency_conflicts_24h"] == 0
