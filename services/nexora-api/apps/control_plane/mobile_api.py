@@ -274,7 +274,9 @@ class ControlCenterMobileAuditView(APIView):
     permission_classes = [IsAuthenticated]
     SAFE_METADATA_KEYS = frozenset({
         "role", "role_before", "role_after", "enabled_before", "enabled_after",
-        "reason", "error_type",
+        "reason", "error_type", "action_id", "session_id", "action_type",
+        "failure_stage", "reason_code", "acknowledged_bytes", "expected_bytes",
+        "provider_complete",
     })
 
     @staticmethod
@@ -297,6 +299,13 @@ class ControlCenterMobileAuditView(APIView):
             "bootstrap_locked", "existing_principal", "access_denied",
             "authentication_error",
         }
+        valid_recovery_reasons = {
+            "idempotency_key_reused_for_different_request",
+        }
+        valid_failure_stages = {
+            "resumable_start", "status_reconciliation", "chunk_transfer",
+            "operator_reconcile",
+        }
         for key in cls.SAFE_METADATA_KEYS:
             if key not in metadata:
                 continue
@@ -312,6 +321,27 @@ class ControlCenterMobileAuditView(APIView):
                     summary[key] = value
             elif key == "error_type":
                 if isinstance(value, str) and value.isidentifier() and len(value) <= 64:
+                    summary[key] = value
+            elif key in {"action_id", "session_id"}:
+                from uuid import UUID
+                try:
+                    summary[key] = str(UUID(value)) if isinstance(value, str) else None
+                except (TypeError, ValueError, AttributeError):
+                    continue
+            elif key == "action_type":
+                if value == "nexverse_upload_reconcile":
+                    summary[key] = value
+            elif key == "failure_stage":
+                if isinstance(value, str) and value in valid_failure_stages:
+                    summary[key] = value
+            elif key == "reason_code":
+                if isinstance(value, str) and value in valid_recovery_reasons:
+                    summary[key] = value
+            elif key in {"acknowledged_bytes", "expected_bytes"}:
+                if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+                    summary[key] = value
+            elif key == "provider_complete":
+                if isinstance(value, bool):
                     summary[key] = value
         return summary
 
