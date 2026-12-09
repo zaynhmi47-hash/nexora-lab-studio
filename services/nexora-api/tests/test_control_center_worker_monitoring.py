@@ -203,3 +203,14 @@ def test_operations_alert_center_includes_overdue_scheduler(monkeypatch):
         alert["source"] == "scheduler" and "overdue" in alert["title"]
         for alert in payload["alerts"]
     )
+
+
+@pytest.mark.django_db
+def test_configured_schedule_without_execution_waits_for_first_run(monkeypatch):
+    from apps.control_plane.schedule_monitoring import collect_schedule_reliability_snapshot
+
+    monkeypatch.setenv("NEXORA_SCHEDULE_DAY_DATE_PUSH_DELIVERY_SECONDS", "300")
+    monkeypatch.setenv("NEXORA_SCHEDULE_DAY_DATE_REMINDER_SECONDS", "600")
+    snapshot = collect_schedule_reliability_snapshot()
+    assert snapshot["status"] == "awaiting_first_run"
+    assert {item["status"] for item in snapshot["schedules"]} == {"awaiting_first_run"}
