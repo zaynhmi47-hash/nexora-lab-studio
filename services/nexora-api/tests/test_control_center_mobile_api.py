@@ -448,3 +448,117 @@ def test_mobile_audit_rejects_invalid_pagination_and_filters():
     assert oversized_page.status_code == 400
     assert invalid_event.status_code == 400
     assert invalid_date.status_code == 400
+
+
+@pytest.mark.django_db
+def test_mobile_operations_requires_services_read_permission():
+    user = NexoraUser.objects.create(
+        email="operations-security@example.com",
+        display_name="Security Operator",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    ControlPlanePrincipal.objects.create(user=user, role=ControlPlaneRole.SECURITY_ADMIN)
+    client = APIClient()
+    client.force_authenticate(user=user)
+
+    response = client.get("/api/v1/control-center/operations/")
+    assert response.status_code == 403
+
+
+@pytest.mark.django_db
+def test_mobile_operations_returns_health_and_failed_audit_alerts(monkeypatch):
+    from apps.control_plane import mobile_api
+    from apps.control_plane.audit import ControlPlaneAuditEvent, ControlPlaneAuditEventType
+    from django.utils import timezone
+
+    operator = NexoraUser.objects.create(
+        email="operations-auditor@example.com",
+        display_name="Operations Auditor",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    actor = NexoraUser.objects.create(
+        email="operations-actor@example.com",
+        display_name="Operations Actor",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    ControlPlanePrincipal.objects.create(user=operator, role=ControlPlaneRole.AUDITOR)
+    ControlPlaneAuditEvent.objects.create(
+        event_type=ControlPlaneAuditEventType.LOGIN_FAILED,
+        actor=actor,
+        success=False,
+        occurred_at=timezone.now(),
+        metadata={"reason": "access_denied"},
+    )
+    client = APIClient()
+    client.force_authenticate(user=operator)
+
+    def healthy(**kwargs):
+        return {
+            "status": "healthy",
+            "latency_ms": 2.0,
+            "checked_at": kwargs["checked_at"],
+            "details": {"api_route_count": 42},
+        }
+
+    monkeypatch.setattr(mobile_api, "database_diagnostic", healthy)
+    monkeypatch.setattr(mobile_api, "firebase_configuration_diagnostic", healthy)
+    monkeypatch.setattr(mobile_api, "api_route_diagnostic", lambda routes, **kwargs: healthy(**kwargs))
+    monkeypatch.setattr(mobile_api, "route_inventory", lambda: [{"route": "/api/v1/health/"}])
+
+    response = client.get("/api/v1/control-center/operations/")
+    assert response.status_code == 200
+    assert "no-store" in response["Cache-Control"]
+    payload = response.json()
+    assert payload["status"] == "degraded"
+    assert payload["metrics"]["api_route_count"] == 42
+    assert payload["metrics"]["failed_audit_events_24h"] == 1
+    assert payload["alert_count"] == 1
+    assert payload["alerts"][0]["id"] == "audit-failed-actions-24h"
+    assert "operations-actor@example.com" not in response.content.decode()
+    assert "metadata" not in response.content.decode()
+    assert "configuration-checked only" in payload["note"]
+
+
+@pytest.mark.django_db
+def test_mobile_operations_emits_critical_alert_for_unavailable_database(monkeypatch):
+    from apps.control_plane import mobile_api
+
+    operator = NexoraUser.objects.create(
+        email="operations-owner@example.com",
+        display_name="Operations Owner",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    ControlPlanePrincipal.objects.create(user=operator, role=ControlPlaneRole.OWNER)
+    client = APIClient()
+    client.force_authenticate(user=operator)
+
+    def unavailable(**kwargs):
+        return {
+            "status": "unavailable",
+            "latency_ms": None,
+            "checked_at": kwargs["checked_at"],
+            "details": {"error_type": "OperationalError"},
+        }
+
+    def healthy(**kwargs):
+        return {
+            "status": "healthy",
+            "latency_ms": 1.0,
+            "checked_at": kwargs["checked_at"],
+            "details": {"api_route_count": 10},
+        }
+
+    monkeypatch.setattr(mobile_api, "database_diagnostic", unavailable)
+    monkeypatch.setattr(mobile_api, "firebase_configuration_diagnostic", healthy)
+    monkeypatch.setattr(mobile_api, "api_route_diagnostic", lambda routes, **kwargs: healthy(**kwargs))
+    monkeypatch.setattr(mobile_api, "route_inventory", lambda: [{"route": "/api/v1/health/"}])
+
+    response = client.get("/api/v1/control-center/operations/")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["status"] == "unavailable"
+    assert any(
+        item["source"] == "database" and item["severity"] == "critical"
+        for item in payload["alerts"]
+    )
+    assert "OperationalError" not in response.content.decode()
