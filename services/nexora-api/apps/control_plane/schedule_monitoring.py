@@ -21,6 +21,12 @@ SCHEDULED_COMPONENTS = (
         "name": "Date reminder task",
         "interval_env": "NEXORA_SCHEDULE_DAY_DATE_REMINDER_SECONDS",
     },
+    {
+        "id": "control-plane-incident-escalation-task",
+        "application": "nexora-office",
+        "name": "Security incident escalation task",
+        "interval_env": "NEXORA_SCHEDULE_INCIDENT_ESCALATION_SECONDS",
+    },
 )
 
 
