@@ -984,6 +984,10 @@ class ControlCenterMobileSecurityIncidentsView(APIView):
             "updated_at": incident.updated_at.isoformat(),
             "acknowledged_at": incident.acknowledged_at.isoformat() if incident.acknowledged_at else None,
             "resolved_at": incident.resolved_at.isoformat() if incident.resolved_at else None,
+            "acknowledgement_due_at": incident.acknowledgement_due_at.isoformat() if incident.acknowledgement_due_at else None,
+            "resolution_due_at": incident.resolution_due_at.isoformat() if incident.resolution_due_at else None,
+            "escalation_level": incident.escalation_level,
+            "escalated_at": incident.escalated_at.isoformat() if incident.escalated_at else None,
         }
 
     def get(self, request):
@@ -995,7 +999,7 @@ class ControlCenterMobileSecurityIncidentsView(APIView):
         )):
             return Response({"detail": "Security incident access is required."}, status=403)
 
-        from .security_incidents import ControlPlaneSecurityIncident
+        from .security_incidents import ControlPlaneIncidentNotification, ControlPlaneSecurityIncident
 
         status_filter = request.query_params.get("status", "").strip()
         valid_statuses = set(ControlPlaneSecurityIncident.Status.values)
@@ -1013,11 +1017,29 @@ class ControlCenterMobileSecurityIncidentsView(APIView):
             signals = monitoring["alerts"]
         except Exception:
             signals = []
+        notifications = []
+        if principal.has_permission(ControlPlanePermission.OPERATIONS_MANAGE) or principal.has_permission(ControlPlanePermission.SECURITY_MANAGE):
+            notifications = [
+                {
+                    "id": str(item.pk),
+                    "incident_id": str(item.incident_id),
+                    "level": item.level,
+                    "title": item.title,
+                    "body": item.body,
+                    "created_at": item.created_at.isoformat(),
+                    "read_at": item.read_at.isoformat() if item.read_at else None,
+                }
+                for item in ControlPlaneIncidentNotification.objects.filter(
+                    recipient=principal.user
+                ).select_related("incident").order_by("-created_at")[:30]
+            ]
         return Response({
             "checked_at": timezone.now().isoformat(),
             "signals": signals,
             "incidents": [self._serialize(item) for item in incidents],
-            "actions": {"can_manage": principal.has_permission(ControlPlanePermission.OPERATIONS_MANAGE)},
+            "notifications": notifications,
+            "unread_notification_count": sum(item["read_at"] is None for item in notifications),
+            "actions": {"can_manage": principal.has_permission(ControlPlanePermission.OPERATIONS_MANAGE), "can_read_notifications": bool(principal.has_permission(ControlPlanePermission.OPERATIONS_MANAGE) or principal.has_permission(ControlPlanePermission.SECURITY_MANAGE))},
             "limitations": [
                 "Sinyal adalah heuristik operasional, bukan bukti fraud atau kompromi.",
                 "Pembuatan kasus tidak memblokir operator atau mengubah lifecycle aplikasi.",
@@ -1059,9 +1081,13 @@ class ControlCenterMobileSecurityIncidentsView(APIView):
                     "title": alert["title"][:180],
                     "summary": alert["message"][:500],
                     "created_by": principal.user,
+                    "created_at": now,
                 },
             )
             if created:
+                from .incident_escalation import set_incident_sla_deadlines
+                set_incident_sla_deadlines(incident, now=now)
+                incident.save(update_fields=["acknowledgement_due_at", "resolution_due_at"])
                 record_control_plane_audit(
                     event_type=ControlPlaneAuditEventType.SECURITY_INCIDENT_CREATED,
                     actor=principal.user,
