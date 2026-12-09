@@ -6,6 +6,7 @@ import {
 } from "firebase/auth";
 import { createContext, useContext, useEffect, useMemo, useState, type PropsWithChildren } from "react";
 import { getFirebaseAuth, firebaseConfigured } from "@/lib/firebase";
+import { disableOfficePushNotifications } from "@/lib/pushNotifications";
 
 type AuthContextValue = {
   user: User | null;
@@ -40,6 +41,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       await signInWithEmailAndPassword(getFirebaseAuth(), email.trim(), password);
     },
     logout: async () => {
+      try { await disableOfficePushNotifications(); } catch { /* Sign-out must remain available when the API is unreachable. */ }
       await signOut(getFirebaseAuth());
       setUser(null);
     },
