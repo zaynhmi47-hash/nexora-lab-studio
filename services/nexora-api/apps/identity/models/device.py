@@ -31,7 +31,7 @@ class IdentityDevice(AuditableBaseModel):
         ]
         indexes = [
             models.Index(fields=("user", "last_seen_at"), name="identity_device_user_seen_idx"),
-            models.Index(fields=("push_enabled", "revoked_at"), name="identity_device_push_enabled_idx"),
+            models.Index(fields=("push_enabled", "revoked_at"), name="identity_dev_push_enabled_idx"),
         ]
 
 
