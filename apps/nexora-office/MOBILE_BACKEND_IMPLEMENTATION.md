@@ -49,3 +49,10 @@ Each privileged action requires backend permission enforcement, audit recording 
 The response is capped at 100 login events and 100 devices. It exposes event type/time, associated Nexora user email, and minimal device presentation fields. Raw provider claims, auth_time, device fingerprint hashes, IP addresses and inferred geographic locations are excluded. The response is marked no-store.
 
 Firebase session revocation is intentionally not exposed as a per-device action: the current provider adapter revokes refresh tokens account-wide. A future administrative action must clearly confirm that scope, require `security.manage`, record an audit event, and preserve a safe reauthentication path.
+
+
+## Audit Explorer mobile contract
+
+`GET /api/v1/control-center/audit/?page=1&page_size=25` requires an enabled Control Plane principal with `audit.read`. The API supports filtering by event type, success outcome, actor email, target email, and ISO-8601 time boundaries. Page size is capped at 50 and responses are no-store.
+
+The endpoint reuses the immutable `ControlPlaneAuditEvent` model. It returns actor/target identity references and a deliberately restricted metadata summary (role changes, enabled-state changes, safe reason and error-type fields). It never serializes the raw metadata object, correlation IDs, credentials, request payloads, IP addresses or provider claims. The mobile screen currently exposes event type, outcome, actor and target filters; time-window filters remain available through the API for a later UI increment.
