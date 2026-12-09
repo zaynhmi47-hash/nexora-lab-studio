@@ -33,7 +33,7 @@ export type OfficePrincipal = { user_id: string; email: string; role: string; en
 export type OfficeRole = { value: string; label: string };
 export type OfficePrincipalInventory = { principals: OfficePrincipal[]; roles: OfficeRole[] };
 
-export async function officeApi<T>(path: string, options: { method?: "GET" | "PATCH"; body?: unknown } = {}): Promise<T> {
+export async function officeApi<T>(path: string, options: { method?: "GET" | "PATCH" | "POST"; body?: unknown } = {}): Promise<T> {
   if (!API_BASE_URL) throw new Error("EXPO_PUBLIC_NEXORA_API_URL belum dikonfigurasi.");
   const user = getFirebaseAuth().currentUser;
   if (!user) throw new Error("Sesi login tidak ditemukan. Silakan login kembali.");
