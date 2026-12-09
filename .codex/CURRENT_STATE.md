@@ -436,3 +436,12 @@ Verified in source and committed directly to `main`:
 - Added the Nexora Office Expo Router Uploads tab and typed API client. It displays lifecycle state counts, expiry/lease alerts and sanitized recent failures.
 - Transfer progress is deliberately not estimated for Firebase client-side fallback uploads. The current monitoring is database lifecycle telemetry, not an external Storage probe or proof of publication.
 - No dashboard retry, cancellation, deletion or publication action was added.
+
+
+## Nexora Office — Upload Transfer Progress & Recovery Visibility (2026-12-09)
+
+- Extended the existing upload monitoring snapshot with provider-acknowledged resumable byte progress, bounded session details and all-session aggregate counts.
+- Added explicit separation between transfer progress and asset-processing failure counts.
+- Extended the Expo Router Uploads tab with progress bars, acknowledged/expected byte counts and fallback visibility limits.
+- Added a backend regression test proving offset-derived percentage and redaction of provider bearer credentials, filenames and processing errors.
+- No schema migration, new queue, provider probe, retry/cancel action or automatic recovery was introduced. Live provider reconciliation remains in the creator upload status endpoint.
