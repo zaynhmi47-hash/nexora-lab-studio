@@ -277,7 +277,9 @@ class ControlCenterMobileAuditView(APIView):
         "role", "role_before", "role_after", "enabled_before", "enabled_after",
         "reason", "error_type", "action_id", "session_id", "action_type",
         "failure_stage", "reason_code", "acknowledged_bytes", "expected_bytes",
-        "provider_complete",
+        "provider_complete", "incident_id", "alert_id", "severity", "status_before",
+        "status_after", "changed_fields", "escalation_level", "due_type",
+        "notification_recipient_count", "notification_id", "level",
     })
 
     @staticmethod
@@ -307,6 +309,13 @@ class ControlCenterMobileAuditView(APIView):
             "resumable_start", "status_reconciliation", "chunk_transfer",
             "operator_reconcile",
         }
+        valid_incident_alerts = {
+            "operator-idempotency-conflicts-24h",
+            "operator-reconciliation-failures-1h",
+            "operator-action-burst-1h",
+        }
+        valid_incident_statuses = {"open", "acknowledged", "investigating", "resolved", "false_positive"}
+        valid_incident_changes = {"status", "assignment", "note_added", "resolution_code"}
         for key in cls.SAFE_METADATA_KEYS:
             if key not in metadata:
                 continue
@@ -345,6 +354,36 @@ class ControlCenterMobileAuditView(APIView):
                     summary[key] = value
             elif key == "provider_complete":
                 if isinstance(value, bool):
+                    summary[key] = value
+            elif key in {"incident_id", "notification_id"}:
+                from uuid import UUID
+                if isinstance(value, str):
+                    try:
+                        summary[key] = str(UUID(value))
+                    except (TypeError, ValueError, AttributeError):
+                        continue
+            elif key == "alert_id":
+                if isinstance(value, str) and value in valid_incident_alerts:
+                    summary[key] = value
+            elif key == "severity":
+                if isinstance(value, str) and value in {"critical", "warning", "info"}:
+                    summary[key] = value
+            elif key in {"status_before", "status_after"}:
+                if isinstance(value, str) and value in valid_incident_statuses:
+                    summary[key] = value
+            elif key == "changed_fields":
+                if isinstance(value, list) and len(value) <= 4 and all(
+                    isinstance(item, str) and item in valid_incident_changes for item in value
+                ):
+                    summary[key] = value
+            elif key in {"escalation_level", "level"}:
+                if isinstance(value, int) and not isinstance(value, bool) and value in {1, 2}:
+                    summary[key] = value
+            elif key == "due_type":
+                if value in {"acknowledgement", "resolution"}:
+                    summary[key] = value
+            elif key == "notification_recipient_count":
+                if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 100:
                     summary[key] = value
         return summary
 
