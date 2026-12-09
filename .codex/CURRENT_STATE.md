@@ -393,3 +393,12 @@ Verified in source and committed directly to `main`:
 - Extended the existing `/control-center/jobs/` API and Expo Jobs screen with worker/scheduler execution state; host/instance identifiers and raw error text are not exposed.
 - The telemetry does not prove process liveness between batches. The repository does not define production schedule intervals, so missed-schedule detection is explicitly not claimed.
 - Backend CI, API Guardrails, Frontend CI and Dependency Boundaries must be verified against the latest `main` SHA before this stage is considered complete.
+
+### Worker Execution Heartbeat verification
+
+- Backend CI run `48270470576` passed on commit `5c6682b028dca087a601c6de746eb34b28e33f59`, including Django checks, migration consistency/apply, Ruff and pytest.
+- Nexora API Guardrails run `48270470749` passed on the same commit.
+- Dependency Boundaries run `48270470785` passed on the same commit.
+- Frontend CI run `48270290896` passed on commit `774f32bcbb626bfb495933f48454ce080cfc830c`; the Nexora Office mobile typecheck completed successfully.
+- Day-Date Date Planner CI run `48270432252` passed on commit `49563a5e21c9a7fb713f637907b7fc65ef5f9971`.
+- Frontend code was not changed after the successful frontend run; later commits changed backend command instrumentation/monitoring and documentation.
