@@ -445,3 +445,12 @@ Verified in source and committed directly to `main`:
 - Extended the Expo Router Uploads tab with progress bars, acknowledged/expected byte counts and fallback visibility limits.
 - Added a backend regression test proving offset-derived percentage and redaction of provider bearer credentials, filenames and processing errors.
 - No schema migration, new queue, provider probe, retry/cancel action or automatic recovery was introduced. Live provider reconciliation remains in the creator upload status endpoint.
+
+
+## Nexora Office — Upload Failure Incidents & Controlled Reconciliation (2026-12-09)
+
+- Added append-only audit event types for resumable transfer failures and operator reconciliation.
+- Captured sanitized provider failures from resumable start, status reconciliation and chunk transfer endpoints.
+- Added permission-gated POST /api/v1/control-center/uploads/{session_id}/reconcile/ requiring operations.manage. It refreshes provider offset only and leaves the upload lifecycle status unchanged.
+- Added a recent transfer incident list and a controlled reconciliation action in the Expo Router Uploads tab.
+- Added migration 0009 for audit event choices; no new incident table, queue, retry worker or automatic retry path.
