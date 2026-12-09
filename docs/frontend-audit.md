@@ -78,3 +78,8 @@ apps/<app>/mobile/
 ### Nexora Office Audit Explorer
 
 Nexora Office mobile now includes a read-only Audit Explorer backed by the canonical immutable `ControlPlaneAuditEvent` model. The mobile API requires `audit.read`, paginates with a maximum page size of 50, supports event/outcome/actor/target/time filters, and returns only an allowlisted metadata summary. Frontend CI typecheck scope includes the Audit Explorer screen.
+
+
+### Nexora Office Operations Monitoring
+
+The Office mobile app now includes a read-only Operations screen backed by `GET /api/v1/control-center/operations/`. It summarizes database, Firebase-configuration and API-route-inventory checks and derives warnings from failed Control Plane audit events over 24 hours. It requires `services.read`; it does not perform operational mutations or real-time notification delivery.
