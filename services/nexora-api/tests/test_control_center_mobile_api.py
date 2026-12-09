@@ -622,7 +622,13 @@ def test_mobile_integrations_reports_route_registration_and_configuration_only(m
         for item in payload["integrations"]
     )
     assert all(item["health_check_performed"] is False for item in payload["integrations"])
-    assert payload["sync_monitoring"]["status"] == "not_instrumented"
+    sync = payload["sync_monitoring"]
+    assert sync["status"] == "discovery_only"
+    assert sync["metrics_available"] is False
+    assert len(sync["observed_workflows"]) == 4
+    assert {item["tracking_status"] for item in sync["observed_workflows"]} == {
+        "not_cross_app_sync", "asset_pipeline_only"
+    }
     assert "uptime" in payload["limitations"][0].lower()
 
 
