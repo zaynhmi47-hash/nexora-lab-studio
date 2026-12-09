@@ -426,3 +426,13 @@ Verified in source and committed directly to `main`:
 - Updated the Expo Integrations screen to show workflow source, target, evidence and classification. No universal ledger, migration, retry mechanism or new telemetry was added because no approved cross-app sync contract/source of truth was identified.
 - Fixed the Nexora Office Operations DTO to include the existing `awaiting_first_run` scheduler state, addressing the TypeScript failure in Frontend CI run `48271754724`.
 - Backend/frontend CI must be verified against the new commits before this slice is marked complete.
+
+
+## Nexora Office — Nexverse Upload Lifecycle Monitoring (2026-12-09)
+
+- Added apps/control_plane/nexverse_upload_monitoring.py, a read-only aggregation over existing NexverseUploadSession records and processing-job lease data. No new model, migration or queue was added.
+- Added GET /api/v1/control-center/uploads/ with the existing enabled-operator and services.read authorization boundary and no-store response behavior.
+- Added tests for permission denial and response redaction. The response does not expose filenames, storage paths, raw processing errors or resumable provider credentials.
+- Added the Nexora Office Expo Router Uploads tab and typed API client. It displays lifecycle state counts, expiry/lease alerts and sanitized recent failures.
+- Transfer progress is deliberately not estimated for Firebase client-side fallback uploads. The current monitoring is database lifecycle telemetry, not an external Storage probe or proof of publication.
+- No dashboard retry, cancellation, deletion or publication action was added.
