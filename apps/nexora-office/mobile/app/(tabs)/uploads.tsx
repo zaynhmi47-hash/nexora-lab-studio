@@ -154,7 +154,7 @@ export default function UploadsScreen() {
           <Text style={styles.muted}>Riwayat ini berasal dari receipt aksi backend. Key idempotensi dan payload internal tidak ditampilkan.</Text>
           {data.operator_actions.length ? data.operator_actions.map((action) => (
             <View key={action.id} style={styles.card}>
-              <Text style={styles.cardTitle}>REKONSILIASI UPLOAD · {action.response_status && action.response_status >= 200 && action.response_status < 300 ? "BERHASIL" : action.status.toUpperCase()}</Text>
+              <Text style={styles.cardTitle}>REKONSILIASI UPLOAD · {action.response_status !== null && action.response_status >= 200 && action.response_status < 300 ? "BERHASIL" : action.response_status !== null ? "GAGAL" : action.status.toUpperCase()}</Text>
               <Text style={styles.muted}>Sesi {action.session_id}</Text>
               <Text style={styles.muted}>Operator: {action.actor_email}</Text>
               <Text style={styles.muted}>HTTP {action.response_status ?? "belum selesai"} · {formatDate(action.occurred_at)}</Text>
