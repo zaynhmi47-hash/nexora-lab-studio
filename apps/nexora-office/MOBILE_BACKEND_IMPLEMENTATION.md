@@ -113,3 +113,13 @@ Monitoring scope is intentionally explicit: Firebase is checked for configuratio
 - Recent failure records are bounded and sanitized. They omit filenames, owner details, object paths, raw error text, checksums, provider session URIs and job claim tokens.
 - The Expo Router Nexora Office app now includes an Uploads tab with lifecycle metrics, alerts, recent failure indicators and monitoring limitations.
 - Transfer byte progress is not claimed for client-side Firebase fallback uploads; provider-acknowledged resumable offset is available only in the backend-owned resumable path. No retry or remediation action is exposed.
+
+
+## Nexverse Upload Transfer Progress & Recovery Visibility
+
+- The Control Plane upload snapshot now includes up to 20 active backend-owned resumable sessions with byte progress derived only from the persisted provider-acknowledged offset and expected object size.
+- The response distinguishes transfer in progress, provider offset at expected size (awaiting upload completion verification), and zero acknowledged bytes. It does not interpret a completed byte transfer as an uploaded/verified asset.
+- Aggregate counts cover all active resumable sessions, while the detail list is bounded. The UI labels progress as the last provider acknowledgement, not a live client estimate.
+- Asset-processing failures remain a separate metric from transfer state. Transfer request failures returned transiently by upload APIs are not currently persisted as an incident stream and are therefore not counted as transfer failures.
+- Firebase client-side fallback sessions without a backend-owned resumable provider session remain unobservable at byte level. The dashboard does not query provider bearer URLs, retry chunks, cancel sessions, or mutate upload state.
+- The status endpoint used by the creator upload client remains responsible for reconciling the live provider offset. The Office monitoring endpoint is read-only and displays the last persisted acknowledgement.
