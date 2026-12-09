@@ -942,7 +942,11 @@ def test_mobile_upload_reconciliation_updates_provider_offset_and_audits_action(
         acknowledged_offset_bytes=1536,
         complete=False,
     )
-    transport = SimpleNamespace(get_status=lambda *args, **kwargs: provider_state)
+    provider_calls = {"count": 0}
+    def get_status(*args, **kwargs):
+        provider_calls["count"] += 1
+        return provider_state
+    transport = SimpleNamespace(get_status=get_status)
     monkeypatch.setattr(
         mobile_api,
         "FirebaseProviderRegistry",
@@ -956,16 +960,46 @@ def test_mobile_upload_reconciliation_updates_provider_offset_and_audits_action(
     client = APIClient()
     client.force_authenticate(user=operator)
 
-    response = client.post(
-        f"/api/v1/control-center/uploads/{session.pk}/reconcile/",
-        {},
-        format="json",
-    )
+    url = f"/api/v1/control-center/uploads/{session.pk}/reconcile/"
+    missing_key = client.post(url, {}, format="json")
+    assert missing_key.status_code == 400
+
+    headers = {"HTTP_IDEMPOTENCY_KEY": "upload-reconcile-success-0001"}
+    response = client.post(url, {}, format="json", **headers)
 
     assert response.status_code == 200
     assert response.json()["acknowledged_bytes"] == 1536
     assert response.json()["complete"] is False
     assert response.json()["asset_status"] == NexverseUploadSession.Status.CREATED
+    replay = client.post(url, {}, format="json", **headers)
+    assert replay.status_code == 200
+    assert replay["Idempotency-Replayed"] == "true"
+    assert replay.json() == response.json()
+    assert provider_calls["count"] == 1
+
+    other_session = NexverseUploadSession.objects.create(
+        work=work,
+        owner=operator,
+        asset_type=NexverseUploadSession.AssetType.MANUSCRIPT,
+        original_filename="another-private.pdf",
+        content_type="application/pdf",
+        expected_size_bytes=2048,
+        storage_path="nexverse/private/another-reconcile.pdf",
+        expires_at=timezone.now() + timedelta(minutes=10),
+        resumable_session_uri_encrypted="encrypted-another-provider-session",
+    )
+    conflict = client.post(
+        f"/api/v1/control-center/uploads/{other_session.pk}/reconcile/",
+        {},
+        format="json",
+        **headers,
+    )
+    assert conflict.status_code == 409
+    assert provider_calls["count"] == 1
+    assert ControlPlaneAuditEvent.objects.filter(
+        event_type=ControlPlaneAuditEventType.NEXVERSE_UPLOAD_RECOVERY_CONFLICT
+    ).count() == 1
+
     session.refresh_from_db()
     assert session.resumable_offset_bytes == 1536
     assert session.status == NexverseUploadSession.Status.CREATED
@@ -1071,6 +1105,7 @@ def test_mobile_upload_reconciliation_failure_is_audited_without_provider_detail
         f"/api/v1/control-center/uploads/{session.pk}/reconcile/",
         {},
         format="json",
+        HTTP_IDEMPOTENCY_KEY="upload-reconcile-failure-0001",
     )
 
     assert response.status_code == 502
