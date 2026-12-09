@@ -364,3 +364,12 @@ Verified in source and committed directly to `main`:
 - Nexora API Guardrails run `48202231330`: passed, including Control Plane and feature-domain regression tests.
 - Dependency Boundaries run `48202231497`: passed.
 - Frontend CI run `48202059130`: passed; Nexora Office mobile typecheck and all other configured workspace typechecks completed successfully.
+
+## Nexora Office — Ecosystem Integration Monitoring (2026-12-09)
+
+- Added `GET /api/v1/control-center/integrations/` using existing `services.read` authorization and no-store responses.
+- Reused the existing application registry and Django route inventory; each app status is explicitly route-registration evidence, not uptime.
+- Added Firebase configuration status using the existing diagnostic; no network health probe or secrets are exposed.
+- Added Expo mobile Integrations tab, typed API contract, RBAC and response-contract tests.
+- Audit found no central cross-app sync-job ledger. The API explicitly reports `not_instrumented`; sync failures are not represented as zero.
+- No migration or duplicate registry was added. CI verification is pending for the new commit.
