@@ -11,7 +11,7 @@ from apps.identity.models import IdentityDevice
 from infrastructure.common.types import MessagePayload, MessageRequest, MessageTarget
 from infrastructure.firebase.registry import FirebaseProviderRegistry
 
-from .models import ControlPlaneIncidentNotification, ControlPlaneIncidentPushDelivery
+from .security_incidents import ControlPlaneIncidentNotification, ControlPlaneIncidentPushDelivery
 
 
 MAX_ATTEMPTS = 5
