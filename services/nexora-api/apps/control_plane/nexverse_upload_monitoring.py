@@ -48,6 +48,32 @@ def collect_nexverse_upload_snapshot(*, now=None, recent_limit=10) -> dict:
         )
     ).order_by("-updated_at")[:recent_limit]
 
+    resumable_sessions = sessions.filter(
+        status=NexverseUploadSession.Status.CREATED,
+        resumable_session_uri_encrypted__gt="",
+    ).order_by("-updated_at")
+    transfer_progress = []
+    transfer_counts = {"in_progress": 0, "awaiting_completion": 0, "not_started": 0}
+    for item in resumable_sessions[:20]:
+        expected = item.expected_size_bytes
+        acknowledged = min(item.resumable_offset_bytes, expected)
+        if item.resumable_offset_bytes >= expected:
+            transfer_state = "awaiting_completion"
+        elif item.resumable_offset_bytes > 0:
+            transfer_state = "in_progress"
+        else:
+            transfer_state = "not_started"
+        transfer_counts[transfer_state] += 1
+        transfer_progress.append({
+            "id": str(item.pk),
+            "asset_type": item.asset_type,
+            "acknowledged_bytes": acknowledged,
+            "expected_bytes": expected,
+            "progress_percent": round((acknowledged / expected) * 100, 1) if expected else None,
+            "state": transfer_state,
+            "progress_source": "provider_acknowledged_offset",
+        })
+
     failures = [
         {
             "id": str(item.pk),
@@ -108,15 +134,25 @@ def collect_nexverse_upload_snapshot(*, now=None, recent_limit=10) -> dict:
             "rejected": counts[NexverseUploadSession.Status.REJECTED],
             "expired": counts[NexverseUploadSession.Status.EXPIRED],
             "expired_but_open": expired_but_open,
+            "resumable_sessions": resumable_sessions.count(),
+            "transfer_in_progress": transfer_counts["in_progress"],
+            "transfer_awaiting_completion": transfer_counts["awaiting_completion"],
+            "transfer_not_started": transfer_counts["not_started"],
+            "processing_failures": counts[NexverseUploadSession.Status.FAILED],
             "stale_verification": stale_verification,
             "stale_processing": stale_processing,
         },
+        "transfer_progress": transfer_progress,
         "recent_failures": failures,
         "alerts": alerts,
         "limitations": [
             "Metrik berasal dari status database, bukan probe jaringan atau Firebase Storage.",
             "Progress transfer hanya mencerminkan offset resumable yang diakui provider; fallback client-side tidak menghasilkan telemetri offset server.",
             "Sesi upload dan job pemrosesan adalah lifecycle berbeda; status READY tidak membuktikan publikasi.",
+            "Persentase transfer hanya memakai offset provider yang terakhir tersimpan; dashboard tidak melakukan probe provider secara langsung.",
+            "Sesi fallback Firebase client-side tanpa resumable provider session tidak memiliki byte progress yang dapat diverifikasi.",
+            "Kegagalan request transfer yang hanya terjadi pada respons API tidak disimpan sebagai riwayat; transfer-failure count karena itu tidak tersedia.",
+            "Kegagalan pemrosesan aset dihitung terpisah dari transfer upload yang gagal atau belum selesai.",
             "Tidak ada retry, cancel, atau penghapusan otomatis yang dijalankan oleh dashboard ini.",
         ],
     }
