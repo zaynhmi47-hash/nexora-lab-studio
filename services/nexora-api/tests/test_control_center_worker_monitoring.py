@@ -83,3 +83,69 @@ def test_jobs_endpoint_includes_permission_gated_worker_monitoring():
     assert len(payload["worker_monitoring"]["components"]) == 6
     assert payload["worker_monitoring"]["summary"]["components_never_seen"] == 6
     assert "worker_monitoring" in payload
+    assert "schedule_monitoring" in payload
+
+
+
+@pytest.mark.django_db
+def test_schedule_monitoring_reports_unconfigured_without_claiming_failure(monkeypatch):
+    from apps.control_plane.schedule_monitoring import collect_schedule_reliability_snapshot
+
+    monkeypatch.delenv("NEXORA_SCHEDULE_DAY_DATE_PUSH_DELIVERY_SECONDS", raising=False)
+    monkeypatch.delenv("NEXORA_SCHEDULE_DAY_DATE_REMINDER_SECONDS", raising=False)
+    snapshot = collect_schedule_reliability_snapshot()
+    assert snapshot["status"] == "unconfigured"
+    assert snapshot["summary"]["unconfigured"] == 2
+    assert {item["status"] for item in snapshot["schedules"]} == {"unconfigured"}
+
+
+@pytest.mark.django_db
+def test_schedule_monitoring_detects_overdue_and_failed_execution(monkeypatch):
+    from apps.control_plane.schedule_monitoring import collect_schedule_reliability_snapshot
+
+    now = timezone.now()
+    monkeypatch.setenv("NEXORA_SCHEDULE_DAY_DATE_PUSH_DELIVERY_SECONDS", "300")
+    monkeypatch.setenv("NEXORA_SCHEDULE_DAY_DATE_REMINDER_SECONDS", "300")
+    monkeypatch.setenv("NEXORA_SCHEDULE_GRACE_SECONDS", "60")
+    ControlPlaneWorkerHeartbeat.objects.create(
+        component_id="day-date-push-delivery-task",
+        instance_id="test-scheduler",
+        application="day-date",
+        name="Push delivery task",
+        component_type=ControlPlaneWorkerHeartbeat.ComponentType.SCHEDULER,
+        status=ControlPlaneWorkerHeartbeat.Status.SUCCEEDED,
+        last_started_at=now - timedelta(minutes=10),
+        last_finished_at=now - timedelta(minutes=10),
+        last_success_at=now - timedelta(minutes=10),
+        run_count=3,
+    )
+    ControlPlaneWorkerHeartbeat.objects.create(
+        component_id="day-date-reminder-task",
+        instance_id="test-scheduler",
+        application="day-date",
+        name="Date reminder task",
+        component_type=ControlPlaneWorkerHeartbeat.ComponentType.SCHEDULER,
+        status=ControlPlaneWorkerHeartbeat.Status.FAILED,
+        last_started_at=now - timedelta(seconds=90),
+        last_finished_at=now - timedelta(seconds=80),
+        run_count=2,
+        last_error_type="RuntimeError",
+    )
+
+    snapshot = collect_schedule_reliability_snapshot(checked_at=now)
+    statuses = {item["id"]: item["status"] for item in snapshot["schedules"]}
+    assert statuses["day-date-push-delivery-task"] == "overdue"
+    assert statuses["day-date-reminder-task"] == "failed"
+    assert snapshot["summary"]["overdue"] == 1
+    assert snapshot["summary"]["failed"] == 1
+
+
+@pytest.mark.django_db
+def test_schedule_monitoring_rejects_invalid_interval(monkeypatch):
+    from apps.control_plane.schedule_monitoring import collect_schedule_reliability_snapshot
+
+    monkeypatch.setenv("NEXORA_SCHEDULE_DAY_DATE_PUSH_DELIVERY_SECONDS", "0")
+    monkeypatch.setenv("NEXORA_SCHEDULE_DAY_DATE_REMINDER_SECONDS", "not-a-number")
+    snapshot = collect_schedule_reliability_snapshot()
+    assert snapshot["summary"]["invalid_config"] == 2
+    assert {item["status"] for item in snapshot["schedules"]} == {"invalid_config"}
