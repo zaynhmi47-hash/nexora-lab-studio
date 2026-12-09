@@ -91,6 +91,10 @@ export default function OperationsScreen() {
             <Text style={styles.metric}>{data.metrics.failed_audit_events_24h ?? "—"}</Text>
             <Text style={styles.cardLabel}>Kegagalan audit · 24 jam</Text>
           </View>
+          <View style={styles.metricCard}>
+            <Text style={styles.metric}>{data.metrics.background_jobs?.failed ?? "—"}</Text>
+            <Text style={styles.cardLabel}>Background job gagal</Text>
+          </View>
         </View>
 
         <View style={styles.sectionHeader}>
@@ -117,7 +121,7 @@ export default function OperationsScreen() {
         <View style={styles.infoBox}>
           <Text style={styles.infoTitle}>Batas pemeriksaan</Text>
           <Text style={styles.infoText}>{data.note}</Text>
-          <Text style={styles.infoText}>Kegagalan audit dihitung dari peristiwa Control Plane dalam 24 jam terakhir. Alert dihitung saat permintaan berlangsung, bukan dikirim sebagai notifikasi real-time.</Text>
+          <Text style={styles.infoText}>Kegagalan audit dihitung dari peristiwa Control Plane dalam 24 jam terakhir. Background job berasal dari antrean domain yang terdaftar. Alert dihitung saat permintaan berlangsung, bukan dikirim sebagai notifikasi real-time.</Text>
         </View>
       </> : null}
     </ScrollView>
