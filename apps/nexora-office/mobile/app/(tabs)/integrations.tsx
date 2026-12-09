@@ -90,7 +90,7 @@ export default function IntegrationsScreen() {
         </View>
         {data.sync_monitoring.observed_workflows.map((workflow) => (
           <View key={workflow.id} style={styles.card}>
-            <Text style={styles.name}>{workflow.name}</Text>
+            <Text accessibilityRole="header" style={styles.name}>{workflow.name}</Text>
             <Text style={styles.meta}>{workflow.classification.replaceAll("_", " ")}</Text>
             <Text style={styles.detail}>Sumber: {workflow.source}</Text>
             <Text style={styles.detail}>Tujuan: {workflow.target}</Text>
