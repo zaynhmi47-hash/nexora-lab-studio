@@ -813,3 +813,67 @@ def test_mobile_upload_monitoring_returns_only_sanitized_lifecycle_data(monkeypa
     assert "storage_path" not in serialized
     assert "processing_error" not in serialized
     assert "resumable_session_uri" not in serialized
+
+
+@pytest.mark.django_db
+def test_mobile_upload_monitoring_reports_provider_acknowledged_progress_separately_from_processing_failures():
+    from datetime import timedelta
+    from django.utils import timezone
+    from apps.nexverse.assets import NexverseUploadSession
+    from apps.nexverse.models import NexverseAuthor, NexverseWork
+    from apps.control_plane.nexverse_upload_monitoring import collect_nexverse_upload_snapshot
+
+    operator = NexoraUser.objects.create(
+        email="upload-progress-auditor@example.com",
+        display_name="Upload Progress Auditor",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    author = NexverseAuthor.objects.create(
+        user=operator,
+        slug="upload-progress-author",
+        pen_name="Upload Progress Author",
+    )
+    work = NexverseWork.objects.create(
+        author=author,
+        slug="upload-progress-work",
+        title="Upload Progress Work",
+    )
+    common = {
+        "work": work,
+        "owner": operator,
+        "asset_type": NexverseUploadSession.AssetType.MANUSCRIPT,
+        "original_filename": "private-manuscript.pdf",
+        "content_type": "application/pdf",
+        "expected_size_bytes": 1024,
+        "storage_path": "nexverse/private/upload-progress.pdf",
+        "expires_at": timezone.now() + timedelta(minutes=10),
+    }
+    NexverseUploadSession.objects.create(
+        **common,
+        resumable_session_uri_encrypted="encrypted-provider-bearer",
+        resumable_offset_bytes=512,
+    )
+    NexverseUploadSession.objects.create(
+        **{**common, "storage_path": "nexverse/private/failed-processing.pdf"},
+        status=NexverseUploadSession.Status.FAILED,
+        processing_error="private-processing-error",
+    )
+
+    snapshot = collect_nexverse_upload_snapshot()
+
+    assert snapshot["summary"]["resumable_sessions"] == 1
+    assert snapshot["summary"]["transfer_in_progress"] == 1
+    assert snapshot["summary"]["processing_failures"] == 1
+    assert snapshot["transfer_progress"] == [{
+        "id": snapshot["transfer_progress"][0]["id"],
+        "asset_type": "manuscript",
+        "acknowledged_bytes": 512,
+        "expected_bytes": 1024,
+        "progress_percent": 50.0,
+        "state": "in_progress",
+        "progress_source": "provider_acknowledged_offset",
+    }]
+    serialized = str(snapshot)
+    assert "encrypted-provider-bearer" not in serialized
+    assert "private-manuscript.pdf" not in serialized
+    assert "private-processing-error" not in serialized
