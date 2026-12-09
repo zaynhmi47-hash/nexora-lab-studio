@@ -34,6 +34,7 @@ class ControlPlaneAuditEventType(models.TextChoices):
     TELEMETRY_CLEARED = "TELEMETRY_CLEARED", "Request telemetry cleared"
     NEXVERSE_UPLOAD_TRANSFER_FAILED = "NEXVERSE_UPLOAD_TRANSFER_FAILED", "Nexverse upload transfer failed"
     NEXVERSE_UPLOAD_TRANSFER_RECONCILED = "NEXVERSE_UPLOAD_TRANSFER_RECONCILED", "Nexverse upload transfer reconciled"
+    NEXVERSE_UPLOAD_RECOVERY_CONFLICT = "NEXVERSE_UPLOAD_RECOVERY_CONFLICT", "Nexverse upload recovery idempotency conflict"
 
 
 class ControlPlaneAuditEvent(models.Model):
