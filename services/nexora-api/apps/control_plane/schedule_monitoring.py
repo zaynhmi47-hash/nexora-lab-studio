@@ -94,7 +94,7 @@ def collect_schedule_reliability_snapshot(*, checked_at=None):
             "late_by_seconds": late_by,
             "configuration": {
                 "interval": "valid" if interval is not None else interval_error,
-                "grace": "valid" if grace_error is None else grace_error,
+                "grace": "default" if grace_error == "missing" else "valid" if grace_error is None else grace_error,
             },
         })
 
