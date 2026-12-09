@@ -27,6 +27,12 @@ SCHEDULED_COMPONENTS = (
         "name": "Security incident escalation task",
         "interval_env": "NEXORA_SCHEDULE_INCIDENT_ESCALATION_SECONDS",
     },
+    {
+        "id": "control-plane-incident-push-delivery-task",
+        "application": "nexora-office",
+        "name": "Security incident push delivery task",
+        "interval_env": "NEXORA_SCHEDULE_INCIDENT_PUSH_DELIVERY_SECONDS",
+    },
 )
 
 
