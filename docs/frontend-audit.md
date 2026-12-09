@@ -73,3 +73,8 @@ apps/<app>/mobile/
 4. Initialize the remaining mobile apps according to product priority instead of creating empty shells for every placeholder.
 5. Add CI checks for workspace typecheck/lint and mobile package validation.
 6. Add EAS build profiles after the app foundations are validated.
+
+
+### Nexora Office Audit Explorer
+
+Nexora Office mobile now includes a read-only Audit Explorer backed by the canonical immutable `ControlPlaneAuditEvent` model. The mobile API requires `audit.read`, paginates with a maximum page size of 50, supports event/outcome/actor/target/time filters, and returns only an allowlisted metadata summary. Frontend CI typecheck scope includes the Audit Explorer screen.
