@@ -18,6 +18,7 @@ from .models import ControlPlanePermission, ControlPlanePrincipal, ControlPlaneR
 from .registry import application_snapshot
 from .services import ControlPlaneRoleManagementError, manage_control_plane_principal
 from apps.identity.models import IdentityDevice, IdentityLoginEvent
+from .job_monitoring import collect_job_monitoring_snapshot
 
 
 @method_decorator(never_cache, name="dispatch")
@@ -440,6 +441,22 @@ class ControlCenterMobileOperationsView(APIView):
         from datetime import timedelta
         from apps.control_plane.audit import ControlPlaneAuditEvent
 
+        try:
+            job_snapshot = collect_job_monitoring_snapshot(checked_at=checked_at)
+            job_metrics = job_snapshot["summary"]
+            alerts.extend(job_snapshot["alerts"])
+        except Exception:
+            job_snapshot = None
+            job_metrics = None
+            alerts.append({
+                "id": "background-job-metrics-unavailable",
+                "severity": "warning",
+                "source": "jobs",
+                "title": "Background job metrics unavailable",
+                "message": "The registered background job queues could not be read; verify database and queue model availability.",
+                "occurred_at": timestamp,
+            })
+
         window_start = checked_at - timedelta(hours=24)
         try:
             failed_events = ControlPlaneAuditEvent.objects.filter(
@@ -492,10 +509,23 @@ class ControlCenterMobileOperationsView(APIView):
             "metrics": {
                 "api_route_count": diagnostics["api"].get("details", {}).get("api_route_count"),
                 "failed_audit_events_24h": failed_count,
+                "background_jobs": {
+                    "queues_monitored": job_metrics["queues_monitored"],
+                    "jobs_total": job_metrics["jobs_total"],
+                    "pending": job_metrics["pending"],
+                    "processing": job_metrics["processing"],
+                    "failed": job_metrics["failed"],
+                    "stale_processing": job_metrics["stale_processing"],
+                    "overdue_pending": job_metrics["overdue_pending"],
+                } if job_metrics is not None else None,
             },
             "alerts": alerts,
             "alert_count": len(alerts),
-            "note": "Firebase is configuration-checked only; API status reflects route inventory, not an external uptime probe.",
+            "job_monitoring": {
+                "status": job_snapshot["status"],
+                "queues_monitored": job_metrics["queues_monitored"],
+            } if job_snapshot is not None else {"status": "unavailable", "queues_monitored": 0},
+            "note": "Firebase is configuration-checked only; API status reflects route inventory, not an external uptime probe. Background job metrics aggregate only the explicitly registered domain queues; worker process uptime is not probed.",
         })
 
 
@@ -574,7 +604,7 @@ class ControlCenterMobileIntegrationsView(APIView):
             "integrations": integrations,
             "sync_monitoring": {
                 "status": "not_instrumented",
-                "message": "Belum ada ledger terpusat untuk status job sinkronisasi lintas aplikasi; kegagalan sinkronisasi tidak dapat dihitung.",
+                "message": "Sinkronisasi data lintas aplikasi belum memiliki ledger tersendiri. Antrean background job yang sudah ada dipantau terpisah melalui Jobs Center.",
             },
             "limitations": [
                 "Jumlah rute menunjukkan registrasi URL Django, bukan uptime atau keberhasilan permintaan aplikasi.",
@@ -582,3 +612,29 @@ class ControlCenterMobileIntegrationsView(APIView):
                 "Status sinkronisasi lintas aplikasi belum tersedia karena belum ada sumber data operasional terpusat.",
             ],
         })
+
+
+
+@method_decorator(never_cache, name="dispatch")
+class ControlCenterMobileJobsView(APIView):
+    """Read-only overview of existing durable background job queues."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        principal = (
+            ControlPlanePrincipal.objects.filter(
+                user_id=request.user.pk, enabled=True, deleted_at__isnull=True
+            ).first()
+        )
+        if principal is None or not principal.has_permission(ControlPlanePermission.SERVICES_READ):
+            return Response({"detail": "Job monitoring permission is required."}, status=403)
+
+        try:
+            snapshot = collect_job_monitoring_snapshot()
+        except Exception:
+            return Response(
+                {"detail": "Background job metrics are temporarily unavailable."},
+                status=503,
+            )
+        return Response(snapshot)
