@@ -57,14 +57,14 @@ jobs:
         run: python manage.py check --deploy --fail-level WARNING
 
       - name: Django migration consistency check
-        run: python manage.py makemigrations --check --dry-run learning nexverse places finance health prayer gamification qibla
+        run: python manage.py makemigrations --check --dry-run control_plane learning nexverse places finance health prayer gamification qibla
 
       - name: Control Plane tests
         env:
           DJANGO_SETTINGS_MODULE: config.settings.testing
           SECURE_SSL_REDIRECT: "False"
         run: |
-          pytest apps/control_plane -q
+          pytest apps/control_plane tests/test_operator_action_monitoring.py -q
 
       - name: Feature-domain regression tests
         env:
