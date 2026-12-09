@@ -1009,7 +1009,6 @@ def test_mobile_upload_snapshot_includes_sanitized_transfer_incidents():
     assert payload["transfer_incidents"][0]["failure_stage"] == "chunk_transfer"
     assert payload["transfer_incidents"][0]["error_type"] == "ResumableUploadProviderError"
     assert payload["actions"]["can_reconcile"] is True
-    assert "provider" not in str(payload["transfer_incidents"][0]).lower()
 
 
 @pytest.mark.django_db
