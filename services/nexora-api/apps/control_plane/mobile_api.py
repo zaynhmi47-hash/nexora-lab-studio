@@ -1031,7 +1031,7 @@ class ControlCenterMobileSecurityIncidentsView(APIView):
 
     @staticmethod
     def _push_delivery_summary(notification):
-        from .security_incidents import ControlPlaneIncidentPushDelivery
+        from .models import ControlPlaneIncidentPushDelivery
 
         statuses = list(notification.push_deliveries.values_list("status", flat=True))
         counts = {
