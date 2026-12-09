@@ -99,3 +99,13 @@ The app obtains Firebase ID tokens through Firebase Authentication and sends the
 - Operator-triggered provider reconciliation is available only to principals with `operations.manage`. It asks Cloud Storage for the acknowledged offset, persists that offset and writes a reconciliation audit event.
 - Reconciliation does not send chunks, retry transfer requests, cancel sessions, alter asset lifecycle status or mark an upload as complete. The creator completion endpoint must still verify the stored object before status can become `uploaded`.
 - No general-purpose retry or destructive recovery action is exposed in Office.
+
+
+## Operator Action Idempotency & Audit Trail
+
+- Operator provider-status reconciliation requires an `Idempotency-Key` header. The client reuses the same key after ambiguous network failures, allowing the backend to replay a previously committed response rather than contacting Cloud Storage again.
+- The backend stores only a SHA-256 digest of the key and a request fingerprint. A unique constraint scopes keys to the operator; the fingerprint prevents reusing one key for a different upload session.
+- Successful and failed provider calls store a sanitized response receipt in the same transaction as the session lock and audit event. Replayed requests do not execute another provider call or create duplicate reconciliation events. A deliberate new attempt uses a fresh key.
+- Audit Explorer metadata now includes allowlisted action/session IDs, action type, failure stage, provider byte counts and completion indicator. Idempotency digests, fingerprints, provider credentials, response bodies and raw exception messages are excluded.
+- The Uploads tab shows the latest operator action receipts only when the principal also has `audit.read`; the general upload snapshot does not disclose operator history to service-read-only roles.
+- A key reused for a different operation returns HTTP 409 and creates a dedicated append-only idempotency-conflict audit event.
