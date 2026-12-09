@@ -132,3 +132,13 @@ Monitoring scope is intentionally explicit: Firebase is checked for configuratio
 - Operator-triggered provider reconciliation is available only to principals with `operations.manage`. It asks Cloud Storage for the acknowledged offset, persists that offset and writes a reconciliation audit event.
 - Reconciliation does not send chunks, retry transfer requests, cancel sessions, alter asset lifecycle status or mark an upload as complete. The creator completion endpoint must still verify the stored object before status can become `uploaded`.
 - No general-purpose retry or destructive recovery action is exposed in Office.
+
+
+## Operator Action Idempotency & Audit Trail
+
+- Added `ControlPlaneOperatorAction` as a durable idempotency receipt, uniquely constrained by operator and SHA-256 key digest. It records a request fingerprint, operation type, target upload session, response status and sanitized response payload.
+- Added migrations `0010_controlplaneoperatoraction` and `0011_upload_recovery_idempotency_audit`. The raw `Idempotency-Key` is never stored. A reused key for another target is rejected with HTTP 409 and an append-only conflict audit event.
+- Updated the upload reconciliation endpoint to replay the original response for duplicate requests, including after the upload lifecycle changes. Provider reads, offset persistence, action receipt and audit event share a database transaction under the upload-session row lock.
+- Provider failures are stored as completed receipts as well, preventing accidental duplicate provider calls after a lost response. A new deliberate attempt requires a new idempotency key.
+- Extended Audit Explorer's strict metadata allowlist for action ID, session ID, action type, failure stage, provider byte counts and provider completion indicator. The UI displays bounded action history only to principals with `audit.read`.
+- No transfer chunk retry, lifecycle transition, upload completion inference, or additional background queue was introduced.
