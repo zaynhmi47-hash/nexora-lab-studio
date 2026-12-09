@@ -59,6 +59,7 @@ Leave an interval blank until its production schedule is defined. Invalid or non
 ## Security incident escalation
 
 - `NEXORA_SCHEDULE_INCIDENT_ESCALATION_SECONDS`: interval in seconds for the `escalate_security_incidents` management command.
+- `NEXORA_SCHEDULE_INCIDENT_PUSH_DELIVERY_SECONDS`: interval in seconds for the `deliver_incident_notifications` management command.
 - Keep the value blank until deployment configures the actual scheduler cadence. The Jobs endpoint reports `unconfigured` until a valid interval and execution heartbeat exist.
 - The escalation command applies initial acknowledgement/resolution SLAs: critical 15/60 minutes, warning 60/240 minutes, informational 240/1,440 minutes.
 - The command writes in-app notifications for authorized operators and immutable audit events. It does not send email, SMS, Expo push, or provision a scheduler. Deployment must schedule the command explicitly and align the interval setting with that schedule.
@@ -69,4 +70,7 @@ Leave an interval blank until its production schedule is defined. Invalid or non
 - The API stores the FCM token encrypted and stores a keyed hash for collision checks. Token values are never returned by device APIs.
 - Authenticated clients register at `POST /api/v1/identity/devices/push-token/` with `device_id`, `push_token`, `platform` (`android` or `ios`), and optional `display_name`. Disable with `DELETE` to the same endpoint and the `device_id`.
 - Device revocation and global session revocation clear push credentials. The token registration endpoint remains disabled with HTTP 503 until the encryption key is configured.
-- This stage only registers and protects device tokens. Notification outbox delivery, retry policy, native FCM runtime configuration, and live-device verification remain pending. The backend does not yet send push messages.
+- Incident push delivery uses a durable per-notification/per-device outbox. The `deliver_incident_notifications --limit 100` command sends to opted-in, active Android devices through the Firebase Admin messaging adapter. Configure `NEXORA_SCHEDULE_INCIDENT_PUSH_DELIVERY_SECONDS` to match the actual deployment scheduler; a blank value keeps schedule monitoring unconfigured and does not create a scheduler.
+- Delivery retries use bounded exponential backoff (up to five attempts). Invalid/unregistered FCM tokens are disabled. Provider errors are reduced to safe error class codes; raw tokens are decrypted only in the worker process and are never returned by APIs or written to audit logs.
+- Delivery is at-least-once across worker crashes: the unique notification/device receipt prevents normal duplicate enqueueing, but a process crash after Firebase accepts a message and before the receipt is marked sent can result in a duplicate push. In-app notifications remain available independently of push delivery.
+- The current delivery worker handles Android FCM tokens only. iOS/APNs, live-device verification, and production scheduler provisioning remain pending.
