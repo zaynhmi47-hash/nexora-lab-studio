@@ -438,7 +438,7 @@ class ControlCenterMobileOperationsView(APIView):
                 })
 
         from datetime import timedelta
-        from apps.control_plane.audit import ControlPlaneAuditEvent, ControlPlaneAuditEventType
+        from apps.control_plane.audit import ControlPlaneAuditEvent
 
         window_start = checked_at - timedelta(hours=24)
         try:
