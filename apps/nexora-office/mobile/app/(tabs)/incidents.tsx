@@ -156,6 +156,7 @@ export default function IncidentsScreen() {
               <Text style={styles.cardTitle}>{notification.title}</Text>
               <Text style={styles.body}>{notification.body}</Text>
               <Text style={styles.muted}>Level {notification.level} · {dateLabel(notification.created_at)}</Text>
+              <Text style={styles.muted}>Push: {notification.push_delivery.status.replace(/_/g, " ")} · {notification.push_delivery.devices} perangkat terdaftar</Text>
               {!notification.read_at ? <Action label="Tandai dibaca" disabled={!!busy} onPress={() => void markNotificationRead(notification.id)} /> : <Text style={styles.muted}>Sudah dibaca</Text>}
             </View>
           )) : <Text style={styles.muted}>Belum ada notifikasi eskalasi.</Text>}
