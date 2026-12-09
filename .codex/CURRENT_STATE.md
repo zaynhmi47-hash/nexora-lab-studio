@@ -465,3 +465,13 @@ Verified in source and committed directly to `main`:
 - Extended Audit Explorer's metadata allowlist and added a bounded, `audit.read`-gated operator action history to the Uploads tab.
 - Added frontend idempotency-key reuse after ambiguous network errors and a fresh key after definitive HTTP responses.
 - Backend, frontend, migration and dependency-boundary CI must be verified against the final implementation commits before this slice is marked complete.
+
+
+## Nexora Office — Operator Action Receipt Retention (2026-12-09)
+
+- Added `cleanup_operator_action_receipts` to prune completed Control Plane idempotency receipts only; in-progress receipts are excluded.
+- Default replay-receipt retention is 90 days via `CONTROL_PLANE_OPERATOR_ACTION_RETENTION_DAYS`; command supports dry-run and bounded batches (default 1,000; maximum 10,000).
+- Cleanup does not touch append-only `ControlPlaneAuditEvent` rows. The separate audit retention setting remains defaulted to indefinite retention.
+- Added management-command tests for dry-run, completed-only deletion, audit preservation and invalid configuration.
+- The command is available for deployment scheduling, but no production scheduler cadence is configured or claimed in the repository.
+- CI verification is pending for the new commit.
