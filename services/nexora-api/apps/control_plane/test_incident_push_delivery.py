@@ -92,3 +92,36 @@ class IncidentPushDeliveryUnitTests(SimpleTestCase):
             process_incident_push_deliveries(limit=0)
         with self.assertRaises(ValueError):
             process_incident_push_deliveries(limit=1001)
+
+
+class IncidentPushDeliverySummaryTests(SimpleTestCase):
+    def test_mixed_device_outcomes_are_reported_as_partial(self):
+        from apps.control_plane.mobile_api import ControlCenterMobileSecurityIncidentsView
+
+        notification = SimpleNamespace(
+            push_deliveries=SimpleNamespace(
+                values_list=lambda *args, **kwargs: [
+                    ControlPlaneIncidentPushDelivery.Status.SENT,
+                    ControlPlaneIncidentPushDelivery.Status.FAILED,
+                ]
+            )
+        )
+        summary = ControlCenterMobileSecurityIncidentsView._push_delivery_summary(notification)
+        self.assertEqual(summary["status"], "partial")
+        self.assertEqual(summary["devices"], 2)
+        self.assertEqual(summary["counts"]["sent"], 1)
+        self.assertEqual(summary["counts"]["failed"], 1)
+
+    def test_active_device_delivery_takes_precedence_over_partial_success(self):
+        from apps.control_plane.mobile_api import ControlCenterMobileSecurityIncidentsView
+
+        notification = SimpleNamespace(
+            push_deliveries=SimpleNamespace(
+                values_list=lambda *args, **kwargs: [
+                    ControlPlaneIncidentPushDelivery.Status.SENT,
+                    ControlPlaneIncidentPushDelivery.Status.RETRY,
+                ]
+            )
+        )
+        summary = ControlCenterMobileSecurityIncidentsView._push_delivery_summary(notification)
+        self.assertEqual(summary["status"], "pending")
