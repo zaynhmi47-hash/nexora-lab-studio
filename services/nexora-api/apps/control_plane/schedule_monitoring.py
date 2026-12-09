@@ -105,7 +105,12 @@ def collect_schedule_reliability_snapshot(*, checked_at=None):
     configured = sum(item["status"] not in {"unconfigured", "invalid_config"} for item in schedules)
     return {
         "checked_at": now.isoformat(),
-        "status": "degraded" if unhealthy else "unconfigured" if configured == 0 else "healthy",
+        "status": (
+            "degraded" if unhealthy
+            else "awaiting_first_run" if any(item["status"] == "awaiting_first_run" for item in schedules)
+            else "unconfigured" if configured == 0
+            else "healthy"
+        ),
         "summary": {
             "schedules_monitored": len(schedules),
             "configured": configured,
