@@ -278,12 +278,27 @@ class ControlCenterMobileAuditView(APIView):
         if not isinstance(metadata, dict):
             return {}
         summary = {}
+        valid_roles = set(ControlPlaneRole.values)
+        valid_reasons = {
+            "bootstrap_locked", "existing_principal", "access_denied",
+            "authentication_error",
+        }
         for key in cls.SAFE_METADATA_KEYS:
-            value = metadata.get(key)
-            if isinstance(value, (str, bool, int, float)) or value is None:
-                if not isinstance(value, str) or len(value) <= 128:
-                    if key in metadata:
-                        summary[key] = value
+            if key not in metadata:
+                continue
+            value = metadata[key]
+            if key in {"role", "role_before", "role_after"}:
+                if value in valid_roles:
+                    summary[key] = value
+            elif key in {"enabled_before", "enabled_after"}:
+                if isinstance(value, bool):
+                    summary[key] = value
+            elif key == "reason":
+                if value in valid_reasons:
+                    summary[key] = value
+            elif key == "error_type":
+                if isinstance(value, str) and value.isidentifier() and len(value) <= 64:
+                    summary[key] = value
         return summary
 
     def get(self, request):
