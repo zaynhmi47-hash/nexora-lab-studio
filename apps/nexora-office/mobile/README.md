@@ -80,3 +80,13 @@ The app obtains Firebase ID tokens through Firebase Authentication and sends the
 - Failure rows expose only session ID, asset type, state, timestamp, malware scan state and a boolean indicating whether an error exists. Filenames, storage paths, raw processing errors, checksums, resumable provider credentials and user identity are not returned.
 - Transfer progress is not inferred from client state. Only provider-acknowledged resumable offsets exist in the upload session; fallback Firebase client uploads do not currently provide server-side transfer progress telemetry.
 - This dashboard is observational only. It does not retry, cancel, delete, or publish assets. READY is not equivalent to publication.
+
+
+## Nexverse Upload Transfer Progress & Recovery Visibility
+
+- The Control Plane upload snapshot now includes up to 20 active backend-owned resumable sessions with byte progress derived only from the persisted provider-acknowledged offset and expected object size.
+- The response distinguishes transfer in progress, provider offset at expected size (awaiting upload completion verification), and zero acknowledged bytes. It does not interpret a completed byte transfer as an uploaded/verified asset.
+- Aggregate counts cover all active resumable sessions, while the detail list is bounded. The UI labels progress as the last provider acknowledgement, not a live client estimate.
+- Asset-processing failures remain a separate metric from transfer state. Transfer request failures returned transiently by upload APIs are not currently persisted as an incident stream and are therefore not counted as transfer failures.
+- Firebase client-side fallback sessions without a backend-owned resumable provider session remain unobservable at byte level. The dashboard does not query provider bearer URLs, retry chunks, cancel sessions, or mutate upload state.
+- The status endpoint used by the creator upload client remains responsible for reconciling the live provider offset. The Office monitoring endpoint is read-only and displays the last persisted acknowledgement.
