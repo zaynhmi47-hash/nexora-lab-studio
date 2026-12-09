@@ -348,6 +348,15 @@ export type OfficeNexverseTransferProgress = {
   progress_source: "provider_acknowledged_offset";
 };
 
+export type OfficeNexverseTransferIncident = {
+  id: string;
+  session_id: string;
+  failure_stage: string;
+  error_type: string;
+  occurred_at: string;
+  correlation_id: string | null;
+};
+
 export type OfficeNexverseUploadsSnapshot = {
   checked_at: string;
   status: "healthy" | "degraded";
@@ -371,6 +380,8 @@ export type OfficeNexverseUploadsSnapshot = {
     processing_failures: number;
   };
   transfer_progress: OfficeNexverseTransferProgress[];
+  transfer_incidents: OfficeNexverseTransferIncident[];
+  actions: { can_reconcile: boolean };
   recent_failures: OfficeNexverseUploadFailure[];
   alerts: { id: string; severity: "warning" | "critical"; title: string; count: number; message: string }[];
   limitations: string[];
@@ -378,4 +389,15 @@ export type OfficeNexverseUploadsSnapshot = {
 
 export function getOfficeNexverseUploads() {
   return officeApi<OfficeNexverseUploadsSnapshot>("uploads/");
+}
+
+export function reconcileOfficeNexverseUpload(sessionId: string) {
+  return officeApi<{
+    session_id: string;
+    acknowledged_bytes: number;
+    expected_bytes: number;
+    complete: boolean;
+    asset_status: string;
+    detail: string;
+  }>(`uploads/${encodeURIComponent(sessionId)}/reconcile/`, { method: "POST", body: {} });
 }
