@@ -98,25 +98,30 @@ class IdentityDevicePushTokenView(APIView):
         token_hash = salted_hmac(
             "nexora.identity.push-token.v1", token, secret=settings.SECRET_KEY, algorithm="sha256"
         ).hexdigest()
+        from apps.identity.services.device_security import fingerprint_hash
         try:
-            device = register_device(
-                user=request.user,
-                device_id=serializer.validated_data["device_id"],
-                display_name=serializer.validated_data.get("display_name", ""),
-                platform=serializer.validated_data["platform"],
-            )
+            device_digest = fingerprint_hash(serializer.validated_data["device_id"])
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
         with transaction.atomic():
             collision = IdentityDevice.objects.filter(
                 push_token_hash=token_hash, push_enabled=True, deleted_at__isnull=True
-            ).exclude(pk=device.pk).exists()
+            ).exclude(user=request.user, fingerprint_hash=device_digest).exists()
             if collision:
                 return Response(
                     {"detail": "This push token is already registered to another device."},
                     status=status.HTTP_409_CONFLICT,
                 )
+            try:
+                device = register_device(
+                    user=request.user,
+                    device_id=serializer.validated_data["device_id"],
+                    display_name=serializer.validated_data.get("display_name", ""),
+                    platform=serializer.validated_data["platform"],
+                )
+            except ValueError as exc:
+                return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
             device.push_token_ciphertext = encrypted
             device.push_token_hash = token_hash
             device.push_token_updated_at = timezone.now()
