@@ -56,3 +56,12 @@ The Control Center Jobs endpoint can detect overdue executions only after the de
 - `NEXORA_SCHEDULE_GRACE_SECONDS`: tolerated delay after the next expected run; defaults to 60 seconds.
 
 Leave an interval blank until its production schedule is defined. Invalid or non-positive values are reported as invalid configuration. These settings do not create or launch cron jobs; configure the scheduler separately and keep its cadence aligned with the environment values.
+
+
+
+## Security incident escalation
+
+- `NEXORA_SCHEDULE_INCIDENT_ESCALATION_SECONDS`: interval in seconds for the `escalate_security_incidents` management command.
+- Keep the value blank until deployment configures the actual scheduler cadence. The Jobs endpoint reports `unconfigured` until a valid interval and execution heartbeat exist.
+- The escalation command applies initial acknowledgement/resolution SLAs: critical 15/60 minutes, warning 60/240 minutes, informational 240/1,440 minutes.
+- The command writes in-app notifications for authorized operators and immutable audit events. It does not send email, SMS, Expo push, or provision a scheduler. Deployment must schedule the command explicitly and align the interval setting with that schedule.
