@@ -373,3 +373,13 @@ Verified in source and committed directly to `main`:
 - Added Expo mobile Integrations tab, typed API contract, RBAC and response-contract tests.
 - Audit found no central cross-app sync-job ledger. The API explicitly reports `not_instrumented`; sync failures are not represented as zero.
 - No migration or duplicate registry was added. CI verification is pending for the new commit.
+
+## Nexora Office — Background Job Monitoring (2026-12-09)
+
+- Audited the backend: no Celery/Redis or shared worker service exists. Existing durable job queues are owned by Nexverse and Day-Date domains and use Django models + management-command workers.
+- Added `apps/control_plane/job_monitoring.py` as a read-only aggregator over seven existing queues; no duplicate queue model or migration.
+- Added `GET /api/v1/control-center/jobs/` with enabled-principal + `services.read` authorization and no-store behavior.
+- Integrated failed jobs, stale processing leases and overdue backlog into the Operations Alert Center.
+- Added Expo mobile Jobs tab and a background-job failure metric on Operations. Error strings, fencing tokens, object keys and user payloads remain hidden.
+- Cross-app data sync itself remains uninstrumented; current monitoring covers registered background processing queues only.
+- Backend, frontend and guardrail CI verification is pending for this implementation slice.
