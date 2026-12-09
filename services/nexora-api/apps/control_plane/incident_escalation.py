@@ -29,8 +29,12 @@ def _notification_recipients(incident):
         assigned = ControlPlanePrincipal.objects.filter(
             user_id=incident.assigned_to_id, enabled=True, deleted_at__isnull=True
         ).select_related("user")
-        if assigned.exists():
-            return [assigned.first().user]
+        assignee = assigned.first() if assigned.exists() else None
+        if assignee and (
+            assignee.has_permission(ControlPlanePermission.OPERATIONS_MANAGE)
+            or assignee.has_permission(ControlPlanePermission.SECURITY_MANAGE)
+        ):
+            return [assignee.user]
     principals = ControlPlanePrincipal.objects.filter(
         enabled=True, deleted_at__isnull=True
     ).select_related("user")
