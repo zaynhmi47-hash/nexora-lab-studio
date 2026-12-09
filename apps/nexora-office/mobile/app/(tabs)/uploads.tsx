@@ -84,7 +84,7 @@ export default function UploadsScreen() {
         </View>
         {data.transfer_progress.length ? data.transfer_progress.map((item) => (
           <View key={item.id} style={styles.card}>
-            <Text style={styles.cardTitle}>{item.asset_type.toUpperCase()} · {item.state.replaceAll("_", " ").toUpperCase()}</Text>
+            <Text style={styles.cardTitle}>{item.asset_type.toUpperCase()} · {item.state.replace(/_/g, " ").toUpperCase()}</Text>
             <Text style={styles.muted}>Sesi {item.id}</Text>
             <View style={styles.progressTrack}>
               <View style={[styles.progressFill, { width: `${item.progress_percent ?? 0}%` }]} />
