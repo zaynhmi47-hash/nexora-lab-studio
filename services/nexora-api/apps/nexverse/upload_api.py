@@ -16,6 +16,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.identity.authentication import FirebaseIdentityAuthentication
+from apps.control_plane.audit import ControlPlaneAuditEventType, record_control_plane_audit
 from infrastructure.common.types import ObjectReference
 from infrastructure.firebase.registry import FirebaseProviderRegistry
 
@@ -52,6 +53,21 @@ ALLOWED_ASSETS = {
         "image/png": {".png"},
     },
 }
+
+
+def _record_transfer_failure(*, session, actor, stage: str, error: Exception):
+    """Persist a sanitized transfer incident; never store provider response data."""
+    record_control_plane_audit(
+        event_type=ControlPlaneAuditEventType.NEXVERSE_UPLOAD_TRANSFER_FAILED,
+        actor=actor,
+        target=session.owner,
+        success=False,
+        metadata={
+            "session_id": str(session.pk),
+            "failure_stage": stage,
+            "error_type": error.__class__.__name__[:64],
+        },
+    )
 
 
 def _firebase_uid(user):
@@ -514,7 +530,13 @@ class NexverseResumableUploadStartView(APIView):
                     expected_size_bytes=session.expected_size_bytes,
                     chunk_size_bytes=DEFAULT_CHUNK_SIZE_BYTES,
                 )
-            except Exception:
+            except Exception as exc:
+                _record_transfer_failure(
+                    session=session,
+                    actor=request.user,
+                    stage="resumable_start",
+                    error=exc,
+                )
                 return Response({"detail": "Could not initialize resumable upload.", "code": "RESUMABLE_UPLOAD_START_FAILED"}, status=503)
 
             session.resumable_session_uri_encrypted = ciphertext
@@ -572,7 +594,13 @@ class NexverseResumableUploadStatusView(APIView):
                     session.resumable_session_uri_encrypted,
                     expected_size_bytes=session.expected_size_bytes,
                 )
-            except ResumableUploadProviderError:
+            except ResumableUploadProviderError as exc:
+                _record_transfer_failure(
+                    session=session,
+                    actor=request.user,
+                    stage="status_reconciliation",
+                    error=exc,
+                )
                 return Response({"detail": "Could not reconcile upload status.", "code": "RESUMABLE_STATUS_FAILED"}, status=502)
             session.resumable_offset_bytes = state.acknowledged_offset_bytes
             session.save(update_fields=("resumable_offset_bytes", "updated_at"))
@@ -679,7 +707,13 @@ class NexverseResumableUploadChunkView(APIView):
                 )
             except ResumableUploadConflict:
                 return Response({"detail": "Upload offset conflict. Reconcile status and retry.", "code": "UPLOAD_OFFSET_CONFLICT"}, status=409)
-            except ResumableUploadProviderError:
+            except ResumableUploadProviderError as exc:
+                _record_transfer_failure(
+                    session=session,
+                    actor=request.user,
+                    stage="chunk_transfer",
+                    error=exc,
+                )
                 return Response({"detail": "Chunk transfer failed. Reconcile provider status before retrying.", "code": "RESUMABLE_CHUNK_FAILED"}, status=502)
 
             # Persist only the offset acknowledged by Cloud Storage.
