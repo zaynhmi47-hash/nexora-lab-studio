@@ -129,3 +129,14 @@ The app obtains Firebase ID tokens through Firebase Authentication and sends the
 - Android builds must include the `expo-notifications` config plugin and be rebuilt after native configuration changes. Expo Go is not a valid production push test environment.
 - This client path currently enables Android only. iOS APNs/FCM token mapping and live native verification require separate configuration.
 - Token registration is not message delivery. The server-side FCM sender, notification delivery outbox, bounded retry worker, and delivery receipts remain pending. Do not claim push delivery is active until those stages and a physical-device test pass.
+
+
+## Android push token registration
+
+- The Security Incidents screen provides an explicit opt-in/out control for Android device push registration.
+- The app requests Android notification permission, creates the `security-incidents` notification channel, obtains the native device token through `expo-notifications`, and registers it with the authenticated Identity API.
+- The stable app device identifier is stored locally in AsyncStorage. The server encrypts the token and never returns its raw value.
+- Configure the Android Firebase application for the same Firebase project used by the backend and provide the matching `google-services.json` through the native Expo/EAS build configuration. Do not commit service-account credentials or private keys.
+- Build a new native Android development/production binary after changing native notification configuration; Expo Go is not a valid verification target for native FCM device-token delivery.
+- iOS is intentionally not enabled in this flow: native iOS tokens are APNs tokens and require a separate APNs delivery adapter/provider. Do not submit APNs tokens to the FCM-only delivery path.
+- Token registration is not push delivery. The incident notification outbox, FCM sender, retry policy, and device-level end-to-end verification are separate pending work.
