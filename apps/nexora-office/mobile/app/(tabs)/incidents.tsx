@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { theme } from "@/constants/theme";
 import {
   createOfficeSecurityIncident,
@@ -21,6 +21,7 @@ export default function IncidentsScreen() {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
+  const [assignmentOpenId, setAssignmentOpenId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -64,29 +65,19 @@ export default function IncidentsScreen() {
     }
   }, [load, noteDrafts]);
 
-  const assignIncident = useCallback((incident: OfficeSecurityIncident) => {
-    const options = data?.assignable_operators ?? [];
-    Alert.alert("Tugaskan penanggung jawab", incident.title, [
-      { text: "Batal", style: "cancel" },
-      { text: "Hapus penugasan", style: "destructive", onPress: () => {
-        setBusy(incident.id);
-        void updateOfficeSecurityIncident(incident.id, { assigned_to_user_id: null })
-          .then(load)
-          .catch((value) => setError(value instanceof Error ? value.message : "Penugasan gagal diperbarui."))
-          .finally(() => setBusy(""));
-      } },
-      ...options.filter((operator) => operator.user_id !== incident.assigned_to?.user_id).map((operator) => ({
-        text: operator.email + " · " + operator.role,
-        onPress: () => {
-          setBusy(incident.id);
-          void updateOfficeSecurityIncident(incident.id, { assigned_to_user_id: operator.user_id })
-            .then(load)
-            .catch((value) => setError(value instanceof Error ? value.message : "Penugasan gagal diperbarui."))
-            .finally(() => setBusy(""));
-        },
-      })),
-    ]);
-  }, [data?.assignable_operators, load]);
+  const assignIncident = useCallback(async (incident: OfficeSecurityIncident, userId: string | null) => {
+    try {
+      setBusy(incident.id);
+      setError("");
+      await updateOfficeSecurityIncident(incident.id, { assigned_to_user_id: userId });
+      setAssignmentOpenId(null);
+      await load();
+    } catch (value) {
+      setError(value instanceof Error ? value.message : "Penugasan gagal diperbarui.");
+    } finally {
+      setBusy("");
+    }
+  }, [load]);
 
   const markNotificationRead = useCallback(async (notificationId: string) => {
     try {
@@ -160,7 +151,19 @@ export default function IncidentsScreen() {
           <Text style={styles.body}>{incident.summary}</Text>
           <Text style={styles.muted}>Dibuat {dateLabel(incident.created_at)} · Diperbarui {dateLabel(incident.updated_at)}</Text>
           <Text style={styles.muted}>Penanggung jawab: {incident.assigned_to?.email ?? "Belum ditugaskan"}</Text>
-          {data.actions.can_manage ? <Action label="Ubah penanggung jawab" disabled={!!busy} onPress={() => assignIncident(incident)} /> : null}
+          {data.actions.can_manage ? (
+            <View style={styles.noteEditor}>
+              <Action label={assignmentOpenId === incident.id ? "Tutup daftar operator" : "Ubah penanggung jawab"} disabled={!!busy} onPress={() => setAssignmentOpenId(assignmentOpenId === incident.id ? null : incident.id)} />
+              {assignmentOpenId === incident.id ? (
+                <View style={styles.actions}>
+                  <Action label="Tanpa penanggung jawab" disabled={!!busy || !incident.assigned_to} onPress={() => void assignIncident(incident, null)} />
+                  {data.assignable_operators.map((operator) => (
+                    <Action key={operator.user_id} label={operator.email + (incident.assigned_to?.user_id === operator.user_id ? " · Aktif" : "")} disabled={!!busy || incident.assigned_to?.user_id === operator.user_id} onPress={() => void assignIncident(incident, operator.user_id)} />
+                  ))}
+                </View>
+              ) : null}
+            </View>
+          ) : null}
           <Text style={styles.muted}>Eskalasi: level {incident.escalation_level} · Batas respons {incident.acknowledgement_due_at ? dateLabel(incident.acknowledgement_due_at) : "belum ditetapkan"} · Batas penyelesaian {incident.resolution_due_at ? dateLabel(incident.resolution_due_at) : "belum ditetapkan"}</Text>
           {incident.notes ? <Text style={styles.body}>Catatan investigasi:\n{incident.notes}</Text> : null}
           {data.actions.can_manage ? (
