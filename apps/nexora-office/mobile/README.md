@@ -118,7 +118,7 @@ The app obtains Firebase ID tokens through Firebase Authentication and sends the
 - `escalate_security_incidents` advances overdue incidents to escalation level 1 or 2 and creates deduplicated in-app notifications for authorized operators.
 - The Incidents tab shows SLA deadlines, escalation level and the operator's notification inbox. Marking a notification read is audited.
 - Configure `NEXORA_SCHEDULE_INCIDENT_ESCALATION_SECONDS` to match the actual scheduler cadence. Blank means unconfigured; the code does not create a production schedule.
-- This stage provides in-app notifications only. Email, SMS and Expo push delivery are not included.
+- At this stage, in-app notifications remain the fallback; native push delivery is implemented in the following worker section. Email and SMS are not included.
 
 
 ## Native Security Push Token Registration
@@ -128,7 +128,7 @@ The app obtains Firebase ID tokens through Firebase Authentication and sends the
 - Backend storage is encrypted using `NEXORA_PUSH_TOKEN_ENCRYPTION_KEY`; the API stores a keyed token hash for collision checks. Device/session revocation clears push credentials.
 - Android builds must include the `expo-notifications` config plugin and be rebuilt after native configuration changes. Expo Go is not a valid production push test environment.
 - This client path currently enables Android only. iOS APNs/FCM token mapping and live native verification require separate configuration.
-- Token registration is not message delivery. The server-side FCM sender, notification delivery outbox, bounded retry worker, and delivery receipts remain pending. Do not claim push delivery is active until those stages and a physical-device test pass.
+- Token registration alone does not prove delivery. Server-side delivery is handled by the Django outbox worker described below; physical-device verification is still required.
 
 
 ## Android push token registration
@@ -139,4 +139,6 @@ The app obtains Firebase ID tokens through Firebase Authentication and sends the
 - Configure the Android Firebase application for the same Firebase project used by the backend and provide the matching `google-services.json` through the native Expo/EAS build configuration. Do not commit service-account credentials or private keys.
 - Build a new native Android development/production binary after changing native notification configuration; Expo Go is not a valid verification target for native FCM device-token delivery.
 - iOS is intentionally not enabled in this flow: native iOS tokens are APNs tokens and require a separate APNs delivery adapter/provider. Do not submit APNs tokens to the FCM-only delivery path.
-- Token registration is not push delivery. The incident notification outbox, FCM sender, retry policy, and device-level end-to-end verification are separate pending work.
+- The backend persists one delivery receipt per incident notification and opted-in Android device. `deliver_incident_notifications --limit 100` dispatches through Firebase Admin Messaging, retries transient failures with bounded exponential backoff (maximum five attempts), and disables unregistered/invalid tokens.
+- Delivery status is returned in the authorized incident inbox without exposing device tokens. Delivery is at-least-once across process crashes; a crash after provider acceptance can produce a duplicate. In-app notifications are unaffected by push failures.
+- Configure `NEXORA_SCHEDULE_INCIDENT_PUSH_DELIVERY_SECONDS` to match the actual deployment scheduler. The repository does not provision cron/systemd/EAS jobs. iOS/APNs and physical-device end-to-end verification remain pending.
