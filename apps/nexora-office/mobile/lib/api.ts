@@ -272,7 +272,7 @@ export type OfficeSchedule = {
 
 export type OfficeScheduleMonitoring = {
   checked_at: string;
-  status: "healthy" | "degraded" | "unconfigured";
+  status: "healthy" | "degraded" | "unconfigured" | "awaiting_first_run";
   summary: {
     schedules_monitored: number;
     configured: number;
