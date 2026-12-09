@@ -1396,3 +1396,12 @@ def test_security_incident_notification_inbox_is_recipient_scoped_and_audited():
     assert ControlPlaneAuditEvent.objects.filter(
         event_type=ControlPlaneAuditEventType.SECURITY_INCIDENT_NOTIFICATION_READ
     ).count() == 1
+    audit = client.get("/api/v1/control-center/audit/")
+    assert audit.status_code == 200
+    read_event = next(
+        item for item in audit.json()["events"]
+        if item["event_type"] == ControlPlaneAuditEventType.SECURITY_INCIDENT_NOTIFICATION_READ
+    )
+    assert read_event["metadata_summary"]["notification_id"] == str(notification.pk)
+    assert read_event["metadata_summary"]["incident_id"] == str(incident.pk)
+    assert read_event["metadata_summary"]["level"] == 1
