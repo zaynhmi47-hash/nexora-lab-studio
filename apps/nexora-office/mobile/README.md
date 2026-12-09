@@ -38,7 +38,8 @@ The app obtains Firebase ID tokens through Firebase Authentication and sends the
 - Read-only `GET /api/v1/control-center/integrations/` uses the canonical application registry and Django route inventory; it does not create a second registry.
 - The mobile Integrations tab shows route registration per registered application and Firebase configuration state.
 - Route registration is evidence that a Django URL is mounted, not proof of application uptime or successful end-to-end requests. Firebase is checked for configuration only.
-- Cross-application sync failures are explicitly marked not instrumented because no central sync-job ledger is currently available. Do not interpret this as zero failures.
+- The API returns an evidence-based discovery inventory of synchronization-like workflows. It distinguishes same-database domain reconciliation, Nexverse asset upload, and device-local reminder/calendar synchronization from true cross-app data transfer.
+- The inventory is static audit metadata, not runtime telemetry. No cross-app sync pipeline or central sync ledger was verified, and no zero-failure metric is implied.
 - Access uses the existing `services.read` permission. Responses are no-store and no credentials or provider secrets are exposed.
 
 ## Background Job Monitoring
@@ -49,7 +50,7 @@ The app obtains Firebase ID tokens through Firebase Authentication and sends the
 - Operations Alert Center consumes failed, stale-lease and overdue-backlog conditions from the same aggregator.
 - The dashboard deliberately withholds raw worker errors, fencing tokens, payloads, user identifiers and object keys.
 - This is database-backed queue telemetry, not worker-process or scheduler uptime. Production worker supervision and schedule configuration remain deployment responsibilities.
-- Cross-application data synchronization is still not instrumented; these are domain background jobs, not a universal sync ledger.
+- Cross-application data synchronization is still not instrumented; these are domain background jobs, not a universal sync ledger. The Integrations tab separately lists audited non-cross-app workflows without presenting them as sync metrics.
 
 
 ## Worker & Scheduler Execution Monitoring
