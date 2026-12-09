@@ -42,6 +42,7 @@ urlpatterns = [
     path("control-center/jobs/", ControlCenterMobileJobsView.as_view(), name="control-center-mobile-jobs"),
     path("control-center/incidents/", ControlCenterMobileSecurityIncidentsView.as_view(), name="control-center-mobile-incidents"),
     path("control-center/incidents/<uuid:incident_id>/", ControlCenterMobileSecurityIncidentDetailView.as_view(), name="control-center-mobile-incident-detail"),
+    path("control-center/incident-notifications/<uuid:notification_id>/read/", ControlCenterMobileIncidentNotificationReadView.as_view(), name="control-center-mobile-incident-notification-read"),
     path("control-center/uploads/", ControlCenterMobileNexverseUploadsView.as_view(), name="control-center-mobile-uploads"),
     path("control-center/uploads/<uuid:session_id>/reconcile/", ControlCenterMobileNexverseUploadReconcileView.as_view(), name="control-center-mobile-upload-reconcile"),
     path("identity/", include("apps.identity.api.urls")),
