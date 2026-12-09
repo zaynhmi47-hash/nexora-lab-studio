@@ -1,0 +1,94 @@
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from cryptography.fernet import Fernet
+from django.test import SimpleTestCase
+from django.utils import timezone
+
+from infrastructure.common.exceptions import MessagingError
+
+from .incident_push_delivery import (
+    _invalid_token_error,
+    _safe_error_code,
+    _send_one,
+    process_incident_push_deliveries,
+)
+from .security_incidents import ControlPlaneIncidentPushDelivery
+
+
+class UnregisteredError(Exception):
+    pass
+
+
+class TemporaryProviderError(Exception):
+    pass
+
+
+class IncidentPushDeliveryUnitTests(SimpleTestCase):
+    def setUp(self):
+        self.key = Fernet.generate_key().decode("ascii")
+        token = "fcm-device-token-for-unit-tests"
+        self.device = SimpleNamespace(
+            pk="device-id",
+            push_enabled=True,
+            revoked_at=None,
+            deleted_at=None,
+            push_token_ciphertext=Fernet(self.key.encode("ascii")).encrypt(token.encode()).decode("ascii"),
+            platform="android",
+        )
+        self.notification = SimpleNamespace(
+            pk="notification-id",
+            incident_id="incident-id",
+            title="Security incident",
+            body="Operator action requires review.",
+        )
+        self.delivery = SimpleNamespace(
+            pk="delivery-id",
+            device=self.device,
+            notification=self.notification,
+            attempt_count=1,
+        )
+
+    def test_error_metadata_uses_exception_type_not_message(self):
+        error = MessagingError("token=must-never-be-recorded")
+        error.__cause__ = TemporaryProviderError("sensitive provider response")
+        self.assertEqual(_safe_error_code(error), "TemporaryProviderError")
+        self.assertFalse(_invalid_token_error(error))
+
+    def test_unregistered_token_is_disabled_without_retry(self):
+        error = MessagingError("FCM delivery failed")
+        error.__cause__ = UnregisteredError("invalid token details")
+        with (
+            patch("apps.control_plane.incident_push_delivery.settings.NEXORA_PUSH_TOKEN_ENCRYPTION_KEY", self.key),
+            patch("apps.control_plane.incident_push_delivery.FirebaseProviderRegistry") as registry,
+            patch("apps.control_plane.incident_push_delivery.IdentityDevice.objects.filter") as device_filter,
+            patch("apps.control_plane.incident_push_delivery._finish") as finish,
+        ):
+            registry.return_value.messaging.return_value.send.side_effect = error
+            result = _send_one(self.delivery, now=timezone.now())
+        self.assertEqual(result, "failed")
+        device_filter.assert_called_once_with(pk=self.device.pk)
+        self.assertEqual(device_filter.return_value.update.call_args.kwargs["push_enabled"], False)
+        self.assertEqual(finish.call_args.kwargs["status"], ControlPlaneIncidentPushDelivery.Status.FAILED)
+        self.assertEqual(finish.call_args.kwargs["error_code"], "InvalidDeviceToken")
+
+    def test_transient_provider_error_schedules_retry(self):
+        error = MessagingError("temporary provider failure")
+        error.__cause__ = TemporaryProviderError("upstream detail")
+        now = timezone.now()
+        with (
+            patch("apps.control_plane.incident_push_delivery.settings.NEXORA_PUSH_TOKEN_ENCRYPTION_KEY", self.key),
+            patch("apps.control_plane.incident_push_delivery.FirebaseProviderRegistry") as registry,
+            patch("apps.control_plane.incident_push_delivery._finish") as finish,
+        ):
+            registry.return_value.messaging.return_value.send.side_effect = error
+            result = _send_one(self.delivery, now=now)
+        self.assertEqual(result, "retry")
+        self.assertEqual(finish.call_args.kwargs["status"], ControlPlaneIncidentPushDelivery.Status.RETRY)
+        self.assertGreater(finish.call_args.kwargs["next_attempt_at"], now)
+
+    def test_batch_limit_is_bounded(self):
+        with self.assertRaises(ValueError):
+            process_incident_push_deliveries(limit=0)
+        with self.assertRaises(ValueError):
+            process_incident_push_deliveries(limit=1001)
