@@ -82,6 +82,11 @@ def _claim_delivery(delivery_id, *, now):
             return None
         if delivery.status != ControlPlaneIncidentPushDelivery.Status.SENDING and delivery.next_attempt_at > now:
             return None
+        if delivery.attempt_count >= MAX_ATTEMPTS:
+            delivery.status = ControlPlaneIncidentPushDelivery.Status.FAILED
+            delivery.last_error_code = "AttemptsExhausted"
+            delivery.save(update_fields=["status", "last_error_code"])
+            return None
         delivery.status = ControlPlaneIncidentPushDelivery.Status.SENDING
         delivery.attempt_count += 1
         delivery.last_attempt_at = now
