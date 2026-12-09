@@ -1231,6 +1231,8 @@ def test_security_incident_triage_creates_deduplicated_case_from_active_signal(m
     assert first.status_code == 201
     assert second.status_code == 200
     assert first.json()["incident"]["id"] == second.json()["incident"]["id"]
+    assert first.json()["incident"]["acknowledgement_due_at"] is not None
+    assert first.json()["incident"]["resolution_due_at"] is not None
     assert ControlPlaneAuditEvent.objects.filter(
         event_type=ControlPlaneAuditEventType.SECURITY_INCIDENT_CREATED
     ).count() == 1
