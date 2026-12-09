@@ -497,3 +497,88 @@ class ControlCenterMobileOperationsView(APIView):
             "alert_count": len(alerts),
             "note": "Firebase is configuration-checked only; API status reflects route inventory, not an external uptime probe.",
         })
+
+
+@method_decorator(never_cache, name="dispatch")
+class ControlCenterMobileIntegrationsView(APIView):
+    """Read-only integration inventory; reports configuration and route evidence only."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        principal = (
+            ControlPlanePrincipal.objects.filter(
+                user_id=request.user.pk, enabled=True, deleted_at__isnull=True
+            ).first()
+        )
+        if principal is None or not principal.has_permission(ControlPlanePermission.SERVICES_READ):
+            return Response({"detail": "Integration monitoring permission is required."}, status=403)
+
+        timestamp = timezone.now().isoformat()
+        integrations = []
+        route_inventory_available = True
+        try:
+            routes = route_inventory()
+            applications = application_snapshot(routes)
+        except Exception:
+            routes = []
+            applications = []
+            route_inventory_available = False
+
+        for app in applications:
+            route_count = app["route_count"]
+            integrations.append({
+                "id": app["id"],
+                "name": app["name"],
+                "kind": "application_api",
+                "status": "registered" if route_count > 0 else "no_routes",
+                "route_count": route_count,
+                "status_basis": "django_route_inventory",
+                "checked_at": timestamp,
+                "health_check_performed": False,
+            })
+
+        firebase = firebase_configuration_diagnostic(checked_at=timestamp)
+        integrations.append({
+            "id": "firebase-auth",
+            "name": "Firebase configuration",
+            "kind": "identity_provider",
+            "status": "configured" if firebase["status"] == "healthy" else "not_configured",
+            "route_count": None,
+            "status_basis": "configuration_check_only",
+            "checked_at": timestamp,
+            "health_check_performed": False,
+        })
+
+        if not route_inventory_available:
+            integrations.append({
+                "id": "nexora-api-route-inventory",
+                "name": "Nexora API route inventory",
+                "kind": "platform_api",
+                "status": "unavailable",
+                "route_count": None,
+                "status_basis": "route_inventory_exception",
+                "checked_at": timestamp,
+                "health_check_performed": False,
+            })
+
+        app_integrations = [item for item in integrations if item["kind"] == "application_api"]
+        return Response({
+            "checked_at": timestamp,
+            "summary": {
+                "applications_total": len(app_integrations),
+                "applications_with_routes": sum(item["status"] == "registered" for item in app_integrations),
+                "applications_without_routes": sum(item["status"] == "no_routes" for item in app_integrations),
+                "firebase_configuration": integrations[-1]["status"] if integrations[-1]["id"] == "firebase-auth" else "unknown",
+            },
+            "integrations": integrations,
+            "sync_monitoring": {
+                "status": "not_instrumented",
+                "message": "Belum ada ledger terpusat untuk status job sinkronisasi lintas aplikasi; kegagalan sinkronisasi tidak dapat dihitung.",
+            },
+            "limitations": [
+                "Jumlah rute menunjukkan registrasi URL Django, bukan uptime atau keberhasilan permintaan aplikasi.",
+                "Firebase hanya diperiksa dari sisi konfigurasi; koneksi jaringan dan operasi autentikasi provider tidak diuji.",
+                "Status sinkronisasi lintas aplikasi belum tersedia karena belum ada sumber data operasional terpusat.",
+            ],
+        })
