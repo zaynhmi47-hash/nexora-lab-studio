@@ -1,0 +1,119 @@
+import { useCallback, useEffect, useState } from "react";
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { theme } from "@/constants/theme";
+import { getOfficeNexverseUploads, type OfficeNexverseUploadsSnapshot } from "@/lib/api";
+
+function formatDate(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "Waktu tidak tersedia" : date.toLocaleString();
+}
+
+function Metric({ value, label }: { value: number; label: string }) {
+  return <View style={styles.metric}><Text style={styles.metricValue}>{value}</Text><Text style={styles.metricLabel}>{label}</Text></View>;
+}
+
+export default function UploadsScreen() {
+  const [data, setData] = useState<OfficeNexverseUploadsSnapshot | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    try {
+      setError("");
+      setData(await getOfficeNexverseUploads());
+    } catch (value) {
+      setError(value instanceof Error ? value.message : "Gagal memuat lifecycle upload Nexverse.");
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => { void load(); }, [load]);
+
+  if (loading && !data) {
+    return <View style={styles.center}><ActivityIndicator size="large" color={theme.colors.primary} /><Text style={styles.muted}>Memuat lifecycle upload...</Text></View>;
+  }
+
+  return (
+    <ScrollView contentContainerStyle={styles.page} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load(); }} />}>
+      <Text style={styles.eyebrow}>NEXORA CONTROL PLANE</Text>
+      <Text accessibilityRole="header" style={styles.title}>Nexverse uploads</Text>
+      <Text style={styles.subtitle}>Pemantauan read-only atas sesi upload, verifikasi, pemrosesan aset, dan kegagalan. Tidak ada aksi retry atau penghapusan dari dashboard.</Text>
+      {error ? <View style={styles.errorBox}><Text style={styles.errorText}>{error}</Text><Pressable onPress={() => void load()}><Text style={styles.retry}>Coba lagi</Text></Pressable></View> : null}
+      {data ? <>
+        <View style={styles.statusCard}>
+          <Text style={styles.statusLabel}>STATUS LIFECYCLE</Text>
+          <Text style={styles.statusValue}>{data.status.toUpperCase()}</Text>
+          <Text style={styles.muted}>Snapshot {formatDate(data.checked_at)} · {data.summary.sessions_total} sesi tercatat</Text>
+        </View>
+        <View style={styles.grid}>
+          <Metric value={data.summary.created} label="Created" />
+          <Metric value={data.summary.verifying} label="Verifying" />
+          <Metric value={data.summary.uploaded} label="Uploaded" />
+          <Metric value={data.summary.processing} label="Processing" />
+          <Metric value={data.summary.ready} label="Ready" />
+          <Metric value={data.summary.failed} label="Failed" />
+          <Metric value={data.summary.rejected} label="Rejected" />
+          <Metric value={data.summary.expired} label="Expired" />
+        </View>
+        <Text accessibilityRole="header" style={styles.sectionTitle}>Lifecycle alerts</Text>
+        {data.alerts.length ? data.alerts.map((alert) => (
+          <View key={alert.id} style={styles.alertCard}>
+            <Text style={styles.alertTitle}>{alert.title} · {alert.count}</Text>
+            <Text style={styles.body}>{alert.message}</Text>
+          </View>
+        )) : <View style={styles.empty}><Text style={styles.emptyTitle}>Tidak ada anomali yang terdeteksi</Text><Text style={styles.muted}>Tidak ada kondisi peringatan pada snapshot database ini.</Text></View>}
+        <View style={styles.metricsRow}>
+          <Metric value={data.summary.expired_but_open} label="Created melewati expiry" />
+          <Metric value={data.summary.stale_verification} label="Verifikasi >10 menit" />
+          <Metric value={data.summary.stale_processing} label="Processing lease >15 menit" />
+        </View>
+        <Text accessibilityRole="header" style={styles.sectionTitle}>Kegagalan terbaru</Text>
+        {data.recent_failures.length ? data.recent_failures.map((item) => (
+          <View key={item.id} style={styles.card}>
+            <Text style={styles.cardTitle}>{item.asset_type.toUpperCase()} · {item.status.toUpperCase()}</Text>
+            <Text style={styles.muted}>Sesi {item.id}</Text>
+            <Text style={styles.muted}>Waktu: {formatDate(item.occurred_at)}</Text>
+            <Text style={styles.muted}>Malware scan: {item.malware_scan_status}</Text>
+            <Text style={styles.muted}>{item.error_present ? "Detail error disembunyikan." : "Tidak ada detail error."}</Text>
+          </View>
+        )) : <View style={styles.empty}><Text style={styles.emptyTitle}>Tidak ada kegagalan terbaru</Text></View>}
+        <View style={styles.infoBox}>
+          <Text style={styles.sectionTitle}>Batas pemantauan</Text>
+          {data.limitations.map((item, index) => <Text key={index} style={styles.body}>• {item}</Text>)}
+        </View>
+      </> : null}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { padding: 20, paddingBottom: 42 },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10 },
+  eyebrow: { color: theme.colors.primary, fontSize: 11, fontWeight: "800", letterSpacing: 1.2 },
+  title: { color: theme.colors.text, fontSize: 25, fontWeight: "800", marginTop: 5 },
+  subtitle: { color: theme.colors.muted, lineHeight: 20, marginTop: 7, marginBottom: 18 },
+  statusCard: { backgroundColor: theme.colors.primary, borderRadius: 15, padding: 16, marginBottom: 14, gap: 5 },
+  statusLabel: { color: "#DCE8F6", fontSize: 10, fontWeight: "700" },
+  statusValue: { color: "#FFFFFF", fontSize: 23, fontWeight: "800" },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 18 },
+  metricsRow: { flexDirection: "row", gap: 8, marginBottom: 18 },
+  metric: { flex: 1, minWidth: "28%", backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 12, padding: 11, gap: 4 },
+  metricValue: { color: theme.colors.text, fontSize: 20, fontWeight: "800" },
+  metricLabel: { color: theme.colors.muted, fontSize: 9 },
+  sectionTitle: { color: theme.colors.text, fontSize: 16, fontWeight: "800", marginBottom: 9, marginTop: 4 },
+  card: { backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 13, padding: 13, marginBottom: 8, gap: 5 },
+  cardTitle: { color: theme.colors.text, fontSize: 12, fontWeight: "800" },
+  alertCard: { backgroundColor: "#FFF4E5", borderRadius: 12, padding: 13, marginBottom: 8, gap: 5 },
+  alertTitle: { color: "#8A4B08", fontSize: 12, fontWeight: "800" },
+  body: { color: theme.colors.muted, fontSize: 10, lineHeight: 16 },
+  muted: { color: theme.colors.muted, fontSize: 9, lineHeight: 15 },
+  empty: { borderWidth: 1, borderStyle: "dashed", borderColor: theme.colors.border, borderRadius: 12, padding: 14, marginBottom: 10, gap: 5 },
+  emptyTitle: { color: theme.colors.success, fontSize: 12, fontWeight: "700" },
+  infoBox: { backgroundColor: theme.colors.primarySoft, borderRadius: 13, padding: 13, marginTop: 10, gap: 7 },
+  errorBox: { backgroundColor: "#FCEDEE", borderRadius: 12, padding: 13, marginBottom: 14 },
+  errorText: { color: theme.colors.danger, fontSize: 12 },
+  retry: { color: theme.colors.primary, fontWeight: "700", marginTop: 7 },
+});
