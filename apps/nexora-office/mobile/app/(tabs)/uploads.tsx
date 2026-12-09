@@ -39,7 +39,7 @@ export default function UploadsScreen() {
   return (
     <ScrollView contentContainerStyle={styles.page} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load(); }} />}>
       <Text style={styles.eyebrow}>NEXORA CONTROL PLANE</Text>
-      <Text accessibilityRole="header" style={styles.title}>Nexverse uploads</Text>
+      <Text accessibilityRole="header" style={styles.title}>Nexverse upload lifecycle</Text>
       <Text style={styles.subtitle}>Pemantauan read-only atas sesi upload, verifikasi, pemrosesan aset, dan kegagalan. Tidak ada aksi retry atau penghapusan dari dashboard.</Text>
       {error ? <View style={styles.errorBox}><Text style={styles.errorText}>{error}</Text><Pressable onPress={() => void load()}><Text style={styles.retry}>Coba lagi</Text></Pressable></View> : null}
       {data ? <>
