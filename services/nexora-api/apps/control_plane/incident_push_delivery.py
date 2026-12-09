@@ -32,26 +32,33 @@ def _invalid_token_error(exc: Exception) -> bool:
 
 
 def _seed_delivery_rows(*, limit: int, now):
-    notifications = ControlPlaneIncidentNotification.objects.order_by("created_at", "id")[:limit]
+    devices = IdentityDevice.objects.filter(
+        platform=IdentityDevice.Platform.ANDROID,
+        push_enabled=True,
+        push_token_ciphertext__gt="",
+        revoked_at__isnull=True,
+        deleted_at__isnull=True,
+    ).order_by("id")[:limit]
     created = 0
-    for notification in notifications:
-        devices = IdentityDevice.objects.filter(
-            user_id=notification.recipient_id,
-            platform=IdentityDevice.Platform.ANDROID,
-            push_enabled=True,
-            push_token_ciphertext__gt="",
-            revoked_at__isnull=True,
-            deleted_at__isnull=True,
-        ).only("id")
-        for device in devices:
+    remaining = limit
+    for device in devices:
+        if remaining <= 0:
+            break
+        notifications = ControlPlaneIncidentNotification.objects.filter(
+            recipient_id=device.user_id
+        ).exclude(
+            push_deliveries__device_id=device.pk
+        ).order_by("created_at", "id")[:remaining]
+        for notification in notifications:
             _, was_created = ControlPlaneIncidentPushDelivery.objects.get_or_create(
                 notification=notification,
                 device=device,
                 defaults={"status": ControlPlaneIncidentPushDelivery.Status.PENDING, "next_attempt_at": now},
             )
-            created += int(was_created)
+            if was_created:
+                created += 1
+                remaining -= 1
     return created
-
 
 def _claim_delivery(delivery_id, *, now):
     with transaction.atomic():
