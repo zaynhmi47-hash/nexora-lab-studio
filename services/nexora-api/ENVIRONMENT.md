@@ -45,3 +45,14 @@ The bootstrap script creates `.venv`, installs `requirements/development.txt`, c
 - `requirements/production.txt`: production server dependencies.
 
 CI creates a fresh Python 3.12 virtual environment and installs dependencies from these requirement files independently of pnpm.
+
+
+## Scheduler reliability monitoring
+
+The Control Center Jobs endpoint can detect overdue executions only after the deployment supplies the real schedule cadence. Configure these values in the API/worker runtime environment using the same cadence as the actual scheduler:
+
+- `NEXORA_SCHEDULE_DAY_DATE_PUSH_DELIVERY_SECONDS`: interval in seconds for `run_dating_push_outbox`.
+- `NEXORA_SCHEDULE_DAY_DATE_REMINDER_SECONDS`: interval in seconds for `run_date_plan_reminders`.
+- `NEXORA_SCHEDULE_GRACE_SECONDS`: tolerated delay after the next expected run; defaults to 60 seconds.
+
+Leave an interval blank until its production schedule is defined. Invalid or non-positive values are reported as invalid configuration. These settings do not create or launch cron jobs; configure the scheduler separately and keep its cadence aligned with the environment values.
