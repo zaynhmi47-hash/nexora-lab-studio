@@ -547,3 +547,13 @@ Verified in source and committed directly to `main`:
 - Final Nexora API Guardrails run `48315763500` passed: 103 Control Plane tests and 236 feature regression tests.
 - Final Dependency Boundaries run `48315763407` passed for isolated backend and frontend environments.
 - Frontend CI run `48314866410` passed on the frontend implementation and documentation commit, including the Nexora Office mobile typecheck.
+
+
+## Nexora Office — Incident FCM Delivery Outbox (2026-12-09)
+
+- Added `ControlPlaneIncidentPushDelivery`: one durable receipt per incident notification and Android device, with unique notification/device constraint, status, attempt count, next-attempt time, sent time, provider message ID, and sanitized error code. Plaintext push tokens are never stored in the outbox.
+- Added `incident_push_delivery.py` and the bounded `deliver_incident_notifications --limit 100` command. The worker decrypts the token only immediately before send, calls the existing Firebase Messaging adapter, retries transient failures with exponential backoff (maximum five attempts), and disables FCM tokens reported as unregistered or sender-mismatched.
+- Added a dedicated worker heartbeat and `NEXORA_SCHEDULE_INCIDENT_PUSH_DELIVERY_SECONDS` schedule monitoring. A blank interval remains unconfigured; deployment must create the real scheduler.
+- Authorized incident inbox responses now include aggregate delivery status and counts without token/device identifiers. Nexora Office Incidents UI displays the aggregate state.
+- Delivery semantics are at-least-once across a process crash after Firebase acceptance but before receipt completion; a duplicate push is possible in that narrow window. In-app notifications remain independent.
+- Android FCM only. iOS/APNs, physical-device end-to-end verification, and production scheduler provisioning remain pending. No claim of live delivery until credentials and native build are configured.
