@@ -32,6 +32,10 @@ class FirebaseMessagingProvider:
                 kwargs["topic"] = target.value
             if request.payload.title or request.payload.body:
                 kwargs["notification"] = self.messaging_client.Notification(title=request.payload.title, body=request.payload.body)
+            if request.payload.notification_tag and target.kind in {"device", "token"}:
+                kwargs["android"] = self.messaging_client.AndroidConfig(
+                    notification=self.messaging_client.AndroidNotification(tag=request.payload.notification_tag)
+                )
             message = self.messaging_client.Message(**kwargs)
             message_id = self.messaging_client.send(message, app=self.app)
             return MessageResult(accepted=True, provider_message_id=message_id)
