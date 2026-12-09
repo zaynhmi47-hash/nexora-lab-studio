@@ -182,7 +182,7 @@ def process_incident_push_deliveries(*, limit=100, now=None):
     if not 1 <= limit <= 1000:
         raise ValueError("limit must be between 1 and 1000")
     current = now or timezone.now()
-    _seed_delivery_rows(limit=limit, now=current)
+    seeded = _seed_delivery_rows(limit=limit, now=current)
     eligible = ControlPlaneIncidentPushDelivery.objects.filter(
         status__in=(
             ControlPlaneIncidentPushDelivery.Status.PENDING,
@@ -203,5 +203,5 @@ def process_incident_push_deliveries(*, limit=100, now=None):
             continue
         outcome = _send_one(delivery, now=current)
         counts[outcome] += 1
-    counts["seeded"] = 0
+    counts["seeded"] = seeded
     return counts
