@@ -128,3 +128,4 @@ def test_audit_identity_reference_blocks_hard_delete():
 def test_nexverse_upload_transfer_audit_event_types_are_explicit():
     assert ControlPlaneAuditEventType.NEXVERSE_UPLOAD_TRANSFER_FAILED in ControlPlaneAuditEventType.values
     assert ControlPlaneAuditEventType.NEXVERSE_UPLOAD_TRANSFER_RECONCILED in ControlPlaneAuditEventType.values
+    assert ControlPlaneAuditEventType.NEXVERSE_UPLOAD_RECOVERY_CONFLICT in ControlPlaneAuditEventType.values
