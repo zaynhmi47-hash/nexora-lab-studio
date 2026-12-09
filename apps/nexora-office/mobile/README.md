@@ -40,3 +40,13 @@ The app obtains Firebase ID tokens through Firebase Authentication and sends the
 - Route registration is evidence that a Django URL is mounted, not proof of application uptime or successful end-to-end requests. Firebase is checked for configuration only.
 - Cross-application sync failures are explicitly marked not instrumented because no central sync-job ledger is currently available. Do not interpret this as zero failures.
 - Access uses the existing `services.read` permission. Responses are no-store and no credentials or provider secrets are exposed.
+
+## Background Job Monitoring
+
+- Read-only `GET /api/v1/control-center/jobs/` aggregates existing durable queues from Nexverse and Day-Date; it does not create a generic replacement queue.
+- The monitored sources are Nexverse asset validation and manuscript extraction, plus Day-Date Moment media, cleanup, moderation, push delivery and date-plan reminder jobs.
+- Queue metrics include pending, processing, succeeded, failed, cancelled, retrying, stale processing leases and pending backlog older than 15 minutes.
+- Operations Alert Center consumes failed, stale-lease and overdue-backlog conditions from the same aggregator.
+- The dashboard deliberately withholds raw worker errors, fencing tokens, payloads, user identifiers and object keys.
+- This is database-backed queue telemetry, not worker-process or scheduler uptime. Production worker supervision and schedule configuration remain deployment responsibilities.
+- Cross-application data synchronization is still not instrumented; these are domain background jobs, not a universal sync ledger.
