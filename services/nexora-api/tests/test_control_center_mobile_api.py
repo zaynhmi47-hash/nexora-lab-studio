@@ -1407,3 +1407,59 @@ def test_security_incident_notification_inbox_is_recipient_scoped_and_audited():
     assert read_event["metadata_summary"]["notification_id"] == str(notification.pk)
     assert read_event["metadata_summary"]["incident_id"] == str(incident.pk)
     assert read_event["metadata_summary"]["level"] == 1
+
+@pytest.mark.django_db
+def test_security_incident_assignment_is_limited_to_authorized_active_operators():
+    from apps.control_plane.security_incidents import ControlPlaneSecurityIncident
+
+    owner = NexoraUser.objects.create(
+        email="incident-assignment-owner@example.com",
+        display_name="Assignment Owner",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    manager = NexoraUser.objects.create(
+        email="incident-assignment-manager@example.com",
+        display_name="Assignment Manager",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    auditor = NexoraUser.objects.create(
+        email="incident-assignment-auditor@example.com",
+        display_name="Assignment Auditor",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    ControlPlanePrincipal.objects.create(user=owner, role=ControlPlaneRole.OWNER)
+    ControlPlanePrincipal.objects.create(user=manager, role=ControlPlaneRole.SECURITY_ADMIN)
+    ControlPlanePrincipal.objects.create(user=auditor, role=ControlPlaneRole.AUDITOR)
+    incident = ControlPlaneSecurityIncident.objects.create(
+        alert_id="assignment-test",
+        source_key="assignment-test-unique",
+        source="operator_action_anomaly",
+        severity="warning",
+        title="Assignment test",
+        summary="Verify assignee permission boundary.",
+        created_by=owner,
+    )
+
+    client = APIClient()
+    client.force_authenticate(user=owner)
+    snapshot = client.get("/api/v1/control-center/incidents/")
+    assert snapshot.status_code == 200
+    assert {item["user_id"] for item in snapshot.json()["assignable_operators"]} == {
+        str(owner.pk), str(manager.pk)
+    }
+
+    denied = client.patch(
+        f"/api/v1/control-center/incidents/{incident.pk}/",
+        {"assigned_to_user_id": str(auditor.pk)},
+        format="json",
+    )
+    assert denied.status_code == 400
+
+    assigned = client.patch(
+        f"/api/v1/control-center/incidents/{incident.pk}/",
+        {"assigned_to_user_id": str(manager.pk)},
+        format="json",
+    )
+    assert assigned.status_code == 200
+    assert assigned.json()["incident"]["assigned_to"]["user_id"] == str(manager.pk)
+
