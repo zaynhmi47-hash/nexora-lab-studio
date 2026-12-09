@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { theme } from "@/constants/theme";
 import { getOfficeNexverseUploads, reconcileOfficeNexverseUpload, type OfficeNexverseUploadsSnapshot } from "@/lib/api";
@@ -25,6 +25,7 @@ export default function UploadsScreen() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [recoveringId, setRecoveringId] = useState<string | null>(null);
+  const idempotencyKeys = useRef<Record<string, string>>({});
 
   const load = useCallback(async () => {
     try {
@@ -45,10 +46,21 @@ export default function UploadsScreen() {
       setRecoveringId(sessionId);
       setError("");
       setNotice("");
-      const result = await reconcileOfficeNexverseUpload(sessionId);
+      const idempotencyKey = idempotencyKeys.current[sessionId] ?? [
+        "office",
+        sessionId,
+        Date.now().toString(36),
+        Math.random().toString(36).slice(2),
+      ].join(":");
+      idempotencyKeys.current[sessionId] = idempotencyKey;
+      const result = await reconcileOfficeNexverseUpload(sessionId, idempotencyKey);
+      delete idempotencyKeys.current[sessionId];
       await load();
       setNotice(result.detail);
     } catch (value) {
+      if (value && typeof value === "object" && "status" in value && typeof value.status === "number") {
+        delete idempotencyKeys.current[sessionId];
+      }
       setError(value instanceof Error ? value.message : "Rekonsiliasi provider gagal.");
     } finally {
       setRecoveringId(null);
@@ -137,6 +149,18 @@ export default function UploadsScreen() {
             )}
           </View>
         )) : <View style={styles.empty}><Text style={styles.emptyTitle}>Tidak ada insiden transfer tercatat</Text></View>}
+        {data.actions.can_view_action_history ? <>
+          <Text accessibilityRole="header" style={styles.sectionTitle}>Riwayat aksi operator</Text>
+          <Text style={styles.muted}>Riwayat ini berasal dari receipt aksi backend. Key idempotensi dan payload internal tidak ditampilkan.</Text>
+          {data.operator_actions.length ? data.operator_actions.map((action) => (
+            <View key={action.id} style={styles.card}>
+              <Text style={styles.cardTitle}>REKONSILIASI UPLOAD · {action.response_status && action.response_status >= 200 && action.response_status < 300 ? "BERHASIL" : action.status.toUpperCase()}</Text>
+              <Text style={styles.muted}>Sesi {action.session_id}</Text>
+              <Text style={styles.muted}>Operator: {action.actor_email}</Text>
+              <Text style={styles.muted}>HTTP {action.response_status ?? "belum selesai"} · {formatDate(action.occurred_at)}</Text>
+            </View>
+          )) : <View style={styles.empty}><Text style={styles.emptyTitle}>Belum ada aksi operator</Text></View>}
+        </> : null}
         <Text accessibilityRole="header" style={styles.sectionTitle}>Kegagalan pemrosesan dan sesi</Text>
         <Text style={styles.muted}>{data.summary.processing_failures} kegagalan pemrosesan aset tercatat. Kegagalan request transfer yang tidak tersimpan di backend tidak dihitung sebagai processing failure.</Text>
         {data.recent_failures.length ? data.recent_failures.map((item) => (
