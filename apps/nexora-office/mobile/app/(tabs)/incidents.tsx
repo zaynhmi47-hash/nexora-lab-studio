@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { theme } from "@/constants/theme";
 import {
   createOfficeSecurityIncident,
@@ -19,6 +19,7 @@ export default function IncidentsScreen() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     try {
@@ -45,6 +46,22 @@ export default function IncidentsScreen() {
       setBusy("");
     }
   }, [load]);
+
+  const saveNote = useCallback(async (incident: OfficeSecurityIncident) => {
+    const note = noteDrafts[incident.id]?.trim();
+    if (!note) return;
+    try {
+      setBusy(incident.id);
+      setError("");
+      await updateOfficeSecurityIncident(incident.id, { note });
+      setNoteDrafts((current) => ({ ...current, [incident.id]: "" }));
+      await load();
+    } catch (value) {
+      setError(value instanceof Error ? value.message : "Catatan investigasi gagal disimpan.");
+    } finally {
+      setBusy("");
+    }
+  }, [load, noteDrafts]);
 
   const transition = useCallback(async (incident: OfficeSecurityIncident, status: OfficeSecurityIncident["status"]) => {
     try {
@@ -92,7 +109,21 @@ export default function IncidentsScreen() {
           <Text style={styles.body}>{incident.summary}</Text>
           <Text style={styles.muted}>Dibuat {dateLabel(incident.created_at)} · Diperbarui {dateLabel(incident.updated_at)}</Text>
           <Text style={styles.muted}>Penanggung jawab: {incident.assigned_to?.email ?? "Belum ditugaskan"}</Text>
-          {incident.notes ? <Text style={styles.body}>Catatan: {incident.notes}</Text> : null}
+          {incident.notes ? <Text style={styles.body}>Catatan investigasi:\n{incident.notes}</Text> : null}
+          {data.actions.can_manage ? (
+            <View style={styles.noteEditor}>
+              <TextInput
+                value={noteDrafts[incident.id] ?? ""}
+                onChangeText={(value) => setNoteDrafts((current) => ({ ...current, [incident.id]: value }))}
+                placeholder="Tambahkan catatan investigasi..."
+                placeholderTextColor={theme.colors.muted}
+                multiline
+                maxLength={1000}
+                style={styles.noteInput}
+              />
+              <Action label="Simpan catatan" disabled={!!busy || !(noteDrafts[incident.id] ?? "").trim()} onPress={() => void saveNote(incident)} />
+            </View>
+          ) : null}
           {data.actions.can_manage && incident.status !== "resolved" && incident.status !== "false_positive" ? (
             <View style={styles.actions}>
               {incident.status === "open" ? <Action label="Akui" disabled={!!busy} onPress={() => void transition(incident, "acknowledged")} /> : null}
@@ -129,6 +160,8 @@ const styles = StyleSheet.create({
   button: { backgroundColor: theme.colors.primary, borderRadius: 9, padding: 10, alignSelf: "flex-start", marginTop: 5 },
   buttonText: { color: "#FFFFFF", fontSize: 11, fontWeight: "800" },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 7 },
+  noteEditor: { gap: 7, marginTop: 5 },
+  noteInput: { minHeight: 70, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 9, padding: 10, color: theme.colors.text, textAlignVertical: "top", fontSize: 11 },
   action: { backgroundColor: theme.colors.primarySoft, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8 },
   actionText: { color: theme.colors.primary, fontSize: 10, fontWeight: "800" },
   disabled: { opacity: 0.45 },
