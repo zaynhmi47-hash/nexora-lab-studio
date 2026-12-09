@@ -70,8 +70,9 @@ Monitoring scope is intentionally explicit: Firebase is checked for configuratio
 - Reuses `APPLICATION_REGISTRY`, `application_snapshot()` and `route_inventory()` to report route registration evidence per application; no duplicate application registry is created.
 - Reports Firebase configuration state through the existing configuration diagnostic. It does not claim a provider network/uptime check.
 - The mobile Integrations tab displays registered route counts, Firebase configuration and explicit monitoring limitations.
-- A central cross-application sync-job ledger was not present in the audited Control Plane sources. The API therefore returns `sync_monitoring.status=not_instrumented`; it does not fabricate a zero-failure metric.
-- No migration, new credential store, write action, alert delivery or remediation workflow is introduced.
+- Added an evidence-based discovery inventory for four observed workflows: learning-domain reconciliation into GamificationActivity, Nexverse creator asset upload, Nexora Muslim local prayer-reminder rescheduling, and Dating Date Planner device-calendar synchronization.
+- The API reports `sync_monitoring.status=discovery_only` and `metrics_available=false`. These flows are explicitly classified as same-backend reconciliation, asset upload, or device-local synchronization—not cross-app sync.
+- No verified cross-app data-transfer pipeline or central sync ledger was found. No failure count is fabricated, and no migration, new credential store, write action, alert delivery or remediation workflow is introduced.
 - Backend regression tests cover RBAC and the evidence/limitation contract. CI must be checked against the resulting commit before declaring this slice verified.
 
 ## Nexora Office — Background Job Monitoring
