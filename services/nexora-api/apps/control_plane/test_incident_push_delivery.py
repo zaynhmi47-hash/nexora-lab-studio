@@ -94,6 +94,26 @@ class IncidentPushDeliveryUnitTests(SimpleTestCase):
             process_incident_push_deliveries(limit=1001)
 
 
+    def test_send_uses_stable_notification_tag_for_android_redelivery(self):
+        with (
+            patch("apps.control_plane.incident_push_delivery.settings.NEXORA_PUSH_TOKEN_ENCRYPTION_KEY", self.key),
+            patch("apps.control_plane.incident_push_delivery.FirebaseProviderRegistry") as registry,
+            patch("apps.control_plane.incident_push_delivery._finish") as finish,
+        ):
+            registry.return_value.messaging.return_value.send.return_value = SimpleNamespace(
+                accepted=True, provider_message_id="fcm-message-id"
+            )
+            result = _send_one(self.delivery, now=timezone.now())
+
+        self.assertEqual(result, "sent")
+        request = registry.return_value.messaging.return_value.send.call_args.args[0]
+        self.assertEqual(
+            request.payload.notification_tag,
+            "nexora-incident-notification-id",
+        )
+        self.assertEqual(finish.call_args.kwargs["status"], ControlPlaneIncidentPushDelivery.Status.SENT)
+
+
 class IncidentPushDeliverySummaryTests(SimpleTestCase):
     def test_mixed_device_outcomes_are_reported_as_partial(self):
         from apps.control_plane.mobile_api import ControlCenterMobileSecurityIncidentsView
@@ -125,23 +145,3 @@ class IncidentPushDeliverySummaryTests(SimpleTestCase):
         )
         summary = ControlCenterMobileSecurityIncidentsView._push_delivery_summary(notification)
         self.assertEqual(summary["status"], "pending")
-
-
-    def test_send_uses_stable_notification_tag_for_android_redelivery(self):
-        with (
-            patch("apps.control_plane.incident_push_delivery.settings.NEXORA_PUSH_TOKEN_ENCRYPTION_KEY", self.key),
-            patch("apps.control_plane.incident_push_delivery.FirebaseProviderRegistry") as registry,
-            patch("apps.control_plane.incident_push_delivery._finish") as finish,
-        ):
-            registry.return_value.messaging.return_value.send.return_value = SimpleNamespace(
-                accepted=True, provider_message_id="fcm-message-id"
-            )
-            result = _send_one(self.delivery, now=timezone.now())
-
-        self.assertEqual(result, "sent")
-        request = registry.return_value.messaging.return_value.send.call_args.args[0]
-        self.assertEqual(
-            request.payload.notification_tag,
-            "nexora-incident-notification-id",
-        )
-        self.assertEqual(finish.call_args.kwargs["status"], ControlPlaneIncidentPushDelivery.Status.SENT)
