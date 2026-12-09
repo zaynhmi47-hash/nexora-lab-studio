@@ -179,4 +179,7 @@ from .audit import ControlPlaneAuditEvent  # noqa: E402,F401
 
 
 # Register the incident triage model with Django without coupling the audit module.
-from .security_incidents import ControlPlaneSecurityIncident  # noqa: E402,F401
+from .security_incidents import (  # noqa: E402,F401
+    ControlPlaneIncidentNotification,
+    ControlPlaneSecurityIncident,
+)
