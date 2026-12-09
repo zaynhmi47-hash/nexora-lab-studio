@@ -8,17 +8,11 @@
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "plugins": [
-      "expo-router"
+      "expo-router",
+      ["expo-notifications", { "defaultChannel": "security-incidents", "color": "#244B75" }]
     ],
-    "experiments": {
-      "typedRoutes": true
-    },
-    "ios": {
-      "supportsTablet": true,
-      "bundleIdentifier": "com.nexora.office"
-    },
-    "android": {
-      "package": "com.nexora.office"
-    }
+    "experiments": { "typedRoutes": true },
+    "ios": { "supportsTablet": true, "bundleIdentifier": "com.nexora.office" },
+    "android": { "package": "com.nexora.office" }
   }
 }
