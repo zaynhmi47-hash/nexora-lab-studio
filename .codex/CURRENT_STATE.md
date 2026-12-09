@@ -402,3 +402,16 @@ Verified in source and committed directly to `main`:
 - Frontend CI run `48270290896` passed on commit `774f32bcbb626bfb495933f48454ce080cfc830c`; the Nexora Office mobile typecheck completed successfully.
 - Day-Date Date Planner CI run `48270432252` passed on commit `49563a5e21c9a7fb713f637907b7fc65ef5f9971`.
 - Frontend code was not changed after the successful frontend run; later commits changed backend command instrumentation/monitoring and documentation.
+
+## Nexora Office — Scheduler Reliability Monitoring (2026-12-09)
+
+- Audited the repository for production scheduler definitions; no cron, Celery Beat, Kubernetes CronJob, systemd timer, or equivalent deployment schedule was found. The implementation does not invent a production cadence or provision scheduler processes.
+- Added `apps/control_plane/schedule_monitoring.py` for the registered Day-Date push-delivery and date-reminder commands.
+- The Jobs API now returns configured interval, grace period, last execution, next expected due time, lateness, and explicit states: `unconfigured`, `invalid_config`, `awaiting_first_run`, `on_schedule`, `overdue`, and `failed`.
+- Added environment settings `NEXORA_SCHEDULE_DAY_DATE_PUSH_DELIVERY_SECONDS`, `NEXORA_SCHEDULE_DAY_DATE_REMINDER_SECONDS`, and `NEXORA_SCHEDULE_GRACE_SECONDS` (default 60 seconds). Intervals must match the actual production scheduler configuration.
+- Operations Alert Center now receives scheduler overdue, failed-execution and invalid-configuration alerts. Nexora Office Jobs and Operations screens display schedule health and setup status.
+- Missing interval configuration is never reported as a missed run. Configured schedules with no execution history remain `awaiting_first_run` until the first run is recorded.
+- Backend CI run `48271545616` passed on backend commit `e81515c4534331e6c5d2a31c0009a9ac870303c2`, including Django checks, migration consistency/apply, Ruff and tests.
+- Nexora API Guardrails run `48271545327` passed on the same backend commit, including Control Plane and feature-domain regression tests.
+- Dependency Boundaries run `48271555276` passed on commit `cd74f5960c8da0ad14c8e608d045a5be954f089d`.
+- Frontend CI run `48271754724` and Dependency Boundaries run `48271754525` were triggered for the final Nexora Office UI update on commit `c2a20f12d1da0fbbd05c48ac167689389dc5bd16`; final completion is pending at documentation time.
