@@ -1038,12 +1038,14 @@ class ControlCenterMobileSecurityIncidentsView(APIView):
             status: statuses.count(status)
             for status in ControlPlaneIncidentPushDelivery.Status.values
         }
-        if counts["sent"]:
-            status = "sent"
-        elif counts["pending"] or counts["sending"] or counts["retry"]:
+        if counts["pending"] or counts["sending"] or counts["retry"]:
             status = "pending"
+        elif counts["sent"] and (counts["failed"] or counts["skipped"]):
+            status = "partial"
         elif counts["failed"]:
             status = "failed"
+        elif counts["sent"]:
+            status = "sent"
         elif counts["skipped"]:
             status = "skipped"
         else:
