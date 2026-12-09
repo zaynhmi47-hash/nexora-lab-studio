@@ -31,3 +31,12 @@ Firebase client-side fallback uploads do not expose a backend-owned provider ses
 Provider transfer failures and successful operator reconciliations remain append-only Control Plane audit events. Audit metadata is limited to session reference, fixed failure stage, exception class, acknowledged byte count, expected byte count, and provider completion indicator. Provider session URIs, response bodies, file names, object paths, raw exception text and credentials must never be stored or returned.
 
 A successful status reconciliation is not evidence that the asset is uploaded, scanned, processed, ready, or published. No automatic retry, cancellation, deletion, or lifecycle transition is implemented by this policy.
+
+
+## Operator action idempotency & audit trail
+
+Every privileged provider-status reconciliation requires an `Idempotency-Key` request header. The backend stores only a SHA-256 digest of that key, a request fingerprint, the target session, the operator, and a sanitized response receipt. The uniqueness boundary is operator plus key digest. Reusing the same key and same operation returns the original HTTP result without contacting the provider again; reusing it for a different session is rejected and recorded as an audit conflict. The key itself is never persisted or returned.
+
+The receipt and provider read occur in the same database transaction while the upload session is locked. A provider failure is also recorded as a completed receipt, so a network retry cannot repeat a failed provider call. A deliberate new attempt requires a new key. The UI retains the key after ambiguous network errors and discards it after a definitive HTTP response.
+
+The Audit Explorer records the action ID, session ID, operator, action type, provider-acknowledged byte counts and result. Only principals with `audit.read` can view the bounded operator-action history on the Uploads tab. Raw provider details, idempotency key digests and request fingerprints are not exposed.
