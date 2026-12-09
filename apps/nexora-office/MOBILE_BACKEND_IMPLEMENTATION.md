@@ -162,3 +162,15 @@ Monitoring scope is intentionally explicit: Firebase is checked for configuratio
 - The Expo Uploads screen displays aggregate counts and alerts without operator identifiers, key hashes, request fingerprints or provider details.
 - Thresholds are initial operational heuristics, not a fraud score. Detection is read-only and does not block accounts or alter uploads. Baseline calibration remains a production follow-up.
 - Tests cover threshold detection, time-window exclusion, identity redaction and API permission gating.
+
+
+
+## Security Incident Escalation & Notification Workflow
+
+- Added acknowledgement and resolution deadlines to security incidents. Initial SLA policy: critical 15/60 minutes, warning 60/240 minutes, informational 240/1,440 minutes.
+- Added `escalate_security_incidents` as a bounded management command (`--limit`, default 100, maximum 1,000), tracked by the existing Control Plane worker heartbeat.
+- Level 1 escalation is emitted when an open incident misses its acknowledgement deadline. Level 2 is emitted when an active incident misses its resolution deadline.
+- Added a recipient-scoped in-app notification inbox for the assigned authorized operator, or active security/operations managers when no eligible assignee exists. Unique constraints prevent duplicate notifications for the same incident, recipient and level.
+- Notification acknowledgement is permission-gated and creates an append-only audit event. Escalation transitions also create audit events; no automatic account blocking or punitive action is performed.
+- Nexora Office Incidents displays SLA deadlines, escalation level, unread notification count and notification acknowledgement.
+- `NEXORA_SCHEDULE_INCIDENT_ESCALATION_SECONDS` must match the real deployment scheduler cadence. This repository does not configure cron, systemd, Celery Beat or Kubernetes schedules. External email/SMS/push delivery is not included in this stage.
