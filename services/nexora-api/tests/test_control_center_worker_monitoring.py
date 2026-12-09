@@ -149,3 +149,57 @@ def test_schedule_monitoring_rejects_invalid_interval(monkeypatch):
     snapshot = collect_schedule_reliability_snapshot()
     assert snapshot["summary"]["invalid_config"] == 2
     assert {item["status"] for item in snapshot["schedules"]} == {"invalid_config"}
+
+
+@pytest.mark.django_db
+def test_operations_alert_center_includes_overdue_scheduler(monkeypatch):
+    from apps.control_plane import mobile_api
+
+    now = timezone.now()
+    monkeypatch.setenv("NEXORA_SCHEDULE_DAY_DATE_PUSH_DELIVERY_SECONDS", "300")
+    monkeypatch.setenv("NEXORA_SCHEDULE_DAY_DATE_REMINDER_SECONDS", "300")
+    monkeypatch.setenv("NEXORA_SCHEDULE_GRACE_SECONDS", "60")
+    user = NexoraUser.objects.create(
+        email="scheduler-operations-owner@example.com",
+        display_name="Scheduler Operations Owner",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    ControlPlanePrincipal.objects.create(user=user, role=ControlPlaneRole.OWNER)
+    ControlPlaneWorkerHeartbeat.objects.create(
+        component_id="day-date-push-delivery-task",
+        instance_id="test-scheduler",
+        application="day-date",
+        name="Push delivery task",
+        component_type=ControlPlaneWorkerHeartbeat.ComponentType.SCHEDULER,
+        status=ControlPlaneWorkerHeartbeat.Status.SUCCEEDED,
+        last_started_at=now - timedelta(minutes=10),
+        last_finished_at=now - timedelta(minutes=10),
+        last_success_at=now - timedelta(minutes=10),
+        run_count=4,
+    )
+
+    def healthy(**kwargs):
+        return {
+            "status": "healthy",
+            "latency_ms": 1,
+            "checked_at": kwargs["checked_at"],
+            "details": {},
+        }
+
+    monkeypatch.setattr(mobile_api, "database_diagnostic", healthy)
+    monkeypatch.setattr(mobile_api, "firebase_configuration_diagnostic", healthy)
+    monkeypatch.setattr(mobile_api, "api_route_diagnostic", lambda routes, **kwargs: healthy(**kwargs))
+    monkeypatch.setattr(mobile_api, "overall_operations_status", lambda diagnostics: "healthy")
+    monkeypatch.setattr(mobile_api, "route_inventory", lambda: [])
+
+    client = APIClient()
+    client.force_authenticate(user=user)
+    response = client.get("/api/v1/control-center/operations/")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["scheduler_monitoring"]["status"] == "degraded"
+    assert payload["metrics"]["scheduler"]["overdue"] == 1
+    assert any(
+        alert["source"] == "scheduler" and "overdue" in alert["title"]
+        for alert in payload["alerts"]
+    )
