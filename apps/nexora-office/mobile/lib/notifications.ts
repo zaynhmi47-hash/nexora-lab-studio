@@ -4,6 +4,7 @@ import { Platform } from "react-native";
 import { disableOfficePushToken, registerOfficePushToken } from "@/lib/api";
 
 const DEVICE_ID_KEY = "nexora.office.push.device-id.v1";
+const REGISTERED_KEY = "nexora.office.push.registered.v1";
 
 function createDeviceId() {
   return `office-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
@@ -45,6 +46,7 @@ export async function enableOfficePushNotifications() {
     platform: "android",
     display_name: "Nexora Office Android",
   });
+  await AsyncStorage.setItem(REGISTERED_KEY, "true");
   return { deviceId };
 }
 
@@ -52,10 +54,12 @@ export async function disableOfficePushNotifications() {
   const deviceId = await AsyncStorage.getItem(DEVICE_ID_KEY);
   if (!deviceId) return;
   await disableOfficePushToken(deviceId);
+  await AsyncStorage.removeItem(REGISTERED_KEY);
 }
 
 export async function getOfficePushPermissionState() {
   if (Platform.OS !== "android") return "unsupported" as const;
   const permission = await Notifications.getPermissionsAsync();
-  return permission.granted ? "granted" as const : "not_granted" as const;
+  const registered = await AsyncStorage.getItem(REGISTERED_KEY);
+  return permission.granted && registered === "true" ? "granted" as const : "not_granted" as const;
 }
