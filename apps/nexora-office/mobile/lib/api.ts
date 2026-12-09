@@ -161,3 +161,32 @@ export type OfficeOperationsSnapshot = {
 export function getOfficeOperations() {
   return officeApi<OfficeOperationsSnapshot>("operations/");
 }
+
+
+export type OfficeIntegration = {
+  id: string;
+  name: string;
+  kind: string;
+  status: "registered" | "no_routes" | "configured" | "not_configured" | "unavailable";
+  route_count: number | null;
+  status_basis: string;
+  checked_at: string;
+  health_check_performed: boolean;
+};
+
+export type OfficeIntegrationsSnapshot = {
+  checked_at: string;
+  summary: {
+    applications_total: number;
+    applications_with_routes: number;
+    applications_without_routes: number;
+    firebase_configuration: string;
+  };
+  integrations: OfficeIntegration[];
+  sync_monitoring: { status: "not_instrumented"; message: string };
+  limitations: string[];
+};
+
+export function getOfficeIntegrations() {
+  return officeApi<OfficeIntegrationsSnapshot>("integrations/");
+}
