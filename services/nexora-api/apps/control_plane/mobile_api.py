@@ -19,6 +19,7 @@ from .registry import application_snapshot
 from .services import ControlPlaneRoleManagementError, manage_control_plane_principal
 from apps.identity.models import IdentityDevice, IdentityLoginEvent
 from .job_monitoring import collect_job_monitoring_snapshot
+from .worker_monitoring import collect_worker_execution_snapshot
 
 
 @method_decorator(never_cache, name="dispatch")
@@ -632,9 +633,10 @@ class ControlCenterMobileJobsView(APIView):
 
         try:
             snapshot = collect_job_monitoring_snapshot()
+            snapshot["worker_monitoring"] = collect_worker_execution_snapshot()
         except Exception:
             return Response(
-                {"detail": "Background job metrics are temporarily unavailable."},
+                {"detail": "Background job and worker metrics are temporarily unavailable."},
                 status=503,
             )
         return Response(snapshot)
