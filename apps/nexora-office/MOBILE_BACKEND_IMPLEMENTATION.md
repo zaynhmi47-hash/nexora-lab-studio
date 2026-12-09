@@ -174,3 +174,12 @@ Monitoring scope is intentionally explicit: Firebase is checked for configuratio
 - Notification acknowledgement is permission-gated and creates an append-only audit event. Escalation transitions also create audit events; no automatic account blocking or punitive action is performed.
 - Nexora Office Incidents displays SLA deadlines, escalation level, unread notification count and notification acknowledgement.
 - `NEXORA_SCHEDULE_INCIDENT_ESCALATION_SECONDS` must match the real deployment scheduler cadence. This repository does not configure cron, systemd, Celery Beat or Kubernetes schedules. External email/SMS/push delivery is not included in this stage.
+
+## Security Incident Assignment
+
+- The incident API exposes an assignable-operator list only to operators with `operations.manage`.
+- Eligible assignees must be enabled Control Plane principals with `operations.manage` or `security.manage`; auditors and disabled principals cannot receive incidents.
+- The Expo Router incident screen supports assigning and clearing an incident owner using the existing audited PATCH endpoint. No duplicate assignment model was introduced.
+- Assignment changes remain covered by the existing `SECURITY_INCIDENT_UPDATED` append-only audit event.
+- Push delivery is not yet enabled. The existing Firebase Admin messaging adapter is available, but the Office mobile app has no registered push-token lifecycle or delivery outbox yet. The next slice must implement secure token registration, recipient preferences, bounded delivery retries and provider delivery receipts before claiming end-to-end push delivery.
+
