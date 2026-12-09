@@ -475,7 +475,7 @@ export type OfficeIncidentNotification = {
   created_at: string;
   read_at: string | null;
   push_delivery: {
-    status: "sent" | "pending" | "failed" | "skipped" | "not_registered";
+    status: "sent" | "pending" | "partial" | "failed" | "skipped" | "not_registered";
     devices: number;
     counts: Record<string, number>;
   };
