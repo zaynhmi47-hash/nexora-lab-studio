@@ -562,3 +562,65 @@ def test_mobile_operations_emits_critical_alert_for_unavailable_database(monkeyp
         for item in payload["alerts"]
     )
     assert "OperationalError" not in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_mobile_integrations_requires_services_read_permission():
+    user = NexoraUser.objects.create(
+        email="integration-security@example.com",
+        display_name="Security Operator",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    ControlPlanePrincipal.objects.create(user=user, role=ControlPlaneRole.SECURITY_ADMIN)
+    client = APIClient()
+    client.force_authenticate(user=user)
+
+    response = client.get("/api/v1/control-center/integrations/")
+    assert response.status_code == 403
+
+
+@pytest.mark.django_db
+def test_mobile_integrations_reports_route_registration_and_configuration_only(monkeypatch):
+    from apps.control_plane import mobile_api
+
+    operator = NexoraUser.objects.create(
+        email="integration-auditor@example.com",
+        display_name="Integration Auditor",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    ControlPlanePrincipal.objects.create(user=operator, role=ControlPlaneRole.AUDITOR)
+    client = APIClient()
+    client.force_authenticate(user=operator)
+
+    monkeypatch.setattr(
+        mobile_api,
+        "route_inventory",
+        lambda: [
+            {"route": "/api/v1/identity/session/"},
+            {"route": "/api/v1/quran/"},
+        ],
+    )
+    monkeypatch.setattr(
+        mobile_api,
+        "firebase_configuration_diagnostic",
+        lambda **kwargs: {
+            "status": "healthy",
+            "latency_ms": None,
+            "checked_at": kwargs["checked_at"],
+            "details": {"configured": True},
+        },
+    )
+
+    response = client.get("/api/v1/control-center/integrations/")
+    assert response.status_code == 200
+    assert "no-store" in response["Cache-Control"]
+    payload = response.json()
+    assert payload["summary"]["applications_total"] >= 1
+    assert payload["summary"]["applications_with_routes"] >= 1
+    assert any(
+        item["id"] == "firebase-auth" and item["status"] == "configured"
+        for item in payload["integrations"]
+    )
+    assert all(item["health_check_performed"] is False for item in payload["integrations"])
+    assert payload["sync_monitoring"]["status"] == "not_instrumented"
+    assert "uptime" in payload["limitations"][0].lower()
