@@ -877,3 +877,136 @@ def test_mobile_upload_monitoring_reports_provider_acknowledged_progress_separat
     assert "encrypted-provider-bearer" not in serialized
     assert "private-manuscript.pdf" not in serialized
     assert "private-processing-error" not in serialized
+
+
+@pytest.mark.django_db
+def test_mobile_upload_reconciliation_requires_operations_manage():
+    user = NexoraUser.objects.create(
+        email="upload-auditor@example.com",
+        display_name="Upload Auditor",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    ControlPlanePrincipal.objects.create(user=user, role=ControlPlaneRole.AUDITOR)
+    client = APIClient()
+    client.force_authenticate(user=user)
+
+    response = client.post(
+        "/api/v1/control-center/uploads/00000000-0000-0000-0000-000000000001/reconcile/",
+        {},
+        format="json",
+    )
+
+    assert response.status_code == 403
+
+
+@pytest.mark.django_db
+def test_mobile_upload_reconciliation_updates_provider_offset_and_audits_action(monkeypatch):
+    from types import SimpleNamespace
+    from datetime import timedelta
+    from django.utils import timezone
+    from apps.control_plane.audit import ControlPlaneAuditEvent, ControlPlaneAuditEventType
+    from apps.control_plane import mobile_api
+    from apps.nexverse.assets import NexverseUploadSession
+    from apps.nexverse.models import NexverseAuthor, NexverseWork
+    from infrastructure.firebase.providers.resumable_storage import ProviderUploadState
+
+    operator = NexoraUser.objects.create(
+        email="upload-operator@example.com",
+        display_name="Upload Operator",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    ControlPlanePrincipal.objects.create(user=operator, role=ControlPlaneRole.OWNER)
+    author = NexverseAuthor.objects.create(
+        user=operator,
+        slug="upload-operator-author",
+        pen_name="Upload Operator",
+    )
+    work = NexverseWork.objects.create(
+        author=author,
+        slug="upload-operator-work",
+        title="Upload Operator Work",
+    )
+    session = NexverseUploadSession.objects.create(
+        work=work,
+        owner=operator,
+        asset_type=NexverseUploadSession.AssetType.MANUSCRIPT,
+        original_filename="private.pdf",
+        content_type="application/pdf",
+        expected_size_bytes=2048,
+        storage_path="nexverse/private/reconcile.pdf",
+        expires_at=timezone.now() + timedelta(minutes=10),
+        resumable_session_uri_encrypted="encrypted-provider-session",
+        resumable_offset_bytes=512,
+    )
+    provider_state = ProviderUploadState(
+        acknowledged_offset_bytes=1536,
+        complete=False,
+    )
+    transport = SimpleNamespace(get_status=lambda *args, **kwargs: provider_state)
+    monkeypatch.setattr(
+        mobile_api,
+        "FirebaseProviderRegistry",
+        lambda: SimpleNamespace(storage=lambda: SimpleNamespace(bucket=object())),
+    )
+    monkeypatch.setattr(
+        mobile_api,
+        "GoogleCloudResumableUploadTransport",
+        lambda bucket: transport,
+    )
+    client = APIClient()
+    client.force_authenticate(user=operator)
+
+    response = client.post(
+        f"/api/v1/control-center/uploads/{session.pk}/reconcile/",
+        {},
+        format="json",
+    )
+
+    assert response.status_code == 200
+    assert response.json()["acknowledged_bytes"] == 1536
+    assert response.json()["complete"] is False
+    assert response.json()["asset_status"] == NexverseUploadSession.Status.CREATED
+    session.refresh_from_db()
+    assert session.resumable_offset_bytes == 1536
+    assert session.status == NexverseUploadSession.Status.CREATED
+    event = ControlPlaneAuditEvent.objects.get(
+        event_type=ControlPlaneAuditEventType.NEXVERSE_UPLOAD_TRANSFER_RECONCILED
+    )
+    assert event.actor_id == operator.pk
+    assert event.target_id == operator.pk
+    assert event.metadata["session_id"] == str(session.pk)
+    assert "encrypted-provider-session" not in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_mobile_upload_snapshot_includes_sanitized_transfer_incidents():
+    from apps.control_plane.audit import ControlPlaneAuditEventType, record_control_plane_audit
+
+    operator = NexoraUser.objects.create(
+        email="upload-incident-owner@example.com",
+        display_name="Upload Incident Owner",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    ControlPlanePrincipal.objects.create(user=operator, role=ControlPlaneRole.OWNER)
+    record_control_plane_audit(
+        event_type=ControlPlaneAuditEventType.NEXVERSE_UPLOAD_TRANSFER_FAILED,
+        actor=operator,
+        target=operator,
+        success=False,
+        metadata={
+            "session_id": "00000000-0000-0000-0000-000000000123",
+            "failure_stage": "chunk_transfer",
+            "error_type": "ResumableUploadProviderError",
+        },
+    )
+    client = APIClient()
+    client.force_authenticate(user=operator)
+
+    response = client.get("/api/v1/control-center/uploads/")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["transfer_incidents"][0]["failure_stage"] == "chunk_transfer"
+    assert payload["transfer_incidents"][0]["error_type"] == "ResumableUploadProviderError"
+    assert payload["actions"]["can_reconcile"] is True
+    assert "provider" not in str(payload["transfer_incidents"][0]).lower()
