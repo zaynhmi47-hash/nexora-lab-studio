@@ -32,6 +32,8 @@ class ControlPlaneAuditEventType(models.TextChoices):
     BOOTSTRAP_COMPLETED = "BOOTSTRAP_COMPLETED", "Bootstrap completed"
     BOOTSTRAP_REJECTED = "BOOTSTRAP_REJECTED", "Bootstrap rejected"
     TELEMETRY_CLEARED = "TELEMETRY_CLEARED", "Request telemetry cleared"
+    NEXVERSE_UPLOAD_TRANSFER_FAILED = "NEXVERSE_UPLOAD_TRANSFER_FAILED", "Nexverse upload transfer failed"
+    NEXVERSE_UPLOAD_TRANSFER_RECONCILED = "NEXVERSE_UPLOAD_TRANSFER_RECONCILED", "Nexverse upload transfer reconciled"
 
 
 class ControlPlaneAuditEvent(models.Model):
