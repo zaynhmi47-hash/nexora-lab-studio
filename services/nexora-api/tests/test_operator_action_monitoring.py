@@ -7,9 +7,10 @@ from apps.control_plane.audit import (
     ControlPlaneAuditEventType,
     record_control_plane_audit,
 )
-from apps.control_plane.models import ControlPlaneOperatorAction
+from apps.control_plane.models import ControlPlaneOperatorAction, ControlPlanePrincipal, ControlPlaneRole
 from apps.control_plane.operator_action_monitoring import collect_operator_action_monitoring_snapshot
 from apps.identity.models import NexoraUser
+from rest_framework.test import APIClient
 
 
 @pytest.mark.django_db
@@ -114,3 +115,34 @@ def test_operator_action_monitoring_ignores_events_outside_detection_windows():
     snapshot = collect_operator_action_monitoring_snapshot()
     assert snapshot["summary"]["idempotency_conflicts_24h"] == 0
     assert snapshot["alerts"] == []
+
+
+@pytest.mark.django_db
+def test_upload_snapshot_exposes_anomaly_monitoring_only_with_audit_read_permission():
+    owner = NexoraUser.objects.create(
+        email="anomaly-owner@example.com",
+        display_name="Anomaly Owner",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    platform_admin = NexoraUser.objects.create(
+        email="anomaly-platform@example.com",
+        display_name="Anomaly Platform Admin",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    ControlPlanePrincipal.objects.create(user=owner, role=ControlPlaneRole.OWNER)
+    ControlPlanePrincipal.objects.create(user=platform_admin, role=ControlPlaneRole.PLATFORM_ADMIN)
+
+    owner_client = APIClient()
+    owner_client.force_authenticate(user=owner)
+    owner_response = owner_client.get("/api/v1/control-center/uploads/")
+    assert owner_response.status_code == 200
+    assert owner_response.json()["operator_action_monitoring"]["status"] == "healthy"
+    assert owner_response.json()["actions"]["can_view_action_history"] is True
+
+    platform_client = APIClient()
+    platform_client.force_authenticate(user=platform_admin)
+    platform_response = platform_client.get("/api/v1/control-center/uploads/")
+    assert platform_response.status_code == 200
+    assert platform_response.json()["operator_action_monitoring"] is None
+    assert platform_response.json()["operator_actions"] == []
+    assert platform_response.json()["actions"]["can_view_action_history"] is False
