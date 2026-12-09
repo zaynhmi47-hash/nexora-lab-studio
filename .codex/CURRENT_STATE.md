@@ -356,3 +356,11 @@ Verified in source and committed directly to `main`:
 - Added mobile Operations tab/screen, typed API client, backend permission/alert/redaction tests and documentation.
 - No duplicate alert model, migration, automated remediation or push-notification pipeline was introduced. Firebase remains configuration-only; API status is route-inventory based.
 - CI verification for this change must be checked against the resulting commit; do not infer a pass from a missing workflow result.
+
+
+### Operations Monitoring verification
+
+- Backend CI run `48202231425` (commit `8eac8cfacc86437635fa5e33626c52ad90d94f67`): passed, including Django checks, migration consistency, migration apply, Ruff and pytest.
+- Nexora API Guardrails run `48202231330`: passed, including Control Plane and feature-domain regression tests.
+- Dependency Boundaries run `48202231497`: passed.
+- Frontend CI run `48202059130`: passed; Nexora Office mobile typecheck and all other configured workspace typechecks completed successfully.
