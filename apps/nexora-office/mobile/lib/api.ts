@@ -516,3 +516,35 @@ export function markOfficeIncidentNotificationRead(notificationId: string) {
     { method: "POST" },
   );
 }
+
+
+export type IdentityPushTokenResult = {
+  data: { id: string; display_name: string; platform: string; push_enabled: boolean; push_token_updated_at: string | null };
+};
+
+async function identityApi<T>(path: string, options: { method?: "POST" | "DELETE"; body?: unknown } = {}): Promise<T> {
+  if (!API_BASE_URL) throw new Error("EXPO_PUBLIC_NEXORA_API_URL belum dikonfigurasi.");
+  const user = getFirebaseAuth().currentUser;
+  if (!user) throw new Error("Sesi login tidak ditemukan. Silakan login kembali.");
+  const token = await user.getIdToken();
+  const response = await fetch(`${API_BASE_URL}/api/v1/identity/${path.replace(/^\\/+/, "")}`, {
+    method: options.method ?? "POST",
+    headers: { Accept: "application/json", "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(typeof payload.detail === "string" ? payload.detail : "Permintaan Identity API gagal.") as Error & { status: number };
+    error.status = response.status;
+    throw error;
+  }
+  return payload as T;
+}
+
+export function registerOfficePushToken(input: { device_id: string; push_token: string; platform: "android" | "ios"; display_name: string }) {
+  return identityApi<IdentityPushTokenResult>("devices/push-token/", { method: "POST", body: input });
+}
+
+export function disableOfficePushToken(device_id: string) {
+  return identityApi<{ status: "disabled" }>("devices/push-token/", { method: "DELETE", body: { device_id } });
+}
