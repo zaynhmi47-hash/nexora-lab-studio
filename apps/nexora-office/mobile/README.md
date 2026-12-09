@@ -70,3 +70,13 @@ The app obtains Firebase ID tokens through Firebase Authentication and sends the
 - Missing intervals appear as `unconfigured`; invalid values appear as `invalid_config`. A configured schedule without any recorded execution appears as `awaiting_first_run`.
 - The monitor compares the last command start with the configured interval and grace period. It does not provision or execute cron/systemd/Kubernetes schedules.
 - Configure interval values to match the real production scheduler cadence; do not copy arbitrary example values into production.
+
+
+## Nexverse Upload Lifecycle Monitoring
+
+- Added a read-only Uploads tab backed by GET /api/v1/control-center/uploads/, gated by the existing services.read permission.
+- The API aggregates existing NexverseUploadSession records; it does not create a second queue or store file payloads.
+- The dashboard displays session lifecycle counts, expired-but-open sessions, stale verification leases, stale processing leases, and a bounded list of failed/rejected/expired sessions.
+- Failure rows expose only session ID, asset type, state, timestamp, malware scan state and a boolean indicating whether an error exists. Filenames, storage paths, raw processing errors, checksums, resumable provider credentials and user identity are not returned.
+- Transfer progress is not inferred from client state. Only provider-acknowledged resumable offsets exist in the upload session; fallback Firebase client uploads do not currently provide server-side transfer progress telemetry.
+- This dashboard is observational only. It does not retry, cancel, delete, or publish assets. READY is not equivalent to publication.
