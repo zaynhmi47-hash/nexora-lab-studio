@@ -139,6 +139,7 @@ def _send_one(delivery, *, now):
                 "incidentId": str(notification.incident_id),
                 "screen": "incidents",
             },
+            notification_tag=f"nexora-incident-{notification.pk}",
         ),
     )
     try:
