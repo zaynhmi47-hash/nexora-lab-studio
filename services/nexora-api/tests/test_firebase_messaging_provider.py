@@ -1,5 +1,3 @@
-from types import SimpleNamespace
-
 from infrastructure.common.types import MessagePayload, MessageRequest, MessageTarget
 from infrastructure.firebase.providers.messaging import FirebaseMessagingProvider
 
