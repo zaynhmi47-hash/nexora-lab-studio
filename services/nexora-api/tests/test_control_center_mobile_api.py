@@ -723,12 +723,13 @@ def test_operations_alert_center_includes_background_job_failures(monkeypatch):
         last_error="internal provider error",
     )
 
-    healthy = lambda **kwargs: {
-        "status": "healthy",
-        "latency_ms": 1,
-        "checked_at": kwargs["checked_at"],
-        "details": {},
-    }
+    def healthy(**kwargs):
+        return {
+            "status": "healthy",
+            "latency_ms": 1,
+            "checked_at": kwargs["checked_at"],
+            "details": {},
+        }
     monkeypatch.setattr(mobile_api, "database_diagnostic", healthy)
     monkeypatch.setattr(mobile_api, "firebase_configuration_diagnostic", healthy)
     monkeypatch.setattr(mobile_api, "api_route_diagnostic", lambda routes, **kwargs: healthy(**kwargs))
