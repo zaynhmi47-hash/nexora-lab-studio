@@ -383,3 +383,13 @@ Verified in source and committed directly to `main`:
 - Added Expo mobile Jobs tab and a background-job failure metric on Operations. Error strings, fencing tokens, object keys and user payloads remain hidden.
 - Cross-app data sync itself remains uninstrumented; current monitoring covers registered background processing queues only.
 - Verification: Backend CI run `48206556613` passed on backend commit `cda35333f904f33f5c797265c6ba481c0fafb963`; Nexora API Guardrails run `48206556532` passed on the same commit; Frontend CI run `48206747118` passed on frontend commit `4a4d592f66b0f115688d86df0b501386991995f5` (including Nexora Office mobile typecheck); Dependency Boundaries run `48206763501` passed on documentation/current-state commit `6ebde8dc3bc68de73c6ebf8b7421946ed33922a8`.
+
+
+## Nexora Office — Worker Execution Heartbeats (2026-12-09)
+
+- Added `ControlPlaneWorkerHeartbeat` and migration `0008_controlplaneworkerheartbeat` for execution telemetry; no generic job queue or Celery dependency was introduced.
+- Added `worker_monitoring.py` to record command start, completion, success/failure, run count and exception class.
+- Instrumented six existing Nexverse and Day-Date management-command entrypoints (asset processing, manuscript extraction, Moment media, Moment moderation, push delivery, date reminders).
+- Extended the existing `/control-center/jobs/` API and Expo Jobs screen with worker/scheduler execution state; host/instance identifiers and raw error text are not exposed.
+- The telemetry does not prove process liveness between batches. The repository does not define production schedule intervals, so missed-schedule detection is explicitly not claimed.
+- Backend CI, API Guardrails, Frontend CI and Dependency Boundaries must be verified against the latest `main` SHA before this stage is considered complete.
