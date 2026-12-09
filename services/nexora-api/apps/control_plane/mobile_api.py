@@ -23,6 +23,13 @@ from .worker_monitoring import collect_worker_execution_snapshot
 from .schedule_monitoring import collect_schedule_reliability_snapshot
 from .sync_discovery import collect_sync_workflow_discovery_snapshot
 from .nexverse_upload_monitoring import collect_nexverse_upload_snapshot
+from .audit import ControlPlaneAuditEventType, record_control_plane_audit
+from apps.nexverse.assets import NexverseUploadSession
+from infrastructure.firebase.registry import FirebaseProviderRegistry
+from infrastructure.firebase.providers.resumable_storage import (
+    GoogleCloudResumableUploadTransport,
+    ResumableUploadProviderError,
+)
 
 
 @method_decorator(never_cache, name="dispatch")
@@ -689,9 +696,89 @@ class ControlCenterMobileNexverseUploadsView(APIView):
         if principal is None or not principal.has_permission(ControlPlanePermission.SERVICES_READ):
             return Response({"detail": "Upload monitoring permission is required."}, status=403)
         try:
-            return Response(collect_nexverse_upload_snapshot())
+            snapshot = collect_nexverse_upload_snapshot()
+            snapshot["actions"] = {
+                "can_reconcile": principal.has_permission(ControlPlanePermission.OPERATIONS_MANAGE),
+            }
+            return Response(snapshot)
         except Exception:
             return Response(
                 {"detail": "Nexverse upload metrics are temporarily unavailable."},
                 status=503,
             )
+
+
+
+@method_decorator(never_cache, name="dispatch")
+class ControlCenterMobileNexverseUploadReconcileView(APIView):
+    """Operator-triggered provider status reconciliation; never retries upload bytes."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, session_id):
+        principal = ControlPlanePrincipal.objects.filter(
+            user_id=request.user.pk, enabled=True, deleted_at__isnull=True
+        ).first()
+        if principal is None or not principal.has_permission(ControlPlanePermission.OPERATIONS_MANAGE):
+            return Response({"detail": "Upload recovery requires operations.manage permission."}, status=403)
+
+        from django.db import transaction
+
+        with transaction.atomic():
+            session = NexverseUploadSession.objects.select_for_update().filter(
+                pk=session_id,
+                status=NexverseUploadSession.Status.CREATED,
+                deleted_at__isnull=True,
+            ).first()
+            if session is None:
+                return Response({"detail": "Active upload session not found."}, status=404)
+            if session.expires_at <= timezone.now():
+                return Response({"detail": "Upload session has expired; reconciliation is not available."}, status=410)
+            if not session.resumable_session_uri_encrypted:
+                return Response({"detail": "This session has no provider resumable upload to reconcile."}, status=409)
+
+            try:
+                storage = FirebaseProviderRegistry().storage()
+                state = GoogleCloudResumableUploadTransport(storage.bucket).get_status(
+                    session.resumable_session_uri_encrypted,
+                    expected_size_bytes=session.expected_size_bytes,
+                )
+            except Exception as exc:
+                record_control_plane_audit(
+                    event_type=ControlPlaneAuditEventType.NEXVERSE_UPLOAD_TRANSFER_FAILED,
+                    actor=request.user,
+                    target=session.owner,
+                    success=False,
+                    metadata={
+                        "session_id": str(session.pk),
+                        "failure_stage": "operator_reconcile",
+                        "error_type": exc.__class__.__name__[:64],
+                    },
+                )
+                return Response(
+                    {"detail": "Provider status could not be reconciled. No upload data was retried."},
+                    status=502,
+                )
+
+            session.resumable_offset_bytes = state.acknowledged_offset_bytes
+            session.save(update_fields=("resumable_offset_bytes", "updated_at"))
+            record_control_plane_audit(
+                event_type=ControlPlaneAuditEventType.NEXVERSE_UPLOAD_TRANSFER_RECONCILED,
+                actor=request.user,
+                target=session.owner,
+                success=True,
+                metadata={
+                    "session_id": str(session.pk),
+                    "acknowledged_bytes": state.acknowledged_offset_bytes,
+                    "expected_bytes": session.expected_size_bytes,
+                    "provider_complete": bool(state.complete),
+                },
+            )
+            return Response({
+                "session_id": str(session.pk),
+                "acknowledged_bytes": state.acknowledged_offset_bytes,
+                "expected_bytes": session.expected_size_bytes,
+                "complete": bool(state.complete),
+                "asset_status": session.status,
+                "detail": "Provider offset reconciled. Upload completion must still be verified separately.",
+            })
