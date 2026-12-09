@@ -328,3 +328,38 @@ export type OfficeJobsSnapshot = {
 export function getOfficeJobs() {
   return officeApi<OfficeJobsSnapshot>("jobs/");
 }
+
+export type OfficeNexverseUploadFailure = {
+  id: string;
+  status: string;
+  asset_type: string;
+  occurred_at: string;
+  error_present: boolean;
+  malware_scan_status: string;
+};
+
+export type OfficeNexverseUploadsSnapshot = {
+  checked_at: string;
+  status: "healthy" | "degraded";
+  summary: {
+    sessions_total: number;
+    created: number;
+    verifying: number;
+    uploaded: number;
+    processing: number;
+    ready: number;
+    failed: number;
+    rejected: number;
+    expired: number;
+    expired_but_open: number;
+    stale_verification: number;
+    stale_processing: number;
+  };
+  recent_failures: OfficeNexverseUploadFailure[];
+  alerts: { id: string; severity: "warning" | "critical"; title: string; count: number; message: string }[];
+  limitations: string[];
+};
+
+export function getOfficeNexverseUploads() {
+  return officeApi<OfficeNexverseUploadsSnapshot>("uploads/");
+}
