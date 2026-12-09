@@ -729,9 +729,27 @@ class ControlCenterMobileNexverseUploadsView(APIView):
             return Response({"detail": "Upload monitoring permission is required."}, status=403)
         try:
             snapshot = collect_nexverse_upload_snapshot()
+            can_read_audit = principal.has_permission(ControlPlanePermission.AUDIT_READ)
             snapshot["actions"] = {
                 "can_reconcile": principal.has_permission(ControlPlanePermission.OPERATIONS_MANAGE),
+                "can_view_action_history": can_read_audit,
             }
+            snapshot["operator_actions"] = []
+            if can_read_audit:
+                actions = (
+                    ControlPlaneOperatorAction.objects.select_related("actor")
+                    .filter(action_type="nexverse_upload_reconcile")
+                    .order_by("-created_at")[:20]
+                )
+                snapshot["operator_actions"] = [{
+                    "id": str(action.pk),
+                    "session_id": str(action.target_session_id),
+                    "action_type": action.action_type,
+                    "status": action.status,
+                    "response_status": action.response_status,
+                    "actor_email": action.actor.email,
+                    "occurred_at": action.created_at.isoformat(),
+                } for action in actions]
             return Response(snapshot)
         except Exception:
             return Response(
