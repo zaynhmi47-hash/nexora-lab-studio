@@ -40,3 +40,10 @@ Every privileged provider-status reconciliation requires an `Idempotency-Key` re
 The receipt and provider read occur in the same database transaction while the upload session is locked. A provider failure is also recorded as a completed receipt, so a network retry cannot repeat a failed provider call. A deliberate new attempt requires a new key. The UI retains the key after ambiguous network errors and discards it after a definitive HTTP response.
 
 The Audit Explorer records the action ID, session ID, operator, action type, provider-acknowledged byte counts and result. Only principals with `audit.read` can view the bounded operator-action history on the Uploads tab. Raw provider details, idempotency key digests and request fingerprints are not exposed.
+
+
+## Operator receipt retention
+
+Completed operator-action receipts are idempotency records and response replay cache, not the permanent security audit ledger. The default retention is 90 days, configured with `CONTROL_PLANE_OPERATOR_ACTION_RETENTION_DAYS`. Only completed receipts older than the configured cutoff are eligible for cleanup; in-progress receipts are never selected. Cleanup is bounded to 1,000 receipts per run by default and supports a dry-run preview and an explicit maximum limit of 10,000.
+
+Run `python manage.py cleanup_operator_action_receipts --dry-run` to preview and `python manage.py cleanup_operator_action_receipts` to execute. Schedule this command using the deployment's existing scheduler and an approved cadence; the repository does not define a production schedule. Receipt cleanup does not delete, update, or compact append-only `ControlPlaneAuditEvent` records. Audit retention remains separately configured and defaults to indefinite retention (`CONTROL_PLANE_AUDIT_RETENTION_DAYS=0`). After a receipt expires, an old idempotency key may no longer replay its historical response; the append-only audit event remains the durable record of the operator action.
