@@ -23,6 +23,8 @@ class ControlPlaneAuditBoundaryTests(SimpleTestCase):
                 "NEXVERSE_UPLOAD_TRANSFER_FAILED",
                 "NEXVERSE_UPLOAD_TRANSFER_RECONCILED",
                 "NEXVERSE_UPLOAD_RECOVERY_CONFLICT",
+            "SECURITY_INCIDENT_CREATED",
+            "SECURITY_INCIDENT_UPDATED",
             },
             set(ControlPlaneAuditEventType.values),
         )

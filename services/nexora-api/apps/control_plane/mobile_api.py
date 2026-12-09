@@ -1037,7 +1037,6 @@ class ControlCenterMobileSecurityIncidentsView(APIView):
 
         from django.db import transaction
         from .security_incidents import ControlPlaneSecurityIncident
-        from .operator_action_monitoring import collect_operator_action_monitoring_snapshot
 
         try:
             active_alerts = collect_operator_action_monitoring_snapshot()["alerts"]
