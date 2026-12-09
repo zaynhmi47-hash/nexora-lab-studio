@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { theme } from "@/constants/theme";
-import { getOfficeJobs, type OfficeJobsSnapshot, type OfficeJobQueue, type OfficeWorkerComponent } from "@/lib/api";
+import { getOfficeJobs, type OfficeJobsSnapshot, type OfficeJobQueue, type OfficeWorkerComponent, type OfficeSchedule } from "@/lib/api";
 
 function formatDate(value: string) {
   const date = new Date(value);
@@ -71,6 +71,39 @@ function WorkerCard({ component }: { component: OfficeWorkerComponent }) {
   );
 }
 
+function ScheduleCard({ schedule }: { schedule: OfficeSchedule }) {
+  const color = schedule.status === "on_schedule" ? theme.colors.success
+    : schedule.status === "unconfigured" || schedule.status === "awaiting_first_run" ? theme.colors.muted
+    : theme.colors.warning;
+  const statusLabel = schedule.status.replaceAll("_", " ").toUpperCase();
+  const intervalLabel = schedule.interval_seconds === null
+    ? "Interval belum diatur"
+    : schedule.interval_seconds >= 3600
+      ? `${(schedule.interval_seconds / 3600).toFixed(1)} jam`
+      : `${Math.round(schedule.interval_seconds / 60)} menit`;
+  return (
+    <View style={styles.card}>
+      <View style={styles.cardHeader}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.queueName}>{schedule.name}</Text>
+          <Text style={styles.meta}>{schedule.application.toUpperCase()} · {intervalLabel}</Text>
+        </View>
+        <View style={[styles.pill, { backgroundColor: color + "18" }]}>
+          <Text style={[styles.pillText, { color }]}>{statusLabel}</Text>
+        </View>
+      </View>
+      <Text style={styles.footerText}>Eksekusi terakhir: {schedule.last_started_at ? formatDate(schedule.last_started_at) : "Belum pernah tercatat"}</Text>
+      <Text style={styles.footerText}>Eksekusi berikutnya: {schedule.next_due_at ? formatDate(schedule.next_due_at) : "Belum dapat dihitung"}</Text>
+      <Text style={styles.footerText}>Toleransi keterlambatan: {schedule.grace_seconds === null ? "Tidak valid" : `${schedule.grace_seconds} detik`}</Text>
+      {schedule.late_by_seconds ? <Text style={styles.errorText}>Terlambat sekitar {Math.ceil(schedule.late_by_seconds / 60)} menit.</Text> : null}
+      {schedule.status === "unconfigured" ? <Text style={styles.muted}>Atur interval environment sesuai jadwal scheduler produksi.</Text> : null}
+      {schedule.status === "awaiting_first_run" ? <Text style={styles.muted}>Interval tersedia, tetapi belum ada eksekusi pertama yang tercatat.</Text> : null}
+      {schedule.status === "invalid_config" ? <Text style={styles.errorText}>Nilai interval atau grace period tidak valid.</Text> : null}
+      {schedule.last_execution_status === "failed" ? <Text style={styles.errorText}>Eksekusi terakhir gagal. Detail error tidak ditampilkan.</Text> : null}
+    </View>
+  );
+}
+
 export default function JobsScreen() {
   const [data, setData] = useState<OfficeJobsSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
@@ -131,6 +164,19 @@ export default function JobsScreen() {
         <View style={styles.infoBox}>
           <Text style={styles.infoTitle}>Batas heartbeat</Text>
           {data.worker_monitoring.limitations.map((item, index) => <Text key={index} style={styles.muted}>• {item}</Text>)}
+        </View>
+        <Text accessibilityRole="header" style={styles.sectionTitle}>Scheduler reliability</Text>
+        <Text style={styles.muted}>Keterlambatan dihitung hanya untuk interval yang dikonfigurasi oleh deployment.</Text>
+        <View style={styles.metricsGrid}>
+          <Metric value={data.schedule_monitoring.summary.configured} label="Jadwal dikonfigurasi" />
+          <Metric value={data.schedule_monitoring.summary.overdue} label="Terlambat" />
+          <Metric value={data.schedule_monitoring.summary.unconfigured} label="Belum dikonfigurasi" />
+          <Metric value={data.schedule_monitoring.summary.failed} label="Eksekusi gagal" />
+        </View>
+        {data.schedule_monitoring.schedules.map((schedule) => <ScheduleCard key={schedule.id} schedule={schedule} />)}
+        <View style={styles.infoBox}>
+          <Text style={styles.infoTitle}>Catatan konfigurasi scheduler</Text>
+          {data.schedule_monitoring.limitations.map((item, index) => <Text key={index} style={styles.muted}>• {item}</Text>)}
         </View>
         <Text accessibilityRole="header" style={styles.sectionTitle}>Queue registry</Text>
         {data.queues.map((queue) => <QueueCard key={queue.id} queue={queue} />)}
