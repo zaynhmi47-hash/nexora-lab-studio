@@ -88,7 +88,7 @@ def track_worker_execution(*, component_id: str):
 
 def collect_worker_execution_snapshot(*, checked_at=None):
     now = checked_at or timezone.now()
-    rows = ControlPlaneWorkerHeartbeat.objects.all().order_by("component_id", "instance_id")
+    rows = ControlPlaneWorkerHeartbeat.objects.all().order_by("component_id", "-last_started_at")
     by_component = {}
     for row in rows:
         by_component.setdefault(row.component_id, []).append(row)
