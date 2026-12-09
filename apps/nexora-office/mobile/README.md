@@ -50,3 +50,12 @@ The app obtains Firebase ID tokens through Firebase Authentication and sends the
 - The dashboard deliberately withholds raw worker errors, fencing tokens, payloads, user identifiers and object keys.
 - This is database-backed queue telemetry, not worker-process or scheduler uptime. Production worker supervision and schedule configuration remain deployment responsibilities.
 - Cross-application data synchronization is still not instrumented; these are domain background jobs, not a universal sync ledger.
+
+
+## Worker & Scheduler Execution Monitoring
+
+- The Jobs tab now includes execution heartbeats for the registered Nexverse and Day-Date management-command entrypoints.
+- Heartbeats record command start, finish, success/failure, run count and exception class only; raw exception text and host/instance identifiers are not returned to mobile clients.
+- The dashboard distinguishes never-seen components, active runs, stale-running records and completed/failed executions. A running record older than 30 minutes is flagged for review.
+- These records prove that a command executed; they do not prove that a worker process remains alive between batches. The repository contains no verified production schedule definition, so missed-schedule detection is not claimed.
+- Configure `NEXORA_WORKER_INSTANCE_ID` when distinct deployment instances need stable separation. If omitted, the backend derives an internal instance key from the host name; that key is never serialized by the API.
