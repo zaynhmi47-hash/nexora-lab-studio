@@ -1217,3 +1217,42 @@ class ControlCenterMobileSecurityIncidentDetailView(APIView):
                 },
             )
         return Response({"incident": ControlCenterMobileSecurityIncidentsView._serialize(incident)})
+
+
+@method_decorator(never_cache, name="dispatch")
+class ControlCenterMobileIncidentNotificationReadView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, notification_id):
+        principal = ControlPlanePrincipal.objects.filter(
+            user_id=request.user.pk, enabled=True, deleted_at__isnull=True
+        ).first()
+        if principal is None or not (
+            principal.has_permission(ControlPlanePermission.OPERATIONS_MANAGE)
+            or principal.has_permission(ControlPlanePermission.SECURITY_MANAGE)
+        ):
+            return Response({"detail": "Incident notification access is required."}, status=403)
+        from .security_incidents import ControlPlaneIncidentNotification
+
+        notification = ControlPlaneIncidentNotification.objects.filter(
+            pk=notification_id, recipient=principal.user
+        ).first()
+        if notification is None:
+            return Response({"detail": "Incident notification not found."}, status=404)
+        if notification.read_at is None:
+            notification.read_at = timezone.now()
+            notification.save(update_fields=["read_at"])
+            record_control_plane_audit(
+                event_type=ControlPlaneAuditEventType.SECURITY_INCIDENT_NOTIFICATION_READ,
+                actor=principal.user,
+                success=True,
+                metadata={
+                    "notification_id": str(notification.pk),
+                    "incident_id": str(notification.incident_id),
+                    "level": notification.level,
+                },
+            )
+        return Response({
+            "id": str(notification.pk),
+            "read_at": notification.read_at.isoformat(),
+        })
