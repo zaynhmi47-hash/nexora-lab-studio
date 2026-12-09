@@ -6,6 +6,7 @@ create a second queue, expose user files, or inspect provider bearer credentials
 from __future__ import annotations
 
 from datetime import timedelta
+from uuid import UUID
 
 from django.db.models import Count, F, Q
 from django.utils import timezone
@@ -13,6 +14,14 @@ from django.utils import timezone
 from apps.nexverse.assets import NexverseUploadSession
 from .audit import ControlPlaneAuditEvent, ControlPlaneAuditEventType
 from .nexverse_upload_recovery import upload_recovery_policy
+
+
+def _is_uuid(value: str) -> bool:
+    try:
+        UUID(value)
+    except (TypeError, ValueError, AttributeError):
+        return False
+    return True
 
 
 def collect_nexverse_upload_snapshot(*, now=None, recent_limit=10) -> dict:
@@ -94,9 +103,12 @@ def collect_nexverse_upload_snapshot(*, now=None, recent_limit=10) -> dict:
         and isinstance(event.metadata.get("failure_stage"), str)
         and isinstance(event.metadata.get("error_type"), str)
     ]
-    incident_session_ids = {
-        event.metadata["session_id"] for event in incident_rows
-    }
+    incident_session_ids = set()
+    for event in incident_rows:
+        try:
+            incident_session_ids.add(UUID(event.metadata["session_id"]))
+        except (TypeError, ValueError, AttributeError):
+            continue
     incident_sessions = {
         str(session.pk): session
         for session in sessions.filter(pk__in=incident_session_ids)
@@ -116,6 +128,7 @@ def collect_nexverse_upload_snapshot(*, now=None, recent_limit=10) -> dict:
             ),
         }
         for event in incident_rows
+        if _is_uuid(event.metadata["session_id"])
     ]
 
     failures = [
