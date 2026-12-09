@@ -59,3 +59,13 @@ The app obtains Firebase ID tokens through Firebase Authentication and sends the
 - The dashboard distinguishes never-seen components, active runs, stale-running records and completed/failed executions. A running record older than 30 minutes is flagged for review.
 - These records prove that a command executed; they do not prove that a worker process remains alive between batches. The repository contains no verified production schedule definition, so missed-schedule detection is not claimed.
 - Configure `NEXORA_WORKER_INSTANCE_ID` when distinct deployment instances need stable separation. If omitted, the backend derives an internal instance key from the host name; that key is never serialized by the API.
+
+
+## Scheduler Reliability Monitoring
+
+- The Jobs tab includes schedule reliability for the Day-Date push-delivery and date-reminder commands.
+- Missed-run detection is enabled only when the deployment configures the corresponding interval environment variable in seconds.
+- `NEXORA_SCHEDULE_GRACE_SECONDS` controls the tolerated delay (default 60 seconds).
+- Missing intervals appear as `unconfigured`; invalid values appear as `invalid_config`. A configured schedule without any recorded execution appears as `awaiting_first_run`.
+- The monitor compares the last command start with the configured interval and grace period. It does not provision or execute cron/systemd/Kubernetes schedules.
+- Configure interval values to match the real production scheduler cadence; do not copy arbitrary example values into production.
