@@ -20,6 +20,8 @@ class ControlPlaneAuditBoundaryTests(SimpleTestCase):
                 "BOOTSTRAP_COMPLETED",
                 "BOOTSTRAP_REJECTED",
                 "TELEMETRY_CLEARED",
+                "NEXVERSE_UPLOAD_TRANSFER_FAILED",
+                "NEXVERSE_UPLOAD_TRANSFER_RECONCILED",
             },
             set(ControlPlaneAuditEventType.values),
         )
