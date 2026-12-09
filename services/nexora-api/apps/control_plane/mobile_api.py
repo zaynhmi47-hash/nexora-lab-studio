@@ -21,6 +21,7 @@ from apps.identity.models import IdentityDevice, IdentityLoginEvent
 from .job_monitoring import collect_job_monitoring_snapshot
 from .worker_monitoring import collect_worker_execution_snapshot
 from .schedule_monitoring import collect_schedule_reliability_snapshot
+from .sync_discovery import collect_sync_workflow_discovery_snapshot
 
 
 @method_decorator(never_cache, name="dispatch")
@@ -637,14 +638,11 @@ class ControlCenterMobileIntegrationsView(APIView):
                 "firebase_configuration": "configured" if firebase["status"] == "healthy" else "not_configured",
             },
             "integrations": integrations,
-            "sync_monitoring": {
-                "status": "not_instrumented",
-                "message": "Sinkronisasi data lintas aplikasi belum memiliki ledger tersendiri. Antrean background job yang sudah ada dipantau terpisah melalui Jobs Center.",
-            },
+            "sync_monitoring": collect_sync_workflow_discovery_snapshot(),
             "limitations": [
                 "Jumlah rute menunjukkan registrasi URL Django, bukan uptime atau keberhasilan permintaan aplikasi.",
                 "Firebase hanya diperiksa dari sisi konfigurasi; koneksi jaringan dan operasi autentikasi provider tidak diuji.",
-                "Status sinkronisasi lintas aplikasi belum tersedia karena belum ada sumber data operasional terpusat.",
+                "Inventaris workflow adalah hasil audit statis, bukan telemetri runtime atau bukti keberhasilan transfer.",
             ],
         })
 
