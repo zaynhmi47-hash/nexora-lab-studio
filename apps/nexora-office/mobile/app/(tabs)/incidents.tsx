@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { theme } from "@/constants/theme";
+import { disableOfficePushNotifications, enableOfficePushNotifications, getOfficePushPermissionState } from "@/lib/notifications";
 import {
   createOfficeSecurityIncident,
   getOfficeSecurityIncidents,
@@ -22,6 +23,7 @@ export default function IncidentsScreen() {
   const [error, setError] = useState("");
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
   const [assignmentOpenId, setAssignmentOpenId] = useState<string | null>(null);
+  const [pushState, setPushState] = useState<"granted" | "not_granted" | "unsupported" | "unknown">("unknown");
 
   const load = useCallback(async () => {
     try {
@@ -34,7 +36,29 @@ export default function IncidentsScreen() {
     }
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+    void getOfficePushPermissionState().then(setPushState).catch(() => setPushState("unknown"));
+  }, [load]);
+
+  const togglePush = useCallback(async () => {
+    try {
+      setBusy("push");
+      setError("");
+      if (pushState === "granted") {
+        await disableOfficePushNotifications();
+        setPushState("not_granted");
+      } else {
+        await enableOfficePushNotifications();
+        setPushState("granted");
+      }
+    } catch (value) {
+      setError(value instanceof Error ? value.message : "Pengaturan notifikasi push gagal.");
+      void getOfficePushPermissionState().then(setPushState).catch(() => setPushState("unknown"));
+    } finally {
+      setBusy("");
+    }
+  }, [pushState]);
 
   const createCase = useCallback(async (alertId: string) => {
     try {
@@ -114,6 +138,14 @@ export default function IncidentsScreen() {
       <Text style={styles.eyebrow}>NEXORA CONTROL PLANE</Text>
       <Text accessibilityRole="header" style={styles.title}>Security incident triage</Text>
       <Text style={styles.subtitle}>Kasus berasal dari sinyal anomali operator. Pembuatan dan perubahan status dicatat pada audit log. Sinyal bukan bukti kompromi.</Text>
+      {pushState !== "unsupported" ? (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Notifikasi push perangkat</Text>
+          <Text style={styles.muted}>{pushState === "granted" ? "Izin Android aktif. Token perangkat telah diregistrasikan ke Identity API." : "Aktifkan notifikasi agar perangkat ini dapat didaftarkan untuk menerima pemberitahuan insiden."}</Text>
+          <Action label={busy === "push" ? "Memproses..." : pushState === "granted" ? "Nonaktifkan perangkat ini" : "Aktifkan notifikasi Android"} disabled={!!busy || pushState === "unknown"} onPress={() => void togglePush()} />
+          <Text style={styles.muted}>Registrasi token tidak berarti pesan push sudah dikirim. Outbox dan pengiriman FCM masih dalam tahap implementasi.</Text>
+        </View>
+      ) : null}
       {error ? <View style={styles.error}><Text style={styles.errorText}>{error}</Text></View> : null}
 
       {data?.actions.can_read_notifications ? (
