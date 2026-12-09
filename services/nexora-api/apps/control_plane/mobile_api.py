@@ -996,7 +996,6 @@ class ControlCenterMobileSecurityIncidentsView(APIView):
             return Response({"detail": "Security incident access is required."}, status=403)
 
         from .security_incidents import ControlPlaneSecurityIncident
-        from .operator_action_monitoring import collect_operator_action_monitoring_snapshot
 
         status_filter = request.query_params.get("status", "").strip()
         valid_statuses = set(ControlPlaneSecurityIncident.Status.values)
