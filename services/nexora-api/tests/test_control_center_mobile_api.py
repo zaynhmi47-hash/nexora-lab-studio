@@ -1237,8 +1237,7 @@ def test_security_incident_triage_creates_deduplicated_case_from_active_signal(m
 
 
 @pytest.mark.django_db
-def test_security_incident_triage_requires_permission_and_audits_transitions(monkeypatch):
-    from apps.control_plane import mobile_api
+def test_security_incident_triage_requires_permission_and_audits_transitions():
     from apps.control_plane.audit import ControlPlaneAuditEvent, ControlPlaneAuditEventType
     from apps.control_plane.security_incidents import ControlPlaneSecurityIncident
 
