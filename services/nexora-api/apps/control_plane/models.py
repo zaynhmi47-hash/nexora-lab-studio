@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import uuid
+
 from django.db import models
 
 from apps.core.models import AuditableBaseModel
@@ -77,6 +79,43 @@ class ControlPlanePrincipal(AuditableBaseModel):
         if not self.enabled or self.deleted_at is not None:
             return False
         return permission in ROLE_PERMISSIONS.get(self.role, frozenset())
+
+
+class ControlPlaneOperatorAction(models.Model):
+    """Durable idempotency receipt for privileged Control Plane operations."""
+
+    class Status(models.TextChoices):
+        PROCESSING = "processing", "Processing"
+        COMPLETED = "completed", "Completed"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    actor = models.ForeignKey(
+        "identity.NexoraUser",
+        on_delete=models.PROTECT,
+        related_name="control_plane_operator_actions",
+    )
+    idempotency_key_hash = models.CharField(max_length=64)
+    request_fingerprint = models.CharField(max_length=64)
+    action_type = models.CharField(max_length=64)
+    target_session_id = models.UUIDField()
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PROCESSING)
+    response_status = models.PositiveSmallIntegerField(null=True, blank=True)
+    response_payload = models.JSONField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "control_plane_operator_actions"
+        constraints = [
+            models.UniqueConstraint(
+                fields=("actor", "idempotency_key_hash"),
+                name="control_plane_operator_idem_unique",
+            )
+        ]
+        indexes = [
+            models.Index(fields=("action_type", "-created_at")),
+            models.Index(fields=("target_session_id", "-created_at")),
+        ]
 
 
 class ControlPlaneBootstrapState(models.Model):
