@@ -454,3 +454,14 @@ Verified in source and committed directly to `main`:
 - Added permission-gated POST /api/v1/control-center/uploads/{session_id}/reconcile/ requiring operations.manage. It refreshes provider offset only and leaves the upload lifecycle status unchanged.
 - Added a recent transfer incident list and a controlled reconciliation action in the Expo Router Uploads tab.
 - Added migration 0009 for audit event choices; no new incident table, queue, retry worker or automatic retry path.
+
+
+## Nexora Office — Operator Action Idempotency & Audit Trail (2026-12-09)
+
+- Added `ControlPlaneOperatorAction` with a unique operator/key-digest constraint and request fingerprint. The raw idempotency key is not stored.
+- Added migrations `0010_controlplaneoperatoraction` and `0011_upload_recovery_idempotency_audit`.
+- Made provider-status reconciliation idempotent: successful and failed results are persisted as sanitized response receipts; duplicate requests replay the original result without repeating the provider call, including when the upload lifecycle later changes.
+- Reusing a key for a different target returns HTTP 409 and creates a dedicated append-only conflict audit event.
+- Extended Audit Explorer's metadata allowlist and added a bounded, `audit.read`-gated operator action history to the Uploads tab.
+- Added frontend idempotency-key reuse after ambiguous network errors and a fresh key after definitive HTTP responses.
+- Backend, frontend, migration and dependency-boundary CI must be verified against the final implementation commits before this slice is marked complete.
