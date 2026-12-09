@@ -517,3 +517,9 @@ Verified in source and committed directly to `main`:
 - Frontend CI run `48311712266` passed, including Nexora Office mobile typecheck. This run covered the frontend files introduced in the initial implementation commit; subsequent commits changed backend/tests only.
 - Earlier intermediate CI failures were corrected: incident routes had escaped newline characters, the triage test was importing the anomaly collector locally instead of using the shared injectable collector, and the audit event contract test was updated for the two new event types.
 - All implementation and corrective commits are on `main`. No production runtime deployment or live operator exercise is claimed by CI.
+
+
+- Follow-up frontend refinement commit `c2cf69ca02fe0223ead6c2db7e73f721196dd433` added the investigation-note editor to the Incidents screen.
+- Frontend CI run `48312748581` passed on that commit; Nexora Office mobile TypeScript check passed.
+- Dependency Boundaries run `48312748601` passed for both isolated backend and frontend environments.
+- Incident assignment and note updates are supported by the backend API; the mobile UI currently exposes note entry and state transitions, while assignment selection remains a follow-up UI task.
