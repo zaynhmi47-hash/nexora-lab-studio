@@ -15,8 +15,8 @@ From `services/nexora-api`:
 ### Windows PowerShell
 
 ```powershell
-.\scripts\bootstrap.ps1
-.\.venv\Scripts\Activate.ps1
+.\\scripts\\bootstrap.ps1
+.\\.venv\\Scripts\\Activate.ps1
 python manage.py runserver
 ```
 
@@ -46,7 +46,6 @@ The bootstrap script creates `.venv`, installs `requirements/development.txt`, c
 
 CI creates a fresh Python 3.12 virtual environment and installs dependencies from these requirement files independently of pnpm.
 
-
 ## Scheduler reliability monitoring
 
 The Control Center Jobs endpoint can detect overdue executions only after the deployment supplies the real schedule cadence. Configure these values in the API/worker runtime environment using the same cadence as the actual scheduler:
@@ -57,11 +56,17 @@ The Control Center Jobs endpoint can detect overdue executions only after the de
 
 Leave an interval blank until its production schedule is defined. Invalid or non-positive values are reported as invalid configuration. These settings do not create or launch cron jobs; configure the scheduler separately and keep its cadence aligned with the environment values.
 
-
-
 ## Security incident escalation
 
 - `NEXORA_SCHEDULE_INCIDENT_ESCALATION_SECONDS`: interval in seconds for the `escalate_security_incidents` management command.
 - Keep the value blank until deployment configures the actual scheduler cadence. The Jobs endpoint reports `unconfigured` until a valid interval and execution heartbeat exist.
 - The escalation command applies initial acknowledgement/resolution SLAs: critical 15/60 minutes, warning 60/240 minutes, informational 240/1,440 minutes.
 - The command writes in-app notifications for authorized operators and immutable audit events. It does not send email, SMS, Expo push, or provision a scheduler. Deployment must schedule the command explicitly and align the interval setting with that schedule.
+
+## Push token registration
+
+- `NEXORA_PUSH_TOKEN_ENCRYPTION_KEY` is a Fernet key generated with `Fernet.generate_key()`. Supply it through the deployment secret manager; never commit the actual key.
+- The API stores the FCM token encrypted and stores a keyed hash for collision checks. Token values are never returned by device APIs.
+- Authenticated clients register at `POST /api/v1/identity/devices/push-token/` with `device_id`, `push_token`, `platform` (`android` or `ios`), and optional `display_name`. Disable with `DELETE` to the same endpoint and the `device_id`.
+- Device revocation and global session revocation clear push credentials. The token registration endpoint remains disabled with HTTP 503 until the encryption key is configured.
+- This stage only registers and protects device tokens. Notification outbox delivery, retry policy, native FCM runtime configuration, and live-device verification remain pending. The backend does not yet send push messages.
