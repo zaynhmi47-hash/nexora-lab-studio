@@ -749,7 +749,7 @@ class ControlCenterMobileNexverseUploadsView(APIView):
                     "action_type": action.action_type,
                     "status": action.status,
                     "response_status": action.response_status,
-                    "actor_email": action.actor.email,
+                    "actor_email": action.actor.email or "Tidak diketahui",
                     "occurred_at": action.created_at.isoformat(),
                 } for action in actions]
             return Response(snapshot)
@@ -773,6 +773,9 @@ class ControlCenterMobileNexverseUploadReconcileView(APIView):
         ).first()
         if principal is None or not principal.has_permission(ControlPlanePermission.OPERATIONS_MANAGE):
             return Response({"detail": "Upload recovery requires operations.manage permission."}, status=403)
+
+        if request.data not in ({}, None):
+            return Response({"detail": "This operation does not accept a request payload."}, status=400)
 
         idempotency_key = request.headers.get("Idempotency-Key", "").strip()
         if not re.fullmatch(r"[A-Za-z0-9._:-]{16,128}", idempotency_key):
