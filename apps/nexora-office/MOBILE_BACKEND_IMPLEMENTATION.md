@@ -56,3 +56,10 @@ Firebase session revocation is intentionally not exposed as a per-device action:
 `GET /api/v1/control-center/audit/?page=1&page_size=25` requires an enabled Control Plane principal with `audit.read`. The API supports filtering by event type, success outcome, actor email, target email, and ISO-8601 time boundaries. Page size is capped at 50 and responses are no-store.
 
 The endpoint reuses the immutable `ControlPlaneAuditEvent` model. It returns actor/target identity references and a deliberately restricted metadata summary (role changes, enabled-state changes, safe reason and error-type fields). It never serializes the raw metadata object, correlation IDs, credentials, request payloads, IP addresses or provider claims. The mobile screen currently exposes event type, outcome, actor and target filters; time-window filters remain available through the API for a later UI increment.
+
+
+## Operations Monitoring and Alert Center
+
+`GET /api/v1/control-center/operations/` requires an enabled Control Plane principal with `services.read`. It returns no-store service diagnostics for the database, Firebase configuration and API route inventory, plus a 24-hour count of failed Control Plane audit events. Alerts are derived per request: unavailable service checks produce critical alerts; degraded checks and failed administrative audit events produce warnings. The endpoint does not create duplicate alert records, mutate services, restart processes or send push notifications.
+
+Monitoring scope is intentionally explicit: Firebase is checked for configuration only (no provider network probe), and API health reflects route inventory rather than external uptime. The UI refreshes on demand; alerts are not real-time notifications. Raw exception messages and failed-event identities/metadata are not exposed.
