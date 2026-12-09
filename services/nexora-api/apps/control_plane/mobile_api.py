@@ -459,6 +459,34 @@ class ControlCenterMobileOperationsView(APIView):
                 "occurred_at": timestamp,
             })
 
+        try:
+            schedule_snapshot = collect_schedule_reliability_snapshot(checked_at=checked_at)
+            schedule_metrics = schedule_snapshot["summary"]
+            for schedule in schedule_snapshot["schedules"]:
+                if schedule["status"] in {"overdue", "failed", "invalid_config"}:
+                    alerts.append({
+                        "id": f"schedule-{schedule['id']}-{schedule['status']}",
+                        "severity": "warning",
+                        "source": "scheduler",
+                        "title": f"{schedule['name']}: {schedule['status'].replace('_', ' ')}",
+                        "message": (
+                            f"{schedule['name']} is {schedule['status'].replace('_', ' ')}. "
+                            "Verify the deployment schedule and its interval configuration."
+                        ),
+                        "occurred_at": schedule["last_started_at"] or timestamp,
+                    })
+        except Exception:
+            schedule_snapshot = None
+            schedule_metrics = None
+            alerts.append({
+                "id": "scheduler-metrics-unavailable",
+                "severity": "warning",
+                "source": "scheduler",
+                "title": "Scheduler metrics unavailable",
+                "message": "Scheduler reliability metrics could not be read; verify schedule configuration and heartbeat storage.",
+                "occurred_at": timestamp,
+            })
+
         window_start = checked_at - timedelta(hours=24)
         try:
             failed_events = ControlPlaneAuditEvent.objects.filter(
@@ -520,6 +548,7 @@ class ControlCenterMobileOperationsView(APIView):
                     "stale_processing": job_metrics["stale_processing"],
                     "overdue_pending": job_metrics["overdue_pending"],
                 } if job_metrics is not None else None,
+                "scheduler": schedule_metrics if schedule_metrics is not None else None,
             },
             "alerts": alerts,
             "alert_count": len(alerts),
@@ -527,7 +556,11 @@ class ControlCenterMobileOperationsView(APIView):
                 "status": job_snapshot["status"],
                 "queues_monitored": job_metrics["queues_monitored"],
             } if job_snapshot is not None else {"status": "unavailable", "queues_monitored": 0},
-            "note": "Firebase is configuration-checked only; API status reflects route inventory, not an external uptime probe. Background job metrics aggregate only the explicitly registered domain queues; worker process uptime is not probed.",
+            "scheduler_monitoring": {
+                "status": schedule_snapshot["status"],
+                "schedules_monitored": schedule_metrics["schedules_monitored"],
+            } if schedule_snapshot is not None else {"status": "unavailable", "schedules_monitored": 0},
+            "note": "Firebase is configuration-checked only; API status reflects route inventory, not an external uptime probe. Background job metrics aggregate only the explicitly registered domain queues; worker process uptime is not probed. Scheduler lateness is evaluated only for configured intervals.",
         })
 
 
