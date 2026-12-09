@@ -109,3 +109,13 @@ The app obtains Firebase ID tokens through Firebase Authentication and sends the
 - Audit Explorer metadata now includes allowlisted action/session IDs, action type, failure stage, provider byte counts and completion indicator. Idempotency digests, fingerprints, provider credentials, response bodies and raw exception messages are excluded.
 - The Uploads tab shows the latest operator action receipts only when the principal also has `audit.read`; the general upload snapshot does not disclose operator history to service-read-only roles.
 - A key reused for a different operation returns HTTP 409 and creates a dedicated append-only idempotency-conflict audit event.
+
+
+
+## Security Incident Escalation
+
+- Incidents carry acknowledgement and resolution deadlines based on severity. The initial policy is critical 15/60 minutes, warning 60/240 minutes and informational 240/1,440 minutes.
+- `escalate_security_incidents` advances overdue incidents to escalation level 1 or 2 and creates deduplicated in-app notifications for authorized operators.
+- The Incidents tab shows SLA deadlines, escalation level and the operator's notification inbox. Marking a notification read is audited.
+- Configure `NEXORA_SCHEDULE_INCIDENT_ESCALATION_SECONDS` to match the actual scheduler cadence. Blank means unconfigured; the code does not create a production schedule.
+- This stage provides in-app notifications only. Email, SMS and Expo push delivery are not included.
