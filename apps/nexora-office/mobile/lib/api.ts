@@ -33,20 +33,22 @@ export type OfficePrincipal = { user_id: string; email: string; role: string; en
 export type OfficeRole = { value: string; label: string };
 export type OfficePrincipalInventory = { principals: OfficePrincipal[]; roles: OfficeRole[] };
 
-export async function officeApi<T>(path: string, options: { method?: "GET" | "PATCH" | "POST"; body?: unknown } = {}): Promise<T> {
+export async function officeApi<T>(path: string, options: { method?: "GET" | "PATCH" | "POST"; body?: unknown; headers?: Record<string, string> } = {}): Promise<T> {
   if (!API_BASE_URL) throw new Error("EXPO_PUBLIC_NEXORA_API_URL belum dikonfigurasi.");
   const user = getFirebaseAuth().currentUser;
   if (!user) throw new Error("Sesi login tidak ditemukan. Silakan login kembali.");
   const token = await user.getIdToken();
   const response = await fetch(`${API_BASE_URL}/api/v1/control-center/${path.replace(/^\/+/, "")}`, {
     method: options.method ?? "GET",
-    headers: { Accept: "application/json", Authorization: `Bearer ${token}`, ...(options.body === undefined ? {} : { "Content-Type": "application/json" }) },
+    headers: { Accept: "application/json", Authorization: `Bearer ${token}`, ...(options.body === undefined ? {} : { "Content-Type": "application/json" }), ...options.headers },
     ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
     const message = typeof payload.detail === "string" ? payload.detail : "Permintaan ke Nexora API gagal.";
-    throw new Error(message);
+    const error = new Error(message) as Error & { status: number };
+    error.status = response.status;
+    throw error;
   }
   return payload as T;
 }
@@ -366,6 +368,16 @@ export type OfficeNexverseTransferIncident = {
   recovery_policy: OfficeNexverseRecoveryPolicy;
 };
 
+export type OfficeNexverseOperatorAction = {
+  id: string;
+  session_id: string;
+  action_type: string;
+  status: "processing" | "completed";
+  response_status: number | null;
+  actor_email: string;
+  occurred_at: string;
+};
+
 export type OfficeNexverseUploadsSnapshot = {
   checked_at: string;
   status: "healthy" | "degraded";
@@ -390,7 +402,8 @@ export type OfficeNexverseUploadsSnapshot = {
   };
   transfer_progress: OfficeNexverseTransferProgress[];
   transfer_incidents: OfficeNexverseTransferIncident[];
-  actions: { can_reconcile: boolean };
+  actions: { can_reconcile: boolean; can_view_action_history: boolean };
+  operator_actions: OfficeNexverseOperatorAction[];
   recent_failures: OfficeNexverseUploadFailure[];
   alerts: { id: string; severity: "warning" | "critical"; title: string; count: number; message: string }[];
   limitations: string[];
@@ -400,7 +413,7 @@ export function getOfficeNexverseUploads() {
   return officeApi<OfficeNexverseUploadsSnapshot>("uploads/");
 }
 
-export function reconcileOfficeNexverseUpload(sessionId: string) {
+export function reconcileOfficeNexverseUpload(sessionId: string, idempotencyKey: string) {
   return officeApi<{
     session_id: string;
     acknowledged_bytes: number;
@@ -408,5 +421,9 @@ export function reconcileOfficeNexverseUpload(sessionId: string) {
     complete: boolean;
     asset_status: string;
     detail: string;
-  }>(`uploads/${encodeURIComponent(sessionId)}/reconcile/`, { method: "POST", body: {} });
+  }>(`uploads/${encodeURIComponent(sessionId)}/reconcile/`, {
+    method: "POST",
+    body: {},
+    headers: { "Idempotency-Key": idempotencyKey },
+  });
 }
