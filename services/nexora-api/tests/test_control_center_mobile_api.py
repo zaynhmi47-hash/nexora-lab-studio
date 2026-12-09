@@ -1070,6 +1070,40 @@ def test_mobile_upload_snapshot_includes_sanitized_transfer_incidents():
     assert payload["transfer_incidents"][0]["failure_stage"] == "chunk_transfer"
     assert payload["transfer_incidents"][0]["error_type"] == "ResumableUploadProviderError"
     assert payload["actions"]["can_reconcile"] is True
+    assert payload["actions"]["can_view_action_history"] is True
+    assert payload["operator_actions"] == []
+
+
+@pytest.mark.django_db
+def test_mobile_upload_operator_history_requires_audit_read():
+    from uuid import uuid4
+    from apps.control_plane.models import ControlPlaneOperatorAction
+
+    operator = NexoraUser.objects.create(
+        email="upload-platform-operator@example.com",
+        display_name="Upload Platform Operator",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    ControlPlanePrincipal.objects.create(user=operator, role=ControlPlaneRole.PLATFORM_ADMIN)
+    ControlPlaneOperatorAction.objects.create(
+        actor=operator,
+        idempotency_key_hash="a" * 64,
+        request_fingerprint="b" * 64,
+        action_type="nexverse_upload_reconcile",
+        target_session_id=uuid4(),
+        status=ControlPlaneOperatorAction.Status.COMPLETED,
+        response_status=200,
+        response_payload={"detail": "safe receipt"},
+    )
+    client = APIClient()
+    client.force_authenticate(user=operator)
+
+    response = client.get("/api/v1/control-center/uploads/")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["actions"]["can_view_action_history"] is False
+    assert payload["operator_actions"] == []
 
 
 @pytest.mark.django_db
