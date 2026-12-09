@@ -143,7 +143,7 @@ export default function IncidentsScreen() {
           <Text style={styles.cardTitle}>Notifikasi push perangkat</Text>
           <Text style={styles.muted}>{pushState === "granted" ? "Izin Android aktif. Token perangkat telah diregistrasikan ke Identity API." : "Aktifkan notifikasi agar perangkat ini dapat didaftarkan untuk menerima pemberitahuan insiden."}</Text>
           <Action label={busy === "push" ? "Memproses..." : pushState === "granted" ? "Nonaktifkan perangkat ini" : "Aktifkan notifikasi Android"} disabled={!!busy || pushState === "unknown"} onPress={() => void togglePush()} />
-          <Text style={styles.muted}>Registrasi token tidak berarti pesan push sudah dikirim. Outbox dan pengiriman FCM masih dalam tahap implementasi.</Text>
+          <Text style={styles.muted}>Pengiriman menggunakan outbox Django dan Firebase Cloud Messaging. Pesan dikirim oleh worker terjadwal; status antrean dan hasil per perangkat ditampilkan pada notifikasi. Pastikan scheduler deployment aktif untuk pengiriman otomatis.</Text>
         </View>
       ) : null}
       {error ? <View style={styles.error}><Text style={styles.errorText}>{error}</Text></View> : null}
