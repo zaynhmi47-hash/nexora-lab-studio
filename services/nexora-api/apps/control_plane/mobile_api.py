@@ -1029,6 +1029,27 @@ class ControlCenterMobileSecurityIncidentsView(APIView):
             "escalated_at": incident.escalated_at.isoformat() if incident.escalated_at else None,
         }
 
+    @staticmethod
+    def _push_delivery_summary(notification):
+        from .security_incidents import ControlPlaneIncidentPushDelivery
+
+        statuses = list(notification.push_deliveries.values_list("status", flat=True))
+        counts = {
+            status: statuses.count(status)
+            for status in ControlPlaneIncidentPushDelivery.Status.values
+        }
+        if counts["sent"]:
+            status = "sent"
+        elif counts["pending"] or counts["sending"] or counts["retry"]:
+            status = "pending"
+        elif counts["failed"]:
+            status = "failed"
+        elif counts["skipped"]:
+            status = "skipped"
+        else:
+            status = "not_registered"
+        return {"status": status, "devices": len(statuses), "counts": counts}
+
     def get(self, request):
         principal = self._principal(request.user)
         if principal is None or not any(principal.has_permission(permission) for permission in (
@@ -1079,6 +1100,7 @@ class ControlCenterMobileSecurityIncidentsView(APIView):
                     "body": item.body,
                     "created_at": item.created_at.isoformat(),
                     "read_at": item.read_at.isoformat() if item.read_at else None,
+                    "push_delivery": self._push_delivery_summary(item),
                 }
                 for item in ControlPlaneIncidentNotification.objects.filter(
                     recipient=principal.user
