@@ -222,6 +222,37 @@ export type OfficeJobFailure = {
   error_present: boolean;
 };
 
+export type OfficeWorkerExecution = {
+  status: "running" | "stale_running" | "succeeded" | "failed";
+  last_started_at: string;
+  last_finished_at: string | null;
+  last_success_at: string | null;
+  run_count: number;
+  last_error_type: string | null;
+};
+
+export type OfficeWorkerComponent = {
+  id: string;
+  application: string;
+  name: string;
+  component_type: "worker" | "scheduler";
+  status: "never_seen" | "degraded" | "running" | "healthy";
+  instances: OfficeWorkerExecution[];
+};
+
+export type OfficeWorkerMonitoring = {
+  checked_at: string;
+  status: "healthy" | "degraded";
+  summary: {
+    components_monitored: number;
+    components_seen: number;
+    components_never_seen: number;
+    components_degraded: number;
+  };
+  components: OfficeWorkerComponent[];
+  limitations: string[];
+};
+
 export type OfficeJobsSnapshot = {
   checked_at: string;
   status: "healthy" | "degraded";
@@ -241,6 +272,7 @@ export type OfficeJobsSnapshot = {
   recent_failures: OfficeJobFailure[];
   alerts: OfficeOperationalAlert[];
   limitations: string[];
+  worker_monitoring: OfficeWorkerMonitoring;
 };
 
 export function getOfficeJobs() {
