@@ -132,3 +132,32 @@ export function getOfficeAudit(filters: OfficeAuditFilters = {}) {
   const query = params.toString();
   return officeApi<OfficeAuditResult>(`audit/${query ? `?${query}` : ""}`);
 }
+
+
+export type OfficeOperationalAlert = {
+  id: string;
+  severity: "critical" | "warning";
+  source: string;
+  title: string;
+  message: string;
+  occurred_at: string;
+};
+
+export type OfficeOperationsSnapshot = {
+  checked_at: string;
+  status: "healthy" | "degraded" | "unavailable";
+  window: { hours: number; started_at: string };
+  diagnostics: {
+    database: ServiceDiagnostic;
+    firebase: ServiceDiagnostic;
+    api: ServiceDiagnostic;
+  };
+  metrics: { api_route_count: number | null; failed_audit_events_24h: number | null };
+  alerts: OfficeOperationalAlert[];
+  alert_count: number;
+  note: string;
+};
+
+export function getOfficeOperations() {
+  return officeApi<OfficeOperationsSnapshot>("operations/");
+}
