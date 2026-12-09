@@ -288,13 +288,13 @@ class ControlCenterMobileAuditView(APIView):
                 continue
             value = metadata[key]
             if key in {"role", "role_before", "role_after"}:
-                if value in valid_roles:
+                if isinstance(value, str) and value in valid_roles:
                     summary[key] = value
             elif key in {"enabled_before", "enabled_after"}:
                 if isinstance(value, bool):
                     summary[key] = value
             elif key == "reason":
-                if value in valid_reasons:
+                if isinstance(value, str) and value in valid_reasons:
                     summary[key] = value
             elif key == "error_type":
                 if isinstance(value, str) and value.isidentifier() and len(value) <= 64:
