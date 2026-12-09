@@ -523,3 +523,20 @@ Verified in source and committed directly to `main`:
 - Frontend CI run `48312748581` passed on that commit; Nexora Office mobile TypeScript check passed.
 - Dependency Boundaries run `48312748601` passed for both isolated backend and frontend environments.
 - Incident assignment and note updates are supported by the backend API; the mobile UI currently exposes note entry and state transitions, while assignment selection remains a follow-up UI task.
+
+
+## Nexora Office — Security Incident Escalation & Notification Workflow (2026-12-09)
+
+- Extended Control Plane security incidents with acknowledgement/resolution deadlines, escalation level and last escalation timestamp.
+- Added initial severity SLAs: critical 15-minute acknowledgement / 60-minute resolution; warning 60/240 minutes; informational 240/1,440 minutes. These are initial operational defaults and should be calibrated against deployment policy.
+- Added `process_due_security_incident_escalations` and the bounded `escalate_security_incidents` management command (default 100, maximum 1,000). It advances active incidents to level 1 for missed acknowledgement and level 2 for missed resolution.
+- Added recipient-scoped in-app notifications with a unique constraint per incident, recipient and escalation level. Delivery targets the assigned operator only when they have security/operations management permission; otherwise active authorized security/operations operators are notified.
+- Added notification inbox data to the Incidents API and a permission-gated mark-as-read endpoint. Read acknowledgements and escalation transitions are recorded in immutable Control Plane audit events.
+- Updated the Expo Incidents screen with SLA deadlines, escalation level, unread notification count and notification acknowledgement.
+- Registered the command in worker heartbeat and scheduler reliability monitoring. Configure `NEXORA_SCHEDULE_INCIDENT_ESCALATION_SECONDS` to the real deployment cadence. The repository does not provision a production scheduler.
+- Notifications are in-app only. Email, SMS and Expo push delivery are not implemented in this stage.
+- Backend CI run `48314843236` passed on commit `cef4343ff70231fbe356d3ddabc857ee9cd8b896`: Django checks, migration application, Ruff and 223 tests passed.
+- Nexora API Guardrails run `48314843169` passed: Control Plane + escalation suite 103 passed; feature regression suite 236 passed.
+- Frontend CI run `48314866410` passed on commit `0fcaa9cf100ad420cec7e3a3fac6014ddfd0ebf3`, including Nexora Office mobile typecheck.
+- Dependency Boundaries run `48314960805` passed on workflow commit `5f45d8e7ffc7cfd3dd7c2c8c843c017d587fb1f9`.
+- Verification confirms CI behavior only; no production scheduler cadence, external push provider or live deployment has been configured or exercised.
