@@ -19,13 +19,20 @@ class IdentityDevice(AuditableBaseModel):
     last_seen_at = models.DateTimeField()
     trusted_at = models.DateTimeField(null=True, blank=True)
     revoked_at = models.DateTimeField(null=True, blank=True)
+    push_token_ciphertext = models.TextField(blank=True, default="")
+    push_token_hash = models.CharField(max_length=64, blank=True, default="")
+    push_token_updated_at = models.DateTimeField(null=True, blank=True)
+    push_enabled = models.BooleanField(default=False)
 
     class Meta:
         db_table = "identity_devices"
         constraints = [
             models.UniqueConstraint(fields=("user", "fingerprint_hash"), name="identity_device_fingerprint_unique")
         ]
-        indexes = [models.Index(fields=("user", "last_seen_at"), name="identity_device_user_seen_idx")]
+        indexes = [
+            models.Index(fields=("user", "last_seen_at"), name="identity_device_user_seen_idx"),
+            models.Index(fields=("push_enabled", "revoked_at"), name="identity_device_push_enabled_idx"),
+        ]
 
 
 class IdentityLoginEvent(AuditableBaseModel):
