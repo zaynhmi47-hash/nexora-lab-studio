@@ -47,3 +47,14 @@ The Audit Explorer records the action ID, session ID, operator, action type, pro
 Completed operator-action receipts are idempotency records and response replay cache, not the permanent security audit ledger. The default retention is 90 days, configured with `CONTROL_PLANE_OPERATOR_ACTION_RETENTION_DAYS`. Only completed receipts older than the configured cutoff are eligible for cleanup; in-progress receipts are never selected. Cleanup is bounded to 1,000 receipts per run by default and supports a dry-run preview and an explicit maximum limit of 10,000.
 
 Run `python manage.py cleanup_operator_action_receipts --dry-run` to preview and `python manage.py cleanup_operator_action_receipts` to execute. Schedule this command using the deployment's existing scheduler and an approved cadence; the repository does not define a production schedule. Receipt cleanup does not delete, update, or compact append-only `ControlPlaneAuditEvent` records. Audit retention remains separately configured and defaults to indefinite retention (`CONTROL_PLANE_AUDIT_RETENTION_DAYS=0`). After a receipt expires, an old idempotency key may no longer replay its historical response; the append-only audit event remains the durable record of the operator action.
+
+
+## Operator action anomaly monitoring
+
+The Uploads snapshot includes a read-only anomaly summary for principals with `audit.read`. It evaluates existing append-only audit events and operator-action receipts over rolling windows:
+
+- At least 3 idempotency-key conflicts in 24 hours.
+- At least 3 failed provider reconciliations in one hour.
+- At least 10 operator actions by the same operator in one hour.
+
+Alerts are aggregate-only: the summary does not expose operator IDs, email addresses, idempotency-key digests, request fingerprints, provider credentials or raw errors. The initial thresholds are operational heuristics and must be calibrated against production baselines before they are treated as risk scores. These signals do not establish fraud, account compromise or malicious intent. They do not block accounts, mutate upload sessions, retry transfers or change permissions. Review the underlying authorized Audit Explorer entries before taking action.
