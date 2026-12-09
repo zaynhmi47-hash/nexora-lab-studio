@@ -80,8 +80,30 @@ export default function IntegrationsScreen() {
           </View>;
         })}
         <View style={styles.warningBox}>
-          <Text style={styles.warningTitle}>Sinkronisasi lintas aplikasi belum terpantau</Text>
+          <Text style={styles.warningTitle}>Belum ada pipeline sync lintas aplikasi terverifikasi</Text>
           <Text style={styles.body}>{data.sync_monitoring.message}</Text>
+          <Text style={styles.body}>Status: {data.sync_monitoring.status.replaceAll("_", " ")} · metrik runtime tidak tersedia</Text>
+        </View>
+        <View style={styles.sectionHeader}>
+          <Text accessibilityRole="header" style={styles.sectionTitle}>Workflow yang ditemukan</Text>
+          <Text style={styles.muted}>{data.sync_monitoring.observed_workflows.length} alur diaudit</Text>
+        </View>
+        {data.sync_monitoring.observed_workflows.map((workflow) => (
+          <View key={workflow.id} style={styles.card}>
+            <Text style={styles.name}>{workflow.name}</Text>
+            <Text style={styles.meta}>{workflow.classification.replaceAll("_", " ")}</Text>
+            <Text style={styles.detail}>Sumber: {workflow.source}</Text>
+            <Text style={styles.detail}>Tujuan: {workflow.target}</Text>
+            <Text style={styles.body}>{workflow.evidence}</Text>
+            <Text style={styles.muted}>{workflow.monitoring_note}</Text>
+            <View style={[styles.pill, { backgroundColor: theme.colors.warning + "18", alignSelf: "flex-start" }]}>
+              <Text style={[styles.pillText, { color: theme.colors.warning }]}>{workflow.tracking_status.replaceAll("_", " ").toUpperCase()}</Text>
+            </View>
+          </View>
+        ))}
+        <View style={styles.infoBox}>
+          <Text style={styles.infoTitle}>Tahap instrumentasi berikutnya</Text>
+          <Text style={styles.body}>{data.sync_monitoring.next_instrumentation_scope}</Text>
         </View>
         <View style={styles.infoBox}>
           <Text style={styles.infoTitle}>Batas data</Text>
