@@ -250,3 +250,112 @@ class ControlCenterMobileSecurityView(APIView):
                 "revoked_at": device.revoked_at.isoformat() if device.revoked_at else None,
             } for device in devices],
         })
+
+
+
+@method_decorator(never_cache, name="dispatch")
+class ControlCenterMobileAuditView(APIView):
+    """Paginated, permission-gated audit explorer with a strict metadata allowlist."""
+
+    permission_classes = [IsAuthenticated]
+    SAFE_METADATA_KEYS = frozenset({
+        "role", "role_before", "role_after", "enabled_before", "enabled_after",
+        "reason", "error_type",
+    })
+
+    @staticmethod
+    def _parse_timestamp(value, name):
+        from django.utils.dateparse import parse_datetime
+        from django.utils.timezone import is_aware
+
+        parsed = parse_datetime(value)
+        if parsed is None or not is_aware(parsed):
+            raise ValueError(f"{name} must be an ISO-8601 timestamp with timezone.")
+        return parsed
+
+    @classmethod
+    def _metadata_summary(cls, metadata):
+        if not isinstance(metadata, dict):
+            return {}
+        summary = {}
+        for key in cls.SAFE_METADATA_KEYS:
+            value = metadata.get(key)
+            if isinstance(value, (str, bool, int, float)) or value is None:
+                if not isinstance(value, str) or len(value) <= 128:
+                    if key in metadata:
+                        summary[key] = value
+        return summary
+
+    def get(self, request):
+        from apps.control_plane.audit import ControlPlaneAuditEvent, ControlPlaneAuditEventType
+
+        principal = (
+            ControlPlanePrincipal.objects.select_related("user")
+            .filter(user_id=request.user.pk, enabled=True, deleted_at__isnull=True)
+            .first()
+        )
+        if principal is None or not principal.has_permission(ControlPlanePermission.AUDIT_READ):
+            return Response({"detail": "Audit Explorer permission is required."}, status=403)
+
+        try:
+            page = int(request.query_params.get("page", "1"))
+            page_size = int(request.query_params.get("page_size", "25"))
+        except (TypeError, ValueError):
+            return Response({"detail": "page and page_size must be integers."}, status=400)
+        if page < 1 or page_size < 1 or page_size > 50:
+            return Response({"detail": "page must be positive and page_size must be between 1 and 50."}, status=400)
+
+        event_type = request.query_params.get("event_type", "").strip()
+        success = request.query_params.get("success", "").strip().lower()
+        actor_email = request.query_params.get("actor", "").strip()
+        target_email = request.query_params.get("target", "").strip()
+        if len(actor_email) > 254 or len(target_email) > 254:
+            return Response({"detail": "actor and target filters must not exceed 254 characters."}, status=400)
+        if event_type and event_type not in set(ControlPlaneAuditEventType.values):
+            return Response({"detail": "Unknown audit event type."}, status=400)
+        if success and success not in {"true", "false"}:
+            return Response({"detail": "success must be true or false."}, status=400)
+
+        try:
+            after = self._parse_timestamp(request.query_params["occurred_after"], "occurred_after") if request.query_params.get("occurred_after") else None
+            before = self._parse_timestamp(request.query_params["occurred_before"], "occurred_before") if request.query_params.get("occurred_before") else None
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=400)
+        if after and before and after >= before:
+            return Response({"detail": "occurred_after must be earlier than occurred_before."}, status=400)
+
+        queryset = ControlPlaneAuditEvent.objects.select_related("actor", "target")
+        if event_type:
+            queryset = queryset.filter(event_type=event_type)
+        if success:
+            queryset = queryset.filter(success=(success == "true"))
+        if actor_email:
+            queryset = queryset.filter(actor__email__icontains=actor_email)
+        if target_email:
+            queryset = queryset.filter(target__email__icontains=target_email)
+        if after:
+            queryset = queryset.filter(occurred_at__gte=after)
+        if before:
+            queryset = queryset.filter(occurred_at__lt=before)
+
+        total = queryset.count()
+        start = (page - 1) * page_size
+        events = queryset.order_by("-occurred_at", "-id")[start:start + page_size]
+        return Response({
+            "events": [{
+                "id": str(event.id),
+                "event_type": event.event_type,
+                "success": event.success,
+                "occurred_at": event.occurred_at.isoformat(),
+                "actor": {"user_id": str(event.actor_id), "email": event.actor.email} if event.actor else None,
+                "target": {"user_id": str(event.target_id), "email": event.target.email} if event.target else None,
+                "metadata_summary": self._metadata_summary(event.metadata),
+            } for event in events],
+            "pagination": {
+                "page": page,
+                "page_size": page_size,
+                "total": total,
+                "total_pages": (total + page_size - 1) // page_size,
+            },
+            "event_types": [{"value": value, "label": label} for value, label in ControlPlaneAuditEventType.choices],
+        })
