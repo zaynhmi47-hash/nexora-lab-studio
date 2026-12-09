@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { theme } from "@/constants/theme";
-import { getOfficeNexverseUploads, type OfficeNexverseUploadsSnapshot } from "@/lib/api";
+import { getOfficeNexverseUploads, reconcileOfficeNexverseUpload, type OfficeNexverseUploadsSnapshot } from "@/lib/api";
 
 function formatBytes(value: number) {
   if (value < 1024) return `${value} B`;
@@ -23,6 +23,7 @@ export default function UploadsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
+  const [recoveringId, setRecoveringId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -37,6 +38,20 @@ export default function UploadsScreen() {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+
+  const reconcile = useCallback(async (sessionId: string) => {
+    try {
+      setRecoveringId(sessionId);
+      setError("");
+      const result = await reconcileOfficeNexverseUpload(sessionId);
+      await load();
+      setError(result.detail);
+    } catch (value) {
+      setError(value instanceof Error ? value.message : "Rekonsiliasi provider gagal.");
+    } finally {
+      setRecoveringId(null);
+    }
+  }, [load]);
 
   if (loading && !data) {
     return <View style={styles.center}><ActivityIndicator size="large" color={theme.colors.primary} /><Text style={styles.muted}>Memuat lifecycle upload...</Text></View>;
@@ -93,6 +108,26 @@ export default function UploadsScreen() {
             <Text style={styles.muted}>Berdasarkan offset terakhir yang dikonfirmasi provider; bukan estimasi client.</Text>
           </View>
         )) : <View style={styles.empty}><Text style={styles.emptyTitle}>Tidak ada sesi resumable aktif</Text><Text style={styles.muted}>Upload Firebase client-side atau sesi yang belum memulai resumable transfer tidak menyediakan progress byte terverifikasi.</Text></View>}
+        <Text accessibilityRole="header" style={styles.sectionTitle}>Insiden transfer provider</Text>
+        <Text style={styles.muted}>Insiden ini tersimpan sebagai audit event. Rekonsiliasi hanya membaca offset terbaru dari provider, tidak mengirim ulang chunk.</Text>
+        {data.transfer_incidents.length ? data.transfer_incidents.map((item) => (
+          <View key={item.id} style={styles.card}>
+            <Text style={styles.cardTitle}>TRANSFER FAILED · {item.failure_stage.replace(/_/g, " ").toUpperCase()}</Text>
+            <Text style={styles.muted}>Sesi {item.session_id}</Text>
+            <Text style={styles.muted}>Error type: {item.error_type} · {formatDate(item.occurred_at)}</Text>
+            {item.correlation_id ? <Text style={styles.muted}>Correlation: {item.correlation_id}</Text> : null}
+            {data.actions.can_reconcile ? (
+              <Pressable
+                accessibilityRole="button"
+                disabled={recoveringId !== null}
+                onPress={() => void reconcile(item.session_id)}
+                style={[styles.reconcileButton, recoveringId === item.session_id && styles.reconcileButtonDisabled]}
+              >
+                <Text style={styles.reconcileButtonText}>{recoveringId === item.session_id ? "Memeriksa provider..." : "Rekonsiliasi status provider"}</Text>
+              </Pressable>
+            ) : <Text style={styles.muted}>Aksi rekonsiliasi memerlukan izin operations.manage.</Text>}
+          </View>
+        )) : <View style={styles.empty}><Text style={styles.emptyTitle}>Tidak ada insiden transfer tercatat</Text></View>}
         <Text accessibilityRole="header" style={styles.sectionTitle}>Kegagalan pemrosesan dan sesi</Text>
         <Text style={styles.muted}>{data.summary.processing_failures} kegagalan pemrosesan aset tercatat. Kegagalan request transfer yang tidak tersimpan di backend tidak dihitung sebagai processing failure.</Text>
         {data.recent_failures.length ? data.recent_failures.map((item) => (
@@ -132,6 +167,9 @@ const styles = StyleSheet.create({
   cardTitle: { color: theme.colors.text, fontSize: 12, fontWeight: "800" },
   progressTrack: { height: 8, borderRadius: 8, backgroundColor: theme.colors.border, overflow: "hidden", marginTop: 4 },
   progressFill: { height: 8, borderRadius: 8, backgroundColor: theme.colors.primary },
+  reconcileButton: { alignSelf: "flex-start", backgroundColor: theme.colors.primary, borderRadius: 9, paddingHorizontal: 12, paddingVertical: 9, marginTop: 6 },
+  reconcileButtonDisabled: { opacity: 0.55 },
+  reconcileButtonText: { color: "#FFFFFF", fontSize: 10, fontWeight: "800" },
   alertCard: { backgroundColor: "#FFF4E5", borderRadius: 12, padding: 13, marginBottom: 8, gap: 5 },
   alertTitle: { color: "#8A4B08", fontSize: 12, fontWeight: "800" },
   body: { color: theme.colors.muted, fontSize: 10, lineHeight: 16 },
