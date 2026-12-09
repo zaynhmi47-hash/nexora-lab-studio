@@ -73,3 +73,13 @@ Monitoring scope is intentionally explicit: Firebase is checked for configuratio
 - A central cross-application sync-job ledger was not present in the audited Control Plane sources. The API therefore returns `sync_monitoring.status=not_instrumented`; it does not fabricate a zero-failure metric.
 - No migration, new credential store, write action, alert delivery or remediation workflow is introduced.
 - Backend regression tests cover RBAC and the evidence/limitation contract. CI must be checked against the resulting commit before declaring this slice verified.
+
+## Nexora Office — Background Job Monitoring
+
+- Added a read-only aggregation layer in `apps/control_plane/job_monitoring.py` over existing durable job models; no new queue table, Celery dependency or migration was introduced.
+- Current monitored sources: Nexverse asset processing and manuscript extraction; Day-Date Moment media processing, storage cleanup, moderation, push delivery and date-plan reminders.
+- Added `GET /api/v1/control-center/jobs/`, guarded by enabled Control Plane principal + `services.read`, with no-store response behavior.
+- Metrics include pending, processing, succeeded, failed, cancelled, retrying, stale processing leases and pending work older than 15 minutes.
+- Operations API and Alert Center now include failed jobs, stale leases and overdue queue backlog.
+- Recent failures expose only job reference, queue, attempt count, timestamp and a boolean indicating whether an error exists. Raw exception messages and object/user secrets are not returned.
+- The dashboard reports durable database state only; it does not prove worker or scheduler liveness. Cross-app data synchronization remains a separate uninstrumented capability.
