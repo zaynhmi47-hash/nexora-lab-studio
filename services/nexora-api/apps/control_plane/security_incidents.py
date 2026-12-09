@@ -45,6 +45,10 @@ class ControlPlaneSecurityIncident(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
     acknowledged_at = models.DateTimeField(null=True, blank=True)
     resolved_at = models.DateTimeField(null=True, blank=True)
+    acknowledgement_due_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    resolution_due_at = models.DateTimeField(null=True, blank=True)
+    escalation_level = models.PositiveSmallIntegerField(default=0)
+    escalated_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = "control_plane_security_incidents"
@@ -52,4 +56,37 @@ class ControlPlaneSecurityIncident(models.Model):
         indexes = [
             models.Index(fields=("status", "-updated_at"), name="cp_incident_status_updated_idx"),
             models.Index(fields=("assigned_to", "status"), name="cp_inc_assignee_status_idx"),
+        ]
+
+ 
+class ControlPlaneIncidentNotification(models.Model):
+    class Level(models.IntegerChoices):
+        ACKNOWLEDGEMENT_OVERDUE = 1, "Acknowledgement overdue"
+        RESOLUTION_OVERDUE = 2, "Resolution overdue"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    incident = models.ForeignKey(
+        ControlPlaneSecurityIncident, on_delete=models.CASCADE,
+        related_name="notifications",
+    )
+    recipient = models.ForeignKey(
+        "identity.NexoraUser", on_delete=models.PROTECT,
+        related_name="control_plane_incident_notifications",
+    )
+    level = models.PositiveSmallIntegerField(choices=Level.choices)
+    title = models.CharField(max_length=160)
+    body = models.CharField(max_length=320)
+    created_at = models.DateTimeField(default=timezone.now, editable=False)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "control_plane_incident_notifications"
+        constraints = [
+            models.UniqueConstraint(
+                fields=("incident", "recipient", "level"),
+                name="cp_inc_notif_inc_rec_level_uniq",
+            )
+        ]
+        indexes = [
+            models.Index(fields=("recipient", "read_at", "-created_at"), name="cp_inc_notif_rec_read_idx"),
         ]
