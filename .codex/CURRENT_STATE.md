@@ -475,3 +475,14 @@ Verified in source and committed directly to `main`:
 - Added management-command tests for dry-run, completed-only deletion, audit preservation and invalid configuration.
 - The command is available for deployment scheduling, but no production scheduler cadence is configured or claimed in the repository.
 - CI verification is pending for the new commit.
+
+
+## Nexora Office — Operator Action Anomaly Monitoring (2026-12-09)
+
+- Added read-only `operator_action_monitoring.py` aggregation over existing append-only Control Plane audit events and idempotency receipts.
+- Initial rolling thresholds: 3+ idempotency conflicts in 24 hours, 3+ failed operator provider reconciliations in one hour, and 10+ actions by one operator in one hour.
+- Integrated aggregate signals into the Uploads API and Expo Uploads screen. The monitoring summary and action history are returned only to principals with `audit.read`; other service readers receive no anomaly summary.
+- Added migration `0012_operator_action_actor_created_index` to support actor/time-window aggregation.
+- API output contains aggregate counts only; operator identifiers, emails, idempotency hashes, fingerprints, credentials and raw provider errors are excluded.
+- Alerts are operational heuristics, not fraud or compromise findings. Detection does not block operators, alter upload lifecycle, or retry transfer data.
+- Added tests for threshold detection, time-window boundaries, identity redaction and RBAC gating. CI verification is pending.
