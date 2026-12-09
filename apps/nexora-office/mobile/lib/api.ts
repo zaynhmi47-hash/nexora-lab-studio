@@ -474,6 +474,11 @@ export type OfficeIncidentNotification = {
   body: string;
   created_at: string;
   read_at: string | null;
+  push_delivery: {
+    status: "sent" | "pending" | "failed" | "skipped" | "not_registered";
+    devices: number;
+    counts: Record<string, number>;
+  };
 };
 
 export type OfficeSecurityIncidentsSnapshot = {
