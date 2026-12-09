@@ -348,6 +348,14 @@ export type OfficeNexverseTransferProgress = {
   progress_source: "provider_acknowledged_offset";
 };
 
+export type OfficeNexverseRecoveryPolicy = {
+  action: "none" | "reconcile_provider_status";
+  action_label: string;
+  reason_code: string;
+  reason: string;
+  retry_transfer_allowed: false;
+};
+
 export type OfficeNexverseTransferIncident = {
   id: string;
   session_id: string;
@@ -355,6 +363,7 @@ export type OfficeNexverseTransferIncident = {
   error_type: string;
   occurred_at: string;
   correlation_id: string | null;
+  recovery_policy: OfficeNexverseRecoveryPolicy;
 };
 
 export type OfficeNexverseUploadsSnapshot = {
