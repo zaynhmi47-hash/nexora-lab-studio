@@ -779,9 +779,50 @@ class ControlCenterMobileNexverseUploadReconcileView(APIView):
                 status=400,
             )
 
+        key_hash = hashlib.sha256(idempotency_key.encode("utf-8")).hexdigest()
+        fingerprint = hashlib.sha256(
+            f"nexverse-upload-reconcile:{session_id}".encode("utf-8")
+        ).hexdigest()
+
         from django.db import transaction
 
         with transaction.atomic():
+            existing_action = (
+                ControlPlaneOperatorAction.objects.select_for_update()
+                .filter(actor=principal.user, idempotency_key_hash=key_hash)
+                .first()
+            )
+            if existing_action is not None:
+                if existing_action.request_fingerprint != fingerprint:
+                    target_session = NexverseUploadSession.objects.filter(
+                        pk=session_id, deleted_at__isnull=True
+                    ).first()
+                    record_control_plane_audit(
+                        event_type=ControlPlaneAuditEventType.NEXVERSE_UPLOAD_RECOVERY_CONFLICT,
+                        actor=principal.user,
+                        target=target_session.owner if target_session else None,
+                        success=False,
+                        metadata={
+                            "action_id": str(existing_action.pk),
+                            "session_id": str(session_id),
+                            "reason_code": "idempotency_key_reused_for_different_request",
+                        },
+                    )
+                    return Response(
+                        {"detail": "Idempotency-Key was already used for a different operation."},
+                        status=409,
+                    )
+                if existing_action.status == ControlPlaneOperatorAction.Status.COMPLETED:
+                    return Response(
+                        existing_action.response_payload or {},
+                        status=existing_action.response_status or 200,
+                        headers={"Idempotency-Replayed": "true"},
+                    )
+                return Response(
+                    {"detail": "An operation with this Idempotency-Key is still processing."},
+                    status=409,
+                )
+
             session = NexverseUploadSession.objects.select_for_update().filter(
                 pk=session_id,
                 status=NexverseUploadSession.Status.CREATED,
@@ -794,10 +835,6 @@ class ControlCenterMobileNexverseUploadReconcileView(APIView):
             if not session.resumable_session_uri_encrypted:
                 return Response({"detail": "This session has no provider resumable upload to reconcile."}, status=409)
 
-            key_hash = hashlib.sha256(idempotency_key.encode("utf-8")).hexdigest()
-            fingerprint = hashlib.sha256(
-                f"nexverse-upload-reconcile:{session.pk}".encode("utf-8")
-            ).hexdigest()
             action, created = ControlPlaneOperatorAction.objects.get_or_create(
                 actor=principal.user,
                 idempotency_key_hash=key_hash,
