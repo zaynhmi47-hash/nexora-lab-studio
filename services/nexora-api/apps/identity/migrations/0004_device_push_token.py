@@ -27,6 +27,6 @@ class Migration(migrations.Migration):
         ),
         migrations.AddIndex(
             model_name="identitydevice",
-            index=models.Index(fields=["push_enabled", "revoked_at"], name="identity_device_push_enabled_idx"),
+            index=models.Index(fields=["push_enabled", "revoked_at"], name="identity_dev_push_enabled_idx"),
         ),
     ]
