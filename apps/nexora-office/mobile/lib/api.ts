@@ -152,8 +152,9 @@ export type OfficeOperationsSnapshot = {
     firebase: ServiceDiagnostic;
     api: ServiceDiagnostic;
   };
-  metrics: { api_route_count: number | null; failed_audit_events_24h: number | null; background_jobs: { queues_monitored: number; jobs_total: number; pending: number; processing: number; failed: number; stale_processing: number; overdue_pending: number } | null };
+  metrics: { api_route_count: number | null; failed_audit_events_24h: number | null; background_jobs: { queues_monitored: number; jobs_total: number; pending: number; processing: number; failed: number; stale_processing: number; overdue_pending: number } | null; scheduler: { schedules_monitored: number; configured: number; unconfigured: number; overdue: number; failed: number; invalid_config: number } | null };
   job_monitoring: { status: "healthy" | "degraded" | "unavailable"; queues_monitored: number };
+  scheduler_monitoring: { status: "healthy" | "degraded" | "unconfigured" | "unavailable"; schedules_monitored: number };
   alerts: OfficeOperationalAlert[];
   alert_count: number;
   note: string;
