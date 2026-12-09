@@ -23,6 +23,7 @@ export default function UploadsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [recoveringId, setRecoveringId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -43,9 +44,10 @@ export default function UploadsScreen() {
     try {
       setRecoveringId(sessionId);
       setError("");
+      setNotice("");
       const result = await reconcileOfficeNexverseUpload(sessionId);
       await load();
-      setError(result.detail);
+      setNotice(result.detail);
     } catch (value) {
       setError(value instanceof Error ? value.message : "Rekonsiliasi provider gagal.");
     } finally {
@@ -63,6 +65,7 @@ export default function UploadsScreen() {
       <Text accessibilityRole="header" style={styles.title}>Nexverse upload lifecycle</Text>
       <Text style={styles.subtitle}>Pemantauan read-only atas sesi upload, verifikasi, pemrosesan aset, dan kegagalan. Tidak ada aksi retry atau penghapusan dari dashboard.</Text>
       {error ? <View style={styles.errorBox}><Text style={styles.errorText}>{error}</Text><Pressable onPress={() => void load()}><Text style={styles.retry}>Coba lagi</Text></Pressable></View> : null}
+      {notice ? <View style={styles.infoBox}><Text style={styles.body}>{notice}</Text></View> : null}
       {data ? <>
         <View style={styles.statusCard}>
           <Text style={styles.statusLabel}>STATUS LIFECYCLE</Text>
