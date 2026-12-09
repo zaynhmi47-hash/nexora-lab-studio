@@ -346,3 +346,13 @@ Verified in source and committed directly to `main`:
 - Metadata is serialized only through a strict allowlist; raw metadata and correlation IDs are not returned.
 - Added Expo mobile Audit tab/screen, typed API client, backend authorization/filter/redaction tests and docs.
 - Latest implementation commits are on `main`; GitHub Actions/check status for the latest SHA was not returned by the repository status API, so CI remains unverified.
+
+
+## Nexora Office — Operations Monitoring & Alert Center
+
+- Added `GET /api/v1/control-center/operations/` guarded by enabled principal + `services.read`.
+- Aggregates existing database, Firebase configuration and API route inventory diagnostics.
+- Derives critical/warning alerts for unavailable/degraded checks and failed Control Plane audit events in the last 24 hours.
+- Added mobile Operations tab/screen, typed API client, backend permission/alert/redaction tests and documentation.
+- No duplicate alert model, migration, automated remediation or push-notification pipeline was introduced. Firebase remains configuration-only; API status is route-inventory based.
+- CI verification for this change must be checked against the resulting commit; do not infer a pass from a missing workflow result.
