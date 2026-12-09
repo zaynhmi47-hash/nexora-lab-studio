@@ -154,7 +154,7 @@ export type OfficeOperationsSnapshot = {
   };
   metrics: { api_route_count: number | null; failed_audit_events_24h: number | null; background_jobs: { queues_monitored: number; jobs_total: number; pending: number; processing: number; failed: number; stale_processing: number; overdue_pending: number } | null; scheduler: { schedules_monitored: number; configured: number; unconfigured: number; overdue: number; failed: number; invalid_config: number } | null };
   job_monitoring: { status: "healthy" | "degraded" | "unavailable"; queues_monitored: number };
-  scheduler_monitoring: { status: "healthy" | "degraded" | "unconfigured" | "unavailable"; schedules_monitored: number };
+  scheduler_monitoring: { status: "healthy" | "degraded" | "unconfigured" | "awaiting_first_run" | "unavailable"; schedules_monitored: number };
   alerts: OfficeOperationalAlert[];
   alert_count: number;
   note: string;
@@ -176,6 +176,17 @@ export type OfficeIntegration = {
   health_check_performed: boolean;
 };
 
+export type OfficeSyncWorkflow = {
+  id: string;
+  name: string;
+  source: string;
+  target: string;
+  classification: string;
+  tracking_status: "not_cross_app_sync" | "asset_pipeline_only";
+  evidence: string;
+  monitoring_note: string;
+};
+
 export type OfficeIntegrationsSnapshot = {
   checked_at: string;
   summary: {
@@ -185,7 +196,13 @@ export type OfficeIntegrationsSnapshot = {
     firebase_configuration: string;
   };
   integrations: OfficeIntegration[];
-  sync_monitoring: { status: "not_instrumented"; message: string };
+  sync_monitoring: {
+    status: "discovery_only";
+    metrics_available: false;
+    message: string;
+    observed_workflows: OfficeSyncWorkflow[];
+    next_instrumentation_scope: string;
+  };
   limitations: string[];
 };
 
