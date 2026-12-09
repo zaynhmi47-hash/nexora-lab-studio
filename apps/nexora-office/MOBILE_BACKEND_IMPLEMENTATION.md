@@ -103,3 +103,13 @@ Monitoring scope is intentionally explicit: Firebase is checked for configuratio
 - Added `NEXORA_SCHEDULE_DAY_DATE_PUSH_DELIVERY_SECONDS`, `NEXORA_SCHEDULE_DAY_DATE_REMINDER_SECONDS` and `NEXORA_SCHEDULE_GRACE_SECONDS` configuration.
 - Unconfigured intervals are never treated as missed schedules. Invalid/non-positive values are surfaced as configuration errors.
 - This monitoring layer does not create or run cron/systemd/Kubernetes jobs; production deployment must configure the scheduler separately and align the interval values.
+
+
+## Nexverse Upload Lifecycle Monitoring
+
+- Added apps/control_plane/nexverse_upload_monitoring.py to aggregate the existing Nexverse upload-session state machine and its processing-job lease evidence.
+- Added permission-gated, no-store GET /api/v1/control-center/uploads/ for operators with services.read. No new model, migration, queue or Firebase dependency was introduced.
+- Metrics include created, verifying, uploaded, processing, ready, failed, rejected and expired sessions; plus expired-but-open, stale-verification and stale-processing conditions.
+- Recent failure records are bounded and sanitized. They omit filenames, owner details, object paths, raw error text, checksums, provider session URIs and job claim tokens.
+- The Expo Router Nexora Office app now includes an Uploads tab with lifecycle metrics, alerts, recent failure indicators and monitoring limitations.
+- Transfer byte progress is not claimed for client-side Firebase fallback uploads; provider-acknowledged resumable offset is available only in the backend-owned resumable path. No retry or remediation action is exposed.
