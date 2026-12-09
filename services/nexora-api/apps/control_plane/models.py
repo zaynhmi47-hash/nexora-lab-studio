@@ -93,5 +93,46 @@ class ControlPlaneBootstrapState(models.Model):
         return f"ControlPlaneBootstrapState<locked={self.locked}>"
 
 
+class ControlPlaneWorkerHeartbeat(models.Model):
+    """Last execution evidence for a named worker or scheduled command."""
+
+    class ComponentType(models.TextChoices):
+        WORKER = "worker", "Worker"
+        SCHEDULER = "scheduler", "Scheduler"
+
+    class Status(models.TextChoices):
+        RUNNING = "running", "Running"
+        SUCCEEDED = "succeeded", "Succeeded"
+        FAILED = "failed", "Failed"
+
+    component_id = models.SlugField(max_length=100)
+    instance_id = models.CharField(max_length=100, default="default")
+    application = models.CharField(max_length=40)
+    name = models.CharField(max_length=120)
+    component_type = models.CharField(max_length=16, choices=ComponentType.choices)
+    status = models.CharField(max_length=16, choices=Status.choices)
+    last_started_at = models.DateTimeField()
+    last_finished_at = models.DateTimeField(null=True, blank=True)
+    last_success_at = models.DateTimeField(null=True, blank=True)
+    last_error_type = models.CharField(max_length=64, blank=True)
+    run_count = models.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        db_table = "control_plane_worker_heartbeats"
+        constraints = [
+            models.UniqueConstraint(
+                fields=("component_id", "instance_id"),
+                name="control_plane_worker_instance_unique",
+            )
+        ]
+        indexes = [
+            models.Index(fields=("application", "component_type", "status")),
+            models.Index(fields=("last_started_at",)),
+        ]
+
+    def __str__(self) -> str:
+        return f"ControlPlaneWorkerHeartbeat<{self.component_id}:{self.instance_id}>"
+
+
 # Keep the audit model in the app registry without coupling audit services to authorization models.
 from .audit import ControlPlaneAuditEvent  # noqa: E402,F401
