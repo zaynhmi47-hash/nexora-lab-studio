@@ -25,6 +25,8 @@ class ControlPlaneAuditBoundaryTests(SimpleTestCase):
                 "NEXVERSE_UPLOAD_RECOVERY_CONFLICT",
             "SECURITY_INCIDENT_CREATED",
             "SECURITY_INCIDENT_UPDATED",
+            "SECURITY_INCIDENT_ESCALATED",
+            "SECURITY_INCIDENT_NOTIFICATION_READ",
             },
             set(ControlPlaneAuditEventType.values),
         )
