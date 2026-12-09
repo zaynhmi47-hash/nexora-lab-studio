@@ -151,3 +151,14 @@ Monitoring scope is intentionally explicit: Firebase is checked for configuratio
 - The command must be scheduled by the deployment using its existing scheduler. No production cadence is assumed or provisioned by this repository change.
 - Receipt cleanup is separate from the immutable `ControlPlaneAuditEvent` ledger. The command never touches audit events; audit retention remains independently configured and defaults to indefinite retention.
 - Backend tests cover dry-run, completed-only deletion, audit preservation and invalid retention configuration.
+
+
+## Operator Action Anomaly Monitoring
+
+- Added a read-only aggregation over existing `ControlPlaneAuditEvent` and `ControlPlaneOperatorAction` records; no separate anomaly/event store or worker was introduced.
+- Added initial rolling-window signals: 3+ idempotency conflicts/24h, 3+ failed provider reconciliations/1h, and 10+ actions by one operator/1h.
+- The Uploads API returns the aggregate only to principals with `audit.read`; users with `services.read` but without audit permission receive `null` and no action history.
+- Added an actor/creation-time index for bounded-window operator action aggregation and migration `0012_operator_action_actor_created_index`.
+- The Expo Uploads screen displays aggregate counts and alerts without operator identifiers, key hashes, request fingerprints or provider details.
+- Thresholds are initial operational heuristics, not a fraud score. Detection is read-only and does not block accounts or alter uploads. Baseline calibration remains a production follow-up.
+- Tests cover threshold detection, time-window exclusion, identity redaction and API permission gating.
