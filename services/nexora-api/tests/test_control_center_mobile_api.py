@@ -624,3 +624,126 @@ def test_mobile_integrations_reports_route_registration_and_configuration_only(m
     assert all(item["health_check_performed"] is False for item in payload["integrations"])
     assert payload["sync_monitoring"]["status"] == "not_instrumented"
     assert "uptime" in payload["limitations"][0].lower()
+
+
+@pytest.mark.django_db
+def test_mobile_jobs_monitoring_aggregates_existing_queues_without_exposing_errors():
+    from datetime import timedelta
+    from uuid import uuid4
+
+    from django.utils import timezone
+    from apps.dating_social_professional.models import DatingMomentMediaCleanupJob
+
+    user = NexoraUser.objects.create(
+        email="jobs-auditor@example.com",
+        display_name="Jobs Auditor",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    ControlPlanePrincipal.objects.create(user=user, role=ControlPlaneRole.AUDITOR)
+    now = timezone.now()
+    DatingMomentMediaCleanupJob.objects.create(
+        source_moment_id=uuid4(),
+        object_namespace="dating/moments",
+        object_key="private-object-key",
+        status=DatingMomentMediaCleanupJob.Status.FAILED,
+        attempts=8,
+        last_error="provider-secret-detail-must-not-leak",
+    )
+    DatingMomentMediaCleanupJob.objects.create(
+        source_moment_id=uuid4(),
+        object_namespace="dating/moments",
+        object_key="another-private-object",
+        status=DatingMomentMediaCleanupJob.Status.PROCESSING,
+        attempts=2,
+        locked_at=now - timedelta(minutes=30),
+    )
+    DatingMomentMediaCleanupJob.objects.create(
+        source_moment_id=uuid4(),
+        object_namespace="dating/moments",
+        object_key="retry-object",
+        status=DatingMomentMediaCleanupJob.Status.PENDING,
+        attempts=1,
+        available_at=now - timedelta(minutes=30),
+    )
+
+    client = APIClient()
+    client.force_authenticate(user=user)
+    response = client.get("/api/v1/control-center/jobs/")
+
+    assert response.status_code == 200
+    assert "no-store" in response["Cache-Control"]
+    payload = response.json()
+    cleanup = next(item for item in payload["queues"] if item["id"] == "dating-moment-cleanup")
+    assert cleanup["counts"]["failed"] == 1
+    assert cleanup["counts"]["stale_processing"] == 1
+    assert cleanup["counts"]["retrying"] == 1
+    assert cleanup["counts"]["overdue_pending"] == 1
+    assert payload["summary"]["failed"] == 1
+    assert payload["summary"]["stale_processing"] == 1
+    assert payload["recent_failures"][0]["error_present"] is True
+    assert "last_error" not in str(payload)
+    assert "provider-secret-detail-must-not-leak" not in str(payload)
+    assert "private-object-key" not in str(payload)
+
+
+@pytest.mark.django_db
+def test_mobile_jobs_monitoring_requires_services_read_permission():
+    user = NexoraUser.objects.create(
+        email="jobs-security@example.com",
+        display_name="Security Operator",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    ControlPlanePrincipal.objects.create(user=user, role=ControlPlaneRole.SECURITY_ADMIN)
+    client = APIClient()
+    client.force_authenticate(user=user)
+
+    response = client.get("/api/v1/control-center/jobs/")
+    assert response.status_code == 403
+
+
+@pytest.mark.django_db
+def test_operations_alert_center_includes_background_job_failures(monkeypatch):
+    from uuid import uuid4
+
+    from apps.control_plane import mobile_api
+    from apps.dating_social_professional.models import DatingMomentMediaCleanupJob
+
+    user = NexoraUser.objects.create(
+        email="jobs-operations-owner@example.com",
+        display_name="Operations Owner",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    ControlPlanePrincipal.objects.create(user=user, role=ControlPlaneRole.OWNER)
+    DatingMomentMediaCleanupJob.objects.create(
+        source_moment_id=uuid4(),
+        object_namespace="dating/moments",
+        object_key="failed-cleanup-object",
+        status=DatingMomentMediaCleanupJob.Status.FAILED,
+        attempts=8,
+        last_error="internal provider error",
+    )
+
+    healthy = lambda **kwargs: {
+        "status": "healthy",
+        "latency_ms": 1,
+        "checked_at": kwargs["checked_at"],
+        "details": {},
+    }
+    monkeypatch.setattr(mobile_api, "database_diagnostic", healthy)
+    monkeypatch.setattr(mobile_api, "firebase_configuration_diagnostic", healthy)
+    monkeypatch.setattr(mobile_api, "api_route_diagnostic", lambda routes, **kwargs: healthy(**kwargs))
+    monkeypatch.setattr(mobile_api, "overall_operations_status", lambda diagnostics: "healthy")
+    monkeypatch.setattr(mobile_api, "route_inventory", lambda: [])
+
+    client = APIClient()
+    client.force_authenticate(user=user)
+    response = client.get("/api/v1/control-center/operations/")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["metrics"]["background_jobs"]["failed"] == 1
+    assert any(
+        alert["source"] == "jobs" and "failed jobs" in alert["title"]
+        for alert in payload["alerts"]
+    )
+    assert "internal provider error" not in str(payload)
