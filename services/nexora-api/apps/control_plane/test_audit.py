@@ -22,6 +22,7 @@ class ControlPlaneAuditBoundaryTests(SimpleTestCase):
                 "TELEMETRY_CLEARED",
                 "NEXVERSE_UPLOAD_TRANSFER_FAILED",
                 "NEXVERSE_UPLOAD_TRANSFER_RECONCILED",
+                "NEXVERSE_UPLOAD_RECOVERY_CONFLICT",
             },
             set(ControlPlaneAuditEventType.values),
         )
