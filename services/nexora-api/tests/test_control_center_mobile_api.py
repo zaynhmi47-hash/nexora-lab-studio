@@ -977,6 +977,14 @@ def test_mobile_upload_reconciliation_updates_provider_offset_and_audits_action(
     assert replay.json() == response.json()
     assert provider_calls["count"] == 1
 
+    session.status = NexverseUploadSession.Status.FAILED
+    session.save(update_fields=("status", "updated_at"))
+    replay_after_lifecycle_change = client.post(url, {}, format="json", **headers)
+    assert replay_after_lifecycle_change.status_code == 200
+    assert replay_after_lifecycle_change["Idempotency-Replayed"] == "true"
+    session.status = NexverseUploadSession.Status.CREATED
+    session.save(update_fields=("status", "updated_at"))
+
     other_session = NexverseUploadSession.objects.create(
         work=work,
         owner=operator,
