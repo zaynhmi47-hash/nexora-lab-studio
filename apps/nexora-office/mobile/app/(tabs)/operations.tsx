@@ -97,6 +97,14 @@ export default function OperationsScreen() {
           </View>
         </View>
 
+        <View style={styles.metricCard}>
+          <Text style={styles.cardLabel}>Scheduler reliability · {data.scheduler_monitoring.status.toUpperCase()}</Text>
+          <Text style={styles.metric}>{data.metrics.scheduler?.overdue ?? "—"} jadwal terlambat</Text>
+          <Text style={styles.muted}>
+            {data.metrics.scheduler?.configured ?? 0} dikonfigurasi · {data.metrics.scheduler?.unconfigured ?? 0} belum dikonfigurasi
+          </Text>
+        </View>
+
         <View style={styles.sectionHeader}>
           <Text accessibilityRole="header" style={styles.sectionTitle}>Alert Center</Text>
           <Text style={styles.muted}>{data.alert_count} peringatan</Text>
@@ -121,7 +129,7 @@ export default function OperationsScreen() {
         <View style={styles.infoBox}>
           <Text style={styles.infoTitle}>Batas pemeriksaan</Text>
           <Text style={styles.infoText}>{data.note}</Text>
-          <Text style={styles.infoText}>Kegagalan audit dihitung dari peristiwa Control Plane dalam 24 jam terakhir. Background job berasal dari antrean domain yang terdaftar. Alert dihitung saat permintaan berlangsung, bukan dikirim sebagai notifikasi real-time.</Text>
+          <Text style={styles.infoText}>Kegagalan audit dihitung dari peristiwa Control Plane dalam 24 jam terakhir. Background job berasal dari antrean domain yang terdaftar. Jadwal terlewat hanya dihitung jika interval deployment telah dikonfigurasi. Alert dihitung saat permintaan berlangsung, bukan dikirim sebagai notifikasi real-time.</Text>
         </View>
       </> : null}
     </ScrollView>
