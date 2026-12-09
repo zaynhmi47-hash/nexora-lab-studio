@@ -41,7 +41,7 @@ class Migration(migrations.Migration):
         ),
         migrations.AddIndex(
             model_name="controlplanesecurityincident",
-            index=models.Index(fields=["assigned_to", "status"], name="cp_incident_assignee_status_idx"),
+            index=models.Index(fields=["assigned_to", "status"], name="cp_inc_assignee_status_idx"),
         ),
         migrations.AlterField(
             model_name="controlplaneauditevent",

@@ -51,5 +51,5 @@ class ControlPlaneSecurityIncident(models.Model):
         ordering = ("-updated_at", "-id")
         indexes = [
             models.Index(fields=("status", "-updated_at"), name="cp_incident_status_updated_idx"),
-            models.Index(fields=("assigned_to", "status"), name="cp_incident_assignee_status_idx"),
+            models.Index(fields=("assigned_to", "status"), name="cp_inc_assignee_status_idx"),
         ]
