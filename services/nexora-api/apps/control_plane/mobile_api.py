@@ -1056,8 +1056,20 @@ class ControlCenterMobileSecurityIncidentsView(APIView):
             signals = monitoring["alerts"]
         except Exception:
             signals = []
+        can_manage_incidents = principal.has_permission(ControlPlanePermission.OPERATIONS_MANAGE)
+        can_read_notifications = can_manage_incidents or principal.has_permission(ControlPlanePermission.SECURITY_MANAGE)
+        assignable_operators = []
+        if can_manage_incidents:
+            assignable_operators = [
+                {"user_id": str(item.user_id), "email": item.user.email, "role": item.role}
+                for item in ControlPlanePrincipal.objects.filter(
+                    enabled=True, deleted_at__isnull=True
+                ).select_related("user").order_by("user__email")
+                if item.has_permission(ControlPlanePermission.OPERATIONS_MANAGE)
+                or item.has_permission(ControlPlanePermission.SECURITY_MANAGE)
+            ]
         notifications = []
-        if principal.has_permission(ControlPlanePermission.OPERATIONS_MANAGE) or principal.has_permission(ControlPlanePermission.SECURITY_MANAGE):
+        if can_read_notifications:
             notifications = [
                 {
                     "id": str(item.pk),
@@ -1078,7 +1090,8 @@ class ControlCenterMobileSecurityIncidentsView(APIView):
             "incidents": [self._serialize(item) for item in incidents],
             "notifications": notifications,
             "unread_notification_count": sum(item["read_at"] is None for item in notifications),
-            "actions": {"can_manage": principal.has_permission(ControlPlanePermission.OPERATIONS_MANAGE), "can_read_notifications": bool(principal.has_permission(ControlPlanePermission.OPERATIONS_MANAGE) or principal.has_permission(ControlPlanePermission.SECURITY_MANAGE))},
+            "assignable_operators": assignable_operators,
+            "actions": {"can_manage": can_manage_incidents, "can_read_notifications": can_read_notifications},
             "limitations": [
                 "Sinyal adalah heuristik operasional, bukan bukti fraud atau kompromi.",
                 "Pembuatan kasus tidak memblokir operator atau mengubah lifecycle aplikasi.",
@@ -1223,8 +1236,11 @@ class ControlCenterMobileSecurityIncidentDetailView(APIView):
                     assignee = ControlPlanePrincipal.objects.select_related("user").filter(
                         user_id=user_id, enabled=True, deleted_at__isnull=True
                     ).first()
-                    if assignee is None:
-                        return Response({"detail": "Assignee must be an enabled Control Center operator."}, status=400)
+                    if assignee is None or not (
+                        assignee.has_permission(ControlPlanePermission.OPERATIONS_MANAGE)
+                        or assignee.has_permission(ControlPlanePermission.SECURITY_MANAGE)
+                    ):
+                        return Response({"detail": "Assignee must be an enabled security or operations manager."}, status=400)
                     incident.assigned_to = assignee.user
                 else:
                     return Response({"detail": "assigned_to_user_id must be a string or null."}, status=400)
