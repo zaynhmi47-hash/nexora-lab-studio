@@ -93,3 +93,12 @@ Monitoring scope is intentionally explicit: Firebase is checked for configuratio
 - Extended the existing permission-gated `GET /api/v1/control-center/jobs/` response with `worker_monitoring`; the Jobs tab displays per-component execution status.
 - Instance identifiers are retained internally for multi-instance separation and omitted from API output. Set `NEXORA_WORKER_INSTANCE_ID` explicitly when a deployment requires stable instance identity.
 - This is command execution telemetry, not process liveness. A stale `running` heartbeat (>30 minutes) is flagged; no schedule interval is assumed because production scheduler configuration is not present in the repository. Missed-schedule detection and live process probes remain outstanding.
+
+
+## Scheduler Reliability Monitoring
+
+- Added `apps/control_plane/schedule_monitoring.py` to evaluate registered Day-Date push-delivery and date-reminder execution timestamps against deployment-provided intervals.
+- The Jobs API returns schedule status, interval, grace period, last execution, next expected due time and lateness.
+- Added `NEXORA_SCHEDULE_DAY_DATE_PUSH_DELIVERY_SECONDS`, `NEXORA_SCHEDULE_DAY_DATE_REMINDER_SECONDS` and `NEXORA_SCHEDULE_GRACE_SECONDS` configuration.
+- Unconfigured intervals are never treated as missed schedules. Invalid/non-positive values are surfaced as configuration errors.
+- This monitoring layer does not create or run cron/systemd/Kubernetes jobs; production deployment must configure the scheduler separately and align the interval values.
