@@ -4,6 +4,7 @@ import { theme } from "@/constants/theme";
 import {
   createOfficeSecurityIncident,
   getOfficeSecurityIncidents,
+  markOfficeIncidentNotificationRead,
   updateOfficeSecurityIncident,
   type OfficeSecurityIncident,
   type OfficeSecurityIncidentsSnapshot,
@@ -63,6 +64,18 @@ export default function IncidentsScreen() {
     }
   }, [load, noteDrafts]);
 
+  const markNotificationRead = useCallback(async (notificationId: string) => {
+    try {
+      setBusy(notificationId);
+      await markOfficeIncidentNotificationRead(notificationId);
+      await load();
+    } catch (value) {
+      setError(value instanceof Error ? value.message : "Notifikasi gagal diperbarui.");
+    } finally {
+      setBusy("");
+    }
+  }, [load]);
+
   const transition = useCallback(async (incident: OfficeSecurityIncident, status: OfficeSecurityIncident["status"]) => {
     try {
       setBusy(incident.id);
@@ -88,6 +101,20 @@ export default function IncidentsScreen() {
       <Text style={styles.subtitle}>Kasus berasal dari sinyal anomali operator. Pembuatan dan perubahan status dicatat pada audit log. Sinyal bukan bukti kompromi.</Text>
       {error ? <View style={styles.error}><Text style={styles.errorText}>{error}</Text></View> : null}
 
+      {data?.actions.can_read_notifications ? (
+        <>
+          <Text accessibilityRole="header" style={styles.section}>Notifikasi eskalasi · {data.unread_notification_count} belum dibaca</Text>
+          {data.notifications.length ? data.notifications.map((notification) => (
+            <View key={notification.id} style={[styles.card, notification.read_at ? styles.readCard : styles.unreadCard]}>
+              <Text style={styles.cardTitle}>{notification.title}</Text>
+              <Text style={styles.body}>{notification.body}</Text>
+              <Text style={styles.muted}>Level {notification.level} · {dateLabel(notification.created_at)}</Text>
+              {!notification.read_at ? <Action label="Tandai dibaca" disabled={!!busy} onPress={() => void markNotificationRead(notification.id)} /> : <Text style={styles.muted}>Sudah dibaca</Text>}
+            </View>
+          )) : <Text style={styles.muted}>Belum ada notifikasi eskalasi.</Text>}
+        </>
+      ) : null}
+
       <Text accessibilityRole="header" style={styles.section}>Sinyal aktif</Text>
       {data?.signals.length ? data.signals.map((signal) => (
         <View key={signal.id} style={styles.card}>
@@ -109,6 +136,7 @@ export default function IncidentsScreen() {
           <Text style={styles.body}>{incident.summary}</Text>
           <Text style={styles.muted}>Dibuat {dateLabel(incident.created_at)} · Diperbarui {dateLabel(incident.updated_at)}</Text>
           <Text style={styles.muted}>Penanggung jawab: {incident.assigned_to?.email ?? "Belum ditugaskan"}</Text>
+          <Text style={styles.muted}>Eskalasi: level {incident.escalation_level} · Batas respons {incident.acknowledgement_due_at ? dateLabel(incident.acknowledgement_due_at) : "belum ditetapkan"} · Batas penyelesaian {incident.resolution_due_at ? dateLabel(incident.resolution_due_at) : "belum ditetapkan"}</Text>
           {incident.notes ? <Text style={styles.body}>Catatan investigasi:\n{incident.notes}</Text> : null}
           {data.actions.can_manage ? (
             <View style={styles.noteEditor}>
@@ -161,6 +189,8 @@ const styles = StyleSheet.create({
   buttonText: { color: "#FFFFFF", fontSize: 11, fontWeight: "800" },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 7 },
   noteEditor: { gap: 7, marginTop: 5 },
+  unreadCard: { borderColor: theme.colors.primary },
+  readCard: { opacity: 0.75 },
   noteInput: { minHeight: 70, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 9, padding: 10, color: theme.colors.text, textAlignVertical: "top", fontSize: 11 },
   action: { backgroundColor: theme.colors.primarySoft, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8 },
   actionText: { color: theme.colors.primary, fontSize: 10, fontWeight: "800" },
