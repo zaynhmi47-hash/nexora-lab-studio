@@ -253,6 +253,37 @@ export type OfficeWorkerMonitoring = {
   limitations: string[];
 };
 
+export type OfficeSchedule = {
+  id: string;
+  application: string;
+  name: string;
+  status: "unconfigured" | "invalid_config" | "awaiting_first_run" | "overdue" | "failed" | "on_schedule";
+  interval_seconds: number | null;
+  grace_seconds: number | null;
+  last_started_at: string | null;
+  last_finished_at: string | null;
+  last_success_at: string | null;
+  last_execution_status: "running" | "succeeded" | "failed" | null;
+  next_due_at: string | null;
+  late_by_seconds: number | null;
+  configuration: { interval: string; grace: string };
+};
+
+export type OfficeScheduleMonitoring = {
+  checked_at: string;
+  status: "healthy" | "degraded" | "unconfigured";
+  summary: {
+    schedules_monitored: number;
+    configured: number;
+    unconfigured: number;
+    overdue: number;
+    failed: number;
+    invalid_config: number;
+  };
+  schedules: OfficeSchedule[];
+  limitations: string[];
+};
+
 export type OfficeJobsSnapshot = {
   checked_at: string;
   status: "healthy" | "degraded";
@@ -273,6 +304,7 @@ export type OfficeJobsSnapshot = {
   alerts: OfficeOperationalAlert[];
   limitations: string[];
   worker_monitoring: OfficeWorkerMonitoring;
+  schedule_monitoring: OfficeScheduleMonitoring;
 };
 
 export function getOfficeJobs() {
