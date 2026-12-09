@@ -1,7 +1,7 @@
 from contextlib import nullcontext
 from datetime import timedelta
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from cryptography.fernet import Fernet
 from django.test import SimpleTestCase
@@ -106,9 +106,8 @@ class IncidentPushDeliveryUnitTests(SimpleTestCase):
             last_attempt_at=now - timedelta(minutes=11),
             next_attempt_at=now,
             attempt_count=MAX_ATTEMPTS,
-            save=SimpleNamespace(),
+            save=Mock(),
         )
-        delivery.save = __import__("unittest.mock", fromlist=["Mock"]).Mock()
         with (
             patch("apps.control_plane.incident_push_delivery.transaction.atomic", return_value=nullcontext()),
             patch("apps.control_plane.incident_push_delivery.ControlPlaneIncidentPushDelivery.objects.select_for_update") as query,
