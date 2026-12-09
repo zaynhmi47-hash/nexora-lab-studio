@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from apps.nexverse.assets import NexverseUploadSession
 from .audit import ControlPlaneAuditEvent, ControlPlaneAuditEventType
+from .nexverse_upload_recovery import upload_recovery_policy
 
 
 def collect_nexverse_upload_snapshot(*, now=None, recent_limit=10) -> dict:
@@ -86,20 +87,35 @@ def collect_nexverse_upload_snapshot(*, now=None, recent_limit=10) -> dict:
     incidents = ControlPlaneAuditEvent.objects.filter(
         event_type=ControlPlaneAuditEventType.NEXVERSE_UPLOAD_TRANSFER_FAILED,
     ).order_by("-occurred_at")[:20]
-    transfer_incidents = [
-        {
-            "id": str(event.id),
-            "session_id": str(event.metadata.get("session_id", "")),
-            "failure_stage": event.metadata.get("failure_stage", "unknown"),
-            "error_type": event.metadata.get("error_type", "UnknownError"),
-            "occurred_at": event.occurred_at.isoformat(),
-            "correlation_id": event.correlation_id or None,
-        }
-        for event in incidents
+    incident_rows = [
+        event for event in incidents
         if isinstance(event.metadata, dict)
         and isinstance(event.metadata.get("session_id"), str)
         and isinstance(event.metadata.get("failure_stage"), str)
         and isinstance(event.metadata.get("error_type"), str)
+    ]
+    incident_session_ids = {
+        event.metadata["session_id"] for event in incident_rows
+    }
+    incident_sessions = {
+        str(session.pk): session
+        for session in sessions.filter(pk__in=incident_session_ids)
+    }
+    transfer_incidents = [
+        {
+            "id": str(event.id),
+            "session_id": event.metadata["session_id"],
+            "failure_stage": event.metadata["failure_stage"],
+            "error_type": event.metadata["error_type"],
+            "occurred_at": event.occurred_at.isoformat(),
+            "correlation_id": event.correlation_id or None,
+            "recovery_policy": upload_recovery_policy(
+                session=incident_sessions.get(event.metadata["session_id"]),
+                failure_stage=event.metadata["failure_stage"],
+                now=now,
+            ),
+        }
+        for event in incident_rows
     ]
 
     failures = [
