@@ -72,7 +72,6 @@ def collect_nexverse_upload_snapshot(*, now=None, recent_limit=10) -> dict:
             transfer_state = "in_progress"
         else:
             transfer_state = "not_started"
-        transfer_counts[transfer_state] += 1
         transfer_progress.append({
             "id": str(item.pk),
             "asset_type": item.asset_type,
