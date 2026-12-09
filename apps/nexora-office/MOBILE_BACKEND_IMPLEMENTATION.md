@@ -142,3 +142,12 @@ Monitoring scope is intentionally explicit: Firebase is checked for configuratio
 - Provider failures are stored as completed receipts as well, preventing accidental duplicate provider calls after a lost response. A new deliberate attempt requires a new idempotency key.
 - Extended Audit Explorer's strict metadata allowlist for action ID, session ID, action type, failure stage, provider byte counts and provider completion indicator. The UI displays bounded action history only to principals with `audit.read`.
 - No transfer chunk retry, lifecycle transition, upload completion inference, or additional background queue was introduced.
+
+
+## Operator Action Receipt Retention
+
+- Added `cleanup_operator_action_receipts` to remove only completed idempotency receipts older than `CONTROL_PLANE_OPERATOR_ACTION_RETENTION_DAYS` (default 90 days).
+- The command supports `--dry-run` and bounded deletion (`--limit`, default 1,000; maximum 10,000). In-progress receipts are excluded.
+- The command must be scheduled by the deployment using its existing scheduler. No production cadence is assumed or provisioned by this repository change.
+- Receipt cleanup is separate from the immutable `ControlPlaneAuditEvent` ledger. The command never touches audit events; audit retention remains independently configured and defaults to indefinite retention.
+- Backend tests cover dry-run, completed-only deletion, audit preservation and invalid retention configuration.
