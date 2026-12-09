@@ -3,6 +3,12 @@ import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, T
 import { theme } from "@/constants/theme";
 import { getOfficeNexverseUploads, type OfficeNexverseUploadsSnapshot } from "@/lib/api";
 
+function formatBytes(value: number) {
+  if (value < 1024) return `${value} B`;
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
+  return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 function formatDate(value: string) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "Waktu tidak tersedia" : date.toLocaleString();
@@ -70,7 +76,25 @@ export default function UploadsScreen() {
           <Metric value={data.summary.stale_verification} label="Verifikasi >10 menit" />
           <Metric value={data.summary.stale_processing} label="Processing lease >15 menit" />
         </View>
-        <Text accessibilityRole="header" style={styles.sectionTitle}>Kegagalan terbaru</Text>
+        <Text accessibilityRole="header" style={styles.sectionTitle}>Transfer resumable terpantau</Text>
+        <View style={styles.metricsRow}>
+          <Metric value={data.summary.resumable_sessions} label="Sesi resumable" />
+          <Metric value={data.summary.transfer_in_progress} label="Transfer berjalan" />
+          <Metric value={data.summary.transfer_awaiting_completion} label="Menunggu completion" />
+        </View>
+        {data.transfer_progress.length ? data.transfer_progress.map((item) => (
+          <View key={item.id} style={styles.card}>
+            <Text style={styles.cardTitle}>{item.asset_type.toUpperCase()} · {item.state.replaceAll("_", " ").toUpperCase()}</Text>
+            <Text style={styles.muted}>Sesi {item.id}</Text>
+            <View style={styles.progressTrack}>
+              <View style={[styles.progressFill, { width: `${item.progress_percent ?? 0}%` }]} />
+            </View>
+            <Text style={styles.body}>{item.progress_percent === null ? "Progress tidak tersedia" : `${item.progress_percent}%`} · {formatBytes(item.acknowledged_bytes)} / {formatBytes(item.expected_bytes)}</Text>
+            <Text style={styles.muted}>Berdasarkan offset terakhir yang dikonfirmasi provider; bukan estimasi client.</Text>
+          </View>
+        )) : <View style={styles.empty}><Text style={styles.emptyTitle}>Tidak ada sesi resumable aktif</Text><Text style={styles.muted}>Upload Firebase client-side atau sesi yang belum memulai resumable transfer tidak menyediakan progress byte terverifikasi.</Text></View>}
+        <Text accessibilityRole="header" style={styles.sectionTitle}>Kegagalan pemrosesan dan sesi</Text>
+        <Text style={styles.muted}>{data.summary.processing_failures} kegagalan pemrosesan aset tercatat. Kegagalan request transfer yang tidak tersimpan di backend tidak dihitung sebagai processing failure.</Text>
         {data.recent_failures.length ? data.recent_failures.map((item) => (
           <View key={item.id} style={styles.card}>
             <Text style={styles.cardTitle}>{item.asset_type.toUpperCase()} · {item.status.toUpperCase()}</Text>
@@ -106,6 +130,8 @@ const styles = StyleSheet.create({
   sectionTitle: { color: theme.colors.text, fontSize: 16, fontWeight: "800", marginBottom: 9, marginTop: 4 },
   card: { backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 13, padding: 13, marginBottom: 8, gap: 5 },
   cardTitle: { color: theme.colors.text, fontSize: 12, fontWeight: "800" },
+  progressTrack: { height: 8, borderRadius: 8, backgroundColor: theme.colors.border, overflow: "hidden", marginTop: 4 },
+  progressFill: { height: 8, borderRadius: 8, backgroundColor: theme.colors.primary },
   alertCard: { backgroundColor: "#FFF4E5", borderRadius: 12, padding: 13, marginBottom: 8, gap: 5 },
   alertTitle: { color: "#8A4B08", fontSize: 12, fontWeight: "800" },
   body: { color: theme.colors.muted, fontSize: 10, lineHeight: 16 },
