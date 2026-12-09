@@ -113,8 +113,8 @@ class ControlPlaneOperatorAction(models.Model):
             )
         ]
         indexes = [
-            models.Index(fields=("action_type", "-created_at")),
-            models.Index(fields=("target_session_id", "-created_at")),
+            models.Index(fields=("action_type", "-created_at"), name="cp_operator_action_type_idx"),
+            models.Index(fields=("target_session_id", "-created_at"), name="cp_operator_target_idx"),
         ]
 
 
