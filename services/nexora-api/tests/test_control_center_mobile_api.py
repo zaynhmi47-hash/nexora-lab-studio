@@ -754,3 +754,62 @@ def test_operations_alert_center_includes_background_job_failures(monkeypatch):
         for alert in payload["alerts"]
     )
     assert "internal provider error" not in str(payload)
+
+
+@pytest.mark.django_db
+def test_mobile_upload_monitoring_requires_services_read_permission():
+    user = NexoraUser.objects.create(
+        email="upload-security@example.com",
+        display_name="Upload Security",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    ControlPlanePrincipal.objects.create(user=user, role=ControlPlaneRole.SECURITY_ADMIN)
+    client = APIClient()
+    client.force_authenticate(user=user)
+
+    response = client.get("/api/v1/control-center/uploads/")
+    assert response.status_code == 403
+
+
+@pytest.mark.django_db
+def test_mobile_upload_monitoring_returns_only_sanitized_lifecycle_data(monkeypatch):
+    from apps.control_plane import mobile_api
+
+    operator = NexoraUser.objects.create(
+        email="upload-auditor@example.com",
+        display_name="Upload Auditor",
+        status=NexoraUser.Status.ACTIVE,
+    )
+    ControlPlanePrincipal.objects.create(user=operator, role=ControlPlaneRole.AUDITOR)
+    client = APIClient()
+    client.force_authenticate(user=operator)
+    monkeypatch.setattr(
+        mobile_api,
+        "collect_nexverse_upload_snapshot",
+        lambda: {
+            "checked_at": "2026-12-09T10:00:00+00:00",
+            "status": "degraded",
+            "summary": {"sessions_total": 3, "created": 1, "failed": 1},
+            "recent_failures": [{
+                "id": "session-safe-id",
+                "status": "failed",
+                "asset_type": "manuscript",
+                "occurred_at": "2026-12-09T09:00:00+00:00",
+                "error_present": True,
+                "malware_scan_status": "clean",
+            }],
+            "alerts": [],
+            "limitations": ["Database snapshot only."],
+        },
+    )
+
+    response = client.get("/api/v1/control-center/uploads/")
+    assert response.status_code == 200
+    assert "no-store" in response["Cache-Control"]
+    payload = response.json()
+    assert payload["summary"]["failed"] == 1
+    assert payload["recent_failures"][0]["error_present"] is True
+    serialized = response.content.decode()
+    assert "storage_path" not in serialized
+    assert "processing_error" not in serialized
+    assert "resumable_session_uri" not in serialized
