@@ -378,6 +378,20 @@ export type OfficeNexverseOperatorAction = {
   occurred_at: string;
 };
 
+export type OfficeOperatorActionMonitoring = {
+  checked_at?: string;
+  status: "healthy" | "degraded" | "unavailable";
+  summary: {
+    idempotency_conflicts_24h: number;
+    failed_reconciliations_1h: number;
+    operators_with_action_burst_1h: number;
+    actions_by_burst_operators_1h: number;
+    alerts: number;
+  } | null;
+  alerts: { id: string; severity: "warning"; title: string; count: number; message: string }[];
+  limitations: string[];
+};
+
 export type OfficeNexverseUploadsSnapshot = {
   checked_at: string;
   status: "healthy" | "degraded";
@@ -404,6 +418,7 @@ export type OfficeNexverseUploadsSnapshot = {
   transfer_incidents: OfficeNexverseTransferIncident[];
   actions: { can_reconcile: boolean; can_view_action_history: boolean };
   operator_actions: OfficeNexverseOperatorAction[];
+  operator_action_monitoring: OfficeOperatorActionMonitoring | null;
   recent_failures: OfficeNexverseUploadFailure[];
   alerts: { id: string; severity: "warning" | "critical"; title: string; count: number; message: string }[];
   limitations: string[];
