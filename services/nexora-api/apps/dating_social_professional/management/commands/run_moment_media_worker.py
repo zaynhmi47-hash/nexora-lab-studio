@@ -44,31 +44,32 @@ class Command(BaseCommand):
         parser.add_argument("--limit", type=int, default=20)
 
     def handle(self, *args, **options):
-        with track_worker_execution(component_id="day-date-moment-media-worker"):
-            limit = options["limit"]
-            if limit < 1:
-                raise CommandError("--limit must be at least 1.")
+        limit = options["limit"]
+        if limit < 1:
+            raise CommandError("--limit must be at least 1.")
 
-            if options["status"]:
-                self._report_status()
-            elif options["retry_failed_thumbnails"]:
-                count = retry_failed_media_jobs(limit=limit)
-                self.stdout.write(
-                    self.style.SUCCESS(f"Requeued {count} failed thumbnail job(s).")
-                )
-            elif options["retry_failed_cleanup"]:
-                count = retry_failed_media_cleanup_jobs(limit=limit)
-                self.stdout.write(
-                    self.style.SUCCESS(f"Requeued {count} failed media cleanup job(s).")
-                )
-            elif options["cleanup"]:
+        if options["status"]:
+            self._report_status()
+        elif options["retry_failed_thumbnails"]:
+            count = retry_failed_media_jobs(limit=limit)
+            self.stdout.write(
+                self.style.SUCCESS(f"Requeued {count} failed thumbnail job(s).")
+            )
+        elif options["retry_failed_cleanup"]:
+            count = retry_failed_media_cleanup_jobs(limit=limit)
+            self.stdout.write(
+                self.style.SUCCESS(f"Requeued {count} failed media cleanup job(s).")
+            )
+        elif options["cleanup"]:
+            with track_worker_execution(component_id="day-date-moment-media-worker"):
                 count = process_pending_media_cleanup_jobs(limit=limit)
-                self.stdout.write(
-                    self.style.SUCCESS(f"Completed {count} media cleanup job(s).")
-                )
-            else:
+            self.stdout.write(
+                self.style.SUCCESS(f"Completed {count} media cleanup job(s).")
+            )
+        else:
+            with track_worker_execution(component_id="day-date-moment-media-worker"):
                 count = process_pending_media_jobs(limit=limit)
-                self.stdout.write(self.style.SUCCESS(f"Completed {count} media job(s)."))
+            self.stdout.write(self.style.SUCCESS(f"Completed {count} media job(s)."))
 
     def _report_status(self):
         now = timezone.now()
