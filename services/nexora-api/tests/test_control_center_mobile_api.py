@@ -1000,6 +1000,25 @@ def test_mobile_upload_reconciliation_updates_provider_offset_and_audits_action(
         event_type=ControlPlaneAuditEventType.NEXVERSE_UPLOAD_RECOVERY_CONFLICT
     ).count() == 1
 
+    history = client.get("/api/v1/control-center/uploads/")
+    assert history.status_code == 200
+    history_payload = history.json()
+    assert history_payload["actions"]["can_view_action_history"] is True
+    assert len(history_payload["operator_actions"]) == 1
+    assert history_payload["operator_actions"][0]["actor_email"] == operator.email
+    assert "idempotency_key_hash" not in str(history_payload)
+
+    audit = client.get(
+        "/api/v1/control-center/audit/",
+        {"event_type": ControlPlaneAuditEventType.NEXVERSE_UPLOAD_TRANSFER_RECONCILED},
+    )
+    assert audit.status_code == 200
+    audit_metadata = audit.json()["events"][0]["metadata_summary"]
+    assert audit_metadata["action_type"] == "nexverse_upload_reconcile"
+    assert audit_metadata["session_id"] == str(session.pk)
+    assert audit_metadata["acknowledged_bytes"] == 1536
+    assert "idempotency_key_hash" not in str(audit.json())
+
     session.refresh_from_db()
     assert session.resumable_offset_bytes == 1536
     assert session.status == NexverseUploadSession.Status.CREATED
