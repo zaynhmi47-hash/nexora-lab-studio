@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import hashlib
+import re
+
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
@@ -14,7 +17,7 @@ from .diagnostics import (
     overall_operations_status,
     route_inventory,
 )
-from .models import ControlPlanePermission, ControlPlanePrincipal, ControlPlaneRole
+from .models import ControlPlaneOperatorAction, ControlPlanePermission, ControlPlanePrincipal, ControlPlaneRole
 from .registry import application_snapshot
 from .services import ControlPlaneRoleManagementError, manage_control_plane_principal
 from apps.identity.models import IdentityDevice, IdentityLoginEvent
@@ -721,6 +724,13 @@ class ControlCenterMobileNexverseUploadReconcileView(APIView):
         if principal is None or not principal.has_permission(ControlPlanePermission.OPERATIONS_MANAGE):
             return Response({"detail": "Upload recovery requires operations.manage permission."}, status=403)
 
+        idempotency_key = request.headers.get("Idempotency-Key", "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9._:-]{16,128}", idempotency_key):
+            return Response(
+                {"detail": "A valid Idempotency-Key header (16-128 safe characters) is required."},
+                status=400,
+            )
+
         from django.db import transaction
 
         with transaction.atomic():
@@ -736,6 +746,48 @@ class ControlCenterMobileNexverseUploadReconcileView(APIView):
             if not session.resumable_session_uri_encrypted:
                 return Response({"detail": "This session has no provider resumable upload to reconcile."}, status=409)
 
+            key_hash = hashlib.sha256(idempotency_key.encode("utf-8")).hexdigest()
+            fingerprint = hashlib.sha256(
+                f"nexverse-upload-reconcile:{session.pk}".encode("utf-8")
+            ).hexdigest()
+            action, created = ControlPlaneOperatorAction.objects.get_or_create(
+                actor=principal.user,
+                idempotency_key_hash=key_hash,
+                defaults={
+                    "request_fingerprint": fingerprint,
+                    "action_type": "nexverse_upload_reconcile",
+                    "target_session_id": session.pk,
+                },
+            )
+            if not created:
+                action = ControlPlaneOperatorAction.objects.select_for_update().get(pk=action.pk)
+                if action.request_fingerprint != fingerprint:
+                    record_control_plane_audit(
+                        event_type=ControlPlaneAuditEventType.NEXVERSE_UPLOAD_RECOVERY_CONFLICT,
+                        actor=principal.user,
+                        target=session.owner,
+                        success=False,
+                        metadata={
+                            "action_id": str(action.pk),
+                            "session_id": str(session.pk),
+                            "reason_code": "idempotency_key_reused_for_different_request",
+                        },
+                    )
+                    return Response(
+                        {"detail": "Idempotency-Key was already used for a different operation."},
+                        status=409,
+                    )
+                if action.status == ControlPlaneOperatorAction.Status.COMPLETED:
+                    return Response(
+                        action.response_payload or {},
+                        status=action.response_status or 200,
+                        headers={"Idempotency-Replayed": "true"},
+                    )
+                return Response(
+                    {"detail": "An operation with this Idempotency-Key is still processing."},
+                    status=409,
+                )
+
             try:
                 storage = FirebaseProviderRegistry().storage()
                 state = GoogleCloudResumableUploadTransport(storage.bucket).get_status(
@@ -743,41 +795,54 @@ class ControlCenterMobileNexverseUploadReconcileView(APIView):
                     expected_size_bytes=session.expected_size_bytes,
                 )
             except Exception as exc:
+                failure_payload = {
+                    "detail": "Provider status could not be reconciled. No upload data was retried."
+                }
                 record_control_plane_audit(
                     event_type=ControlPlaneAuditEventType.NEXVERSE_UPLOAD_TRANSFER_FAILED,
-                    actor=request.user,
+                    actor=principal.user,
                     target=session.owner,
                     success=False,
                     metadata={
+                        "action_id": str(action.pk),
                         "session_id": str(session.pk),
+                        "action_type": action.action_type,
                         "failure_stage": "operator_reconcile",
                         "error_type": exc.__class__.__name__[:64],
                     },
                 )
-                return Response(
-                    {"detail": "Provider status could not be reconciled. No upload data was retried."},
-                    status=502,
-                )
+                action.status = ControlPlaneOperatorAction.Status.COMPLETED
+                action.response_status = 502
+                action.response_payload = failure_payload
+                action.save(update_fields=("status", "response_status", "response_payload", "updated_at"))
+                return Response(failure_payload, status=502)
 
             session.resumable_offset_bytes = state.acknowledged_offset_bytes
             session.save(update_fields=("resumable_offset_bytes", "updated_at"))
-            record_control_plane_audit(
-                event_type=ControlPlaneAuditEventType.NEXVERSE_UPLOAD_TRANSFER_RECONCILED,
-                actor=request.user,
-                target=session.owner,
-                success=True,
-                metadata={
-                    "session_id": str(session.pk),
-                    "acknowledged_bytes": state.acknowledged_offset_bytes,
-                    "expected_bytes": session.expected_size_bytes,
-                    "provider_complete": bool(state.complete),
-                },
-            )
-            return Response({
+            response_payload = {
                 "session_id": str(session.pk),
                 "acknowledged_bytes": state.acknowledged_offset_bytes,
                 "expected_bytes": session.expected_size_bytes,
                 "complete": bool(state.complete),
                 "asset_status": session.status,
                 "detail": "Provider offset reconciled. Upload completion must still be verified separately.",
-            })
+            }
+            record_control_plane_audit(
+                event_type=ControlPlaneAuditEventType.NEXVERSE_UPLOAD_TRANSFER_RECONCILED,
+                actor=principal.user,
+                target=session.owner,
+                success=True,
+                metadata={
+                    "action_id": str(action.pk),
+                    "session_id": str(session.pk),
+                    "action_type": action.action_type,
+                    "acknowledged_bytes": state.acknowledged_offset_bytes,
+                    "expected_bytes": session.expected_size_bytes,
+                    "provider_complete": bool(state.complete),
+                },
+            )
+            action.status = ControlPlaneOperatorAction.Status.COMPLETED
+            action.response_status = 200
+            action.response_payload = response_payload
+            action.save(update_fields=("status", "response_status", "response_payload", "updated_at"))
+            return Response(response_payload)
