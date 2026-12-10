@@ -142,3 +142,7 @@ The app obtains Firebase ID tokens through Firebase Authentication and sends the
 - The backend persists one delivery receipt per incident notification and opted-in Android device. `deliver_incident_notifications --limit 100` dispatches through Firebase Admin Messaging, retries transient failures with bounded exponential backoff (maximum five attempts), and disables unregistered/invalid tokens.
 - Delivery status is returned in the authorized incident inbox without exposing device tokens. Delivery is at-least-once across process crashes; a crash after provider acceptance can cause redelivery. A stable Android notification tag replaces an already displayed tray notification for the same incident; it does not provide exactly-once delivery or prevent duplicate foreground/data-message handling. In-app notifications are unaffected by push failures.
 - Configure `NEXORA_SCHEDULE_INCIDENT_PUSH_DELIVERY_SECONDS` to match the actual deployment scheduler. The repository does not provision cron/systemd/EAS jobs. iOS/APNs and physical-device end-to-end verification remain pending.
+
+## Security Incident Push Operations Runbook
+
+- Production deployment sequence, Firebase credential requirements, encryption-key handling, scheduler setup, monitoring, recovery, rollback and physical-device acceptance checks are documented in [the Security Incident Push Operations Runbook](../../../services/nexora-api/docs/SECURITY_INCIDENT_PUSH_OPERATIONS_RUNBOOK.md).
