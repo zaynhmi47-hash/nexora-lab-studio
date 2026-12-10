@@ -146,3 +146,11 @@ The app obtains Firebase ID tokens through Firebase Authentication and sends the
 ## Security Incident Push Operations Runbook
 
 - Production deployment sequence, Firebase credential requirements, encryption-key handling, scheduler setup, monitoring, recovery, rollback and physical-device acceptance checks are documented in [the Security Incident Push Operations Runbook](../../../services/nexora-api/docs/SECURITY_INCIDENT_PUSH_OPERATIONS_RUNBOOK.md).
+
+## Incident Push Interaction & Acceptance Checks
+
+- Notification presentation is initialized at app launch so incident pushes can display while the app is foregrounded; Android channel configuration remains `security-incidents`.
+- Tapping a push carrying `type=security_incident` routes an authenticated operator to the Incidents tab. The handler also checks the last notification response on cold start and deduplicates the same request identifier during the current app session.
+- The notification tap is a navigation shortcut only. It does not mark the inbox item as read; the operator must use the audited “Tandai dibaca” action in the Incidents screen.
+- Validate on a physical Android build: foreground display, background tray display, cold-start tap, warm-start tap, signed-out tap followed by sign-in, and inbox read-state behavior. Expo Go is not a valid native FCM acceptance target.
+- Run `pnpm --filter @nexora/nexora-office-mobile typecheck` from the monorepo root after changes. A passing typecheck does not replace device-level FCM verification.
