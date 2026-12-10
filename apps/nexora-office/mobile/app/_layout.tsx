@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Stack, useRouter } from "expo-router";
 import * as Notifications from "expo-notifications";
+import { ActivityIndicator, View } from "react-native";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -11,7 +12,6 @@ Notifications.setNotificationHandler({
     shouldShowList: true,
   }),
 });
-import { ActivityIndicator, View } from "react-native";
 import { AuthProvider, useAuth } from "@/lib/auth/AuthProvider";
 import { theme } from "@/constants/theme";
 
