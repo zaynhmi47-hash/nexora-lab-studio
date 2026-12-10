@@ -18,7 +18,8 @@ export default function TabLayout() {
     <Tabs.Screen name="operations" options={{ title: "Operations", tabBarIcon: ({ color, size }) => <Ionicons name="pulse-outline" color={color} size={size} /> }} />
     <Tabs.Screen name="integrations" options={{ title: "Integrations", tabBarIcon: ({ color, size }) => <Ionicons name="git-network-outline" color={color} size={size} /> }} />
     <Tabs.Screen name="jobs" options={{ title: "Jobs", tabBarIcon: ({ color, size }) => <Ionicons name="layers-outline" color={color} size={size} /> }} />
-    <Tabs.Screen name="uploads" options={{ title: "Uploads", tabBarIcon: ({ color, size }) => <Ionicons name="cloud-upload-outline" color={color} size={size} /> }} />\n    <Tabs.Screen name="incidents" options={{ title: "Incidents", tabBarIcon: ({ color, size }) => <Ionicons name="alert-circle-outline" color={color} size={size} /> }} />
+    <Tabs.Screen name="uploads" options={{ title: "Uploads", tabBarIcon: ({ color, size }) => <Ionicons name="cloud-upload-outline" color={color} size={size} /> }} />
+    <Tabs.Screen name="incidents" options={{ title: "Incidents", tabBarIcon: ({ color, size }) => <Ionicons name="alert-circle-outline" color={color} size={size} /> }} />
     <Tabs.Screen name="account" options={{ title: "Account", tabBarIcon: ({ color, size }) => <Ionicons name="person-circle-outline" color={color} size={size} /> }} />
   </Tabs>;
 }
