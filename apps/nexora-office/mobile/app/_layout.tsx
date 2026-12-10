@@ -25,6 +25,7 @@ function IncidentNotificationNavigation() {
       const data = request.content.data;
       if (data?.type !== "security_incident" || handledResponseId.current === request.identifier) return;
       handledResponseId.current = request.identifier;
+      void Notifications.clearLastNotificationResponseAsync().catch(() => undefined);
       router.replace("/(tabs)/incidents");
     };
 
