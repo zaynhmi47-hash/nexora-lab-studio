@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
-import { enableOfficePushNotifications, disableOfficePushNotifications } from "@/lib/pushNotifications";
+import { disableOfficePushNotifications, enableOfficePushNotifications, getOfficePushPermissionState } from "@/lib/notifications";
 import { theme } from "@/constants/theme";
 import { getOfficeSecurityOverview, type OfficeSecurityOverview } from "@/lib/api";
 
@@ -25,6 +25,7 @@ export default function SecurityScreen() {
   const [error, setError] = useState("");
   const [pushBusy, setPushBusy] = useState(false);
   const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushAvailable, setPushAvailable] = useState(false);
   const [pushMessage, setPushMessage] = useState("");
 
   const togglePush = useCallback(async () => {
@@ -38,7 +39,7 @@ export default function SecurityScreen() {
       } else {
         await enableOfficePushNotifications();
         setPushEnabled(true);
-        setPushMessage("Token perangkat berhasil didaftarkan. Pengiriman push dari server belum diaktifkan.");
+        setPushMessage("Token perangkat berhasil didaftarkan. Pengiriman insiden menggunakan outbox FCM backend dan memerlukan scheduler aktif.");
       }
     } catch (value) {
       setPushMessage(value instanceof Error ? value.message : "Pengaturan notifikasi gagal.");
@@ -59,7 +60,13 @@ export default function SecurityScreen() {
     }
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+    void getOfficePushPermissionState().then((state) => {
+      setPushEnabled(state === "granted");
+      setPushAvailable(state !== "unsupported");
+    }).catch(() => setPushAvailable(true));
+  }, [load]);
 
   if (loading) {
     return <View style={styles.center}><ActivityIndicator size="large" color={theme.colors.primary} /><Text style={styles.muted}>Memuat Security Center...</Text></View>;
@@ -70,15 +77,15 @@ export default function SecurityScreen() {
       <Text style={styles.eyebrow}>NEXORA CONTROL PLANE</Text>
       <Text accessibilityRole="header" style={styles.title}>Security Center</Text>
       <Text style={styles.subtitle}>Pantau autentikasi dan inventaris perangkat lintas akun. Data bersumber dari catatan Identity; lokasi dan alamat IP tidak disimpulkan.</Text>
-      <View style={styles.pushCard}>
+      {pushAvailable ? <View style={styles.pushCard}>
         <Text style={styles.pushTitle}>Notifikasi keamanan perangkat</Text>
         <Text style={styles.pushDescription}>Daftarkan token native perangkat Android ke Identity. Token dikirim melalui koneksi terenkripsi dan disimpan terenkripsi di backend.</Text>
         <Pressable accessibilityRole="button" disabled={pushBusy} onPress={() => { void togglePush(); }} style={[styles.pushButton, pushEnabled && styles.pushButtonDisabled, pushBusy && styles.pushButtonBusy]}>
           <Text style={styles.pushButtonText}>{pushBusy ? "Memproses..." : pushEnabled ? "Nonaktifkan notifikasi" : "Aktifkan notifikasi"}</Text>
         </Pressable>
         {pushMessage ? <Text style={styles.pushMessage}>{pushMessage}</Text> : null}
-        <Text style={styles.pushFootnote}>Tahap ini hanya mendaftarkan token. Push FCM dari server, retry, dan pengujian perangkat produksi belum tersedia. iOS belum diaktifkan.</Text>
-      </View>
+        <Text style={styles.pushFootnote}>FCM Android menggunakan antrean outbox, retry terbatas, dan worker terjadwal. Status pengiriman insiden tersedia pada tab Incidents. Verifikasi penerimaan tetap memerlukan perangkat Android fisik; iOS/APNs belum diaktifkan.</Text>
+      </View> : null}
       {error ? <View style={styles.errorBox}><Text style={styles.errorText}>{error}</Text></View> : null}
       {data ? <>
         <View style={styles.metrics}>
