@@ -166,7 +166,7 @@ class AcademicService:
             course=instance,
             is_active=True,
             program__curriculum_versions__status__in=(AcademicCurriculumVersion.Status.PUBLISHED, AcademicCurriculumVersion.Status.RETIRED),
-            program__curriculum_versions__code=models.F("curriculum_version"),
+            program__curriculum_versions__code=F("curriculum_version"),
         ).exists():
             raise ValidationError({"detail": "A course used by a published curriculum cannot be archived."})
         if resource == "programs" and instance.classrooms.filter(deleted_at__isnull=True).exists():
