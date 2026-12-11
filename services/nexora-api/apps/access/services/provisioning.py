@@ -11,6 +11,9 @@ DEFAULT_PERMISSIONS = {
     "organization.roles.manage": ("Manage roles", "Manage organization roles."),
     "finance.read": ("Finance read", "Read finance records and reports."),
     "finance.write": ("Finance write", "Create, update, and void finance records."),
+    "academic.read": ("Academic read", "Read academic programs, courses and records."),
+    "academic.manage": ("Academic manage", "Manage curriculum, programs, offerings and study plans."),
+    "academic.grade": ("Academic grade", "Record and publish grades for assigned classrooms."),
 }
 
 ROLE_PERMISSIONS = {
@@ -23,8 +26,11 @@ ROLE_PERMISSIONS = {
         "organization.roles.read",
         "finance.read",
         "finance.write",
+        "academic.read",
+        "academic.manage",
+        "academic.grade",
     },
-    "member": {"organization.read", "finance.read"},
+    "member": {"organization.read", "finance.read", "academic.read"},
 }
 
 
