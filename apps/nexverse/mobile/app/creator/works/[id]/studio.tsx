@@ -23,10 +23,12 @@ import {
 import {
   getCreatorWork,
   getCreatorChapterRevisions,
+  getCreatorChapterRevisionComparison,
   restoreCreatorChapterRevision,
   reorderCreatorChapters,
   updateCreatorChapter,
   type CreatorChapter,
+  type CreatorChapterRevisionComparison,
   type CreatorWork,
 } from '@/services/creator';
 
@@ -49,6 +51,8 @@ export default function ChapterStudioScreen() {
   const [dirty, setDirty] = useState(false);
   const [autoSaveStatus, setAutoSaveStatus] = useState('');
   const [recoveryDraft, setRecoveryDraft] = useState<CreatorChapterDraft | null>(null);
+  const [comparison, setComparison] = useState<CreatorChapterRevisionComparison | null>(null);
+  const [compareLoading, setCompareLoading] = useState(false);
   const draftSequence = useRef(0);
 
   const editable = work?.publicationStatus === 'draft'
@@ -104,6 +108,7 @@ export default function ChapterStudioScreen() {
     setDirty(false);
     setAutoSaveStatus('');
     setRecoveryDraft(null);
+    setComparison(null);
     if (id) {
       void loadCreatorChapterDraft(id, chapter.id).then(setRecoveryDraft);
     }
@@ -240,6 +245,26 @@ export default function ChapterStudioScreen() {
     }
   };
 
+  const compareLatestRevisions = async () => {
+    if (!id || !selected || dirty || compareLoading) return;
+    const chapterAtRequest = selected.id;
+    setCompareLoading(true);
+    setError('');
+    try {
+      const history = await getCreatorChapterRevisions(id, chapterAtRequest);
+      if (history.items.length < 2) {
+        Alert.alert('Belum cukup revisi', 'Perbandingan membutuhkan minimal dua revisi tersimpan.');
+        return;
+      }
+      const [latest, previous] = history.items;
+      const result = await getCreatorChapterRevisionComparison(id, chapterAtRequest, previous.id, latest.id);
+      if (selectedId === chapterAtRequest) setComparison(result);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Gagal membandingkan revisi.');
+    } finally {
+      setCompareLoading(false);
+    }
+  };
   const reloadServerVersion = () => {
     Alert.alert(
       'Muat versi server?',
@@ -371,10 +396,16 @@ export default function ChapterStudioScreen() {
                 </View>
                 <View style={s.headerActions}>
                   {editable ? (
+                    <>
                     <Pressable onPress={() => void openRevisionHistory()} style={s.previewToggle}>
                       <Ionicons name="time-outline" size={16} color={palette.green} />
                       <Text style={s.previewToggleText}>Riwayat</Text>
                     </Pressable>
+                    <Pressable disabled={compareLoading || dirty} onPress={() => void compareLatestRevisions()} style={[s.previewToggle, (compareLoading || dirty) && s.disabled]}>
+                      {compareLoading ? <ActivityIndicator size="small" color={palette.green} /> : <Ionicons name="git-compare-outline" size={16} color={palette.green} />}
+                      <Text style={s.previewToggleText}>Bandingkan</Text>
+                    </Pressable>
+                    </>
                   ) : null}
                   <Pressable onPress={() => setPreviewMode(value => !value)} style={s.previewToggle}>
                     <Ionicons name={previewMode ? 'create-outline' : 'eye-outline'} size={16} color={palette.green} />
@@ -382,6 +413,46 @@ export default function ChapterStudioScreen() {
                   </Pressable>
                 </View>
               </View>
+              {comparison ? (
+                <View style={s.comparisonPanel}>
+                  <View style={s.comparisonHeader}>
+                    <Text style={s.comparisonTitle}>Perbandingan dua revisi terbaru</Text>
+                    <Pressable onPress={() => setComparison(null)}><Ionicons name="close" size={18} color={palette.muted} /></Pressable>
+                  </View>
+                  <Text style={s.muted}>
+                    {new Date(comparison.before.createdAt).toLocaleString('id-ID')} → {new Date(comparison.after.createdAt).toLocaleString('id-ID')}
+                  </Text>
+                  <View style={s.comparisonStats}>
+                    <Text style={s.diffAddedText}>+{comparison.contentDiff.addedLines} baris</Text>
+                    <Text style={s.diffRemovedText}>−{comparison.contentDiff.removedLines} baris</Text>
+                  </View>
+                  {(['title', 'summary', 'freePreview'] as const).map(field => {
+                    const value = comparison.fields[field];
+                    return (
+                      <View key={field} style={s.comparisonField}>
+                        <Text style={s.comparisonFieldLabel}>
+                          {field === 'title' ? 'Judul' : field === 'summary' ? 'Ringkasan' : 'Pratinjau gratis'}
+                          {value.changed ? ' · Berubah' : ' · Tidak berubah'}
+                        </Text>
+                        {value.changed ? (
+                          <>
+                            <Text style={s.diffRemovedText}>− {String(value.before || '—')}</Text>
+                            <Text style={s.diffAddedText}>+ {String(value.after || '—')}</Text>
+                          </>
+                        ) : <Text style={s.muted}>{field === 'freePreview' ? (value.after ? 'Aktif' : 'Nonaktif') : String(value.after || '—')}</Text>}
+                      </View>
+                    );
+                  })}
+                  <Text style={s.comparisonFieldLabel}>Perubahan isi naskah</Text>
+                  {comparison.contentDiff.rows.length ? comparison.contentDiff.rows.map((row, index) => (
+                    <View key={index} style={[s.diffRow, row.kind === 'added' ? s.diffAdded : row.kind === 'removed' ? s.diffRemoved : s.diffContext]}>
+                      <Text style={s.diffLineNumber}>{row.kind === 'added' ? '+' + row.afterLine : row.kind === 'removed' ? '−' + row.beforeLine : row.beforeLine + ' · ' + row.afterLine}</Text>
+                      <Text selectable style={s.diffLineText}>{row.text || ' '}</Text>
+                    </View>
+                  )) : <Text style={s.muted}>Tidak ada perubahan isi naskah di antara kedua revisi.</Text>}
+                  {comparison.contentDiff.truncated ? <Text style={s.muted}>Tampilan dibatasi hingga 800 baris perubahan. Jumlah perubahan di atas tetap dihitung dari seluruh naskah.</Text> : null}
+                </View>
+              ) : null}
               {previewMode ? (
                 <View style={s.readerPreview}>
                   <Text style={s.previewKicker}>NEXVERSE · {freePreview ? 'PRATINJAU GRATIS' : 'BAB PREMIUM'}</Text>
@@ -466,6 +537,20 @@ const s = StyleSheet.create({
   editorHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   autoSaveStatus: { color: palette.green, fontSize: 9, marginTop: 3 },
+  comparisonPanel: { padding: 12, borderRadius: 10, borderWidth: 1, borderColor: palette.line, backgroundColor: palette.paper, gap: 8 },
+  comparisonHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  comparisonTitle: { color: palette.ink, fontSize: 12, fontWeight: '900' },
+  comparisonStats: { flexDirection: 'row', gap: 12, paddingVertical: 4 },
+  comparisonField: { paddingVertical: 6, borderTopWidth: 1, borderTopColor: palette.line, gap: 3 },
+  comparisonFieldLabel: { color: palette.ink, fontSize: 10, fontWeight: '900' },
+  diffRow: { flexDirection: 'row', gap: 8, paddingVertical: 4, paddingHorizontal: 6, borderRadius: 5 },
+  diffAdded: { backgroundColor: '#E8F5EC' },
+  diffRemoved: { backgroundColor: '#FBECEA' },
+  diffContext: { backgroundColor: '#F4F4F0' },
+  diffLineNumber: { width: 48, color: palette.muted, fontSize: 9, fontVariant: ['tabular-nums'] },
+  diffLineText: { flex: 1, color: palette.ink, fontSize: 10, lineHeight: 16 },
+  diffAddedText: { color: '#287447', fontSize: 10, fontWeight: '800' },
+  diffRemovedText: { color: '#A3443B', fontSize: 10, fontWeight: '800' },
   previewToggle: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8, backgroundColor: palette.mint },
   previewToggleText: { color: palette.greenDark, fontSize: 10, fontWeight: '900' },
   fieldLabel: { color: palette.ink, fontSize: 10, fontWeight: '900' },

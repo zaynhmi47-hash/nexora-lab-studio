@@ -21,7 +21,7 @@ from .upload_api import (
     NexverseUploadSessionListCreateView,
 )
 from .manuscript_pipeline import NexverseImportManuscriptChaptersView, NexverseManuscriptExtractView
-from .revisions_api import NexverseCreatorChapterRevisionView
+from .revisions_api import NexverseCreatorChapterRevisionCompareView, NexverseCreatorChapterRevisionView
 from .creator_api import (
     NexverseCreatorChapterDetailView,
     NexverseCreatorChapterListView,
@@ -72,6 +72,7 @@ urlpatterns = [
     path("creator/works/<uuid:work_id>/chapters/order/", NexverseCreatorChapterOrderView.as_view(), name="nexverse-creator-chapter-order"),
     path("creator/works/<uuid:work_id>/chapters/<uuid:chapter_id>/price/", NexverseCreatorChapterPriceView.as_view(), name="nexverse-creator-chapter-price"),
     path("creator/works/<uuid:work_id>/chapters/<uuid:chapter_id>/", NexverseCreatorChapterDetailView.as_view(), name="nexverse-creator-chapter-detail"),
+    path("creator/works/<uuid:work_id>/chapters/<uuid:chapter_id>/revisions/compare/", NexverseCreatorChapterRevisionCompareView.as_view(), name="nexverse-creator-chapter-revision-compare"),
     path("creator/works/<uuid:work_id>/chapters/<uuid:chapter_id>/revisions/", NexverseCreatorChapterRevisionView.as_view(), name="nexverse-creator-chapter-revisions"),
     path("creator/works/<uuid:work_id>/submit/", NexverseSubmitWorkView.as_view(), name="nexverse-creator-submit-work"),
     path("moderation/queue/", NexverseModerationQueueView.as_view(), name="nexverse-moderation-queue"),
