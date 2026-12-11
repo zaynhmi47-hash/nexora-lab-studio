@@ -49,3 +49,30 @@ export const reorderCreatorChapters = (workId: string, chapterIds: string[]) =>
     '/nexverse/creator/works/' + encodeURIComponent(workId) + '/chapters/order/',
     { method: 'PUT', body: JSON.stringify({ chapterIds }) },
   );
+
+export type CreatorChapterRevision = {
+  id: string;
+  createdAt: string;
+  versionUpdatedAt: string;
+  title: string;
+  summary: string;
+  content: string;
+  freePreview: boolean;
+};
+
+export const getCreatorChapterRevisions = (workId: string, chapterId: string) =>
+  nexverseApiRequest<{ items: CreatorChapterRevision[] }>(
+    '/nexverse/creator/works/' + encodeURIComponent(workId) + '/chapters/' +
+    encodeURIComponent(chapterId) + '/revisions/',
+  );
+
+export const restoreCreatorChapterRevision = (
+  workId: string,
+  chapterId: string,
+  revisionId: string,
+  expectedUpdatedAt: string,
+) => nexverseApiRequest<CreatorChapter>(
+  '/nexverse/creator/works/' + encodeURIComponent(workId) + '/chapters/' +
+  encodeURIComponent(chapterId) + '/revisions/',
+  { method: 'POST', body: JSON.stringify({ revisionId, expectedUpdatedAt }) },
+);
