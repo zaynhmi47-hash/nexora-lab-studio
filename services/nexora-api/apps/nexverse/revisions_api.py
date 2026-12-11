@@ -35,7 +35,7 @@ class NexverseCreatorChapterRevisionView(APIView):
         chapter = self._chapter(request, work_id, chapter_id)
         if chapter is None:
             return Response({"detail": "Chapter not found."}, status=404)
-        revisions = chapter.revisions.filter(created_by=request.user)[:50]
+        revisions = chapter.revisions.active().filter(created_by=request.user)[:50]
         return Response({"items": [_revision_payload(item) for item in revisions]})
 
     def post(self, request, work_id, chapter_id):
@@ -65,7 +65,9 @@ class NexverseCreatorChapterRevisionView(APIView):
                     "code": "CHAPTER_VERSION_CONFLICT",
                     "currentUpdatedAt": chapter.updated_at.isoformat(),
                 }, status=409)
-            revision = chapter.revisions.filter(pk=revision_id, created_by=request.user).first()
+            revision = chapter.revisions.active().filter(
+                pk=revision_id, created_by=request.user
+            ).first()
             if revision is None:
                 return Response({"detail": "Revision not found."}, status=404)
 
