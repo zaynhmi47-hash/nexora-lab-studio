@@ -1,3 +1,5 @@
+import uuid
+
 import django.db.models.deletion
 from django.db import migrations, models
 
@@ -12,9 +14,10 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name="NexverseChapterRevision",
             fields=[
-                ("id", models.UUIDField(primary_key=True, serialize=False, editable=False)),
+                ("id", models.UUIDField(default=uuid.uuid4, primary_key=True, serialize=False, editable=False)),
                 ("created_at", models.DateTimeField(auto_now_add=True, db_index=True)),
                 ("updated_at", models.DateTimeField(auto_now=True)),
+                ("deleted_at", models.DateTimeField(blank=True, db_index=True, null=True)),
                 ("version_updated_at", models.DateTimeField()),
                 ("title", models.CharField(max_length=255)),
                 ("summary", models.CharField(max_length=500, blank=True)),
