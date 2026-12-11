@@ -7,6 +7,31 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
+        migrations.RenameIndex(
+            model_name="controlplaneauditevent",
+            old_name="control_pla_event_t_6d2f5a_idx",
+            new_name="control_pla_event_t_e4e705_idx",
+        ),
+        migrations.RenameIndex(
+            model_name="controlplaneauditevent",
+            old_name="control_pla_actor_i_3e7c42_idx",
+            new_name="control_pla_actor_i_cea845_idx",
+        ),
+        migrations.RenameIndex(
+            model_name="controlplaneauditevent",
+            old_name="control_pla_target_i_5e2a11_idx",
+            new_name="control_pla_target__519eb8_idx",
+        ),
+        migrations.RenameIndex(
+            model_name="controlplaneworkerheartbeat",
+            old_name="control_pla_applica_8bcf7a_idx",
+            new_name="control_pla_applica_1c1f24_idx",
+        ),
+        migrations.RenameIndex(
+            model_name="controlplaneworkerheartbeat",
+            old_name="control_pla_last_st_1e9c63_idx",
+            new_name="control_pla_last_st_df4051_idx",
+        ),
         migrations.AlterField(
             model_name="controlplaneauditevent",
             name="event_type",
@@ -20,6 +45,7 @@ class Migration(migrations.Migration):
                     ("BOOTSTRAP_COMPLETED", "Bootstrap completed"),
                     ("BOOTSTRAP_REJECTED", "Bootstrap rejected"),
                     ("TELEMETRY_CLEARED", "Request telemetry cleared"),
+                    ("ACADEMIC_RESOURCE_CHANGED", "Academic resource changed"),
                     ("NEXVERSE_UPLOAD_TRANSFER_FAILED", "Nexverse upload transfer failed"),
                     ("NEXVERSE_UPLOAD_TRANSFER_RECONCILED", "Nexverse upload transfer reconciled"),
                     ("NEXVERSE_UPLOAD_RECOVERY_CONFLICT", "Nexverse upload recovery idempotency conflict"),
@@ -27,7 +53,6 @@ class Migration(migrations.Migration):
                     ("SECURITY_INCIDENT_UPDATED", "Security incident triage updated"),
                     ("SECURITY_INCIDENT_ESCALATED", "Security incident escalated"),
                     ("SECURITY_INCIDENT_NOTIFICATION_READ", "Security incident notification read"),
-                    ("ACADEMIC_RESOURCE_CHANGED", "Academic resource changed"),
                 ],
                 db_index=True,
                 max_length=64,
