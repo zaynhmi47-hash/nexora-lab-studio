@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from django.core.management.base import BaseCommand, CommandError
-from django.db.models import F, Window
+from django.db.models import F, Subquery, Window
 from django.db.models.functions import RowNumber
 from django.utils import timezone
 
@@ -54,22 +54,22 @@ class Command(BaseCommand):
 
         now = timezone.now()
         cutoff = now - timedelta(days=retention_days)
-        candidates = (
-            NexverseChapterRevision.objects.active()
-            .annotate(
-                chapter_revision_rank=Window(
-                    expression=RowNumber(),
-                    partition_by=[F("chapter_id")],
-                    order_by=[F("created_at").desc(), F("id").desc()],
-                )
+        ranked_revisions = NexverseChapterRevision.objects.active().annotate(
+            chapter_revision_rank=Window(
+                expression=RowNumber(),
+                partition_by=[F("chapter_id")],
+                order_by=[F("created_at").desc(), F("id").desc()],
             )
-            .filter(
-                created_at__lt=cutoff,
-                chapter_revision_rank__gt=keep_per_chapter,
-            )
-            .order_by("created_at", "id")
-            .values_list("pk", flat=True)
         )
+        eligible_ids = ranked_revisions.filter(
+            chapter_revision_rank__gt=keep_per_chapter
+        ).values("pk")
+        # Apply the age cutoff outside the window query. Applying it before
+        # ROW_NUMBER would rank only old rows and could prune the wrong history.
+        candidates = NexverseChapterRevision.objects.active().filter(
+            pk__in=Subquery(eligible_ids),
+            created_at__lt=cutoff,
+        ).order_by("created_at", "id").values_list("pk", flat=True)
         candidate_ids = list(candidates)
         if not options["execute"]:
             self.stdout.write(
