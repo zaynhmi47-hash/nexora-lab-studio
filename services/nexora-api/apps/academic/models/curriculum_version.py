@@ -1,6 +1,5 @@
 from django.core.exceptions import ValidationError
 from django.db import models
-from django.utils import timezone
 
 from apps.core.models import AuditableBaseModel
 
@@ -76,7 +75,7 @@ class AcademicCurriculumVersion(AuditableBaseModel):
         if self.pk:
             previous = type(self).objects.filter(pk=self.pk).values("status").first()
             if previous and previous["status"] in {self.Status.PUBLISHED, self.Status.RETIRED}:
-                protected = {"program_id", "code", "title", "effective_from", "effective_until", "notes", "created_by_id"}
+                protected = {"program_id", "code", "title", "effective_from", "effective_until", "notes", "created_by", "published_by", "published_at"}
                 update_fields = kwargs.get("update_fields")
                 if update_fields is None or protected.intersection(update_fields):
                     raise ValidationError("Published curriculum metadata is immutable.")
