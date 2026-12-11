@@ -93,7 +93,7 @@ export default function AcademicScreen() {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Gagal memuat data kurikulum.');
     } finally { setLoading(false); }
-  }, [api, organization]);
+  }, [api, organization, programId]);
 
   const loadEntries = useCallback(async () => {
     if (!organization || !versionId) { setEntries([]); return; }
