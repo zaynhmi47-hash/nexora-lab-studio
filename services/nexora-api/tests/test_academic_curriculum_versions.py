@@ -133,3 +133,21 @@ def test_published_curriculum_course_mapping_is_immutable(curriculum_version_con
     entry.credit_units = 4
     with pytest.raises(Exception, match="published or retired"):
         entry.full_clean()
+
+@pytest.mark.django_db
+def test_removed_draft_course_can_be_added_again(curriculum_version_context):
+    context = curriculum_version_context
+    created = context["client"].post(
+        f'{context["root"]}/curriculum-versions/',
+        {"program_id": str(context["program"].id), "code": "2031", "title": "Curriculum 2031"},
+        format="json",
+    )
+    version_id = created.data["data"]["id"]
+    path = f'{context["root"]}/curriculum-versions/{version_id}/courses/'
+    body = {"course_id": str(context["course"].id), "recommended_term": 1, "credit_units": 3}
+    first = context["client"].post(path, body, format="json")
+    assert first.status_code == 201
+    removed = context["client"].delete(f'{path}{first.data["data"]["id"]}/')
+    assert removed.status_code == 200
+    second = context["client"].post(path, body, format="json")
+    assert second.status_code == 201
