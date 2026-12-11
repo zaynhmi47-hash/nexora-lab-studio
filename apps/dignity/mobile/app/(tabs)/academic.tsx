@@ -21,6 +21,21 @@ type CurriculumCourse = {
   course_credit_units: number; recommended_term: number; credit_units: number;
   requirement: 'required' | 'elective';
 };
+type CurriculumValidation = {
+  version_id: string; version_code: string; status: 'draft' | 'published' | 'retired';
+  is_publishable: boolean;
+  summary: {
+    course_count: number; total_credit_units: number;
+    required_course_count: number; required_credit_units: number;
+    elective_course_count: number; elective_credit_units: number; semester_count: number;
+  };
+  semester_distribution: Array<{
+    term: number; course_count: number; total_credit_units: number;
+    required_credit_units: number; elective_credit_units: number;
+  }>;
+  warnings: Array<{ code: string; message: string; semesters?: number[] }>;
+  errors: Array<{ code: string; message: string }>;
+};
 
 function payload<T>(response: unknown): T {
   if (response && typeof response === 'object' && 'data' in response) return (response as { data: T }).data;
@@ -42,6 +57,8 @@ export default function AcademicScreen() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [versions, setVersions] = useState<CurriculumVersion[]>([]);
   const [entries, setEntries] = useState<CurriculumCourse[]>([]);
+  const [validation, setValidation] = useState<CurriculumValidation | null>(null);
+  const [validationLoading, setValidationLoading] = useState(false);
   const [programId, setProgramId] = useState<string | null>(null);
   const [versionId, setVersionId] = useState<string | null>(null);
   const [versionCode, setVersionCode] = useState('');
@@ -110,6 +127,24 @@ export default function AcademicScreen() {
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { void loadEntries(); }, [loadEntries]);
+  useEffect(() => { setValidation(null); }, [versionId]);
+
+  const runValidation = useCallback(async () => {
+    if (!organization || !selectedVersion) return;
+    setValidationLoading(true); setError(null); setNotice(null);
+    try {
+      const response = await api.request<CurriculumValidation>(
+        `/api/v1/organizations/${organization.id}/academic/curriculum-versions/${selectedVersion.id}/validation/`,
+      );
+      const report = payload<CurriculumValidation>(response);
+      setValidation(report);
+      setNotice(report.is_publishable
+        ? 'Pemeriksaan selesai. Draft dapat dipublikasikan.'
+        : 'Pemeriksaan selesai. Masih ada masalah yang harus diperbaiki.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Gagal memeriksa kurikulum.');
+    } finally { setValidationLoading(false); }
+  }, [api, organization, selectedVersion]);
 
   const createDraft = useCallback(async () => {
     if (!organization || !programId) { setError('Pilih program studi terlebih dahulu.'); return; }
@@ -152,6 +187,14 @@ export default function AcademicScreen() {
   const lifecycle = useCallback((action: 'publish' | 'retire') => {
     if (!organization || !selectedVersion) return;
     const publish = action === 'publish';
+    if (publish && validation?.version_id !== selectedVersion.id) {
+      setError('Jalankan pemeriksaan kurikulum terlebih dahulu sebelum publikasi.');
+      return;
+    }
+    if (publish && !validation.is_publishable) {
+      setError(validation.errors.map(item => item.message).join(' '));
+      return;
+    }
     Alert.alert(
       publish ? 'Publikasikan kurikulum?' : 'Pensiunkan kurikulum?',
       publish
@@ -175,7 +218,7 @@ export default function AcademicScreen() {
         })();
       }}],
     );
-  }, [api, load, organization, selectedVersion]);
+  }, [api, load, organization, selectedVersion, validation]);
 
   return <Screen>
     <Text style={styles.eyebrow}>DIGNITY ACADEMIC</Text>
@@ -223,6 +266,28 @@ export default function AcademicScreen() {
             <Text style={styles.muted}>Semester {entry.recommended_term} · {entry.credit_units} SKS · {entry.requirement}</Text>
           </View>
         </View>)}
+        {selectedVersion.status === 'draft' && <ActionButton
+          label={validationLoading ? 'Memeriksa…' : 'Periksa kurikulum'}
+          tone="muted"
+          onPress={() => void runValidation()}
+          disabled={saving || validationLoading}
+        />}
+        {validation?.version_id === selectedVersion.id && <View style={styles.validationPanel}>
+          <Text style={styles.validationTitle}>Hasil pemeriksaan</Text>
+          <View style={styles.validationStats}>
+            <Text style={styles.validationStat}>{validation.summary.course_count} mata kuliah</Text>
+            <Text style={styles.validationStat}>{validation.summary.total_credit_units} total SKS</Text>
+            <Text style={styles.validationStat}>{validation.summary.semester_count} semester</Text>
+          </View>
+          <Text style={styles.muted}>Wajib: {validation.summary.required_course_count} mata kuliah · {validation.summary.required_credit_units} SKS</Text>
+          <Text style={styles.muted}>Pilihan: {validation.summary.elective_course_count} mata kuliah · {validation.summary.elective_credit_units} SKS</Text>
+          {validation.semester_distribution.map(item => <Text key={item.term} style={styles.muted}>
+            Semester {item.term}: {item.course_count} mata kuliah · {item.total_credit_units} SKS
+          </Text>)}
+          {validation.errors.map(item => <Text key={item.code} style={styles.validationError}>• {item.message}</Text>)}
+          {validation.warnings.map(item => <Text key={item.code} style={styles.validationWarning}>• {item.message}</Text>)}
+          {validation.errors.length === 0 && validation.warnings.length === 0 && <Text style={styles.notice}>Tidak ada peringatan pemeriksaan.</Text>}
+        </View>}
         {selectedVersion.status === 'draft' && <>
           <Text style={styles.fieldLabel}>Tambahkan mata kuliah dari katalog</Text>
           <View style={styles.fieldRow}>
@@ -238,7 +303,7 @@ export default function AcademicScreen() {
             <Pressable disabled={saving} onPress={() => void addCourse(course)} style={styles.addButton}><Ionicons name="add" size={17} color={colors.primaryDark} /><Text style={styles.addText}>Tambah</Text></Pressable>
           </View>)}
           {availableCourses.length === 0 && <Text style={styles.muted}>Semua mata kuliah katalog sudah ditambahkan atau katalog masih kosong.</Text>}
-          <ActionButton label={saving ? 'Memproses…' : 'Publikasikan versi'} onPress={() => lifecycle('publish')} disabled={saving || entries.length === 0} />
+          <ActionButton label={saving ? 'Memproses…' : 'Publikasikan versi'} onPress={() => lifecycle('publish')} disabled={saving || entries.length === 0 || validationLoading || validation?.version_id !== selectedVersion.id || !validation.is_publishable} />
         </>}
         {selectedVersion.status === 'published' && <ActionButton label="Pensiunkan versi" tone="danger" onPress={() => lifecycle('retire')} disabled={saving} />}
         {selectedVersion.status === 'retired' && <Text style={styles.muted}>Versi ini sudah pensiun. Riwayatnya tetap tersimpan dan tidak dapat diaktifkan kembali.</Text>}
@@ -276,6 +341,12 @@ const styles = StyleSheet.create({
   statusPublished: { color: colors.success },
   statusRetired: { color: colors.muted },
   courseRow: { flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1, borderColor: colors.line, paddingVertical: 10 },
+  validationPanel: { marginTop: spacing.md, padding: spacing.md, borderWidth: 1, borderColor: colors.line, borderRadius: radius.medium, gap: 6, backgroundColor: colors.surfaceMuted },
+  validationTitle: { color: colors.ink, fontSize: 13, fontWeight: '900' },
+  validationStats: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  validationStat: { color: colors.primaryDark, fontSize: 11, fontWeight: '800' },
+  validationError: { color: colors.danger, fontSize: 11, lineHeight: 17 },
+  validationWarning: { color: '#9A6B24', fontSize: 11, lineHeight: 17 },
   courseTitle: { color: colors.ink, fontSize: 12, fontWeight: '800' },
   fieldLabel: { color: colors.ink, fontSize: 12, fontWeight: '800', marginTop: spacing.lg },
   fieldRow: { flexDirection: 'row', gap: 10 },
