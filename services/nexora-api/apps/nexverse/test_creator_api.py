@@ -388,3 +388,33 @@ class NexverseCreatorApiTests(APITestCase):
         work.refresh_from_db()
         self.assertEqual(work.review_status, NexverseWork.ReviewStatus.DRAFT)
         self.assertEqual(work.review_note, "")
+
+    def test_creator_revision_api_hides_soft_deleted_revisions(self):
+        author = NexverseAuthor.objects.create(
+            user=self.writer, slug="hidden-revision-author", pen_name="Hidden Revision"
+        )
+        work = NexverseWork.objects.create(
+            author=author, slug="hidden-revision-work", title="Hidden Revision Work"
+        )
+        chapter = NexverseChapter.objects.create(
+            work=work, chapter_number=1, slug="hidden-revision-chapter",
+            title="Current", content="Current body",
+        )
+        revision = NexverseChapterRevision.objects.create(
+            chapter=chapter, created_by=self.writer, version_updated_at=chapter.updated_at,
+            title="Archived", summary="", content="Archived body",
+        )
+        revision.soft_delete()
+        endpoint = f"/api/v1/nexverse/creator/works/{work.id}/chapters/{chapter.id}/revisions/"
+        listed = self.client.get(endpoint)
+        self.assertEqual(listed.status_code, 200)
+        self.assertEqual(listed.data["items"], [])
+        restored = self.client.post(
+            endpoint,
+            {
+                "revisionId": str(revision.id),
+                "expectedUpdatedAt": chapter.updated_at.isoformat(),
+            },
+            format="json",
+        )
+        self.assertEqual(restored.status_code, 404)
