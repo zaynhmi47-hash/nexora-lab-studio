@@ -50,7 +50,9 @@ class NexverseCreatorChapterRevisionView(APIView):
             ).first()
             if work is None:
                 return Response({"detail": "Work not found."}, status=404)
-            if work.review_status != NexverseWork.ReviewStatus.DRAFT or work.status != NexverseWork.Status.DRAFT:
+            if work.review_status not in (
+                NexverseWork.ReviewStatus.DRAFT, NexverseWork.ReviewStatus.REJECTED
+            ) or work.status != NexverseWork.Status.DRAFT:
                 return Response({"detail": "Only editable draft works can restore revisions."}, status=409)
             chapter = NexverseChapter.objects.select_for_update().filter(
                 pk=chapter_id, work=work
@@ -84,6 +86,13 @@ class NexverseCreatorChapterRevisionView(APIView):
             chapter.save(update_fields=(
                 "title", "summary", "content", "is_free_preview", "updated_at"
             ))
+            if work.review_status == NexverseWork.ReviewStatus.REJECTED:
+                work.review_status = NexverseWork.ReviewStatus.DRAFT
+                work.review_note = ""
+                work.reviewed_at = None
+                work.save(update_fields=(
+                    "review_status", "review_note", "reviewed_at", "updated_at"
+                ))
 
         return Response({
             "id": str(chapter.id),
