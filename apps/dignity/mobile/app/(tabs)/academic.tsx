@@ -177,7 +177,8 @@ export default function AcademicScreen() {
         `/api/v1/organizations/${organization.id}/academic/curriculum-versions/${selectedVersion.id}/courses/`,
         { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ course_id: course.id, recommended_term: term, credit_units: credits, requirement }) },
       );
-      setNotice(`${course.code} ditambahkan ke draft kurikulum.`);
+      setValidation(null);
+      setNotice(`${course.code} ditambahkan ke draft kurikulum. Jalankan pemeriksaan ulang sebelum publikasi.`);
       await Promise.all([loadEntries(), load()]);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Gagal menambahkan mata kuliah.');
