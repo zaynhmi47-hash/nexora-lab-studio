@@ -78,11 +78,18 @@ export default function AcademicScreen() {
       const nextPrograms = payload<Program[]>(programResponse);
       const nextCourses = payload<Course[]>(courseResponse);
       const nextVersions = payload<CurriculumVersion[]>(versionResponse);
-      setPrograms(Array.isArray(nextPrograms) ? nextPrograms : []);
-      setCourses(Array.isArray(nextCourses) ? nextCourses.filter(item => item.is_active !== false) : []);
-      setVersions(Array.isArray(nextVersions) ? nextVersions : []);
-      setProgramId(current => current && nextPrograms.some(item => item.id === current) ? current : nextPrograms[0]?.id ?? null);
-      setVersionId(current => current && nextVersions.some(item => item.id === current) ? current : nextVersions[0]?.id ?? null);
+      const safePrograms = Array.isArray(nextPrograms) ? nextPrograms : [];
+      const safeCourses = Array.isArray(nextCourses) ? nextCourses.filter(item => item.is_active !== false) : [];
+      const safeVersions = Array.isArray(nextVersions) ? nextVersions : [];
+      setPrograms(safePrograms);
+      setCourses(safeCourses);
+      setVersions(safeVersions);
+      setProgramId(current => current && safePrograms.some(item => item.id === current) ? current : safePrograms[0]?.id ?? null);
+      setVersionId(current => {
+        const targetProgramId = safePrograms.find(item => item.id === programId)?.id ?? safePrograms[0]?.id;
+        const currentVersion = safeVersions.find(item => item.id === current && item.program_id === targetProgramId);
+        return currentVersion?.id ?? safeVersions.find(item => item.program_id === targetProgramId)?.id ?? null;
+      });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Gagal memuat data kurikulum.');
     } finally { setLoading(false); }
@@ -179,7 +186,10 @@ export default function AcademicScreen() {
       <SurfaceCard>
         <SectionHeading title="Program studi" subtitle={organization.name} />
         {programs.length === 0 ? <Text style={styles.muted}>Belum ada program studi. Tambahkan melalui pengelolaan Academic Program.</Text> : <View style={styles.chips}>
-          {programs.map(program => <Pressable key={program.id} onPress={() => setProgramId(program.id)} style={[styles.chip, program.id === programId && styles.chipSelected]}>
+          {programs.map(program => <Pressable key={program.id} onPress={() => {
+            setProgramId(program.id);
+            setVersionId(versions.find(item => item.program_id === program.id)?.id ?? null);
+          }} style={[styles.chip, program.id === programId && styles.chipSelected]}>
             <Text style={[styles.chipText, program.id === programId && styles.chipTextSelected]}>{program.code} · {program.name}</Text>
           </Pressable>)}
         </View>}
