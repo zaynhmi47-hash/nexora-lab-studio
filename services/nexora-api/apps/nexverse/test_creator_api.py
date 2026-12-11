@@ -418,3 +418,73 @@ class NexverseCreatorApiTests(APITestCase):
             format="json",
         )
         self.assertEqual(restored.status_code, 404)
+
+    def test_creator_can_compare_two_chapter_revisions(self):
+        author = NexverseAuthor.objects.create(
+            user=self.writer, slug="compare-author", pen_name="Compare Author"
+        )
+        work = NexverseWork.objects.create(
+            author=author, slug="compare-work", title="Compare Work"
+        )
+        chapter = NexverseChapter.objects.create(
+            work=work, chapter_number=1, slug="compare-chapter",
+            title="Current", content="Current body",
+        )
+        before = NexverseChapterRevision.objects.create(
+            chapter=chapter, created_by=self.writer, version_updated_at=chapter.updated_at,
+            title="First title", summary="First summary",
+            content="Opening line\nOld paragraph\nClosing line",
+            is_free_preview=False,
+        )
+        after = NexverseChapterRevision.objects.create(
+            chapter=chapter, created_by=self.writer, version_updated_at=chapter.updated_at,
+            title="Second title", summary="First summary",
+            content="Opening line\nNew paragraph\nClosing line\nExtra line",
+            is_free_preview=True,
+        )
+        response = self.client.get(
+            f"/api/v1/nexverse/creator/works/{work.id}/chapters/{chapter.id}/revisions/compare/",
+            {"beforeRevisionId": str(before.id), "afterRevisionId": str(after.id)},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data["fields"]["title"]["changed"])
+        self.assertTrue(response.data["fields"]["freePreview"]["changed"])
+        self.assertEqual(response.data["contentDiff"]["addedLines"], 2)
+        self.assertEqual(response.data["contentDiff"]["removedLines"], 1)
+        self.assertIn(
+            "New paragraph",
+            [row["text"] for row in response.data["contentDiff"]["rows"] if row["kind"] == "added"],
+        )
+
+    def test_revision_compare_rejects_invalid_same_and_foreign_revision_ids(self):
+        author = NexverseAuthor.objects.create(
+            user=self.writer, slug="compare-access-author", pen_name="Compare Access"
+        )
+        work = NexverseWork.objects.create(
+            author=author, slug="compare-access-work", title="Compare Access"
+        )
+        chapter = NexverseChapter.objects.create(
+            work=work, chapter_number=1, slug="compare-access-chapter",
+            title="Current", content="Current body",
+        )
+        own = NexverseChapterRevision.objects.create(
+            chapter=chapter, created_by=self.writer, version_updated_at=chapter.updated_at,
+            title="Own", summary="", content="Own body",
+        )
+        foreign = NexverseChapterRevision.objects.create(
+            chapter=chapter, created_by=self.other_user, version_updated_at=chapter.updated_at,
+            title="Foreign", summary="", content="Foreign body",
+        )
+        endpoint = f"/api/v1/nexverse/creator/works/{work.id}/chapters/{chapter.id}/revisions/compare/"
+        invalid = self.client.get(
+            endpoint, {"beforeRevisionId": "not-a-uuid", "afterRevisionId": str(own.id)}
+        )
+        self.assertEqual(invalid.status_code, 400)
+        same = self.client.get(
+            endpoint, {"beforeRevisionId": str(own.id), "afterRevisionId": str(own.id)}
+        )
+        self.assertEqual(same.status_code, 400)
+        hidden = self.client.get(
+            endpoint, {"beforeRevisionId": str(own.id), "afterRevisionId": str(foreign.id)}
+        )
+        self.assertEqual(hidden.status_code, 404)
