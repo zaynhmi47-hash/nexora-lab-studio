@@ -767,3 +767,13 @@ Important limitations: API chunk proxying currently buffers one bounded chunk in
 - Each successful chapter edit stores the previous chapter content as an immutable, creator-owned revision. The revision list is limited to the latest 50 records per chapter in the API response.
 - Creators can inspect the five newest revisions in Chapter Studio and restore one. Restore first snapshots the current chapter, checks the current version token, and is allowed only while the work remains an editable draft.
 - This is server-backed revision history, not collaborative editing or automatic background/offline sync. Mobile restart recovery for unsaved local text and revision retention/cleanup policy remain future work.
+
+## Creator Studio draft safety and revision recovery
+
+- Chapter edits are persisted to the device's private AsyncStorage after a short debounce and are synchronized to the Django API after 1.6 seconds of inactivity.
+- A successful server save clears the matching local draft. If the app closes or the network fails before synchronization, the local draft is offered when the same work and chapter are opened again.
+- A local draft records the server version (updatedAt) it was based on. If that version has changed, recovery is marked as a conflict and autosave remains paused; the editor does not silently overwrite a newer server version.
+- Local draft records contain chapter text and metadata only. Firebase access tokens, upload bearer credentials and other authentication secrets are never stored in this draft record.
+- The Chapter Studio exposes paginated revision history (two entries per native alert page) and explicit restore confirmation. The server snapshots the current chapter before restoring an older revision.
+- Local drafts are device-local, not encrypted end-to-end or synchronized across devices. Users should avoid using shared devices for sensitive unpublished manuscripts and should keep an independent backup for critical work.
+- Revision history currently has no retention/cleanup policy. Production rollout still requires Android/iOS restart testing, offline/online transition tests, multi-device conflict tests, and a database migration check against the production database engine.
