@@ -331,3 +331,60 @@ class NexverseCreatorApiTests(APITestCase):
         )
         self.assertEqual(response.status_code, 409)
         self.assertEqual(response.data["code"], "CHAPTER_VERSION_CONFLICT")
+
+    def test_unchanged_chapter_patch_does_not_create_revision(self):
+        author = NexverseAuthor.objects.create(
+            user=self.writer, slug="unchanged-author", pen_name="Unchanged Author"
+        )
+        work = NexverseWork.objects.create(
+            author=author, slug="unchanged-work", title="Unchanged Work"
+        )
+        chapter = NexverseChapter.objects.create(
+            work=work, chapter_number=1, slug="unchanged-chapter",
+            title="Same title", summary="Same summary", content="Same body",
+        )
+        version = chapter.updated_at.isoformat()
+        response = self.client.patch(
+            f"/api/v1/nexverse/creator/works/{work.id}/chapters/{chapter.id}/",
+            {
+                "title": chapter.title,
+                "summary": chapter.summary,
+                "content": chapter.content,
+                "freePreview": chapter.is_free_preview,
+                "expectedUpdatedAt": version,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(chapter.revisions.count(), 0)
+        chapter.refresh_from_db()
+        self.assertEqual(chapter.updated_at.isoformat(), version)
+
+    def test_rejected_draft_can_restore_revision_and_returns_to_draft(self):
+        author = NexverseAuthor.objects.create(
+            user=self.writer, slug="rejected-restore-author", pen_name="Rejected Restore"
+        )
+        work = NexverseWork.objects.create(
+            author=author, slug="rejected-restore-work", title="Rejected Restore",
+            review_status=NexverseWork.ReviewStatus.REJECTED, review_note="Please revise",
+        )
+        chapter = NexverseChapter.objects.create(
+            work=work, chapter_number=1, slug="rejected-restore-chapter",
+            title="Current", content="Current body",
+        )
+        revision = NexverseChapterRevision.objects.create(
+            chapter=chapter, created_by=self.writer, version_updated_at=chapter.updated_at,
+            title="Previous", summary="", content="Previous body",
+        )
+        response = self.client.post(
+            f"/api/v1/nexverse/creator/works/{work.id}/chapters/{chapter.id}/revisions/",
+            {
+                "revisionId": str(revision.id),
+                "expectedUpdatedAt": chapter.updated_at.isoformat(),
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        work.refresh_from_db()
+        self.assertEqual(work.review_status, NexverseWork.ReviewStatus.DRAFT)
+        self.assertEqual(work.review_note, "")
