@@ -6,7 +6,7 @@ from django.db.models import Count, Q
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, ValidationError
 
-from apps.academic.models import AcademicClassroom, AcademicProgram, AcademicTerm
+from apps.academic.models import AcademicClassroom, AcademicCourse, AcademicProgram, AcademicTerm
 from apps.control_plane.audit import record_control_plane_audit
 from apps.organizations.models import Organization
 
@@ -67,7 +67,7 @@ class AcademicService:
     @staticmethod
     @transaction.atomic
     def create(*, actor, organization, resource: str, data: dict):
-        model = {"programs": AcademicProgram, "terms": AcademicTerm, "classrooms": AcademicClassroom}[resource]
+        model = {"courses": AcademicCourse, "programs": AcademicProgram, "terms": AcademicTerm, "classrooms": AcademicClassroom}[resource]
         instance = model(organization=organization, **data)
         if resource == "terms" and instance.status != AcademicTerm.Status.DRAFT:
             raise ValidationError({"status": "New academic terms must start in draft status."})
@@ -115,7 +115,7 @@ class AcademicService:
 
     @staticmethod
     def get_resource(*, organization, resource: str, instance_id, lock=False):
-        model = {"programs": AcademicProgram, "terms": AcademicTerm, "classrooms": AcademicClassroom}[resource]
+        model = {"courses": AcademicCourse, "programs": AcademicProgram, "terms": AcademicTerm, "classrooms": AcademicClassroom}[resource]
         queryset = model.objects.active().filter(organization=organization)
         if resource == "classrooms":
             queryset = queryset.select_related("program", "term")
