@@ -1,6 +1,6 @@
 # Dignity — Product & Implementation Status
 
-Last updated: 2026-11-29
+Last updated: 2026-12-11
 
 The Dignity tracker is included in the relevant CI path filters so documentation and progress changes receive fresh backend, frontend and API-guardrail validation.
 
@@ -31,7 +31,7 @@ These are roadmap estimates, not measured code coverage. Feature completion and 
 | Parent app, identity and organization context | 85% | Main shell, Nexora identity session, organization context and domain navigation implemented |
 | Learn | 78% | Courses, lesson content, quizzes, progress, competencies, evidence, review and development planning implemented in code |
 | Grow | 70% | Goals, journal, habits, insights, timeline, milestones and reviews implemented in code |
-| Academic | 55% | Curriculum, offerings, enrollment, KRS/prerequisites, schedules, gradebook and progress foundations implemented in code |
+| Academic | 60% | Added draft/published/retired curriculum versions, version-scoped course mapping, immutable published curriculum metadata, and organization-scoped mobile management; transcript/GPA/progress consolidation to main remains pending |
 | Career | 50% | Owner-controlled project sharing, organization-scoped reads and mobile consent controls implemented; career planning and matching remain |
 | Research | 60% | Projects, contributions, outputs and verification workflow implemented; broader collaboration/publishing remains |
 | AI | 5% | Product boundaries and navigation only; provider/model integration is not claimed |
@@ -45,7 +45,7 @@ These are roadmap estimates, not measured code coverage. Feature completion and 
 - Competency taxonomy, evidence portfolio, evidence sharing/review, explicit mastery assessment, assessment history and development plans/tasks.
 - Evidence-to-assessment provenance: each new mastery assessment must reference one exact verified evidence item with an active organization share; learner/outcome are derived server-side; assessment history retains the evidence reference.
 - Grow goals, private journal, habits, insights, timeline, milestones and development reviews.
-- Academic foundations for curriculum, course offerings, enrollment, study plans/KRS, prerequisite validation, schedules, gradebook and progress.
+- Academic foundations for curriculum, course offerings, enrollment, study plans/KRS, prerequisite validation, schedules, gradebook and progress (on the Dignity recovery branch; not all slices are merged to main).\n- Curriculum version lifecycle: create draft versions, map course catalog entries, publish only non-empty versions, retire published versions, and prevent edits to published/retired version metadata or mappings. Course catalog records used by published curricula are protected from edit/archive through the Academic service.
 - Career experience/project APIs and mobile flows.
 - Research project/output/contribution flows and evidence verification.
 - CI/workflow guardrails and product/security documentation.
@@ -72,7 +72,7 @@ Every vertical slice is developed in parallel:
 
 Backend is not treated as a prerequisite phase that must finish before frontend begins. Both sides progress together against explicit contracts.
 
-## Recovery note
+## Academic curriculum version management — implementation slice\n\n- Added `AcademicCurriculumVersion` with organization/program scope, version code, title, effective dates, notes, draft/published/retired lifecycle and publication/retirement provenance.\n- Added authenticated, permission-checked APIs to list/create versions, list/add/update/remove draft course mappings, publish, and retire versions. Every write emits an `ACADEMIC_RESOURCE_CHANGED` audit event.\n- Publishing requires at least one active course mapping. Published and retired versions cannot be edited, and their course mappings cannot be changed. Course catalog records referenced by published/retired versions cannot be edited or archived.\n- Added the `courses` resource to the organization-scoped Academic catalog API.\n- Replaced the mobile Academic landing page with a connected curriculum workspace: program selection, version creation, course mapping, publication and retirement confirmation, and loading/error/notice states.\n- API root: `/api/v1/organizations/{organization_id}/academic/curriculum-versions/`.\n- Validation status: implementation is committed to a feature branch; CI and migration checks are pending. It is not merged to `main`.\n\n## Recovery note
 
 The previous Dignity PR #40 was closed without being merged. Its Dignity-related changes were ported onto a new branch based on the then-current `main`, preserving newer unrelated work. The recovery branch is `feat/dignity-parallel-evidence-foundation`, tracked by draft PR #42. PR #42 remains open, draft, unmerged and based on `main`; it must not be treated as integrated until reviewed and explicitly approved. CI status is always evaluated against the latest PR head.
 
