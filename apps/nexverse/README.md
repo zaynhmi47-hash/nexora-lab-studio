@@ -778,3 +778,11 @@ Important limitations: API chunk proxying currently buffers one bounded chunk in
 - Local drafts are device-local, not encrypted end-to-end or synchronized across devices. Users should avoid using shared devices for sensitive unpublished manuscripts and should keep an independent backup for critical work.
 - Revision history cleanup is available through `python manage.py cleanup_nexverse_chapter_revisions`. It defaults to a dry run; pass `--execute` to soft-delete eligible records. The default policy considers revisions older than 365 days and always preserves at least the newest 20 active revisions per chapter. Use `--retention-days`, `--keep-per-chapter`, and `--batch-size` to tune the run. Soft-deleted revisions are hidden from the creator history and cannot be restored through the API; database rows remain available for audit/recovery. Run the command as a scheduled operational task only after reviewing its dry-run output.
 - Production rollout still requires Android/iOS restart testing, offline/online transition tests, multi-device conflict tests, and a database migration check against the production database engine.
+
+## Creator Studio revision comparison
+
+- The creator revision comparison endpoint accepts two active revision IDs for the same creator-owned chapter and returns field-level changes plus a line-oriented content diff.
+- Chapter title, summary and free-preview status are compared independently. Content rows identify unchanged context, additions and removals with before/after line numbers.
+- Chapter Studio's **Bandingkan** action compares the two newest saved revisions. Unsaved local edits disable the action so the comparison always represents server-persisted versions.
+- The API rejects malformed IDs, identical revision IDs, revisions owned by another creator, soft-deleted revisions and revisions from another chapter. Inline comparison is limited to 100,000 characters / 2,000 lines per version and at most 800 rendered diff rows.
+- Comparison is read-only; restoring a revision remains a separate, explicit action. Large manuscripts beyond the inline comparison limit should be reviewed through an external diff workflow.
