@@ -288,7 +288,6 @@ class AcademicCurriculumVersionCourseDetailView(APIView):
         if version.status != AcademicCurriculumVersion.Status.DRAFT:
             raise ValidationError({"status": "Published curriculum courses are immutable."})
         entry = self._entry(organization, version, entry_id, lock=True)
-        entry.is_active = False
-        entry.save(update_fields=("is_active", "updated_at"))
+        entry.soft_delete()
         _audit(actor=request.user, organization=organization, action="curriculum_course_removed", version=version, extra={"curriculum_course_id": str(entry.pk)})
         return success_response({"removed": True, "id": str(entry.pk)})
