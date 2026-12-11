@@ -9,7 +9,7 @@ import { useOrganization } from '@/lib/organization/OrganizationProvider';
 import { colors, radius, spacing } from '@/theme/tokens';
 
 type Program = { id: string; code: string; name: string };
-type Course = { id: string; code: string; name: string; credit_units: number };
+type Course = { id: string; code: string; name: string; credit_units: number; is_active?: boolean };
 type CurriculumVersion = {
   id: string; program_id: string; program_code: string; program_name: string;
   code: string; title: string; status: 'draft' | 'published' | 'retired';
