@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import difflib
+import uuid
+
 from django.db import transaction
 from django.utils import timezone
 from rest_framework.permissions import IsAuthenticated
@@ -103,4 +106,104 @@ class NexverseCreatorChapterRevisionView(APIView):
             "content": chapter.content,
             "freePreview": chapter.is_free_preview,
             "updatedAt": chapter.updated_at.isoformat(),
+        })
+
+
+class NexverseCreatorChapterRevisionCompareView(NexverseCreatorChapterRevisionView):
+    """Compare two active snapshots owned by the authenticated chapter creator."""
+
+    def get(self, request, work_id, chapter_id):
+        chapter = self._chapter(request, work_id, chapter_id)
+        if chapter is None:
+            return Response({"detail": "Chapter not found."}, status=404)
+
+        before_id = request.query_params.get("beforeRevisionId", "")
+        after_id = request.query_params.get("afterRevisionId", "")
+        try:
+            before_uuid = uuid.UUID(before_id)
+            after_uuid = uuid.UUID(after_id)
+        except (ValueError, TypeError, AttributeError):
+            return Response(
+                {"detail": "Valid beforeRevisionId and afterRevisionId are required."},
+                status=400,
+            )
+        if before_uuid == after_uuid:
+            return Response(
+                {"detail": "Choose two different revisions to compare."}, status=400
+            )
+
+        revisions = {
+            str(item.id): item
+            for item in chapter.revisions.active().filter(
+                pk__in=(before_uuid, after_uuid), created_by=request.user
+            )
+        }
+        before = revisions.get(str(before_uuid))
+        after = revisions.get(str(after_uuid))
+        if before is None or after is None:
+            return Response({"detail": "One or both revisions were not found."}, status=404)
+
+        before_lines = before.content.splitlines()
+        after_lines = after.content.splitlines()
+        if (
+            len(before.content) > 100_000
+            or len(after.content) > 100_000
+            or len(before_lines) > 2_000
+            or len(after_lines) > 2_000
+        ):
+            return Response(
+                {"detail": "These revisions are too large for an inline comparison."},
+                status=413,
+            )
+
+        matcher = difflib.SequenceMatcher(
+            None, before_lines, after_lines, autojunk=True
+        )
+        diff_rows = []
+        added = 0
+        removed = 0
+        for group in matcher.get_grouped_opcodes(3):
+            for tag, i1, i2, j1, j2 in group:
+                if tag == "equal":
+                    for offset in range(i2 - i1):
+                        diff_rows.append({
+                            "kind": "context",
+                            "text": before_lines[i1 + offset],
+                            "beforeLine": i1 + offset + 1,
+                            "afterLine": j1 + offset + 1,
+                        })
+                else:
+                    if tag in ("replace", "delete"):
+                        removed += i2 - i1
+                        for index in range(i1, i2):
+                            diff_rows.append({
+                                "kind": "removed",
+                                "text": before_lines[index],
+                                "beforeLine": index + 1,
+                                "afterLine": None,
+                            })
+                    if tag in ("replace", "insert"):
+                        added += j2 - j1
+                        for index in range(j1, j2):
+                            diff_rows.append({
+                                "kind": "added",
+                                "text": after_lines[index],
+                                "beforeLine": None,
+                                "afterLine": index + 1,
+                            })
+
+        return Response({
+            "before": _revision_payload(before),
+            "after": _revision_payload(after),
+            "fields": {
+                "title": {"before": before.title, "after": after.title, "changed": before.title != after.title},
+                "summary": {"before": before.summary, "after": after.summary, "changed": before.summary != after.summary},
+                "freePreview": {"before": before.is_free_preview, "after": after.is_free_preview, "changed": before.is_free_preview != after.is_free_preview},
+            },
+            "contentDiff": {
+                "addedLines": added,
+                "removedLines": removed,
+                "rows": diff_rows[:800],
+                "truncated": len(diff_rows) > 800,
+            },
         })
