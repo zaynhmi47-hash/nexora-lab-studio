@@ -48,7 +48,7 @@ jobs:
           SECRET_KEY: ci-only-secret-key-for-django-tests-2026
           DEBUG: "False"
           ALLOWED_HOSTS: localhost,127.0.0.1
-        run: python manage.py makemigrations --check --dry-run learning nexverse places finance prayer gamification qibla
+        run: python manage.py makemigrations --check --dry-run learning nexverse places finance prayer gamification qibla academic access control_plane
 
       - name: Apply migrations
         env:
@@ -60,7 +60,7 @@ jobs:
 
       # Lint changed domains, including Nexverse transfer incident capture and operator reconciliation; legacy repository-wide lint debt is tracked separately.
       - name: Ruff (changed domains)
-        run: ruff check apps/control_plane/mobile_api.py apps/control_plane/operator_action_monitoring.py apps/control_plane/security_incidents.py apps/control_plane/incident_escalation.py apps/control_plane/worker_monitoring.py apps/control_plane/schedule_monitoring.py tests/test_control_center_mobile_api.py tests/test_operator_action_monitoring.py apps/access apps/nexverse apps/places apps/finance
+        run: ruff check apps/academic apps/control_plane/mobile_api.py apps/control_plane/operator_action_monitoring.py apps/control_plane/security_incidents.py apps/control_plane/incident_escalation.py apps/control_plane/worker_monitoring.py apps/control_plane/schedule_monitoring.py tests/test_control_center_mobile_api.py tests/test_operator_action_monitoring.py apps/access apps/nexverse apps/places apps/finance
 
       - name: Tests
         env:
@@ -68,4 +68,4 @@ jobs:
           SECRET_KEY: ci-only-secret-key-for-django-tests-2026
           DEBUG: "False"
           ALLOWED_HOSTS: localhost,127.0.0.1
-        run: pytest apps/learning apps/nexverse apps/places apps/prayer apps/gamification apps/qibla tests/test_learning_api.py tests/test_learning_service.py tests/test_authorization.py tests/test_cors.py tests/test_control_center_mobile_api.py tests/test_operator_action_monitoring.py -q
+        run: pytest apps/academic tests/test_academic_*.py apps/learning apps/nexverse apps/places apps/prayer apps/gamification apps/qibla tests/test_learning_api.py tests/test_learning_service.py tests/test_authorization.py tests/test_cors.py tests/test_control_center_mobile_api.py tests/test_operator_action_monitoring.py -q
