@@ -15,6 +15,7 @@ from apps.academic.models import (
     AcademicProgram,
     AcademicTerm,
 )
+from apps.access.models import Role
 from apps.identity.models import NexoraUser
 from apps.organizations.models import Membership
 from apps.organizations.services import OrganizationService
@@ -32,8 +33,9 @@ def gradebook_context():
         name="Gradebook School", created_by=instructor,
     )
     instructor_membership = Membership.objects.get(organization=organization, user=instructor)
+    member_role = Role.objects.get(organization=organization, slug="member")
     student_membership = Membership.objects.create(
-        organization=organization, user=student, status=Membership.Status.ACTIVE,
+        organization=organization, user=student, role=member_role, status=Membership.Status.ACTIVE,
     )
     program = AcademicProgram.objects.create(
         organization=organization, code="GB", name="Gradebook Program",
@@ -129,8 +131,9 @@ def test_grade_entry_requires_classroom_assigned_instructor(gradebook_context):
     outsider = NexoraUser.objects.create(
         email="gradebook-outsider@school.test", status=NexoraUser.Status.ACTIVE,
     )
+    member_role = Role.objects.get(organization=ctx["organization"], slug="member")
     Membership.objects.create(
-        organization=ctx["organization"], user=outsider, status=Membership.Status.ACTIVE,
+        organization=ctx["organization"], user=outsider, role=member_role, status=Membership.Status.ACTIVE,
     )
     component = AcademicGradebookService.create_component(
         organization=ctx["organization"], offering=ctx["offering"],
