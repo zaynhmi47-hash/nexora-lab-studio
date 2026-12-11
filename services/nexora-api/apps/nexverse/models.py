@@ -447,3 +447,29 @@ class NexverseDocumentPageBookmark(AuditableBaseModel):
 
     def __str__(self) -> str:
         return f"{self.user_id}:{self.document_id}:{self.page_number}"
+
+
+class NexverseChapterRevision(AuditableBaseModel):
+    """Immutable snapshot of a creator chapter before a successful edit."""
+
+    chapter = models.ForeignKey(
+        NexverseChapter, on_delete=models.CASCADE, related_name="revisions"
+    )
+    created_by = models.ForeignKey(
+        NexoraUser, on_delete=models.PROTECT, related_name="nexverse_chapter_revisions"
+    )
+    version_updated_at = models.DateTimeField()
+    title = models.CharField(max_length=255)
+    summary = models.CharField(max_length=500, blank=True)
+    content = models.TextField()
+    is_free_preview = models.BooleanField(default=False)
+
+    class Meta:
+        db_table = "nexverse_chapter_revisions"
+        ordering = ("-created_at",)
+        indexes = [
+            models.Index(fields=("chapter", "-created_at"), name="nex_ch_rev_ch_created_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.chapter_id}:{self.created_at}"
