@@ -14,7 +14,7 @@ def add_academic_grade_permission(apps, schema_editor):
             "is_system": True,
         },
     )
-    member_roles = Role.objects.filter(slug__in=("owner", "admin", "member"), deleted_at__isnull=True)
+    member_roles = Role.objects.filter(slug__in=("owner", "admin"), deleted_at__isnull=True)
     RolePermission.objects.bulk_create(
         [
             RolePermission(role_id=role_id, permission_id=permission.pk)
