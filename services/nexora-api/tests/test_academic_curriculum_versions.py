@@ -151,3 +151,67 @@ def test_removed_draft_course_can_be_added_again(curriculum_version_context):
     assert removed.status_code == 200
     second = context["client"].post(path, body, format="json")
     assert second.status_code == 201
+
+
+@pytest.mark.django_db
+def test_curriculum_validation_reports_credit_totals_and_semester_distribution(curriculum_version_context):
+    context = curriculum_version_context
+    created = context["client"].post(
+        f'{context["root"]}/curriculum-versions/',
+        {"program_id": str(context["program"].id), "code": "2032", "title": "Curriculum 2032"},
+        format="json",
+    )
+    version_id = created.data["data"]["id"]
+    course_two = AcademicCourse.objects.create(
+        organization=context["organization"], code="CS102", name="Data Structures", credit_units=4,
+    )
+    path = f'{context["root"]}/curriculum-versions/{version_id}/courses/'
+    context["client"].post(
+        path,
+        {"course_id": str(context["course"].id), "recommended_term": 1, "credit_units": 3, "requirement": "required"},
+        format="json",
+    )
+    context["client"].post(
+        path,
+        {"course_id": str(course_two.id), "recommended_term": 3, "credit_units": 2, "requirement": "elective"},
+        format="json",
+    )
+
+    response = context["client"].get(f'{context["root"]}/curriculum-versions/{version_id}/validation/')
+
+    assert response.status_code == 200
+    report = response.data["data"]
+    assert report["is_publishable"] is True
+    assert report["summary"] == {
+        "course_count": 2,
+        "total_credit_units": 5,
+        "required_course_count": 1,
+        "required_credit_units": 3,
+        "elective_course_count": 1,
+        "elective_credit_units": 2,
+        "semester_count": 2,
+    }
+    assert [item["term"] for item in report["semester_distribution"]] == [1, 3]
+    assert any(item["code"] == "SEMESTER_GAPS" and item["semesters"] == [2] for item in report["warnings"])
+    assert any(item["code"] == "EFFECTIVE_START_MISSING" for item in report["warnings"])
+
+
+@pytest.mark.django_db
+def test_curriculum_validation_blocks_empty_draft_publication(curriculum_version_context):
+    context = curriculum_version_context
+    created = context["client"].post(
+        f'{context["root"]}/curriculum-versions/',
+        {"program_id": str(context["program"].id), "code": "2033", "title": "Empty curriculum"},
+        format="json",
+    )
+    version_id = created.data["data"]["id"]
+
+    report_response = context["client"].get(f'{context["root"]}/curriculum-versions/{version_id}/validation/')
+    publish_response = context["client"].post(
+        f'{context["root"]}/curriculum-versions/{version_id}/publish/', {}, format="json",
+    )
+
+    assert report_response.status_code == 200
+    assert report_response.data["data"]["is_publishable"] is False
+    assert report_response.data["data"]["errors"][0]["code"] == "CURRICULUM_EMPTY"
+    assert publish_response.status_code == 400
