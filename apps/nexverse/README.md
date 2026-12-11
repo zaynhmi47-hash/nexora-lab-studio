@@ -766,7 +766,7 @@ Important limitations: API chunk proxying currently buffers one bounded chunk in
 - Chapter Studio debounces local edits and sends a chapter update after 1.6 seconds without typing. The existing optimistic-concurrency token remains active; a 409 conflict pauses autosave and preserves the local draft.
 - Each successful chapter edit stores the previous chapter content as an immutable, creator-owned revision. The revision list is limited to the latest 50 records per chapter in the API response.
 - Creators can inspect the five newest revisions in Chapter Studio and restore one. Restore first snapshots the current chapter, checks the current version token, and is allowed only while the work remains an editable draft.
-- This is server-backed revision history, not collaborative editing or automatic background/offline sync. Mobile restart recovery for unsaved local text and revision retention/cleanup policy remain future work.
+- This is server-backed revision history, not collaborative editing or automatic background/offline sync. Local mobile draft recovery is available on the same device; cross-device draft synchronization remains future work.
 
 ## Creator Studio draft safety and revision recovery
 
@@ -776,4 +776,5 @@ Important limitations: API chunk proxying currently buffers one bounded chunk in
 - Local draft records contain chapter text and metadata only. Firebase access tokens, upload bearer credentials and other authentication secrets are never stored in this draft record.
 - The Chapter Studio exposes paginated revision history (two entries per native alert page) and explicit restore confirmation. The server snapshots the current chapter before restoring an older revision.
 - Local drafts are device-local, not encrypted end-to-end or synchronized across devices. Users should avoid using shared devices for sensitive unpublished manuscripts and should keep an independent backup for critical work.
-- Revision history currently has no retention/cleanup policy. Production rollout still requires Android/iOS restart testing, offline/online transition tests, multi-device conflict tests, and a database migration check against the production database engine.
+- Revision history cleanup is available through `python manage.py cleanup_nexverse_chapter_revisions`. It defaults to a dry run; pass `--execute` to soft-delete eligible records. The default policy considers revisions older than 365 days and always preserves at least the newest 20 active revisions per chapter. Use `--retention-days`, `--keep-per-chapter`, and `--batch-size` to tune the run. Soft-deleted revisions are hidden from the creator history and cannot be restored through the API; database rows remain available for audit/recovery. Run the command as a scheduled operational task only after reviewing its dry-run output.
+- Production rollout still requires Android/iOS restart testing, offline/online transition tests, multi-device conflict tests, and a database migration check against the production database engine.
