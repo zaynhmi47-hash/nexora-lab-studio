@@ -3,6 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import { palette } from '@/constants/theme';
+import { ModerationApiError } from '@/services/moderation';
 import {
   getCreatorWork,
   reorderCreatorChapters,
@@ -35,6 +37,7 @@ export default function ChapterStudioScreen() {
   const [ordering, setOrdering] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [versionConflict, setVersionConflict] = useState(false);
 
   const editable = work?.publicationStatus === 'draft'
     && (work.reviewStatus === 'draft' || work.reviewStatus === 'rejected');
@@ -43,7 +46,7 @@ export default function ChapterStudioScreen() {
     [chapters, selectedId],
   );
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (preferredChapterId?: string) => {
     if (!id) return;
     setLoading(true);
     setError('');
@@ -52,8 +55,9 @@ export default function ChapterStudioScreen() {
       const nextChapters = result.chapters ?? [];
       setWork(result);
       setChapters(nextChapters);
-      const nextSelected = nextChapters.some(chapter => chapter.id === chapterId)
-        ? chapterId ?? null
+      const preferredId = preferredChapterId ?? chapterId;
+      const nextSelected = nextChapters.some(chapter => chapter.id === preferredId)
+        ? preferredId ?? null
         : nextChapters[0]?.id ?? null;
       setSelectedId(nextSelected);
       const active = nextChapters.find(chapter => chapter.id === nextSelected);
@@ -79,6 +83,7 @@ export default function ChapterStudioScreen() {
     setPreviewMode(false);
     setError('');
     setNotice('');
+    setVersionConflict(false);
   };
 
   const saveChapter = async () => {
@@ -95,14 +100,32 @@ export default function ChapterStudioScreen() {
         summary: summary.trim(),
         content,
         freePreview,
+        ...(selected.updatedAt ? { expectedUpdatedAt: selected.updatedAt } : {}),
       });
       setChapters(current => current.map(chapter => chapter.id === updated.id ? updated : chapter));
+      setVersionConflict(false);
       setNotice('Perubahan bab tersimpan di server.');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Gagal menyimpan bab.');
+      if (cause instanceof ModerationApiError && cause.code === 'CHAPTER_VERSION_CONFLICT') {
+        setVersionConflict(true);
+        setError('Versi bab di server sudah berubah. Perubahan lokal tetap dipertahankan; muat versi server secara sadar sebelum melanjutkan.');
+      } else {
+        setError(cause instanceof Error ? cause.message : 'Gagal menyimpan bab.');
+      }
     } finally {
       setSaving(false);
     }
+  };
+
+  const reloadServerVersion = () => {
+    Alert.alert(
+      'Muat versi server?',
+      'Perubahan lokal yang belum tersimpan pada bab ini akan diganti dengan versi terbaru dari server.',
+      [
+        { text: 'Batal', style: 'cancel' },
+        { text: 'Muat versi server', style: 'destructive', onPress: () => { setVersionConflict(false); void load(selectedId ?? undefined); } },
+      ],
+    );
   };
 
   const moveChapter = async (index: number, direction: -1 | 1) => {
@@ -140,6 +163,12 @@ export default function ChapterStudioScreen() {
       <Text style={s.subtitle}>{work?.title ?? 'Manuscript editor'} · Kelola isi, urutan, dan pratinjau bab.</Text>
 
       {error ? <View style={s.errorBox}><Text style={s.errorText}>{error}</Text></View> : null}
+      {versionConflict ? (
+        <Pressable onPress={reloadServerVersion} style={s.conflictButton}>
+          <Ionicons name="alert-circle-outline" size={16} color="#8E443A" />
+          <Text style={s.conflictButtonText}>Konflik versi · Muat versi server</Text>
+        </Pressable>
+      ) : null}
       {notice ? <View style={s.notice}><Ionicons name="checkmark-circle" size={16} color={palette.green} /><Text style={s.noticeText}>{notice}</Text></View> : null}
 
       <View style={s.layout}>
@@ -288,5 +317,7 @@ const s = StyleSheet.create({
   errorText: { color: '#8E443A', fontSize: 10, lineHeight: 15 },
   notice: { flexDirection: 'row', alignItems: 'center', gap: 7, padding: 10, borderRadius: 9, backgroundColor: palette.mint },
   noticeText: { color: palette.greenDark, fontSize: 10, flex: 1 },
+  conflictButton: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 11, borderRadius: 9, backgroundColor: palette.rose },
+  conflictButtonText: { color: '#8E443A', fontSize: 10, fontWeight: '900' },
   footnote: { color: palette.muted, fontSize: 9, lineHeight: 15 },
 });
