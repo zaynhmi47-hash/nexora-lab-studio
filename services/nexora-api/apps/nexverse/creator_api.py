@@ -272,6 +272,12 @@ class NexverseCreatorChapterDetailView(APIView):
                     "currentUpdatedAt": current_version,
                 }, status=409)
 
+            previous_values = {
+                "title": chapter.title,
+                "summary": chapter.summary,
+                "content": chapter.content,
+                "is_free_preview": chapter.is_free_preview,
+            }
             fields = {"title": (255, False), "summary": (500, True), "content": (500000, False)}
             for key, (limit, allow_empty) in fields.items():
                 if key in request.data:
@@ -283,21 +289,27 @@ class NexverseCreatorChapterDetailView(APIView):
                 if not isinstance(request.data["freePreview"], bool):
                     return Response({"detail": "freePreview must be a boolean."}, status=400)
                 chapter.is_free_preview = request.data["freePreview"]
-            NexverseChapterRevision.objects.create(
-                chapter=chapter,
-                created_by=request.user,
-                version_updated_at=chapter.updated_at,
-                title=chapter.title,
-                summary=chapter.summary,
-                content=chapter.content,
-                is_free_preview=chapter.is_free_preview,
-            )
-            chapter.save()
-            if work.review_status == NexverseWork.ReviewStatus.REJECTED:
-                work.review_status = NexverseWork.ReviewStatus.DRAFT
-                work.review_note = ""
-                work.reviewed_at = None
-                work.save(update_fields=("review_status", "review_note", "reviewed_at", "updated_at"))
+
+            changed_fields = [
+                field for field, previous in previous_values.items()
+                if getattr(chapter, field) != previous
+            ]
+            if changed_fields:
+                NexverseChapterRevision.objects.create(
+                    chapter=chapter,
+                    created_by=request.user,
+                    version_updated_at=chapter.updated_at,
+                    title=previous_values["title"],
+                    summary=previous_values["summary"],
+                    content=previous_values["content"],
+                    is_free_preview=previous_values["is_free_preview"],
+                )
+                chapter.save()
+                if work.review_status == NexverseWork.ReviewStatus.REJECTED:
+                    work.review_status = NexverseWork.ReviewStatus.DRAFT
+                    work.review_note = ""
+                    work.reviewed_at = None
+                    work.save(update_fields=("review_status", "review_note", "reviewed_at", "updated_at"))
         return Response(_chapter_payload(chapter))
 
 
