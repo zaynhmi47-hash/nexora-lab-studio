@@ -28,3 +28,15 @@ The mobile Academic workspace supports program selection, draft creation, course
 ## Verification
 
 Backend CI checks Django system configuration, migration consistency, the Academic test suite and API guardrails. Dignity mobile typecheck is included in Frontend CI.
+
+## Curriculum review and validation
+
+Before a draft can be published, the mobile workspace can request a validation report:
+- total course count and credit units;
+- required/elective course and credit totals;
+- credit distribution by recommended semester;
+- warnings for missing effective dates, missing required/elective groups, and gaps between mapped semesters.
+
+An empty curriculum is a blocking error. Other findings are review warnings rather than universal accreditation rules; institutions remain responsible for applying their own program-specific minimum/maximum credit and accreditation requirements. The publish action is enabled only after a current validation report confirms the selected draft is publishable.
+
+API: `GET /curriculum-versions/{version_id}/validation/` (requires `academic.read`).
