@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -49,6 +49,7 @@ export default function ChapterStudioScreen() {
   const [dirty, setDirty] = useState(false);
   const [autoSaveStatus, setAutoSaveStatus] = useState('');
   const [recoveryDraft, setRecoveryDraft] = useState<CreatorChapterDraft | null>(null);
+  const draftSequence = useRef(0);
 
   const editable = work?.publicationStatus === 'draft'
     && (work.reviewStatus === 'draft' || work.reviewStatus === 'rejected');
@@ -71,6 +72,7 @@ export default function ChapterStudioScreen() {
         ? preferredId ?? null
         : nextChapters[0]?.id ?? null;
       setSelectedId(nextSelected);
+      draftSequence.current += 1;
       const active = nextChapters.find(chapter => chapter.id === nextSelected);
       setTitle(active?.title ?? '');
       setSummary(active?.summary ?? '');
@@ -90,6 +92,7 @@ export default function ChapterStudioScreen() {
 
   const selectChapter = (chapter: CreatorChapter) => {
     setSelectedId(chapter.id);
+    draftSequence.current += 1;
     setTitle(chapter.title);
     setSummary(chapter.summary ?? '');
     setContent(chapter.content ?? '');
@@ -111,6 +114,7 @@ export default function ChapterStudioScreen() {
       setError('Judul dan isi bab tidak boleh kosong.');
       return;
     }
+    const sequenceAtSave = draftSequence.current;
     setSaving(true);
     setError('');
     setNotice('');
@@ -124,10 +128,15 @@ export default function ChapterStudioScreen() {
       });
       setChapters(current => current.map(chapter => chapter.id === updated.id ? updated : chapter));
       setVersionConflict(false);
-      setDirty(false);
-      setAutoSaveStatus('Tersimpan di server');
-      setRecoveryDraft(null);
-      void clearCreatorChapterDraft(id, selected.id);
+      if (draftSequence.current === sequenceAtSave) {
+        setDirty(false);
+        setAutoSaveStatus('Tersimpan di server');
+        setRecoveryDraft(null);
+        void clearCreatorChapterDraft(id, selected.id);
+      } else {
+        setDirty(true);
+        setAutoSaveStatus('Versi server tersimpan; perubahan terbaru masih menunggu sinkronisasi.');
+      }
       setNotice('Perubahan bab tersimpan di server.');
     } catch (cause) {
       if (cause instanceof ModerationApiError && cause.code === 'CHAPTER_VERSION_CONFLICT') {
@@ -163,17 +172,21 @@ export default function ChapterStudioScreen() {
   }, [dirty, title, summary, content, freePreview, selected, id, editable, versionConflict]);
 
   useEffect(() => {
-    if (!dirty || !editable || !selected || !id || versionConflict) return;
+    if (!dirty || !editable || !selected || !id || versionConflict || saving) return;
     setAutoSaveStatus('Menunggu penyimpanan…');
     const timer = setTimeout(() => {
       setAutoSaveStatus('Menyimpan…');
       void saveChapter();
     }, 1600);
     return () => clearTimeout(timer);
-  }, [dirty, title, summary, content, freePreview, selected, id, editable, versionConflict]);
+  }, [dirty, title, summary, content, freePreview, selected, id, editable, versionConflict, saving]);
 
   const openRevisionHistory = async () => {
     if (!id || !selected) return;
+    if (dirty) {
+      Alert.alert('Simpan perubahan terlebih dahulu', 'Riwayat revisi dapat dipulihkan setelah draf saat ini tersimpan di server.');
+      return;
+    }
     try {
       const result = await getCreatorChapterRevisions(id, selected.id);
       if (!result.items.length) {
@@ -233,7 +246,12 @@ export default function ChapterStudioScreen() {
       'Perubahan lokal yang belum tersimpan pada bab ini akan diganti dengan versi terbaru dari server.',
       [
         { text: 'Batal', style: 'cancel' },
-        { text: 'Muat versi server', style: 'destructive', onPress: () => { setVersionConflict(false); void load(selectedId ?? undefined); } },
+        { text: 'Muat versi server', style: 'destructive', onPress: () => {
+          if (id && selectedId) void clearCreatorChapterDraft(id, selectedId);
+          setRecoveryDraft(null);
+          setVersionConflict(false);
+          void load(selectedId ?? undefined);
+        } },
       ],
     );
   };
@@ -291,6 +309,7 @@ export default function ChapterStudioScreen() {
           <View style={s.recoveryActions}>
             <Pressable onPress={() => {
               const isCurrent = recoveryDraft.baseUpdatedAt === (selected.updatedAt ?? '');
+              draftSequence.current += 1;
               setTitle(recoveryDraft.title);
               setSummary(recoveryDraft.summary);
               setContent(recoveryDraft.content);
@@ -376,14 +395,14 @@ export default function ChapterStudioScreen() {
               ) : (
                 <>
                   <Text style={s.fieldLabel}>Judul bab</Text>
-                  <TextInput editable={!!editable} value={title} onChangeText={value => { setTitle(value); setDirty(true); }} maxLength={255} style={s.titleInput} placeholder="Judul bab" />
+                  <TextInput editable={!!editable} value={title} onChangeText={value => { setTitle(value); draftSequence.current += 1; setDirty(true); }} maxLength={255} style={s.titleInput} placeholder="Judul bab" />
                   <Text style={s.fieldLabel}>Ringkasan (opsional)</Text>
-                  <TextInput editable={!!editable} value={summary} onChangeText={value => { setSummary(value); setDirty(true); }} maxLength={500} style={s.summaryInput} placeholder="Ringkasan singkat bab" />
+                  <TextInput editable={!!editable} value={summary} onChangeText={value => { setSummary(value); draftSequence.current += 1; setDirty(true); }} maxLength={500} style={s.summaryInput} placeholder="Ringkasan singkat bab" />
                   <Text style={s.fieldLabel}>Isi naskah</Text>
                   <TextInput
                     editable={!!editable}
                     value={content}
-                    onChangeText={value => { setContent(value); setDirty(true); }}
+                    onChangeText={value => { setContent(value); draftSequence.current += 1; setDirty(true); }}
                     multiline
                     textAlignVertical="top"
                     style={s.contentInput}
@@ -394,7 +413,7 @@ export default function ChapterStudioScreen() {
                       <Text style={s.fieldLabel}>Bab pratinjau gratis</Text>
                       <Text style={s.muted}>Bab gratis dapat dibaca tanpa pembelian.</Text>
                     </View>
-                    <Switch value={freePreview} onValueChange={value => { setFreePreview(value); setDirty(true); }} disabled={!editable} trackColor={{ true: palette.green }} />
+                    <Switch value={freePreview} onValueChange={value => { setFreePreview(value); draftSequence.current += 1; setDirty(true); }} disabled={!editable} trackColor={{ true: palette.green }} />
                   </View>
                   {editable ? (
                     <Pressable disabled={saving} onPress={() => void saveChapter()} style={[s.saveButton, saving && s.disabled]}>
