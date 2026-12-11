@@ -396,6 +396,7 @@ export default function ChapterStudioScreen() {
                 </View>
                 <View style={s.headerActions}>
                   {editable ? (
+                    <>
                     <Pressable onPress={() => void openRevisionHistory()} style={s.previewToggle}>
                       <Ionicons name="time-outline" size={16} color={palette.green} />
                       <Text style={s.previewToggleText}>Riwayat</Text>
@@ -404,6 +405,7 @@ export default function ChapterStudioScreen() {
                       {compareLoading ? <ActivityIndicator size="small" color={palette.green} /> : <Ionicons name="git-compare-outline" size={16} color={palette.green} />}
                       <Text style={s.previewToggleText}>Bandingkan</Text>
                     </Pressable>
+                    </>
                   ) : null}
                   <Pressable onPress={() => setPreviewMode(value => !value)} style={s.previewToggle}>
                     <Ionicons name={previewMode ? 'create-outline' : 'eye-outline'} size={16} color={palette.green} />
