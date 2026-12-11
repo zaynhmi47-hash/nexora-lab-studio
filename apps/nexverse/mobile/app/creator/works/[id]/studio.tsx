@@ -16,6 +16,8 @@ import { palette } from '@/constants/theme';
 import { ModerationApiError } from '@/services/moderation';
 import {
   getCreatorWork,
+  getCreatorChapterRevisions,
+  restoreCreatorChapterRevision,
   reorderCreatorChapters,
   updateCreatorChapter,
   type CreatorChapter,
@@ -38,6 +40,8 @@ export default function ChapterStudioScreen() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [versionConflict, setVersionConflict] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [autoSaveStatus, setAutoSaveStatus] = useState('');
 
   const editable = work?.publicationStatus === 'draft'
     && (work.reviewStatus === 'draft' || work.reviewStatus === 'rejected');
@@ -65,6 +69,8 @@ export default function ChapterStudioScreen() {
       setSummary(active?.summary ?? '');
       setContent(active?.content ?? '');
       setFreePreview(active?.freePreview ?? false);
+      setDirty(false);
+      setAutoSaveStatus('');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Gagal memuat naskah.');
     } finally {
@@ -84,6 +90,8 @@ export default function ChapterStudioScreen() {
     setError('');
     setNotice('');
     setVersionConflict(false);
+    setDirty(false);
+    setAutoSaveStatus('');
   };
 
   const saveChapter = async () => {
@@ -104,6 +112,8 @@ export default function ChapterStudioScreen() {
       });
       setChapters(current => current.map(chapter => chapter.id === updated.id ? updated : chapter));
       setVersionConflict(false);
+      setDirty(false);
+      setAutoSaveStatus('Tersimpan otomatis');
       setNotice('Perubahan bab tersimpan di server.');
     } catch (cause) {
       if (cause instanceof ModerationApiError && cause.code === 'CHAPTER_VERSION_CONFLICT') {
@@ -114,6 +124,57 @@ export default function ChapterStudioScreen() {
       }
     } finally {
       setSaving(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!dirty || !editable || !selected || !id || versionConflict) return;
+    setAutoSaveStatus('Menunggu penyimpanan…');
+    const timer = setTimeout(() => {
+      setAutoSaveStatus('Menyimpan…');
+      void saveChapter();
+    }, 1600);
+    return () => clearTimeout(timer);
+  }, [dirty, title, summary, content, freePreview, selected, id, editable, versionConflict]);
+
+  const openRevisionHistory = async () => {
+    if (!id || !selected) return;
+    try {
+      const result = await getCreatorChapterRevisions(id, selected.id);
+      if (!result.items.length) {
+        Alert.alert('Riwayat revisi', 'Belum ada riwayat revisi untuk bab ini.');
+        return;
+      }
+      const choices = result.items.slice(0, 5).map((revision, index) => ({
+        text: new Date(revision.createdAt).toLocaleString('id-ID') + ' · ' + revision.title,
+        onPress: () => Alert.alert(
+          'Pulihkan revisi?',
+          'Versi editor saat ini akan disimpan sebagai revisi sebelum pemulihan.',
+          [
+            { text: 'Batal', style: 'cancel' },
+            { text: 'Pulihkan', onPress: () => {
+              void restoreCreatorChapterRevision(id, selected.id, revision.id, selected.updatedAt ?? '')
+                .then(updated => {
+                  setChapters(current => current.map(item => item.id === updated.id ? updated : item));
+                  setTitle(updated.title);
+                  setSummary(updated.summary);
+                  setContent(updated.content);
+                  setFreePreview(updated.freePreview);
+                  setDirty(false);
+                  setAutoSaveStatus('Revisi dipulihkan');
+                  setNotice('Revisi berhasil dipulihkan.');
+                })
+                .catch(error => setError(error instanceof Error ? error.message : 'Gagal memulihkan revisi.'));
+            }},
+          ],
+        ),
+      }));
+      Alert.alert('Riwayat revisi · 5 terbaru', 'Pilih versi yang ingin dipulihkan.', [
+        ...choices,
+        { text: 'Tutup', style: 'cancel' },
+      ]);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Gagal memuat riwayat revisi.');
     }
   };
 
@@ -226,14 +287,14 @@ export default function ChapterStudioScreen() {
               ) : (
                 <>
                   <Text style={s.fieldLabel}>Judul bab</Text>
-                  <TextInput editable={!!editable} value={title} onChangeText={setTitle} maxLength={255} style={s.titleInput} placeholder="Judul bab" />
+                  <TextInput editable={!!editable} value={title} onChangeText={value => { setTitle(value); setDirty(true); }} maxLength={255} style={s.titleInput} placeholder="Judul bab" />
                   <Text style={s.fieldLabel}>Ringkasan (opsional)</Text>
-                  <TextInput editable={!!editable} value={summary} onChangeText={setSummary} maxLength={500} style={s.summaryInput} placeholder="Ringkasan singkat bab" />
+                  <TextInput editable={!!editable} value={summary} onChangeText={value => { setSummary(value); setDirty(true); }} maxLength={500} style={s.summaryInput} placeholder="Ringkasan singkat bab" />
                   <Text style={s.fieldLabel}>Isi naskah</Text>
                   <TextInput
                     editable={!!editable}
                     value={content}
-                    onChangeText={setContent}
+                    onChangeText={value => { setContent(value); setDirty(true); }}
                     multiline
                     textAlignVertical="top"
                     style={s.contentInput}
@@ -244,7 +305,7 @@ export default function ChapterStudioScreen() {
                       <Text style={s.fieldLabel}>Bab pratinjau gratis</Text>
                       <Text style={s.muted}>Bab gratis dapat dibaca tanpa pembelian.</Text>
                     </View>
-                    <Switch value={freePreview} onValueChange={setFreePreview} disabled={!editable} trackColor={{ true: palette.green }} />
+                    <Switch value={freePreview} onValueChange={value => { setFreePreview(value); setDirty(true); }} disabled={!editable} trackColor={{ true: palette.green }} />
                   </View>
                   {editable ? (
                     <Pressable disabled={saving} onPress={() => void saveChapter()} style={[s.saveButton, saving && s.disabled]}>
