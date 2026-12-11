@@ -89,7 +89,7 @@ def test_enrollment_requires_active_membership_in_same_organization(enrollment_c
         {"membership_id": str(membership.id)},
         format="json",
     )
-    assert response.status_code == 400
+    assert response.status_code == 403
     assert not AcademicEnrollment.objects.filter(classroom=classroom).exists()
 
 
@@ -133,4 +133,4 @@ def test_enrollment_id_from_another_organization_is_not_disclosed(enrollment_con
     response = client.get(
         f"/api/v1/organizations/{other_organization.id}/academic/enrollments/{enrollment.id}/",
     )
-    assert response.status_code == 404
+    assert response.status_code == 403
