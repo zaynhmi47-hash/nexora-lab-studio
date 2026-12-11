@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Q
+from django.db.models import Count, F, Q
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, ValidationError
 
@@ -138,7 +138,7 @@ class AcademicService:
             course=instance,
             is_active=True,
             program__curriculum_versions__status__in=(AcademicCurriculumVersion.Status.PUBLISHED, AcademicCurriculumVersion.Status.RETIRED),
-            program__curriculum_versions__code=models.F("curriculum_version"),
+            program__curriculum_versions__code=F("curriculum_version"),
         ).exists():
             raise ValidationError({"course": "A course used by a published curriculum cannot be edited. Create a new course record for future versions."})
         for key, value in data.items():
