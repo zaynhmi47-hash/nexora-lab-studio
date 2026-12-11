@@ -1,6 +1,13 @@
 from rest_framework import serializers
 
-from apps.academic.models import AcademicClassroom, AcademicProgram, AcademicTerm
+from apps.academic.models import AcademicClassroom, AcademicCourse, AcademicProgram, AcademicTerm
+
+
+class AcademicCourseSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = AcademicCourse
+        fields = ("id", "code", "name", "description", "credit_units", "is_active", "created_at", "updated_at")
+        read_only_fields = ("id", "created_at", "updated_at")
 
 
 class AcademicProgramSerializer(serializers.ModelSerializer):

@@ -70,6 +70,15 @@ class AcademicCurriculumCourse(AuditableBaseModel):
             errors["program"] = "The program must belong to the curriculum organization."
         if self.organization_id and self.course_id and self.course.organization_id != self.organization_id:
             errors["course"] = "The course must belong to the curriculum organization."
+        if self.organization_id and self.program_id and self.curriculum_version:
+            from apps.academic.models.curriculum_version import AcademicCurriculumVersion
+            version = AcademicCurriculumVersion.objects.active().filter(
+                organization_id=self.organization_id,
+                program_id=self.program_id,
+                code=self.curriculum_version,
+            ).first()
+            if version and version.status != AcademicCurriculumVersion.Status.DRAFT:
+                errors["curriculum_version"] = "Courses in a published or retired curriculum version are immutable."
         if errors:
             from django.core.exceptions import ValidationError
             raise ValidationError(errors)

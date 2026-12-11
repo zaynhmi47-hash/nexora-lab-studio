@@ -4,20 +4,22 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.access.api.permissions import NexoraPermission
-from apps.academic.serializers import AcademicClassroomSerializer, AcademicProgramSerializer, AcademicTermSerializer
+from apps.academic.serializers import AcademicClassroomSerializer, AcademicCourseSerializer, AcademicProgramSerializer, AcademicTermSerializer
 from apps.academic.services import AcademicService
 from apps.core.api.response import success_response
 from apps.organizations.models import Organization
 
-from .models import AcademicClassroom, AcademicProgram, AcademicTerm
+from .models import AcademicClassroom, AcademicCourse, AcademicProgram, AcademicTerm
 
 
 SERIALIZERS = {
+    "courses": AcademicCourseSerializer,
     "programs": AcademicProgramSerializer,
     "terms": AcademicTermSerializer,
     "classrooms": AcademicClassroomSerializer,
 }
 MODELS = {
+    "courses": AcademicCourse,
     "programs": AcademicProgram,
     "terms": AcademicTerm,
     "classrooms": AcademicClassroom,

@@ -1,4 +1,287 @@
-import { DomainLanding } from '@/components/dignity/DomainLanding';
-export default function AcademicScreen() {
-  return <DomainLanding eyebrow="DIGNITY ACADEMIC" title="Formal education, with integrity." description="Institutional learning operations for students, educators and academic teams — with clear authority, lifecycle and audit." icon="school-outline" features={['Programs, curriculum versions and academic terms','Classrooms, course offerings and schedules','Enrollment, study plans and KRS workflows','Attendance, grade publication and controlled revisions','GPA, transcripts, academic progress and reporting']} boundary="Academic records are institutionally authoritative. Personal growth and informal learning never become official academic credit without an explicit institutional process." />;
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { Screen } from '@/components/dignity/Screen';
+import { SectionHeading } from '@/components/dignity/SectionHeading';
+import { SurfaceCard } from '@/components/dignity/SurfaceCard';
+import { useNexoraApi } from '@/lib/api/NexoraApiProvider';
+import { useOrganization } from '@/lib/organization/OrganizationProvider';
+import { colors, radius, spacing } from '@/theme/tokens';
+
+type Program = { id: string; code: string; name: string };
+type Course = { id: string; code: string; name: string; credit_units: number; is_active?: boolean };
+type CurriculumVersion = {
+  id: string; program_id: string; program_code: string; program_name: string;
+  code: string; title: string; status: 'draft' | 'published' | 'retired';
+  effective_from: string | null; effective_until: string | null; course_count: number;
+  published_at: string | null; retired_at: string | null;
+};
+type CurriculumCourse = {
+  id: string; course_id: string; course_code: string; course_name: string;
+  course_credit_units: number; recommended_term: number; credit_units: number;
+  requirement: 'required' | 'elective';
+};
+
+function payload<T>(response: unknown): T {
+  if (response && typeof response === 'object' && 'data' in response) return (response as { data: T }).data;
+  return response as T;
 }
+
+function ActionButton({ label, onPress, disabled = false, tone = 'primary' }: {
+  label: string; onPress: () => void; disabled?: boolean; tone?: 'primary' | 'muted' | 'danger';
+}) {
+  return <Pressable disabled={disabled} onPress={onPress} style={[styles.action, tone === 'muted' && styles.actionMuted, tone === 'danger' && styles.actionDanger, disabled && styles.disabled]}>
+    <Text style={[styles.actionText, tone !== 'primary' && styles.actionTextDark]}>{label}</Text>
+  </Pressable>;
+}
+
+export default function AcademicScreen() {
+  const api = useNexoraApi();
+  const { organization } = useOrganization();
+  const [programs, setPrograms] = useState<Program[]>([]);
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [versions, setVersions] = useState<CurriculumVersion[]>([]);
+  const [entries, setEntries] = useState<CurriculumCourse[]>([]);
+  const [programId, setProgramId] = useState<string | null>(null);
+  const [versionId, setVersionId] = useState<string | null>(null);
+  const [versionCode, setVersionCode] = useState('');
+  const [versionTitle, setVersionTitle] = useState('');
+  const [recommendedTerm, setRecommendedTerm] = useState('1');
+  const [creditUnits, setCreditUnits] = useState('3');
+  const [requirement, setRequirement] = useState<'required' | 'elective'>('required');
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const selectedProgram = programs.find(item => item.id === programId) ?? null;
+  const selectedVersion = versions.find(item => item.id === versionId) ?? null;
+  const availableCourses = useMemo(
+    () => courses.filter(course => !entries.some(entry => entry.course_id === course.id)),
+    [courses, entries],
+  );
+
+  const load = useCallback(async () => {
+    if (!organization) {
+      setPrograms([]); setCourses([]); setVersions([]); setEntries([]);
+      setProgramId(null); setVersionId(null);
+      return;
+    }
+    setLoading(true); setError(null);
+    try {
+      const root = `/api/v1/organizations/${organization.id}/academic`;
+      const [programResponse, courseResponse, versionResponse] = await Promise.all([
+        api.request<Program[]>(`${root}/programs/`),
+        api.request<Course[]>(`${root}/courses/`),
+        api.request<CurriculumVersion[]>(`${root}/curriculum-versions/`),
+      ]);
+      const nextPrograms = payload<Program[]>(programResponse);
+      const nextCourses = payload<Course[]>(courseResponse);
+      const nextVersions = payload<CurriculumVersion[]>(versionResponse);
+      const safePrograms = Array.isArray(nextPrograms) ? nextPrograms : [];
+      const safeCourses = Array.isArray(nextCourses) ? nextCourses.filter(item => item.is_active !== false) : [];
+      const safeVersions = Array.isArray(nextVersions) ? nextVersions : [];
+      setPrograms(safePrograms);
+      setCourses(safeCourses);
+      setVersions(safeVersions);
+      setProgramId(current => current && safePrograms.some(item => item.id === current) ? current : safePrograms[0]?.id ?? null);
+      setVersionId(current => {
+        const targetProgramId = safePrograms.find(item => item.id === programId)?.id ?? safePrograms[0]?.id;
+        const currentVersion = safeVersions.find(item => item.id === current && item.program_id === targetProgramId);
+        return currentVersion?.id ?? safeVersions.find(item => item.program_id === targetProgramId)?.id ?? null;
+      });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Gagal memuat data kurikulum.');
+    } finally { setLoading(false); }
+  }, [api, organization, programId]);
+
+  const loadEntries = useCallback(async () => {
+    if (!organization || !versionId) { setEntries([]); return; }
+    try {
+      const response = await api.request<CurriculumCourse[]>(
+        `/api/v1/organizations/${organization.id}/academic/curriculum-versions/${versionId}/courses/`,
+      );
+      const next = payload<CurriculumCourse[]>(response);
+      setEntries(Array.isArray(next) ? next : []);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Gagal memuat mata kuliah kurikulum.');
+    }
+  }, [api, organization, versionId]);
+
+  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void loadEntries(); }, [loadEntries]);
+
+  const createDraft = useCallback(async () => {
+    if (!organization || !programId) { setError('Pilih program studi terlebih dahulu.'); return; }
+    if (!versionCode.trim() || !versionTitle.trim()) { setError('Kode dan nama versi kurikulum wajib diisi.'); return; }
+    setSaving(true); setError(null); setNotice(null);
+    try {
+      const response = await api.request<CurriculumVersion>(
+        `/api/v1/organizations/${organization.id}/academic/curriculum-versions/`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ program_id: programId, code: versionCode.trim(), title: versionTitle.trim() }) },
+      );
+      const created = payload<CurriculumVersion>(response);
+      setVersionCode(''); setVersionTitle('');
+      setVersionId(created.id);
+      setNotice('Versi kurikulum draft berhasil dibuat.');
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Gagal membuat versi kurikulum.');
+    } finally { setSaving(false); }
+  }, [api, load, organization, programId, versionCode, versionTitle]);
+
+  const addCourse = useCallback(async (course: Course) => {
+    if (!organization || !selectedVersion || selectedVersion.status !== 'draft') return;
+    const term = Number(recommendedTerm); const credits = Number(creditUnits);
+    if (!Number.isInteger(term) || term < 1 || term > 16 || !Number.isInteger(credits) || credits < 1 || credits > 12) {
+      setError('Semester harus 1–16 dan SKS harus 1–12.'); return;
+    }
+    setSaving(true); setError(null); setNotice(null);
+    try {
+      await api.request(
+        `/api/v1/organizations/${organization.id}/academic/curriculum-versions/${selectedVersion.id}/courses/`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ course_id: course.id, recommended_term: term, credit_units: credits, requirement }) },
+      );
+      setNotice(`${course.code} ditambahkan ke draft kurikulum.`);
+      await Promise.all([loadEntries(), load()]);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Gagal menambahkan mata kuliah.');
+    } finally { setSaving(false); }
+  }, [api, creditUnits, load, loadEntries, organization, recommendedTerm, requirement, selectedVersion]);
+
+  const lifecycle = useCallback((action: 'publish' | 'retire') => {
+    if (!organization || !selectedVersion) return;
+    const publish = action === 'publish';
+    Alert.alert(
+      publish ? 'Publikasikan kurikulum?' : 'Pensiunkan kurikulum?',
+      publish
+        ? 'Versi ini akan menjadi referensi resmi. Mata kuliah dan metadata versi tidak dapat diubah setelah publikasi.'
+        : 'Versi ini akan ditandai retired. Riwayat akademik yang menggunakannya tetap dipertahankan.',
+      [{ text: 'Batal', style: 'cancel' }, { text: publish ? 'Publikasikan' : 'Pensiunkan', style: publish ? 'default' : 'destructive', onPress: () => {
+        void (async () => {
+          setSaving(true); setError(null); setNotice(null);
+          try {
+            const response = await api.request<CurriculumVersion>(
+              `/api/v1/organizations/${organization.id}/academic/curriculum-versions/${selectedVersion.id}/${action}/`,
+              { method: 'POST' },
+            );
+            const updated = payload<CurriculumVersion>(response);
+            setNotice(publish ? 'Kurikulum berhasil dipublikasikan.' : 'Kurikulum berhasil dipensiunkan.');
+            await load();
+            setVersionId(updated.id);
+          } catch (cause) {
+            setError(cause instanceof Error ? cause.message : 'Perubahan status kurikulum gagal.');
+          } finally { setSaving(false); }
+        })();
+      }}],
+    );
+  }, [api, load, organization, selectedVersion]);
+
+  return <Screen>
+    <Text style={styles.eyebrow}>DIGNITY ACADEMIC</Text>
+    <Text style={styles.title}>Curriculum management</Text>
+    <Text style={styles.subtitle}>Kelola versi kurikulum institusi dengan status draft, published, dan retired. Versi yang dipublikasikan tidak dapat diubah.</Text>
+
+    {!organization ? <SurfaceCard><Text style={styles.muted}>Hubungkan atau pilih institusi untuk mengelola kurikulum.</Text></SurfaceCard> : <>
+      <SurfaceCard>
+        <SectionHeading title="Program studi" subtitle={organization.name} />
+        {programs.length === 0 ? <Text style={styles.muted}>Belum ada program studi. Tambahkan melalui pengelolaan Academic Program.</Text> : <View style={styles.chips}>
+          {programs.map(program => <Pressable key={program.id} onPress={() => {
+            setProgramId(program.id);
+            setVersionId(versions.find(item => item.program_id === program.id)?.id ?? null);
+          }} style={[styles.chip, program.id === programId && styles.chipSelected]}>
+            <Text style={[styles.chipText, program.id === programId && styles.chipTextSelected]}>{program.code} · {program.name}</Text>
+          </Pressable>)}
+        </View>}
+      </SurfaceCard>
+
+      <SurfaceCard>
+        <SectionHeading title="Buat versi kurikulum" subtitle="Versi baru selalu dimulai sebagai draft." />
+        <TextInput value={versionCode} onChangeText={setVersionCode} placeholder="Kode versi, contoh: 2027" autoCapitalize="none" style={styles.input} />
+        <TextInput value={versionTitle} onChangeText={setVersionTitle} placeholder="Nama versi, contoh: Kurikulum 2027" style={styles.input} />
+        <ActionButton label={saving ? 'Menyimpan…' : 'Buat draft'} onPress={() => void createDraft()} disabled={saving || !selectedProgram} />
+      </SurfaceCard>
+
+      <SurfaceCard>
+        <SectionHeading title="Daftar versi" subtitle={`${versions.filter(item => !programId || item.program_id === programId).length} versi terdaftar`} />
+        {versions.filter(item => !programId || item.program_id === programId).map(version => <Pressable key={version.id} onPress={() => setVersionId(version.id)} style={[styles.versionRow, version.id === versionId && styles.versionSelected]}>
+          <View style={{ flex: 1, gap: 3 }}>
+            <Text style={styles.versionTitle}>{version.code} · {version.title}</Text>
+            <Text style={styles.muted}>{version.course_count} mata kuliah · {version.program_code}</Text>
+          </View>
+          <Text style={[styles.status, version.status === 'published' ? styles.statusPublished : version.status === 'retired' ? styles.statusRetired : styles.statusDraft]}>{version.status.toUpperCase()}</Text>
+        </Pressable>)}
+        {versions.length === 0 && <Text style={styles.muted}>Belum ada versi kurikulum.</Text>}
+      </SurfaceCard>
+
+      {selectedVersion && selectedVersion.program_id === programId && <SurfaceCard>
+        <SectionHeading title={selectedVersion.title} subtitle={`Versi ${selectedVersion.code} · ${selectedVersion.status}`} />
+        <Text style={styles.muted}>{entries.length} mata kuliah terpetakan.</Text>
+        {entries.map(entry => <View key={entry.id} style={styles.courseRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.courseTitle}>{entry.course_code} · {entry.course_name}</Text>
+            <Text style={styles.muted}>Semester {entry.recommended_term} · {entry.credit_units} SKS · {entry.requirement}</Text>
+          </View>
+        </View>)}
+        {selectedVersion.status === 'draft' && <>
+          <Text style={styles.fieldLabel}>Tambahkan mata kuliah dari katalog</Text>
+          <View style={styles.fieldRow}>
+            <TextInput value={recommendedTerm} onChangeText={setRecommendedTerm} keyboardType="number-pad" placeholder="Semester" style={[styles.input, styles.smallInput]} />
+            <TextInput value={creditUnits} onChangeText={setCreditUnits} keyboardType="number-pad" placeholder="SKS" style={[styles.input, styles.smallInput]} />
+          </View>
+          <View style={styles.chips}>
+            <Pressable onPress={() => setRequirement('required')} style={[styles.chip, requirement === 'required' && styles.chipSelected]}><Text style={[styles.chipText, requirement === 'required' && styles.chipTextSelected]}>Wajib</Text></Pressable>
+            <Pressable onPress={() => setRequirement('elective')} style={[styles.chip, requirement === 'elective' && styles.chipSelected]}><Text style={[styles.chipText, requirement === 'elective' && styles.chipTextSelected]}>Pilihan</Text></Pressable>
+          </View>
+          {availableCourses.map(course => <View key={course.id} style={styles.courseRow}>
+            <View style={{ flex: 1 }}><Text style={styles.courseTitle}>{course.code} · {course.name}</Text><Text style={styles.muted}>Katalog: {course.credit_units} SKS</Text></View>
+            <Pressable disabled={saving} onPress={() => void addCourse(course)} style={styles.addButton}><Ionicons name="add" size={17} color={colors.primaryDark} /><Text style={styles.addText}>Tambah</Text></Pressable>
+          </View>)}
+          {availableCourses.length === 0 && <Text style={styles.muted}>Semua mata kuliah katalog sudah ditambahkan atau katalog masih kosong.</Text>}
+          <ActionButton label={saving ? 'Memproses…' : 'Publikasikan versi'} onPress={() => lifecycle('publish')} disabled={saving || entries.length === 0} />
+        </>}
+        {selectedVersion.status === 'published' && <ActionButton label="Pensiunkan versi" tone="danger" onPress={() => lifecycle('retire')} disabled={saving} />}
+        {selectedVersion.status === 'retired' && <Text style={styles.muted}>Versi ini sudah pensiun. Riwayatnya tetap tersimpan dan tidak dapat diaktifkan kembali.</Text>}
+      </SurfaceCard>}
+    </>}
+
+    {loading && <Text style={styles.muted}>Memuat data akademik…</Text>}
+    {error && <Text style={styles.error}>{error}</Text>}
+    {notice && <Text style={styles.notice}>{notice}</Text>}
+  </Screen>;
+}
+
+const styles = StyleSheet.create({
+  eyebrow: { color: colors.primary, fontSize: 10, fontWeight: '900', letterSpacing: 1.5 },
+  title: { color: colors.ink, fontSize: 25, lineHeight: 31, fontWeight: '900' },
+  subtitle: { color: colors.muted, fontSize: 13, lineHeight: 20, marginBottom: spacing.sm },
+  muted: { color: colors.muted, fontSize: 12, lineHeight: 18 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: spacing.sm },
+  chip: { borderWidth: 1, borderColor: colors.line, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 8 },
+  chipSelected: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
+  chipText: { color: colors.muted, fontSize: 11, fontWeight: '700' },
+  chipTextSelected: { color: colors.primaryDark },
+  input: { minHeight: 44, borderWidth: 1, borderColor: colors.line, borderRadius: radius.medium, paddingHorizontal: 12, color: colors.ink, marginTop: spacing.sm, backgroundColor: colors.surface },
+  action: { alignSelf: 'flex-start', backgroundColor: colors.primary, borderRadius: radius.pill, paddingHorizontal: 16, paddingVertical: 11, marginTop: spacing.md },
+  actionMuted: { backgroundColor: colors.surfaceMuted },
+  actionDanger: { backgroundColor: colors.roseSoft },
+  actionText: { color: '#fff', fontSize: 12, fontWeight: '800' },
+  actionTextDark: { color: colors.ink },
+  disabled: { opacity: 0.45 },
+  versionRow: { flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1, borderColor: colors.line, paddingVertical: 12 },
+  versionSelected: { backgroundColor: colors.primarySoft, paddingHorizontal: 10, borderRadius: radius.small },
+  versionTitle: { color: colors.ink, fontSize: 13, fontWeight: '800' },
+  status: { fontSize: 9, fontWeight: '900', letterSpacing: 0.5 },
+  statusDraft: { color: '#9A6B24' },
+  statusPublished: { color: colors.success },
+  statusRetired: { color: colors.muted },
+  courseRow: { flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1, borderColor: colors.line, paddingVertical: 10 },
+  courseTitle: { color: colors.ink, fontSize: 12, fontWeight: '800' },
+  fieldLabel: { color: colors.ink, fontSize: 12, fontWeight: '800', marginTop: spacing.lg },
+  fieldRow: { flexDirection: 'row', gap: 10 },
+  smallInput: { flex: 1 },
+  addButton: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: radius.pill, backgroundColor: colors.primarySoft, paddingHorizontal: 10, paddingVertical: 8 },
+  addText: { color: colors.primaryDark, fontSize: 11, fontWeight: '800' },
+  error: { color: colors.danger, fontSize: 12, lineHeight: 18 },
+  notice: { color: colors.success, fontSize: 12, lineHeight: 18 },
+});

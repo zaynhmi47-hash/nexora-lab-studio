@@ -2,11 +2,11 @@ from __future__ import annotations
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Q
+from django.db.models import Count, F, Q
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, ValidationError
 
-from apps.academic.models import AcademicClassroom, AcademicProgram, AcademicTerm
+from apps.academic.models import AcademicClassroom, AcademicCourse, AcademicCurriculumCourse, AcademicCurriculumVersion, AcademicProgram, AcademicTerm
 from apps.control_plane.audit import record_control_plane_audit
 from apps.organizations.models import Organization
 
@@ -67,7 +67,7 @@ class AcademicService:
     @staticmethod
     @transaction.atomic
     def create(*, actor, organization, resource: str, data: dict):
-        model = {"programs": AcademicProgram, "terms": AcademicTerm, "classrooms": AcademicClassroom}[resource]
+        model = {"courses": AcademicCourse, "programs": AcademicProgram, "terms": AcademicTerm, "classrooms": AcademicClassroom}[resource]
         instance = model(organization=organization, **data)
         if resource == "terms" and instance.status != AcademicTerm.Status.DRAFT:
             raise ValidationError({"status": "New academic terms must start in draft status."})
@@ -115,7 +115,7 @@ class AcademicService:
 
     @staticmethod
     def get_resource(*, organization, resource: str, instance_id, lock=False):
-        model = {"programs": AcademicProgram, "terms": AcademicTerm, "classrooms": AcademicClassroom}[resource]
+        model = {"courses": AcademicCourse, "programs": AcademicProgram, "terms": AcademicTerm, "classrooms": AcademicClassroom}[resource]
         queryset = model.objects.active().filter(organization=organization)
         if resource == "classrooms":
             queryset = queryset.select_related("program", "term")
@@ -134,6 +134,13 @@ class AcademicService:
             AcademicService._validate_term_transition(instance, data["status"])
         if resource == "classrooms" and "status" in data:
             AcademicService._validate_classroom_transition(instance, data["status"])
+        if resource == "courses" and AcademicCurriculumCourse.objects.active().filter(
+            course=instance,
+            is_active=True,
+            program__curriculum_versions__status__in=(AcademicCurriculumVersion.Status.PUBLISHED, AcademicCurriculumVersion.Status.RETIRED),
+            program__curriculum_versions__code=F("curriculum_version"),
+        ).exists():
+            raise ValidationError({"course": "A course used by a published curriculum cannot be edited. Create a new course record for future versions."})
         for key, value in data.items():
             setattr(instance, key, value)
         if resource == "classrooms" and "capacity" in data and data["capacity"] is not None:
@@ -155,6 +162,13 @@ class AcademicService:
     @transaction.atomic
     def archive(*, actor, organization, resource: str, instance_id):
         instance = AcademicService.get_resource(organization=organization, resource=resource, instance_id=instance_id, lock=True)
+        if resource == "courses" and AcademicCurriculumCourse.objects.active().filter(
+            course=instance,
+            is_active=True,
+            program__curriculum_versions__status__in=(AcademicCurriculumVersion.Status.PUBLISHED, AcademicCurriculumVersion.Status.RETIRED),
+            program__curriculum_versions__code=F("curriculum_version"),
+        ).exists():
+            raise ValidationError({"detail": "A course used by a published curriculum cannot be archived."})
         if resource == "programs" and instance.classrooms.filter(deleted_at__isnull=True).exists():
             raise ValidationError({"detail": "A program with classrooms cannot be archived."})
         if resource == "terms" and instance.classrooms.filter(deleted_at__isnull=True).exists():

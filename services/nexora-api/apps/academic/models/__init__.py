@@ -1,6 +1,7 @@
 from apps.academic.models.classroom import AcademicClassroom
 from apps.academic.models.course import AcademicCourse, AcademicCourseOutcomeMapping
 from apps.academic.models.curriculum import AcademicCurriculumCourse
+from apps.academic.models.curriculum_version import AcademicCurriculumVersion
 from apps.academic.models.enrollment import AcademicEnrollment
 from apps.academic.models.gradebook import (
     AcademicAssessmentComponent,
@@ -19,7 +20,7 @@ from apps.academic.models.term import AcademicTerm
 __all__ = [
     "AcademicClassroom", "AcademicCourse", "AcademicCourseCompletion", "AcademicCourseOutcomeMapping",
     "AcademicCourseOffering", "AcademicCoursePrerequisite", "AcademicOfferingSchedule",
-    "AcademicCurriculumCourse", "AcademicEnrollment", "AcademicProgram",
+    "AcademicCurriculumCourse", "AcademicCurriculumVersion", "AcademicEnrollment", "AcademicProgram",
     "AcademicStudyPlan", "AcademicStudyPlanItem", "AcademicTerm",
     "AcademicGradingPolicy", "AcademicAssessmentComponent", "AcademicGradeEntry",
     "AcademicFinalGrade", "AcademicGradeRevision",
