@@ -13,7 +13,7 @@ from rest_framework.views import APIView
 
 from apps.identity.authentication import FirebaseIdentityAuthentication
 
-from .models import NexverseAuthor, NexverseChapter, NexverseChapterPrice, NexverseWork
+from .models import NexverseAuthor, NexverseChapter, NexverseChapterPrice, NexverseChapterRevision, NexverseWork
 
 
 def _author_for(user):
@@ -283,6 +283,15 @@ class NexverseCreatorChapterDetailView(APIView):
                 if not isinstance(request.data["freePreview"], bool):
                     return Response({"detail": "freePreview must be a boolean."}, status=400)
                 chapter.is_free_preview = request.data["freePreview"]
+            NexverseChapterRevision.objects.create(
+                chapter=chapter,
+                created_by=request.user,
+                version_updated_at=chapter.updated_at,
+                title=chapter.title,
+                summary=chapter.summary,
+                content=chapter.content,
+                is_free_preview=chapter.is_free_preview,
+            )
             chapter.save()
             if work.review_status == NexverseWork.ReviewStatus.REJECTED:
                 work.review_status = NexverseWork.ReviewStatus.DRAFT
