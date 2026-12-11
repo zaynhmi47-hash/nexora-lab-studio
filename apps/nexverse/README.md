@@ -759,3 +759,11 @@ Important limitations: API chunk proxying currently buffers one bounded chunk in
 - Added API regression tests for stale-version rejection and current-version updates.
 - This is optimistic concurrency protection, not autosave or revision history. Those remain separate work.
 - Verification for this change must be recorded from CI; no local Django or Expo command was executed through the GitHub connector.
+
+
+## Creator autosave and chapter revision history
+
+- Chapter Studio debounces local edits and sends a chapter update after 1.6 seconds without typing. The existing optimistic-concurrency token remains active; a 409 conflict pauses autosave and preserves the local draft.
+- Each successful chapter edit stores the previous chapter content as an immutable, creator-owned revision. The revision list is limited to the latest 50 records per chapter in the API response.
+- Creators can inspect the five newest revisions in Chapter Studio and restore one. Restore first snapshots the current chapter, checks the current version token, and is allowed only while the work remains an editable draft.
+- This is server-backed revision history, not collaborative editing or automatic background/offline sync. Mobile restart recovery for unsaved local text and revision retention/cleanup policy remain future work.
