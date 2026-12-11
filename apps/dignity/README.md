@@ -1,0 +1,30 @@
+# Nexora Dignity
+
+Dignity is Nexora's education and human-development product. Its Academic domain provides institution-scoped administration and authoritative academic records.
+
+## Academic foundation
+
+The Academic backend is organization-scoped and includes:
+- course catalog and academic programs;
+- curriculum course mapping and version lifecycle;
+- course offerings, classrooms, terms and schedules;
+- prerequisites and student KRS/study plans;
+- gradebook, final grades and audit history.
+
+## Curriculum version lifecycle
+
+API base: `/api/v1/organizations/{organization_id}/academic/`
+
+- `GET/POST curriculum-versions/`: list versions or create a draft.
+- `GET/POST curriculum-versions/{version_id}/courses/`: inspect or add course mappings.
+- `PATCH/DELETE curriculum-versions/{version_id}/courses/{entry_id}/`: update or remove draft mappings.
+- `POST curriculum-versions/{version_id}/publish/`: publish a non-empty draft.
+- `POST curriculum-versions/{version_id}/retire/`: retire a published version.
+
+A version is created as a draft. Publishing requires at least one active course mapping and records publisher/time provenance. Published and retired version metadata and course mappings are immutable. Catalog courses referenced by published/retired curricula cannot be edited or archived. Lifecycle and mapping changes are written to the Control Plane audit log.
+
+The mobile Academic workspace supports program selection, draft creation, course mapping, publication and retirement. Official records remain institution-authoritative; learning activity does not silently become official grades or attendance.
+
+## Verification
+
+Backend CI checks Django system configuration, migration consistency, the Academic test suite and API guardrails. Dignity mobile typecheck is included in Frontend CI.

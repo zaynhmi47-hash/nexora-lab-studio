@@ -20,6 +20,7 @@ class ControlPlaneAuditBoundaryTests(SimpleTestCase):
                 "BOOTSTRAP_COMPLETED",
                 "BOOTSTRAP_REJECTED",
                 "TELEMETRY_CLEARED",
+                "ACADEMIC_RESOURCE_CHANGED",
                 "NEXVERSE_UPLOAD_TRANSFER_FAILED",
                 "NEXVERSE_UPLOAD_TRANSFER_RECONCILED",
                 "NEXVERSE_UPLOAD_RECOVERY_CONFLICT",
