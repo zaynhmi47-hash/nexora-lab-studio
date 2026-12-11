@@ -112,3 +112,24 @@ def test_published_curriculum_version_model_rejects_metadata_mutation(curriculum
     version.title = "Changed after publication"
     with pytest.raises(Exception, match="immutable"):
         version.save()
+
+@pytest.mark.django_db
+def test_published_curriculum_course_mapping_is_immutable(curriculum_version_context):
+    context = curriculum_version_context
+    version = AcademicCurriculumVersion.objects.create(
+        organization=context["organization"], program=context["program"],
+        code="2030", title="Curriculum 2030", created_by=context["owner"],
+    )
+    entry = AcademicCurriculumCourse.objects.create(
+        organization=context["organization"], program=context["program"],
+        course=context["course"], curriculum_version=version.code,
+        recommended_term=1, credit_units=3,
+    )
+    from django.utils import timezone
+    version.status = AcademicCurriculumVersion.Status.PUBLISHED
+    version.published_at = timezone.now()
+    version.published_by = context["owner"]
+    version.save(update_fields=("status", "published_at", "published_by", "updated_at"))
+    entry.credit_units = 4
+    with pytest.raises(Exception, match="published or retired"):
+        entry.full_clean()
