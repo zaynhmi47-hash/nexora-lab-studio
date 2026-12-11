@@ -10,9 +10,11 @@ class AcademicCourseOutcomeMappingAdmin(admin.ModelAdmin):
     search_fields = ("course__code", "course__name", "outcome__key", "outcome__title")
 
 
-class AcademicCurriculumCourseInline(admin.TabularInline):
-    model = AcademicCurriculumCourse
-    extra = 0
+@admin.register(AcademicCurriculumCourse)
+class AcademicCurriculumCourseAdmin(admin.ModelAdmin):
+    list_display = ("program", "course", "curriculum_version", "recommended_term", "credit_units", "requirement", "is_active")
+    list_filter = ("organization", "curriculum_version", "requirement", "is_active")
+    search_fields = ("program__code", "course__code", "course__name")
 
 
 @admin.register(AcademicCurriculumVersion)
@@ -21,4 +23,3 @@ class AcademicCurriculumVersionAdmin(admin.ModelAdmin):
     list_filter = ("status", "organization")
     search_fields = ("program__code", "program__name", "code", "title")
     readonly_fields = ("created_by", "published_by", "published_at", "retired_at")
-    inlines = (AcademicCurriculumCourseInline,)
