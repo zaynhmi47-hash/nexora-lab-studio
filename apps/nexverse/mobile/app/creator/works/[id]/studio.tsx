@@ -15,6 +15,12 @@ import {
 import { palette } from '@/constants/theme';
 import { ModerationApiError } from '@/services/moderation';
 import {
+  clearCreatorChapterDraft,
+  loadCreatorChapterDraft,
+  saveCreatorChapterDraft,
+  type CreatorChapterDraft,
+} from '@/services/creatorDrafts';
+import {
   getCreatorWork,
   getCreatorChapterRevisions,
   restoreCreatorChapterRevision,
@@ -42,6 +48,7 @@ export default function ChapterStudioScreen() {
   const [versionConflict, setVersionConflict] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [autoSaveStatus, setAutoSaveStatus] = useState('');
+  const [recoveryDraft, setRecoveryDraft] = useState<CreatorChapterDraft | null>(null);
 
   const editable = work?.publicationStatus === 'draft'
     && (work.reviewStatus === 'draft' || work.reviewStatus === 'rejected');
@@ -71,6 +78,7 @@ export default function ChapterStudioScreen() {
       setFreePreview(active?.freePreview ?? false);
       setDirty(false);
       setAutoSaveStatus('');
+      setRecoveryDraft(active ? await loadCreatorChapterDraft(id, active.id) : null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Gagal memuat naskah.');
     } finally {
@@ -92,6 +100,10 @@ export default function ChapterStudioScreen() {
     setVersionConflict(false);
     setDirty(false);
     setAutoSaveStatus('');
+    setRecoveryDraft(null);
+    if (id) {
+      void loadCreatorChapterDraft(id, chapter.id).then(setRecoveryDraft);
+    }
   };
 
   const saveChapter = async () => {
@@ -113,19 +125,42 @@ export default function ChapterStudioScreen() {
       setChapters(current => current.map(chapter => chapter.id === updated.id ? updated : chapter));
       setVersionConflict(false);
       setDirty(false);
-      setAutoSaveStatus('Tersimpan otomatis');
+      setAutoSaveStatus('Tersimpan di server');
+      setRecoveryDraft(null);
+      void clearCreatorChapterDraft(id, selected.id);
       setNotice('Perubahan bab tersimpan di server.');
     } catch (cause) {
       if (cause instanceof ModerationApiError && cause.code === 'CHAPTER_VERSION_CONFLICT') {
         setVersionConflict(true);
         setError('Versi bab di server sudah berubah. Perubahan lokal tetap dipertahankan; muat versi server secara sadar sebelum melanjutkan.');
       } else {
+        setAutoSaveStatus('Draf tetap tersimpan di perangkat; sinkronisasi server gagal.');
         setError(cause instanceof Error ? cause.message : 'Gagal menyimpan bab.');
       }
     } finally {
       setSaving(false);
     }
   };
+
+  useEffect(() => {
+    if (!dirty || !editable || !selected || !id || versionConflict) return;
+    const draft: CreatorChapterDraft = {
+      workId: id,
+      chapterId: selected.id,
+      baseUpdatedAt: selected.updatedAt ?? '',
+      savedAt: new Date().toISOString(),
+      title,
+      summary,
+      content,
+      freePreview,
+    };
+    const timer = setTimeout(() => {
+      void saveCreatorChapterDraft(draft)
+        .then(() => setAutoSaveStatus('Draf tersimpan di perangkat · Menunggu server'))
+        .catch(() => setAutoSaveStatus('Penyimpanan lokal gagal; jangan tutup editor dulu.'));
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [dirty, title, summary, content, freePreview, selected, id, editable, versionConflict]);
 
   useEffect(() => {
     if (!dirty || !editable || !selected || !id || versionConflict) return;
@@ -145,34 +180,48 @@ export default function ChapterStudioScreen() {
         Alert.alert('Riwayat revisi', 'Belum ada riwayat revisi untuk bab ini.');
         return;
       }
-      const choices = result.items.slice(0, 5).map((revision, index) => ({
-        text: new Date(revision.createdAt).toLocaleString('id-ID') + ' · ' + revision.title,
-        onPress: () => Alert.alert(
-          'Pulihkan revisi?',
-          'Versi editor saat ini akan disimpan sebagai revisi sebelum pemulihan.',
-          [
-            { text: 'Batal', style: 'cancel' },
-            { text: 'Pulihkan', onPress: () => {
-              void restoreCreatorChapterRevision(id, selected.id, revision.id, selected.updatedAt ?? '')
-                .then(updated => {
-                  setChapters(current => current.map(item => item.id === updated.id ? updated : item));
-                  setTitle(updated.title);
-                  setSummary(updated.summary);
-                  setContent(updated.content);
-                  setFreePreview(updated.freePreview);
-                  setDirty(false);
-                  setAutoSaveStatus('Revisi dipulihkan');
-                  setNotice('Revisi berhasil dipulihkan.');
-                })
-                .catch(error => setError(error instanceof Error ? error.message : 'Gagal memulihkan revisi.'));
-            }},
-          ],
-        ),
-      }));
-      Alert.alert('Riwayat revisi · 5 terbaru', 'Pilih versi yang ingin dipulihkan.', [
-        ...choices,
-        { text: 'Tutup', style: 'cancel' },
-      ]);
+
+      const showPage = (offset: number) => {
+        const page = result.items.slice(offset, offset + 2);
+        const choices = page.map(revision => ({
+          text: new Date(revision.createdAt).toLocaleString('id-ID') + ' · ' + revision.title,
+          onPress: () => Alert.alert(
+            'Pulihkan revisi?',
+            'Versi editor saat ini akan disimpan sebagai revisi sebelum pemulihan.',
+            [
+              { text: 'Batal', style: 'cancel' },
+              { text: 'Pulihkan', onPress: () => {
+                void restoreCreatorChapterRevision(id, selected.id, revision.id, selected.updatedAt ?? '')
+                  .then(updated => {
+                    setChapters(current => current.map(item => item.id === updated.id ? updated : item));
+                    setTitle(updated.title);
+                    setSummary(updated.summary);
+                    setContent(updated.content);
+                    setFreePreview(updated.freePreview);
+                    setDirty(false);
+                    setVersionConflict(false);
+                    setRecoveryDraft(null);
+                    void clearCreatorChapterDraft(id, selected.id);
+                    setAutoSaveStatus('Revisi dipulihkan');
+                    setNotice('Revisi berhasil dipulihkan.');
+                  })
+                  .catch(error => setError(error instanceof Error ? error.message : 'Gagal memulihkan revisi.'));
+              }},
+            ],
+          ),
+        }));
+        const hasMore = offset + page.length < result.items.length;
+        choices.push({
+          text: hasMore ? 'Berikutnya' : 'Tutup',
+          onPress: hasMore ? () => showPage(offset + page.length) : () => undefined,
+        });
+        Alert.alert(
+          `Riwayat revisi · ${offset + 1}–${offset + page.length} dari ${result.items.length}`,
+          'Pilih versi yang ingin dipulihkan.',
+          choices,
+        );
+      };
+      showPage(0);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Gagal memuat riwayat revisi.');
     }
@@ -231,6 +280,37 @@ export default function ChapterStudioScreen() {
         </Pressable>
       ) : null}
       {notice ? <View style={s.notice}><Ionicons name="checkmark-circle" size={16} color={palette.green} /><Text style={s.noticeText}>{notice}</Text></View> : null}
+      {recoveryDraft && selected ? (
+        <View style={s.recoveryBox}>
+          <Text style={s.recoveryText}>
+            Draf lokal ditemukan ({new Date(recoveryDraft.savedAt).toLocaleString('id-ID')}).
+            {recoveryDraft.baseUpdatedAt === (selected.updatedAt ?? '')
+              ? ' Versi server belum berubah.'
+              : ' Versi server sudah berubah; pemulihan akan membuka konflik versi dan tidak mengirim otomatis.'}
+          </Text>
+          <View style={s.recoveryActions}>
+            <Pressable onPress={() => {
+              const isCurrent = recoveryDraft.baseUpdatedAt === (selected.updatedAt ?? '');
+              setTitle(recoveryDraft.title);
+              setSummary(recoveryDraft.summary);
+              setContent(recoveryDraft.content);
+              setFreePreview(recoveryDraft.freePreview);
+              setDirty(true);
+              setVersionConflict(!isCurrent);
+              setRecoveryDraft(null);
+              setError(isCurrent ? '' : 'Draf lokal berasal dari versi server yang lebih lama. Salin/periksa isi sebelum memuat ulang versi server.');
+            }} style={s.recoveryButton}>
+              <Text style={s.recoveryButtonText}>Pulihkan draf lokal</Text>
+            </Pressable>
+            <Pressable onPress={() => {
+              void clearCreatorChapterDraft(id ?? '', selected.id);
+              setRecoveryDraft(null);
+            }} style={s.recoveryDiscard}>
+              <Text style={s.recoveryDiscardText}>Buang draf</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
 
       <View style={s.layout}>
         <View style={s.sidebar}>
@@ -268,11 +348,20 @@ export default function ChapterStudioScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={s.sectionTitle}>Editor bab {selected.number}</Text>
                   <Text style={s.muted}>{content.length.toLocaleString('id-ID')} karakter · {content.trim() ? content.trim().split(/\s+/).length.toLocaleString('id-ID') : 0} kata</Text>
+                  {autoSaveStatus ? <Text style={s.autoSaveStatus}>{autoSaveStatus}</Text> : null}
                 </View>
-                <Pressable onPress={() => setPreviewMode(value => !value)} style={s.previewToggle}>
-                  <Ionicons name={previewMode ? 'create-outline' : 'eye-outline'} size={16} color={palette.green} />
-                  <Text style={s.previewToggleText}>{previewMode ? 'Edit' : 'Pratinjau'}</Text>
-                </Pressable>
+                <View style={s.headerActions}>
+                  {editable ? (
+                    <Pressable onPress={() => void openRevisionHistory()} style={s.previewToggle}>
+                      <Ionicons name="time-outline" size={16} color={palette.green} />
+                      <Text style={s.previewToggleText}>Riwayat</Text>
+                    </Pressable>
+                  ) : null}
+                  <Pressable onPress={() => setPreviewMode(value => !value)} style={s.previewToggle}>
+                    <Ionicons name={previewMode ? 'create-outline' : 'eye-outline'} size={16} color={palette.green} />
+                    <Text style={s.previewToggleText}>{previewMode ? 'Edit' : 'Pratinjau'}</Text>
+                  </Pressable>
+                </View>
               </View>
               {previewMode ? (
                 <View style={s.readerPreview}>
@@ -356,6 +445,8 @@ const s = StyleSheet.create({
   orderButton: { width: 28, height: 30, alignItems: 'center', justifyContent: 'center', borderRadius: 7, backgroundColor: palette.surface },
   editor: { padding: 13, backgroundColor: palette.surface, borderRadius: 13, borderWidth: 1, borderColor: palette.line, gap: 9 },
   editorHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  autoSaveStatus: { color: palette.green, fontSize: 9, marginTop: 3 },
   previewToggle: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8, backgroundColor: palette.mint },
   previewToggleText: { color: palette.greenDark, fontSize: 10, fontWeight: '900' },
   fieldLabel: { color: palette.ink, fontSize: 10, fontWeight: '900' },
@@ -380,5 +471,12 @@ const s = StyleSheet.create({
   noticeText: { color: palette.greenDark, fontSize: 10, flex: 1 },
   conflictButton: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 11, borderRadius: 9, backgroundColor: palette.rose },
   conflictButtonText: { color: '#8E443A', fontSize: 10, fontWeight: '900' },
+  recoveryBox: { padding: 11, borderRadius: 9, backgroundColor: '#F1F3EA', gap: 9 },
+  recoveryText: { color: palette.ink, fontSize: 10, lineHeight: 15 },
+  recoveryActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  recoveryButton: { paddingVertical: 7, paddingHorizontal: 10, borderRadius: 7, backgroundColor: palette.green },
+  recoveryButtonText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
+  recoveryDiscard: { paddingVertical: 7, paddingHorizontal: 5 },
+  recoveryDiscardText: { color: palette.muted, fontSize: 10, fontWeight: '800' },
   footnote: { color: palette.muted, fontSize: 9, lineHeight: 15 },
 });
