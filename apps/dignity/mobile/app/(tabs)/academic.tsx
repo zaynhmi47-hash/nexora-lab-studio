@@ -192,8 +192,8 @@ export default function AcademicScreen() {
       setError('Jalankan pemeriksaan kurikulum terlebih dahulu sebelum publikasi.');
       return;
     }
-    if (publish && !validation.is_publishable) {
-      setError(validation.errors.map(item => item.message).join(' '));
+    if (publish && !validation?.is_publishable) {
+      setError(validation?.errors.map(item => item.message).join(' ') || 'Kurikulum belum lolos pemeriksaan.');
       return;
     }
     Alert.alert(
@@ -304,7 +304,7 @@ export default function AcademicScreen() {
             <Pressable disabled={saving} onPress={() => void addCourse(course)} style={styles.addButton}><Ionicons name="add" size={17} color={colors.primaryDark} /><Text style={styles.addText}>Tambah</Text></Pressable>
           </View>)}
           {availableCourses.length === 0 && <Text style={styles.muted}>Semua mata kuliah katalog sudah ditambahkan atau katalog masih kosong.</Text>}
-          <ActionButton label={saving ? 'Memproses…' : 'Publikasikan versi'} onPress={() => lifecycle('publish')} disabled={saving || entries.length === 0 || validationLoading || validation?.version_id !== selectedVersion.id || !validation.is_publishable} />
+          <ActionButton label={saving ? 'Memproses…' : 'Publikasikan versi'} onPress={() => lifecycle('publish')} disabled={saving || entries.length === 0 || validationLoading || validation?.version_id !== selectedVersion.id || !validation?.is_publishable} />
         </>}
         {selectedVersion.status === 'published' && <ActionButton label="Pensiunkan versi" tone="danger" onPress={() => lifecycle('retire')} disabled={saving} />}
         {selectedVersion.status === 'retired' && <Text style={styles.muted}>Versi ini sudah pensiun. Riwayatnya tetap tersimpan dan tidak dapat diaktifkan kembali.</Text>}
