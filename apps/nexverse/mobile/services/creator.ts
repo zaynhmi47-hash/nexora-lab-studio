@@ -76,3 +76,39 @@ export const restoreCreatorChapterRevision = (
   encodeURIComponent(chapterId) + '/revisions/',
   { method: 'POST', body: JSON.stringify({ revisionId, expectedUpdatedAt }) },
 );
+
+export type CreatorChapterRevisionDiffRow = {
+  kind: 'context' | 'added' | 'removed';
+  text: string;
+  beforeLine: number | null;
+  afterLine: number | null;
+};
+
+export type CreatorChapterRevisionComparison = {
+  before: CreatorChapterRevision;
+  after: CreatorChapterRevision;
+  fields: {
+    title: { before: string; after: string; changed: boolean };
+    summary: { before: string; after: string; changed: boolean };
+    freePreview: { before: boolean; after: boolean; changed: boolean };
+  };
+  contentDiff: {
+    addedLines: number;
+    removedLines: number;
+    rows: CreatorChapterRevisionDiffRow[];
+    truncated: boolean;
+  };
+};
+
+export const getCreatorChapterRevisionComparison = (
+  workId: string,
+  chapterId: string,
+  beforeRevisionId: string,
+  afterRevisionId: string,
+) =>
+  nexverseApiRequest<CreatorChapterRevisionComparison>(
+    '/nexverse/creator/works/' + encodeURIComponent(workId) + '/chapters/' +
+    encodeURIComponent(chapterId) + '/revisions/compare/?beforeRevisionId=' +
+    encodeURIComponent(beforeRevisionId) + '&afterRevisionId=' +
+    encodeURIComponent(afterRevisionId),
+  );
