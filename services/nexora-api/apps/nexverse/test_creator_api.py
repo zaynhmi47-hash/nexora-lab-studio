@@ -1,7 +1,7 @@
 from rest_framework.test import APITestCase
 
 from apps.identity.models import NexoraUser
-from .models import NexverseAuthor, NexverseChapter, NexverseChapterPrice, NexverseWork
+from .models import NexverseAuthor, NexverseChapter, NexverseChapterPrice, NexverseChapterRevision, NexverseWork
 
 
 class NexverseCreatorApiTests(APITestCase):
