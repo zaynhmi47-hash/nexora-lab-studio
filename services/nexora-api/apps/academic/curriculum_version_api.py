@@ -1,6 +1,5 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Count
 from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound, ValidationError
@@ -77,9 +76,10 @@ def _version_payload(version):
         "effective_from": version.effective_from.isoformat() if version.effective_from else None,
         "effective_until": version.effective_until.isoformat() if version.effective_until else None,
         "notes": version.notes,
-        "course_count": getattr(version, "course_count", AcademicCurriculumCourse.objects.active().filter(
-            organization=version.organization, program=version.program, curriculum_version=version.code,
-        ).count()),
+        "course_count": AcademicCurriculumCourse.objects.active().filter(
+            organization=version.organization, program=version.program,
+            curriculum_version=version.code, is_active=True,
+        ).count(),
         "created_at": version.created_at.isoformat(),
         "published_at": version.published_at.isoformat() if version.published_at else None,
         "retired_at": version.retired_at.isoformat() if version.retired_at else None,
@@ -110,22 +110,11 @@ class AcademicCurriculumVersionListCreateView(APIView):
         organization = _organization(organization_id)
         queryset = AcademicCurriculumVersion.objects.active().filter(
             organization=organization,
-        ).select_related("program").annotate(
-            course_count=Count(
-                "program__curriculum_courses",
-                filter=models_q(version_code_placeholder=True),
-            )
-        )
+        ).select_related("program")
         program_id = request.query_params.get("program_id")
         if program_id:
             queryset = queryset.filter(program_id=program_id)
-        payload = []
-        for version in queryset.order_by("program__code", "-created_at"):
-            version.course_count = AcademicCurriculumCourse.objects.active().filter(
-                organization=organization, program=version.program, curriculum_version=version.code,
-            ).count()
-            payload.append(_version_payload(version))
-        return success_response(payload)
+        return success_response([_version_payload(item) for item in queryset.order_by("program__code", "-created_at")])
 
     @transaction.atomic
     def post(self, request, organization_id):
@@ -139,18 +128,15 @@ class AcademicCurriculumVersionListCreateView(APIView):
         if program is None:
             raise NotFound("Active academic program not found.")
         version = AcademicCurriculumVersion(
-            organization=organization,
-            program=program,
-            code=data["code"].strip(),
-            title=data["title"].strip(),
-            effective_from=data.get("effective_from"),
-            effective_until=data.get("effective_until"),
-            notes=data.get("notes", "").strip(),
+            organization=organization, program=program, code=data["code"].strip(),
+            title=data["title"].strip(), effective_from=data.get("effective_from"),
+            effective_until=data.get("effective_until"), notes=data.get("notes", "").strip(),
             created_by=request.user,
         )
         try:
             version.full_clean()
-            version.save()
+            with transaction.atomic():
+                version.save()
         except DjangoValidationError as exc:
             raise ValidationError(exc.message_dict if hasattr(exc, "message_dict") else {"detail": exc.messages}) from exc
         except IntegrityError as exc:
@@ -171,10 +157,8 @@ class AcademicCurriculumVersionLifecycleView(APIView):
             if version.status != AcademicCurriculumVersion.Status.DRAFT:
                 raise ValidationError({"status": "Only a draft curriculum version can be published."})
             entries = AcademicCurriculumCourse.objects.active().filter(
-                organization=organization,
-                program=version.program,
-                curriculum_version=version.code,
-                is_active=True,
+                organization=organization, program=version.program,
+                curriculum_version=version.code, is_active=True,
             )
             if not entries.exists():
                 raise ValidationError({"courses": "Add at least one active course before publishing."})
@@ -236,7 +220,8 @@ class AcademicCurriculumVersionCoursesView(APIView):
         )
         try:
             entry.full_clean()
-            entry.save()
+            with transaction.atomic():
+                entry.save()
         except DjangoValidationError as exc:
             raise ValidationError(exc.message_dict if hasattr(exc, "message_dict") else {"detail": exc.messages}) from exc
         except IntegrityError as exc:
@@ -280,7 +265,9 @@ class AcademicCurriculumVersionCourseDetailView(APIView):
         serializer.is_valid(raise_exception=True)
         for field, value in serializer.validated_data.items():
             if field == "course_id":
-                course = AcademicCourse.objects.active().filter(id=value, organization=organization, is_active=True).first()
+                course = AcademicCourse.objects.active().filter(
+                    id=value, organization=organization, is_active=True,
+                ).first()
                 if course is None:
                     raise NotFound("Active course not found.")
                 entry.course = course
