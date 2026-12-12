@@ -4,6 +4,9 @@ import pytest
 from django.core.exceptions import ValidationError
 
 from apps.academic.gradebook_services import AcademicGradebookService
+from apps.academic.issued_document_services import (
+    canonical_document_hash, issue_official_transcript, verify_official_document,
+)
 from apps.academic.models import (
     AcademicAssessmentComponent,
     AcademicClassroom,
@@ -12,6 +15,7 @@ from apps.academic.models import (
     AcademicCourseOffering,
     AcademicEnrollment,
     AcademicFinalGrade,
+    AcademicIssuedDocument,
     AcademicProgram,
     AcademicTerm,
 )
@@ -411,3 +415,82 @@ def test_grade_scale_rejects_overlapping_or_gapped_bands(gradebook_context):
             {"minimum_score": Decimal("0"), "maximum_score": Decimal("49.99"), "grade_letter": "E", "grade_point": Decimal("0")},
             {"minimum_score": Decimal("50.01"), "maximum_score": Decimal("100"), "grade_letter": "A", "grade_point": Decimal("4")},
         ])
+
+
+
+@pytest.mark.django_db
+def test_official_transcript_issue_and_public_verification_are_private_and_immutable(gradebook_context):
+    ctx = gradebook_context
+    org, offering = ctx["organization"], ctx["offering"]
+    AcademicGradebookService.configure_policy(
+        organization=org, offering=offering, max_score=Decimal("100"),
+        passing_score=Decimal("60"),
+    )
+    component = AcademicGradebookService.create_component(
+        organization=org, offering=offering, name="Final Exam",
+        weight_percent=Decimal("100"),
+    )
+    entry = AcademicGradebookService.record_grade(
+        organization=org, offering=offering, component=component,
+        membership=ctx["student_membership"], score=Decimal("85"),
+        graded_by=ctx["instructor"],
+    )
+    AcademicGradebookService.publish_component_grade(entry=entry, published_by=ctx["instructor"])
+    AcademicGradebookService.publish_final_grade(
+        organization=org, offering=offering, membership=ctx["student_membership"],
+        published_by=ctx["instructor"],
+    )
+
+    document = issue_official_transcript(
+        organization=org, membership=ctx["student_membership"],
+        issued_by=ctx["instructor"], verification_base_url="https://dignity.test/verify",
+    )
+    assert document.status == AcademicIssuedDocument.Status.ISSUED
+    assert document.document_snapshot["transcript"]["records"]
+    assert document.content_hash == canonical_document_hash(document.document_snapshot)
+
+    public_result = verify_official_document(token=document.public_token)
+    assert public_result["valid"] is True
+    assert public_result["integrity"] == "intact"
+    assert public_result["serial_number"] == document.serial_number
+    assert "student" not in public_result
+    assert "transcript" not in public_result
+    assert "content_hash" not in public_result
+
+    with pytest.raises(RuntimeError, match="immutable"):
+        document.document_snapshot = {"tampered": True}
+        document.save()
+
+
+@pytest.mark.django_db
+def test_public_verification_detects_snapshot_tampering(gradebook_context):
+    ctx = gradebook_context
+    org, offering = ctx["organization"], ctx["offering"]
+    AcademicGradebookService.configure_policy(
+        organization=org, offering=offering, max_score=Decimal("100"),
+        passing_score=Decimal("60"),
+    )
+    component = AcademicGradebookService.create_component(
+        organization=org, offering=offering, name="Final Exam",
+        weight_percent=Decimal("100"),
+    )
+    entry = AcademicGradebookService.record_grade(
+        organization=org, offering=offering, component=component,
+        membership=ctx["student_membership"], score=Decimal("85"),
+        graded_by=ctx["instructor"],
+    )
+    AcademicGradebookService.publish_component_grade(entry=entry, published_by=ctx["instructor"])
+    AcademicGradebookService.publish_final_grade(
+        organization=org, offering=offering, membership=ctx["student_membership"],
+        published_by=ctx["instructor"],
+    )
+    document = issue_official_transcript(
+        organization=org, membership=ctx["student_membership"],
+        issued_by=ctx["instructor"], verification_base_url="https://dignity.test/verify",
+    )
+    AcademicIssuedDocument.objects.filter(pk=document.pk).update(
+        document_snapshot={"tampered": True},
+    )
+    result = verify_official_document(token=document.public_token)
+    assert result["valid"] is False
+    assert result["integrity"] == "failed"
