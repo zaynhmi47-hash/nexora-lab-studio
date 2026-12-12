@@ -1,3 +1,5 @@
+import uuid
+
 import django.db.models.deletion
 import apps.academic.models.issued_document
 from django.db import migrations, models
@@ -14,7 +16,7 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name="AcademicIssuedDocument",
             fields=[
-                ("id", models.UUIDField(default=__import__("uuid").uuid4, editable=False, primary_key=True, serialize=False)),
+                ("id", models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
                 ("updated_at", models.DateTimeField(auto_now=True)),
                 ("deleted_at", models.DateTimeField(blank=True, db_index=True, null=True)),
@@ -41,7 +43,7 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="academicissueddocument",
             constraint=models.CheckConstraint(
-                condition=models.Q(models.Q(("status", "issued"), ("revoked_at__isnull", True), ("revoked_by__isnull", True)), models.Q(("status", "revoked"), ("revoked_at__isnull", False), ("revoked_by__isnull", False)), _connector="OR"),
+                condition=(models.Q(status="issued", revoked_at__isnull=True, revoked_by__isnull=True) | models.Q(status="revoked", revoked_at__isnull=False, revoked_by__isnull=False)),
                 name="acad_issued_doc_revocation_state",
             ),
         ),
