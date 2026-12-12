@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from apps.academic.models import AcademicCurriculumCourse, AcademicCurriculumVersion, AcademicGraduationPolicy, AcademicIssuedDocument, AcademicGraduationDecision, AcademicGraduationDecision
+from apps.academic.models import AcademicCurriculumCourse, AcademicCurriculumVersion, AcademicGraduationPolicy, AcademicIssuedDocument, AcademicGraduationDecision
 
 
 @admin.register(AcademicCurriculumCourse)
