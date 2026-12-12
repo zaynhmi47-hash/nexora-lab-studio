@@ -216,3 +216,47 @@ def test_student_progress_counts_only_verified_curriculum_completions(gradebook_
     assert result["summary"]["remaining_credit_units"] == 2
     assert result["summary"]["completion_percent"] == 60.0
     assert [item["status"] for item in result["courses"]] == ["completed", "not_completed"]
+
+
+@pytest.mark.django_db
+def test_student_transcript_lists_published_attempts_and_grade_revisions(gradebook_context):
+    ctx = gradebook_context
+    organization, offering = ctx["organization"], ctx["offering"]
+    AcademicGradebookService.configure_policy(
+        organization=organization, offering=offering,
+        max_score=Decimal("100"), passing_score=Decimal("70"),
+    )
+    component = AcademicGradebookService.create_component(
+        organization=organization, offering=offering,
+        name="Final Exam", weight_percent=Decimal("100"),
+    )
+    entry = AcademicGradebookService.record_grade(
+        organization=organization, offering=offering, component=component,
+        membership=ctx["student_membership"], score=Decimal("82"),
+        graded_by=ctx["instructor"],
+    )
+    AcademicGradebookService.publish_component_grade(
+        entry=entry, published_by=ctx["instructor"],
+    )
+    grade = AcademicGradebookService.publish_final_grade(
+        organization=organization, offering=offering,
+        membership=ctx["student_membership"], published_by=ctx["instructor"],
+    )
+    AcademicGradebookService.revise_final_grade(
+        grade=grade, new_score=Decimal("88"), changed_by=ctx["instructor"],
+        reason="Nilai hasil moderasi",
+    )
+
+    from apps.academic.transcript_services import build_student_transcript
+    result = build_student_transcript(
+        organization=organization, membership=ctx["student_membership"],
+    )
+
+    assert result["summary"] == {"record_count": 1, "passed_count": 1, "failed_count": 0}
+    assert result["records"][0]["course_code"] == "GB101"
+    assert result["records"][0]["credit_units"] == 3
+    assert result["records"][0]["attempt_number"] == 1
+    assert result["records"][0]["final_score"] == "88.00"
+    assert result["records"][0]["revisions"][0]["previous_score"] == "82.00"
+    assert result["records"][0]["revisions"][0]["new_score"] == "88.00"
+    assert result["gpa_available"] is False
