@@ -64,12 +64,12 @@ class AcademicDocumentIssueView(APIView):
         ).select_related("user").first()
         if membership is None:
             raise NotFound("Active recipient membership not found.")
-        document = issue_official_transcript(
-            organization=organization, membership=membership, issued_by=request.user,
-            verification_base_url=request.build_absolute_uri(reverse(
-                "academic-document-public-verification", kwargs={"token": "TOKEN"},
-            )).replace("TOKEN/", ""),
-        )
+        try:
+            document = issue_official_transcript(
+                organization=organization, membership=membership, issued_by=request.user,
+            )
+        except DjangoValidationError as exc:
+            raise ValidationError(exc.message_dict if hasattr(exc, "message_dict") else exc.messages) from exc
         return success_response({
             "id": str(document.pk), "serial_number": document.serial_number,
             "status": document.status, "issued_at": document.issued_at.isoformat(),
@@ -88,10 +88,15 @@ class AcademicStudentDocumentDownloadView(APIView):
         ).first()
         if document is None:
             raise NotFound("Document not found.")
+        if document.status != AcademicIssuedDocument.Status.ISSUED:
+            raise NotFound("Document is no longer available for download.")
         verification_url = request.build_absolute_uri(reverse(
             "academic-document-public-verification", kwargs={"token": document.public_token},
         ))
-        pdf = render_official_transcript_pdf(document=document, verification_url=verification_url)
+        try:
+            pdf = render_official_transcript_pdf(document=document, verification_url=verification_url)
+        except DjangoValidationError as exc:
+            raise ValidationError(exc.message_dict if hasattr(exc, "message_dict") else exc.messages) from exc
         response = FileResponse(pdf, as_attachment=True, filename=f"{document.serial_number}.pdf")
         response["Content-Type"] = "application/pdf"
         response["Cache-Control"] = "private, no-store"
