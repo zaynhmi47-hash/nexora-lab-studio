@@ -76,24 +76,34 @@ def configure_grade_scale(*, organization, program, title, minimum_score, maximu
     return scale
 
 
-def calculate_student_gpa(*, organization, membership, program):
+def calculate_student_gpa(*, organization, membership, program, term=None):
     scale = AcademicGradeScale.objects.filter(
         organization=organization, program=program, is_active=True, deleted_at__isnull=True,
     ).prefetch_related("bands").first()
     if scale is None:
         return {"available": False, "value": None, "credit_units": 0,
-                "note": "IPK belum tersedia: institusi belum mengonfigurasi skala konversi nilai untuk program studi ini."}
+                "note": ("IP semester belum tersedia: institusi belum mengonfigurasi skala konversi nilai untuk program studi ini."
+                         if term is not None else
+                         "IPK belum tersedia: institusi belum mengonfigurasi skala konversi nilai untuk program studi ini.")}
 
-    grades = list(AcademicFinalGrade.objects.active().filter(
+    grade_query = AcademicFinalGrade.objects.active().filter(
         organization=organization, membership=membership,
         status=AcademicFinalGrade.Status.PUBLISHED,
         offering__classroom__program=program,
-    ).select_related("offering__course", "offering__classroom__term", "offering__curriculum_entry").order_by(
+    )
+    if term is not None:
+        if term.organization_id != organization.pk:
+            raise ValidationError({"term": "Academic term belongs to another organization."})
+        grade_query = grade_query.filter(offering__classroom__term=term)
+    grades = list(grade_query.select_related(
+        "offering__course", "offering__classroom__term", "offering__curriculum_entry"
+    ).order_by(
         "offering__classroom__term__starts_on", "offering__classroom__term__code", "published_at",
     ))
     if not grades:
         return {"available": False, "value": None, "credit_units": 0,
-                "note": "IPK belum tersedia: belum ada nilai akhir yang dipublikasikan."}
+                "note": ("IP semester belum tersedia: belum ada nilai akhir yang dipublikasikan pada periode ini."
+                         if term is not None else "IPK belum tersedia: belum ada nilai akhir yang dipublikasikan.")}
 
     grouped = {}
     for grade in grades:
@@ -112,16 +122,19 @@ def calculate_student_gpa(*, organization, membership, program):
     for grade in selected:
         if grade.final_score is None:
             return {"available": False, "value": None, "credit_units": 0,
-                    "note": "IPK belum tersedia: terdapat nilai akhir tanpa skor numerik."}
+                    "note": ("IP semester belum tersedia: terdapat nilai akhir tanpa skor numerik."
+                             if term is not None else "IPK belum tersedia: terdapat nilai akhir tanpa skor numerik.")}
         score = Decimal(grade.final_score)
         if score < scale.minimum_score or score > scale.maximum_score:
             return {"available": False, "value": None, "credit_units": 0,
-                    "note": f"IPK belum tersedia: skor {score} berada di luar rentang skala nilai versi {scale.version}."}
+                    "note": (f"IP semester belum tersedia: skor {score} berada di luar rentang skala nilai versi {scale.version}."
+                             if term is not None else f"IPK belum tersedia: skor {score} berada di luar rentang skala nilai versi {scale.version}.")}
         band = next((item for item in scale.bands.all()
                      if item.minimum_score <= score <= item.maximum_score), None)
         if band is None:
             return {"available": False, "value": None, "credit_units": 0,
-                    "note": f"IPK belum tersedia: skor {score} belum dipetakan pada skala nilai versi {scale.version}."}
+                    "note": (f"IP semester belum tersedia: skor {score} belum dipetakan pada skala nilai versi {scale.version}."
+                             if term is not None else f"IPK belum tersedia: skor {score} belum dipetakan pada skala nilai versi {scale.version}.")}
         credits = Decimal(str(
             grade.offering.curriculum_entry.credit_units
             if grade.offering.curriculum_entry_id else grade.offering.course.credit_units
@@ -130,11 +143,17 @@ def calculate_student_gpa(*, organization, membership, program):
         total_credits += credits
     if total_credits <= 0:
         return {"available": False, "value": None, "credit_units": 0,
-                "note": "IPK belum tersedia: total SKS yang dapat dihitung adalah nol."}
+                "note": ("IP semester belum tersedia: total SKS yang dapat dihitung adalah nol."
+                         if term is not None else "IPK belum tersedia: total SKS yang dapat dihitung adalah nol.")}
     value = (weighted_points / total_credits).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     return {
         "available": True, "value": str(value), "credit_units": int(total_credits),
         "scale": {"title": scale.title, "version": scale.version},
         "repeat_attempt_policy": scale.repeat_attempt_policy,
-        "note": "IPK dihitung dari nilai akhir published dengan bobot mutu dan SKS; kebijakan pengulangan mengikuti konfigurasi institusi.",
+        "period": ({"term_code": term.code, "term_name": term.name,
+                    "starts_on": str(term.starts_on), "ends_on": str(term.ends_on)}
+                   if term is not None else None),
+        "note": ("IP semester dihitung dari nilai akhir published pada periode ini dengan bobot mutu dan SKS."
+                 if term is not None else
+                 "IPK dihitung dari nilai akhir published dengan bobot mutu dan SKS; kebijakan pengulangan mengikuti konfigurasi institusi."),
     }
