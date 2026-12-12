@@ -22,8 +22,11 @@ def validate_grade_scale_bands(*, minimum_score, maximum_score, bands):
         letter = band["grade_letter"].strip().upper()
         if lower < minimum_score or upper > maximum_score or lower > upper:
             raise ValidationError({"bands": "Every grade band must fit inside the scale score range."})
-        if previous_maximum is not None and lower <= previous_maximum:
-            raise ValidationError({"bands": "Grade score bands must not overlap."})
+        if previous_maximum is not None:
+            if lower <= previous_maximum:
+                raise ValidationError({"bands": "Grade score bands must not overlap."})
+            if lower != previous_maximum + Decimal("0.01"):
+                raise ValidationError({"bands": "Grade score bands must be contiguous to avoid unmapped scores."})
         if letter in letters:
             raise ValidationError({"bands": "Grade letters must be unique within a scale."})
         if Decimal(str(band["grade_point"])) < 0:
