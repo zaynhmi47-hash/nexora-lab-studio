@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError
 
 from apps.academic.gradebook_services import AcademicGradebookService
 from apps.academic.issued_document_services import (
-    canonical_document_hash, issue_official_transcript, render_official_transcript_pdf,
+    canonical_document_hash, issue_official_document, issue_official_transcript, render_official_transcript_pdf,
     revoke_official_document, verify_official_document,
 )
 from apps.academic.models import (
@@ -24,6 +24,7 @@ from apps.access.models import Role
 from apps.identity.models import NexoraUser
 from apps.organizations.models import Membership
 from apps.organizations.services import OrganizationService
+from apps.academic.graduation_decision_services import record_graduation_decision
 
 
 @pytest.fixture
@@ -532,3 +533,91 @@ def test_revoked_official_transcript_is_no_longer_valid(gradebook_context):
     result = verify_official_document(token=document.public_token)
     assert result["valid"] is False
     assert result["status"] == AcademicIssuedDocument.Status.REVOKED
+
+
+@pytest.mark.django_db
+def test_institutional_graduation_decision_gates_certificate_and_status_letter(gradebook_context):
+    from django.utils import timezone
+    from apps.academic.models import (
+        AcademicCohort, AcademicCourseCompletion, AcademicCurriculumCourse,
+        AcademicCurriculumVersion, AcademicGraduationDecision, AcademicGraduationPolicy,
+    )
+
+    ctx = gradebook_context
+    org, member, course = ctx["organization"], ctx["student_membership"], ctx["course"]
+    instructor, program = ctx["instructor"], ctx["offering"].classroom.program
+    version = AcademicCurriculumVersion.objects.create(
+        organization=org, program=program, code="DECISION-2026",
+        title="Decision Curriculum", created_by=instructor,
+    )
+    AcademicCurriculumCourse.objects.create(
+        organization=org, program=program, course=course,
+        curriculum_version=version.code, recommended_term=1, credit_units=3,
+        requirement=AcademicCurriculumCourse.Requirement.REQUIRED,
+    )
+    version.status = AcademicCurriculumVersion.Status.PUBLISHED
+    version.published_at = timezone.now()
+    version.published_by = instructor
+    version.save(update_fields=("status", "published_at", "published_by", "updated_at"))
+    cohort = AcademicCohort.objects.create(
+        organization=org, program=program, curriculum_version=version,
+        code="DECISION-2026", admission_year=2026,
+    )
+    classroom = ctx["offering"].classroom
+    classroom.cohort = cohort
+    classroom.save(update_fields=("cohort", "updated_at"))
+    AcademicGraduationPolicy.objects.create(
+        organization=org, cohort=cohort, minimum_total_credit_units=3,
+        minimum_elective_credit_units=0, require_all_required_courses=True,
+    )
+
+    with pytest.raises(ValidationError, match="belum memenuhi"):
+        record_graduation_decision(
+            organization=org, membership=member, decided_by=instructor,
+            decision=AcademicGraduationDecision.Decision.APPROVED,
+            reference_number="YUD/001/2026", reason="Initial review.",
+        )
+
+    AcademicCourseCompletion.objects.create(
+        organization=org, membership=member, course=course,
+        status=AcademicCourseCompletion.Status.VERIFIED,
+        completed_at=timezone.now(), verified_at=timezone.now(), verified_by=instructor,
+    )
+    approved = record_graduation_decision(
+        organization=org, membership=member, decided_by=instructor,
+        decision=AcademicGraduationDecision.Decision.APPROVED,
+        reference_number="YUD/001/2026", reason="All configured academic checks passed.",
+    )
+    assert approved.version == 1
+    assert approved.readiness_snapshot["status"] == "ready_for_institutional_review"
+
+    certificate = issue_official_document(
+        organization=org, membership=member, issued_by=instructor,
+        document_type=AcademicIssuedDocument.DocumentType.GRADUATION_CERTIFICATE,
+    )
+    assert certificate.document_type == AcademicIssuedDocument.DocumentType.GRADUATION_CERTIFICATE
+    assert certificate.document_snapshot["graduation"]["decision_reference"] == "YUD/001/2026"
+    assert render_official_transcript_pdf(
+        document=certificate, verification_url="https://dignity.test/verify/certificate/",
+    ).read(4) == b"%PDF"
+
+    status_letter = issue_official_document(
+        organization=org, membership=member, issued_by=instructor,
+        document_type=AcademicIssuedDocument.DocumentType.STUDENT_STATUS_LETTER,
+    )
+    assert status_letter.document_snapshot["enrollments"][0]["term_code"] == "GB-2026"
+    assert render_official_transcript_pdf(
+        document=status_letter, verification_url="https://dignity.test/verify/status/",
+    ).read(4) == b"%PDF"
+
+    rejected = record_graduation_decision(
+        organization=org, membership=member, decided_by=instructor,
+        decision=AcademicGraduationDecision.Decision.REJECTED,
+        reference_number="YUD/002/2026", reason="Institutional hold pending final review.",
+    )
+    assert rejected.version == 2
+    with pytest.raises(ValidationError, match="approved institutional graduation decision"):
+        issue_official_document(
+            organization=org, membership=member, issued_by=instructor,
+            document_type=AcademicIssuedDocument.DocumentType.GRADUATION_CERTIFICATE,
+        )

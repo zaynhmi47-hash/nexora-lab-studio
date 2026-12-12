@@ -19,7 +19,7 @@ type SemesterResult = {
   scale?: { title: string; version: number }; repeat_attempt_policy?: string;
   period?: { term_code: string; term_name: string; starts_on: string; ends_on: string };
 };
-type IssuedDocument = { id: string; document_type: string; serial_number: string; status: 'issued' | 'revoked'; issued_at: string; download_url: string; verification_url: string };
+type IssuedDocument = { id: string; document_type: 'transcript' | 'graduation_certificate' | 'student_status_letter' | string; serial_number: string; status: 'issued' | 'revoked'; issued_at: string; download_url: string; verification_url: string };
 type Transcript = {
   summary: { record_count: number; passed_count: number; failed_count: number };
   semester_results: SemesterResult[];
@@ -100,7 +100,7 @@ export default function TranscriptScreen() {
         {documents.length === 0 && !documentsError && <Text style={styles.muted}>Belum ada dokumen resmi yang diterbitkan.</Text>}
         {documents.map(document => <View key={document.id} style={styles.documentRow}>
           <View style={styles.semesterInfo}>
-            <Text style={styles.courseName}>{document.serial_number}</Text>
+            <Text style={styles.courseName}>{document.document_type === 'graduation_certificate' ? 'Sertifikat kelulusan institusional' : document.document_type === 'student_status_letter' ? 'Surat keterangan mahasiswa aktif' : 'Transkrip akademik resmi'}</Text>\n            <Text style={styles.muted}>{document.serial_number}</Text>
             <Text style={styles.muted}>Diterbitkan {new Date(document.issued_at).toLocaleDateString('id-ID')}</Text>
             <Text style={[styles.outcome, document.status === 'issued' ? styles.passed : styles.failed]}>
               {document.status === 'issued' ? 'BERLAKU' : 'DICABUT'}

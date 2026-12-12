@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from apps.academic.models import AcademicCurriculumCourse, AcademicCurriculumVersion, AcademicGraduationPolicy, AcademicIssuedDocument
+from apps.academic.models import AcademicCurriculumCourse, AcademicCurriculumVersion, AcademicGraduationPolicy, AcademicIssuedDocument, AcademicGraduationDecision
 
 
 @admin.register(AcademicCurriculumCourse)
@@ -35,6 +35,24 @@ class AcademicIssuedDocumentAdmin(admin.ModelAdmin):
         "organization", "membership", "document_type", "serial_number", "public_token",
         "document_snapshot", "content_hash", "status", "issued_at", "issued_by",
         "revoked_at", "revoked_by", "revocation_reason", "created_at", "updated_at",
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(AcademicGraduationDecision)
+class AcademicGraduationDecisionAdmin(admin.ModelAdmin):
+    list_display = ("reference_number", "organization", "membership", "cohort", "version", "decision", "decided_at")
+    list_filter = ("organization", "decision", "cohort")
+    search_fields = ("reference_number", "membership__user__email", "cohort__code")
+    readonly_fields = (
+        "organization", "membership", "cohort", "version", "decision",
+        "reference_number", "reason", "readiness_snapshot", "decided_at", "decided_by",
+        "created_at", "updated_at",
     )
 
     def has_add_permission(self, request):
