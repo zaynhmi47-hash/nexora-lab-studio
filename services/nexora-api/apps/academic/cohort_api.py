@@ -54,7 +54,9 @@ def _payload(cohort):
 
 class AcademicCohortListCreateView(APIView):
     permission_classes = [IsAuthenticated, NexoraPermission]
-    required_permission = "academic.read"
+    def get_permissions(self):
+        self.required_permission = "academic.manage" if self.request.method == "POST" else "academic.read"
+        return super().get_permissions()
 
     def get(self, request, organization_id):
         organization = _organization(organization_id)
