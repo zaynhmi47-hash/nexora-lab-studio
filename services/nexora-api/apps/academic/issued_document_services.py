@@ -2,7 +2,6 @@ import hashlib
 import io
 import json
 import uuid
-from datetime import timezone as datetime_timezone
 
 import qrcode
 from django.core.exceptions import ValidationError
