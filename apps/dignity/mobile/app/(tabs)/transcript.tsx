@@ -41,8 +41,8 @@ export default function TranscriptScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
-    if (!organization) { setData(null); return; }
-    setLoading(true); setError(null);
+    if (!organization) { setData(null); setDocuments([]); setDocumentsError(null); return; }
+    setLoading(true); setError(null); setDocuments([]); setDocumentsError(null);
     try {
       const response = await api.request<Transcript>(`/api/v1/organizations/${organization.id}/academic/student/transcript/`);
       setData(unwrap<Transcript>(response));
