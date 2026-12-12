@@ -131,9 +131,20 @@ def test_cohort_api_does_not_expose_another_organization_curriculum(cohort_conte
 @pytest.mark.django_db
 def test_cohort_rejects_curriculum_outside_admission_year(cohort_context):
     context = cohort_context
-    version = context["version"]
-    version.effective_from = date(2028, 1, 1)
-    version.save(update_fields=("effective_from", "updated_at"))
+    context_version = context["version"]
+    version = AcademicCurriculumVersion.objects.create(
+        organization=context["organization"],
+        program=context["program"],
+        code="CURR-2028",
+        title="Kurikulum 2028",
+        effective_from=date(2028, 1, 1),
+        created_by=context["owner"],
+    )
+    from django.utils import timezone
+    version.status = AcademicCurriculumVersion.Status.PUBLISHED
+    version.published_at = timezone.now()
+    version.published_by = context["owner"]
+    version.save(update_fields=("status", "published_at", "published_by", "updated_at"))
     response = context["client"].post(
         f'{context["root"]}/cohorts/',
         {
