@@ -21,6 +21,7 @@ from apps.academic.models import (
     AcademicIssuedDocument,
 )
 from apps.academic.transcript_services import build_student_transcript
+from apps.organizations.models import Membership
 
 
 def canonical_document_hash(snapshot):
@@ -41,7 +42,10 @@ def _document_snapshot(*, organization, membership, issued_at, serial_number, do
 
 @transaction.atomic
 def issue_official_document(*, organization, membership, issued_by, document_type):
-    if membership.organization_id != organization.pk or membership.status != "active":
+    membership = Membership.objects.select_for_update().filter(
+        pk=membership.pk, organization=organization, status=Membership.Status.ACTIVE,
+    ).select_related("user").first()
+    if membership is None:
         raise ValidationError({"membership": "An active recipient membership in this organization is required."})
 
     issued_at = timezone.now()
