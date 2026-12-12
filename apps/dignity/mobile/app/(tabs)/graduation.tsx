@@ -1,0 +1,111 @@
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { Screen } from '@/components/dignity/Screen';
+import { SectionHeading } from '@/components/dignity/SectionHeading';
+import { SurfaceCard } from '@/components/dignity/SurfaceCard';
+import { useNexoraApi } from '@/lib/api/NexoraApiProvider';
+import { useOrganization } from '@/lib/organization/OrganizationProvider';
+import { colors, spacing } from '@/theme/tokens';
+
+type Check = { key: string; label: string; status: 'passed' | 'incomplete' | 'not_configured'; required?: number; completed?: number; missing_count?: number };
+type Readiness = {
+  cohort: { code: string; admission_year: number; program_name: string; curriculum_title: string };
+  summary: { completed_credit_units: number; elective_completed_credit_units: number; required_courses_completed: number; required_courses_total: number; missing_required_courses: number; policy_configured: boolean };
+  policy: { minimum_total_credit_units: number; minimum_elective_credit_units: number; require_all_required_courses: boolean } | null;
+  checks: Check[];
+  missing_required_courses: { course_code: string; course_name: string; credit_units: number; recommended_term: number }[];
+  blockers: string[];
+  status: 'ready_for_institutional_review' | 'policy_not_configured' | 'not_ready';
+  limitations: string[];
+};
+function unwrap<T>(response: unknown): T {
+  if (response && typeof response === 'object' && 'data' in response) return (response as { data: T }).data;
+  return response as T;
+}
+export default function GraduationReadinessScreen() {
+  const api = useNexoraApi();
+  const { organization } = useOrganization();
+  const [data, setData] = useState<Readiness | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    if (!organization) { setData(null); return; }
+    setLoading(true); setError(null);
+    try {
+      const response = await api.request<Readiness>(`/api/v1/organizations/${organization.id}/academic/student/graduation-readiness/`);
+      setData(unwrap<Readiness>(response));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Pemeriksaan kesiapan kelulusan gagal dimuat.');
+    } finally { setLoading(false); }
+  }, [api, organization]);
+  useEffect(() => { void load(); }, [load]);
+  const ready = data?.status === 'ready_for_institutional_review';
+  return <Screen>
+    <Text style={styles.eyebrow}>DIGNITY ACADEMIC</Text>
+    <Text style={styles.title}>Kesiapan kelulusan</Text>
+    <Text style={styles.subtitle}>Pemeriksaan awal berdasarkan kebijakan angkatan dan bukti akademik yang telah diverifikasi.</Text>
+    {loading && <ActivityIndicator color={colors.primary} />}
+    {error && <SurfaceCard><Text style={styles.error}>{error}</Text></SurfaceCard>}
+    {data && <>
+      <SurfaceCard>
+        <SectionHeading title={data.cohort.program_name} subtitle={`${data.cohort.code} · Angkatan ${data.cohort.admission_year} · ${data.cohort.curriculum_title}`} />
+        <Text style={[styles.status, ready ? styles.passed : styles.failed]}>
+          {ready ? 'SIAP UNTUK PENINJAUAN INSTITUSI' : data.status === 'policy_not_configured' ? 'KEBIJAKAN BELUM DIATUR' : 'BELUM MEMENUHI KRITERIA'}
+        </Text>
+        <View style={styles.metrics}>
+          <View><Text style={styles.metric}>{data.summary.completed_credit_units}</Text><Text style={styles.label}>SKS TERVERIFIKASI</Text></View>
+          <View><Text style={styles.metric}>{data.summary.required_courses_completed}/{data.summary.required_courses_total}</Text><Text style={styles.label}>MATA KULIAH WAJIB</Text></View>
+          <View><Text style={styles.metric}>{data.summary.elective_completed_credit_units}</Text><Text style={styles.label}>SKS PILIHAN</Text></View>
+        </View>
+      </SurfaceCard>
+      <SurfaceCard>
+        <SectionHeading title="Pemeriksaan persyaratan" />
+        {data.checks.map(check => <View key={check.key} style={styles.checkRow}>
+          <View style={styles.checkText}>
+            <Text style={styles.checkLabel}>{check.label}</Text>
+            {check.required !== undefined && <Text style={styles.muted}>Terpenuhi {check.completed} dari {check.required} SKS</Text>}
+            {check.missing_count !== undefined && <Text style={styles.muted}>{check.missing_count} mata kuliah belum selesai</Text>}
+          </View>
+          <Text style={[styles.checkStatus, check.status === 'passed' ? styles.passed : styles.failed]}>
+            {check.status === 'passed' ? 'LULUS' : check.status === 'not_configured' ? 'BELUM DIATUR' : 'BELUM'}
+          </Text>
+        </View>)}
+      </SurfaceCard>
+      {data.blockers.length > 0 && <SurfaceCard>
+        <SectionHeading title="Hal yang masih perlu diselesaikan" />
+        {data.blockers.map((item, index) => <Text key={index} style={styles.blocker}>• {item}</Text>)}
+      </SurfaceCard>}
+      {data.missing_required_courses.length > 0 && <SurfaceCard>
+        <SectionHeading title="Mata kuliah wajib yang belum selesai" />
+        {data.missing_required_courses.map(course => <View key={course.course_code} style={styles.courseRow}>
+          <View style={{ flex: 1 }}><Text style={styles.checkLabel}>{course.course_code} — {course.course_name}</Text><Text style={styles.muted}>Semester rekomendasi {course.recommended_term}</Text></View>
+          <Text style={styles.muted}>{course.credit_units} SKS</Text>
+        </View>)}
+      </SurfaceCard>}
+      <SurfaceCard>
+        <SectionHeading title="Batasan pemeriksaan" />
+        {data.limitations.map((item, index) => <Text key={index} style={styles.muted}>• {item}</Text>)}
+      </SurfaceCard>
+    </>}
+    {!organization && <Text style={styles.muted}>Pilih institusi untuk melihat kesiapan kelulusan.</Text>}
+  </Screen>;
+}
+const styles = StyleSheet.create({
+  eyebrow: { color: colors.primary, fontSize: 10, fontWeight: '900', letterSpacing: 1.5 },
+  title: { color: colors.ink, fontSize: 25, fontWeight: '900' },
+  subtitle: { color: colors.muted, fontSize: 13, lineHeight: 20 },
+  status: { fontSize: 10, fontWeight: '900', marginTop: spacing.md },
+  metrics: { flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: 1, borderColor: colors.line, paddingTop: spacing.md, marginTop: spacing.md },
+  metric: { color: colors.ink, fontSize: 21, fontWeight: '900' },
+  label: { color: colors.muted, fontSize: 8, fontWeight: '800', marginTop: 3 },
+  checkRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: spacing.sm, borderTopWidth: 1, borderColor: colors.line, gap: spacing.sm },
+  checkText: { flex: 1, gap: 3 },
+  checkLabel: { color: colors.ink, fontSize: 12, fontWeight: '800' },
+  checkStatus: { fontSize: 9, fontWeight: '900' },
+  passed: { color: colors.success },
+  failed: { color: colors.danger },
+  muted: { color: colors.muted, fontSize: 10, lineHeight: 16 },
+  blocker: { color: colors.ink, fontSize: 11, lineHeight: 18, marginVertical: 3 },
+  courseRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: spacing.sm, borderTopWidth: 1, borderColor: colors.line, gap: spacing.sm },
+  error: { color: colors.danger, fontSize: 12 },
+});
