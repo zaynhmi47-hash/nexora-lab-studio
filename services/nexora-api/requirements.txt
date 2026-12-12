@@ -9,3 +9,4 @@ pypdfium2>=4.30,<5.0
 pytesseract>=0.3.13,<0.4
 cryptography>=44,<47
 requests>=2.32,<3.0
+\nreportlab>=4.2,<5.0\nqrcode[pil]>=8.0,<9.0\n
