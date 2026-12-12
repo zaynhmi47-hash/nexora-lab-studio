@@ -5,7 +5,8 @@ from django.core.exceptions import ValidationError
 
 from apps.academic.gradebook_services import AcademicGradebookService
 from apps.academic.issued_document_services import (
-    canonical_document_hash, issue_official_transcript, verify_official_document,
+    canonical_document_hash, issue_official_transcript, render_official_transcript_pdf,
+    revoke_official_document, verify_official_document,
 )
 from apps.academic.models import (
     AcademicAssessmentComponent,
@@ -456,6 +457,8 @@ def test_official_transcript_issue_and_public_verification_are_private_and_immut
     assert "student" not in public_result
     assert "transcript" not in public_result
     assert "content_hash" not in public_result
+    pdf = render_official_transcript_pdf(document=document, verification_url="https://dignity.test/verify/token/")
+    assert pdf.read(4) == b"%PDF"
 
     with pytest.raises(RuntimeError, match="immutable"):
         document.document_snapshot = {"tampered": True}
@@ -494,3 +497,38 @@ def test_public_verification_detects_snapshot_tampering(gradebook_context):
     result = verify_official_document(token=document.public_token)
     assert result["valid"] is False
     assert result["integrity"] == "failed"
+
+
+
+@pytest.mark.django_db
+def test_revoked_official_transcript_is_no_longer_valid(gradebook_context):
+    ctx = gradebook_context
+    org, offering = ctx["organization"], ctx["offering"]
+    AcademicGradebookService.configure_policy(
+        organization=org, offering=offering, max_score=Decimal("100"),
+        passing_score=Decimal("60"),
+    )
+    component = AcademicGradebookService.create_component(
+        organization=org, offering=offering, name="Final Exam",
+        weight_percent=Decimal("100"),
+    )
+    entry = AcademicGradebookService.record_grade(
+        organization=org, offering=offering, component=component,
+        membership=ctx["student_membership"], score=Decimal("85"),
+        graded_by=ctx["instructor"],
+    )
+    AcademicGradebookService.publish_component_grade(entry=entry, published_by=ctx["instructor"])
+    AcademicGradebookService.publish_final_grade(
+        organization=org, offering=offering, membership=ctx["student_membership"],
+        published_by=ctx["instructor"],
+    )
+    document = issue_official_transcript(
+        organization=org, membership=ctx["student_membership"],
+        issued_by=ctx["instructor"], verification_base_url="https://dignity.test/verify",
+    )
+    revoke_official_document(
+        document=document, revoked_by=ctx["instructor"], reason="Correction required.",
+    )
+    result = verify_official_document(token=document.public_token)
+    assert result["valid"] is False
+    assert result["status"] == AcademicIssuedDocument.Status.REVOKED
