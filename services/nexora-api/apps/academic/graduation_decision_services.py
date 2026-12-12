@@ -2,6 +2,8 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
+from apps.organizations.models import Membership
+
 from apps.academic.graduation_services import build_student_graduation_readiness
 from apps.academic.models import AcademicCohort, AcademicGraduationDecision
 
@@ -10,6 +12,9 @@ from apps.academic.models import AcademicCohort, AcademicGraduationDecision
 def record_graduation_decision(
     *, organization, membership, decided_by, decision, reference_number, reason,
 ):
+    membership = Membership.objects.select_for_update().get(
+        pk=membership.pk, organization=organization, status=Membership.Status.ACTIVE,
+    )
     readiness = build_student_graduation_readiness(
         organization=organization, membership=membership,
     )
