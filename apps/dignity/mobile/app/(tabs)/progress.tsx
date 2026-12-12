@@ -43,7 +43,7 @@ export default function ProgressScreen() {
       <SurfaceCard>
         <SectionHeading title={data.cohort.program_name} subtitle={data.cohort.code + ' · Angkatan ' + data.cohort.admission_year} />
         <Text style={styles.muted}>{data.cohort.curriculum_code} · {data.cohort.curriculum_title}</Text>
-        <View style={styles.progressTrack}><View style={[styles.progressFill, { width: String(Math.min(100, data.summary.completion_percent)) + '%' }]} /></View>
+        <View style={styles.progressTrack}><View style={[styles.progressFill, { width: `${Math.min(100, data.summary.completion_percent)}%` }]} /></View>
         <View style={styles.metricRow}><Text style={styles.percent}>{data.summary.completion_percent}%</Text><Text style={styles.muted}>{data.summary.completed_credit_units} dari {data.summary.total_credit_units} SKS</Text></View>
         <View style={styles.metricGrid}>
           <View><Text style={styles.metric}>{data.summary.completed_course_count}/{data.summary.total_course_count}</Text><Text style={styles.label}>MATA KULIAH SELESAI</Text></View>
