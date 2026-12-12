@@ -489,7 +489,7 @@ def test_public_verification_detects_snapshot_tampering(gradebook_context):
     )
     document = issue_official_transcript(
         organization=org, membership=ctx["student_membership"],
-        issued_by=ctx["instructor"], verification_base_url="https://dignity.test/verify",
+        issued_by=ctx["instructor"],
     )
     AcademicIssuedDocument.objects.filter(pk=document.pk).update(
         document_snapshot={"tampered": True},
@@ -524,7 +524,7 @@ def test_revoked_official_transcript_is_no_longer_valid(gradebook_context):
     )
     document = issue_official_transcript(
         organization=org, membership=ctx["student_membership"],
-        issued_by=ctx["instructor"], verification_base_url="https://dignity.test/verify",
+        issued_by=ctx["instructor"],
     )
     revoke_official_document(
         document=document, revoked_by=ctx["instructor"], reason="Correction required.",
