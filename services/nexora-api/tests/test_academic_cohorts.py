@@ -124,3 +124,23 @@ def test_cohort_api_does_not_expose_another_organization_curriculum(cohort_conte
     )
     assert response.status_code == 400
     assert not AcademicCohort.objects.filter(code="FOREIGN-2027").exists()
+
+
+@pytest.mark.django_db
+def test_cohort_rejects_curriculum_outside_admission_year(cohort_context):
+    context = cohort_context
+    version = context["version"]
+    version.effective_from = "2028-01-01"
+    version.save(update_fields=("effective_from", "updated_at"))
+    response = context["client"].post(
+        f'{context["root"]}/cohorts/',
+        {
+            "program_id": str(context["program"].id),
+            "curriculum_version_id": str(version.id),
+            "admission_year": 2027,
+            "code": "IF-2027-INVALID",
+        },
+        format="json",
+    )
+    assert response.status_code == 400
+    assert not AcademicCohort.objects.filter(code="IF-2027-INVALID").exists()
