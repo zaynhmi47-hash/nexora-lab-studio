@@ -131,7 +131,6 @@ def test_cohort_api_does_not_expose_another_organization_curriculum(cohort_conte
 @pytest.mark.django_db
 def test_cohort_rejects_curriculum_outside_admission_year(cohort_context):
     context = cohort_context
-    context_version = context["version"]
     version = AcademicCurriculumVersion.objects.create(
         organization=context["organization"],
         program=context["program"],
