@@ -260,3 +260,72 @@ def test_student_transcript_lists_published_attempts_and_grade_revisions(gradebo
     assert result["records"][0]["revisions"][0]["previous_score"] == "82.00"
     assert result["records"][0]["revisions"][0]["new_score"] == "88.00"
     assert result["gpa_available"] is False
+
+
+@pytest.mark.django_db
+def test_graduation_readiness_requires_cohort_policy_and_verified_academic_evidence(gradebook_context):
+    from django.utils import timezone
+    from apps.academic.models import (
+        AcademicCohort, AcademicCourseCompletion, AcademicCurriculumCourse,
+        AcademicCurriculumVersion, AcademicGraduationPolicy,
+    )
+    from apps.academic.graduation_services import build_student_graduation_readiness
+
+    ctx = gradebook_context
+    org, member, course = ctx["organization"], ctx["student_membership"], ctx["course"]
+    program = ctx["offering"].classroom.program
+    version = AcademicCurriculumVersion.objects.create(
+        organization=org, program=program, code="GRAD-2026",
+        title="Graduation Curriculum", created_by=ctx["instructor"],
+    )
+    AcademicCurriculumCourse.objects.create(
+        organization=org, program=program, course=course,
+        curriculum_version=version.code, recommended_term=1, credit_units=3,
+        requirement=AcademicCurriculumCourse.Requirement.REQUIRED,
+    )
+    elective = AcademicCourse.objects.create(
+        organization=org, code="GB103", name="Graduation Elective", credit_units=2,
+    )
+    AcademicCurriculumCourse.objects.create(
+        organization=org, program=program, course=elective,
+        curriculum_version=version.code, recommended_term=2, credit_units=2,
+        requirement=AcademicCurriculumCourse.Requirement.ELECTIVE,
+    )
+    version.status = AcademicCurriculumVersion.Status.PUBLISHED
+    version.published_at = timezone.now()
+    version.published_by = ctx["instructor"]
+    version.save(update_fields=("status", "published_at", "published_by", "updated_at"))
+    cohort = AcademicCohort.objects.create(
+        organization=org, program=program, curriculum_version=version,
+        code="GRAD-2026", admission_year=2026,
+    )
+    classroom = ctx["offering"].classroom
+    classroom.cohort = cohort
+    classroom.save(update_fields=("cohort", "updated_at"))
+
+    result = build_student_graduation_readiness(organization=org, membership=member)
+    assert result["status"] == "policy_not_configured"
+
+    AcademicGraduationPolicy.objects.create(
+        organization=org, cohort=cohort,
+        minimum_total_credit_units=3, minimum_elective_credit_units=0,
+    )
+    AcademicCourseCompletion.objects.create(
+        organization=org, membership=member, course=course,
+        status=AcademicCourseCompletion.Status.PENDING,
+    )
+    result = build_student_graduation_readiness(organization=org, membership=member)
+    assert result["status"] == "not_ready"
+    assert result["summary"]["completed_credit_units"] == 0
+    assert result["missing_required_courses"][0]["course_code"] == course.code
+
+    AcademicCourseCompletion.objects.create(
+        organization=org, membership=member, course=course,
+        status=AcademicCourseCompletion.Status.VERIFIED,
+        completed_at=timezone.now(), verified_at=timezone.now(),
+        verified_by=ctx["instructor"],
+    )
+    result = build_student_graduation_readiness(organization=org, membership=member)
+    assert result["status"] == "ready_for_institutional_review"
+    assert result["summary"]["completed_credit_units"] == 3
+    assert result["checks"][1]["status"] == "passed"
