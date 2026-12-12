@@ -22,6 +22,10 @@ from apps.academic.gradebook_api import (
 )
 from apps.academic.progress_api import AcademicStudentProgressView
 from apps.academic.transcript_api import AcademicStudentTranscriptView
+from apps.academic.issued_document_api import (
+    AcademicDocumentIssueView, AcademicDocumentRevokeView,
+    AcademicStudentDocumentDownloadView, AcademicStudentDocumentsView,
+)
 from apps.academic.offering_api import AcademicCourseOfferingDetailView, AcademicCourseOfferingListCreateView
 from apps.academic.schedule_api import AcademicOfferingScheduleDetailView, AcademicOfferingScheduleListCreateView
 from apps.academic.study_plan_api import (
@@ -42,6 +46,10 @@ urlpatterns = [
     path("cohorts/", AcademicCohortListCreateView.as_view(), name="academic-cohort-list"),
     path("student/progress/", AcademicStudentProgressView.as_view(), name="academic-student-progress"),
     path("student/transcript/", AcademicStudentTranscriptView.as_view(), name="academic-student-transcript"),
+    path("student/documents/", AcademicStudentDocumentsView.as_view(), name="academic-student-documents"),
+    path("student/documents/issue/", AcademicDocumentIssueView.as_view(), name="academic-document-issue"),
+    path("student/documents/<uuid:document_id>/download/", AcademicStudentDocumentDownloadView.as_view(), name="academic-student-document-download"),
+    path("documents/<uuid:document_id>/revoke/", AcademicDocumentRevokeView.as_view(), name="academic-document-revoke"),
     path("student/graduation-readiness/", AcademicStudentGraduationReadinessView.as_view(), name="academic-student-graduation-readiness"),
     path("programs/<uuid:program_id>/grade-scale/", AcademicProgramGradeScaleView.as_view(), name="academic-program-grade-scale"),
     path("classrooms/<uuid:classroom_id>/enrollments/", AcademicEnrollmentListCreateView.as_view(), name="academic-classroom-enrollments"),

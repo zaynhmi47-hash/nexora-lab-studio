@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Screen } from '@/components/dignity/Screen';
 import { SectionHeading } from '@/components/dignity/SectionHeading';
 import { SurfaceCard } from '@/components/dignity/SurfaceCard';
@@ -19,6 +19,7 @@ type SemesterResult = {
   scale?: { title: string; version: number }; repeat_attempt_policy?: string;
   period?: { term_code: string; term_name: string; starts_on: string; ends_on: string };
 };
+type IssuedDocument = { id: string; document_type: string; serial_number: string; status: 'issued' | 'revoked'; issued_at: string; download_url: string; verification_url: string };
 type Transcript = {
   summary: { record_count: number; passed_count: number; failed_count: number };
   semester_results: SemesterResult[];
@@ -35,14 +36,23 @@ export default function TranscriptScreen() {
   const api = useNexoraApi();
   const { organization } = useOrganization();
   const [data, setData] = useState<Transcript | null>(null);
+  const [documents, setDocuments] = useState<IssuedDocument[]>([]);
+  const [documentsError, setDocumentsError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
-    if (!organization) { setData(null); return; }
-    setLoading(true); setError(null);
+    if (!organization) { setData(null); setDocuments([]); setDocumentsError(null); return; }
+    setLoading(true); setError(null); setDocuments([]); setDocumentsError(null);
     try {
       const response = await api.request<Transcript>(`/api/v1/organizations/${organization.id}/academic/student/transcript/`);
       setData(unwrap<Transcript>(response));
+      try {
+        const documentResponse = await api.request<IssuedDocument[]>(`/api/v1/organizations/${organization.id}/academic/student/documents/`);
+        setDocuments(unwrap<IssuedDocument[]>(documentResponse));
+        setDocumentsError(null);
+      } catch (documentCause) {
+        setDocumentsError(documentCause instanceof Error ? documentCause.message : 'Dokumen resmi belum dapat dimuat.');
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Riwayat nilai belum dapat dimuat.');
     } finally { setLoading(false); }
@@ -82,6 +92,28 @@ export default function TranscriptScreen() {
             <Text style={styles.muted}>{result.available ? `${result.credit_units} SKS dihitung` : result.note}</Text>
           </View>
           <Text style={styles.semesterValue}>{result.available ? result.value : '—'}</Text>
+        </View>)}
+      </SurfaceCard>
+      <SurfaceCard>
+        <SectionHeading title="Dokumen resmi" subtitle="Transkrip yang diterbitkan dan tercatat oleh institusi." />
+        {documentsError && <Text style={styles.error}>{documentsError}</Text>}
+        {documents.length === 0 && !documentsError && <Text style={styles.muted}>Belum ada dokumen resmi yang diterbitkan.</Text>}
+        {documents.map(document => <View key={document.id} style={styles.documentRow}>
+          <View style={styles.semesterInfo}>
+            <Text style={styles.courseName}>{document.serial_number}</Text>
+            <Text style={styles.muted}>Diterbitkan {new Date(document.issued_at).toLocaleDateString('id-ID')}</Text>
+            <Text style={[styles.outcome, document.status === 'issued' ? styles.passed : styles.failed]}>
+              {document.status === 'issued' ? 'BERLAKU' : 'DICABUT'}
+            </Text>
+          </View>
+          <View style={styles.documentActions}>
+            {document.status === 'issued' && <Pressable onPress={() => void Linking.openURL(document.download_url)} accessibilityRole="button">
+              <Text style={styles.documentAction}>Unduh PDF</Text>
+            </Pressable>}
+            <Pressable onPress={() => void Linking.openURL(document.verification_url)} accessibilityRole="link">
+              <Text style={styles.documentAction}>Verifikasi</Text>
+            </Pressable>
+          </View>
         </View>)}
       </SurfaceCard>
       {data.records.length === 0 && <SurfaceCard><Text style={styles.muted}>Belum ada nilai akhir yang dipublikasikan.</Text></SurfaceCard>}
@@ -126,6 +158,9 @@ const styles = StyleSheet.create({
   semesterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 1, borderColor: colors.line, paddingVertical: spacing.sm, gap: spacing.sm },
   semesterInfo: { flex: 1, gap: 3 },
   semesterValue: { color: colors.primary, fontSize: 20, fontWeight: '900' },
+  documentRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 1, borderColor: colors.line, paddingVertical: spacing.sm, gap: spacing.sm },
+  documentActions: { alignItems: 'flex-end', gap: 8 },
+  documentAction: { color: colors.primary, fontSize: 11, fontWeight: '800' },
   recordHeader: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm },
   courseBlock: { flex: 1, gap: 3 },
   courseCode: { color: colors.primary, fontSize: 10, fontWeight: '900' },
