@@ -1,4 +1,5 @@
 from apps.academic.models.classroom import AcademicClassroom
+from apps.academic.models.cohort import AcademicCohort
 from apps.academic.models.course import AcademicCourse
 from apps.academic.models.curriculum import AcademicCurriculumCourse
 from apps.academic.models.curriculum_version import AcademicCurriculumVersion
@@ -18,7 +19,7 @@ from apps.academic.models.study_plan import AcademicStudyPlan, AcademicStudyPlan
 from apps.academic.models.term import AcademicTerm
 
 __all__ = [
-    "AcademicClassroom", "AcademicCourse", "AcademicCourseCompletion",
+    "AcademicClassroom", "AcademicCohort", "AcademicCourse", "AcademicCourseCompletion",
     "AcademicCourseOffering", "AcademicCoursePrerequisite", "AcademicOfferingSchedule",
     "AcademicCurriculumCourse", "AcademicCurriculumVersion", "AcademicEnrollment", "AcademicProgram",
     "AcademicStudyPlan", "AcademicStudyPlanItem", "AcademicTerm",
