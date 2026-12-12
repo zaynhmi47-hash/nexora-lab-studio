@@ -1,3 +1,5 @@
+from datetime import date
+
 import pytest
 from rest_framework.test import APIClient
 
@@ -130,7 +132,7 @@ def test_cohort_api_does_not_expose_another_organization_curriculum(cohort_conte
 def test_cohort_rejects_curriculum_outside_admission_year(cohort_context):
     context = cohort_context
     version = context["version"]
-    version.effective_from = "2028-01-01"
+    version.effective_from = date(2028, 1, 1)
     version.save(update_fields=("effective_from", "updated_at"))
     response = context["client"].post(
         f'{context["root"]}/cohorts/',
