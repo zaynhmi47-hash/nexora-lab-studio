@@ -23,7 +23,7 @@ def canonical_document_hash(snapshot):
 
 
 @transaction.atomic
-def issue_official_transcript(*, organization, membership, issued_by, verification_base_url):
+def issue_official_transcript(*, organization, membership, issued_by):
     if membership.organization_id != organization.pk or membership.status != "active":
         raise ValidationError({"membership": "An active recipient membership in this organization is required."})
     transcript = build_student_transcript(organization=organization, membership=membership)
@@ -51,7 +51,6 @@ def issue_official_transcript(*, organization, membership, issued_by, verificati
     )
     document.full_clean()
     document.save()
-    document.verification_url = f"{verification_base_url.rstrip('/')}/{document.public_token}/"
     return document
 
 
