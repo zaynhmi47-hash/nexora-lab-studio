@@ -375,6 +375,18 @@ def test_configured_grade_scale_calculates_credit_weighted_gpa(gradebook_context
     assert result["value"] == "3.00"
     assert result["credit_units"] == 3
     assert result["repeat_attempt_policy"] == "latest"
+    semester_result = calculate_student_gpa(
+        organization=org, membership=ctx["student_membership"],
+        program=offering.classroom.program, term=offering.classroom.term,
+    )
+    assert semester_result["available"] is True
+    assert semester_result["value"] == "3.00"
+    assert semester_result["credit_units"] == 3
+    assert semester_result["period"]["term_code"] == offering.classroom.term.code
+    from apps.academic.transcript_services import build_student_transcript
+    transcript = build_student_transcript(organization=org, membership=ctx["student_membership"])
+    assert len(transcript["semester_results"]) == 1
+    assert transcript["semester_results"][0]["value"] == "3.00"
 
 
 @pytest.mark.django_db
