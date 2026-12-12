@@ -48,3 +48,12 @@ An academic cohort binds one organization program and admission year to exactly 
 API: `GET/POST /cohorts/` under the Academic organization scope. Cohorts can be attached to classrooms; existing classrooms remain compatible because the cohort relation is nullable during migration.
 
 For cohort-bound classrooms, KRS only accepts an open course offering whose active curriculum mapping belongs to the cohort's exact published curriculum version and program. Legacy classrooms without a cohort retain their existing enrollment and KRS behavior. The cohort's curriculum assignment is immutable through the current API; changing a cohort to another curriculum requires a separately audited migration workflow rather than an in-place edit.
+
+
+## Student graduation progress
+
+API: `GET /api/v1/organizations/{organization_id}/academic/student/progress/` (requires an authenticated active organization member with `academic.read`). The endpoint resolves the student's active cohort from active student classroom enrollments and requires exactly one active cohort. It reads the cohort's published curriculum mapping and counts only `AcademicCourseCompletion` records with `verified` status. Pending or rejected evidence is not counted.
+
+The response reports total/completed/remaining curriculum SKS, completion percentage, required and elective credit totals, and per-course completion state. This is an academic progress view, not a final graduation decision or diploma eligibility determination. The institution remains responsible for final checks such as GPA, residency, thesis, administrative clearance and other locally configured requirements.
+
+The Dignity mobile Progress tab displays this organization-authoritative summary. Learning activity and illustrative journey metrics are not converted into official course completion.
