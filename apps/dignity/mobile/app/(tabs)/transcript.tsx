@@ -14,7 +14,13 @@ type TranscriptRecord = {
   attempt_number: number; final_score: string | null; outcome: 'passed' | 'failed' | 'pending_policy';
   published_at: string | null; published_by: string | null; revisions: Revision[];
 };
-type Transcript = { summary: { record_count: number; passed_count: number; failed_count: number }; records: TranscriptRecord[]; gpa_available: boolean; gpa_note: string };
+type Transcript = {
+  summary: { record_count: number; passed_count: number; failed_count: number };
+  records: TranscriptRecord[];
+  gpa_available: boolean;
+  gpa_note: string;
+  gpa: { available: boolean; value: string | null; credit_units: number; note: string; scale?: { title: string; version: number }; repeat_attempt_policy?: string };
+};
 function unwrap<T>(response: unknown): T {
   if (response && typeof response === 'object' && 'data' in response) return (response as { data: T }).data;
   return response as T;
@@ -50,7 +56,15 @@ export default function TranscriptScreen() {
           <View><Text style={styles.metric}>{data.summary.passed_count}</Text><Text style={styles.label}>LULUS</Text></View>
           <View><Text style={styles.metric}>{data.summary.failed_count}</Text><Text style={styles.label}>TIDAK LULUS</Text></View>
         </View>
-        <Text style={styles.note}>{data.gpa_note}</Text>
+        <View style={styles.gpaBlock}>
+          <View>
+            <Text style={styles.label}>INDEKS PRESTASI KUMULATIF</Text>
+            <Text style={styles.gpaValue}>{data.gpa.available ? data.gpa.value : '—'}</Text>
+          </View>
+          <Text style={styles.gpaCredits}>{data.gpa.available ? `${data.gpa.credit_units} SKS dihitung` : 'Belum dapat dihitung'}</Text>
+        </View>
+        <Text style={styles.note}>{data.gpa.note}</Text>
+        {data.gpa.scale && <Text style={styles.muted}>Skala: {data.gpa.scale.title} v{data.gpa.scale.version} · Pengulangan: {data.gpa.repeat_attempt_policy}</Text>}
       </SurfaceCard>
       {data.records.length === 0 && <SurfaceCard><Text style={styles.muted}>Belum ada nilai akhir yang dipublikasikan.</Text></SurfaceCard>}
       {data.records.map(record => <SurfaceCard key={record.final_grade_id}>
@@ -87,6 +101,9 @@ const styles = StyleSheet.create({
   summaryRow: { flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: 1, borderColor: colors.line, paddingTop: spacing.md, marginTop: spacing.sm },
   metric: { color: colors.ink, fontSize: 21, fontWeight: '900' },
   label: { color: colors.muted, fontSize: 8, fontWeight: '800', marginTop: 3 },
+  gpaBlock: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 1, borderColor: colors.line, marginTop: spacing.md, paddingTop: spacing.md },
+  gpaValue: { color: colors.primary, fontSize: 28, fontWeight: '900', marginTop: 4 },
+  gpaCredits: { color: colors.muted, fontSize: 10, fontWeight: '700' },
   note: { color: colors.muted, fontSize: 10, lineHeight: 16, marginTop: spacing.md },
   recordHeader: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm },
   courseBlock: { flex: 1, gap: 3 },
