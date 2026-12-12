@@ -444,7 +444,7 @@ def test_official_transcript_issue_and_public_verification_are_private_and_immut
 
     document = issue_official_transcript(
         organization=org, membership=ctx["student_membership"],
-        issued_by=ctx["instructor"], verification_base_url="https://dignity.test/verify",
+        issued_by=ctx["instructor"],
     )
     assert document.status == AcademicIssuedDocument.Status.ISSUED
     assert document.document_snapshot["transcript"]["records"]
