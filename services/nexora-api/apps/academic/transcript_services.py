@@ -2,7 +2,8 @@ from collections import defaultdict
 
 from django.core.exceptions import ValidationError
 
-from apps.academic.models import AcademicFinalGrade
+from apps.academic.grade_scale_services import calculate_student_gpa
+from apps.academic.models import AcademicFinalGrade, AcademicProgram
 
 
 def build_student_transcript(*, organization, membership):
@@ -17,6 +18,7 @@ def build_student_transcript(*, organization, membership):
         ).select_related(
             "offering__course",
             "offering__classroom__term",
+            "offering__classroom__program",
             "offering__curriculum_entry",
             "published_by",
         ).prefetch_related("revisions__changed_by").order_by(
@@ -31,6 +33,7 @@ def build_student_transcript(*, organization, membership):
     records = []
     passed_count = 0
     failed_count = 0
+    program_ids = {grade.offering.classroom.program_id for grade in grades}
     for grade in grades:
         course = grade.offering.course
         term = grade.offering.classroom.term
@@ -70,6 +73,16 @@ def build_student_transcript(*, organization, membership):
             "revisions": revisions,
         })
 
+    if len(program_ids) == 1:
+        program = AcademicProgram.objects.get(pk=next(iter(program_ids)), organization=organization)
+        gpa = calculate_student_gpa(organization=organization, membership=membership, program=program)
+    elif len(program_ids) > 1:
+        gpa = {"available": False, "value": None, "credit_units": 0,
+               "note": "IPK belum tersedia: transkrip mencakup lebih dari satu program studi."}
+    else:
+        gpa = {"available": False, "value": None, "credit_units": 0,
+               "note": "IPK belum tersedia: belum ada nilai akhir yang dipublikasikan."}
+
     return {
         "summary": {
             "record_count": len(records),
@@ -78,6 +91,7 @@ def build_student_transcript(*, organization, membership):
         },
         "records": records,
         "source": "published_academic_final_grades",
-        "gpa_available": False,
-        "gpa_note": "IPK belum dihitung karena institusi belum menyediakan kebijakan konversi nilai akhir ke bobot mutu.",
+        "gpa": gpa,
+        "gpa_available": gpa["available"],
+        "gpa_note": gpa["note"],
     }
