@@ -2,6 +2,7 @@ import hashlib
 import io
 import json
 import uuid
+from xml.sax.saxutils import escape
 
 import qrcode
 from django.core.exceptions import ValidationError
@@ -103,10 +104,10 @@ def render_official_transcript_pdf(*, document, verification_url):
     )
     styles = getSampleStyleSheet()
     story = [
-        Paragraph(snapshot["organization"]["name"], styles["Title"]),
+        Paragraph(escape(snapshot["organization"]["name"]), styles["Title"]),
         Paragraph("TRANSKRIP AKADEMIK RESMI", styles["Heading2"]),
-        Paragraph(f"Nomor dokumen: {document.serial_number}", styles["Normal"]),
-        Paragraph(f"Identitas penerima: {snapshot['student']['label']}", styles["Normal"]),
+        Paragraph(f"Nomor dokumen: {escape(document.serial_number)}", styles["Normal"]),
+        Paragraph(f"Identitas penerima: {escape(snapshot['student']['label'])}", styles["Normal"]),
         Paragraph(f"Diterbitkan: {document.issued_at:%d-%m-%Y %H:%M UTC}", styles["Normal"]),
         Spacer(1, 8 * mm),
     ]
@@ -137,14 +138,14 @@ def render_official_transcript_pdf(*, document, verification_url):
         f" · SKS dihitung: {gpa.get('credit_units', 0)}",
         styles["Normal"],
     ))
-    story.append(Paragraph(f"SHA-256: {document.content_hash}", styles["Code"]))
+    story.append(Paragraph(f"SHA-256: {escape(document.content_hash)}", styles["Code"]))
     qr_buffer = io.BytesIO()
     qr = qrcode.make(verification_url)
     qr.save(qr_buffer, format="PNG")
     qr_buffer.seek(0)
     story.extend([Spacer(1, 5 * mm), Paragraph("Verifikasi dokumen", styles["Heading3"]),
                   Image(qr_buffer, width=30 * mm, height=30 * mm),
-                  Paragraph(verification_url, styles["Normal"])])
+                  Paragraph(escape(verification_url), styles["Normal"])])
     story.append(Paragraph(
         "Dokumen elektronik ini diterbitkan oleh institusi melalui Nexora Dignity. "
         "Keabsahan dapat diperiksa melalui tautan atau QR verifikasi.",
