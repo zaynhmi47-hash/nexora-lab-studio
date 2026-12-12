@@ -1,6 +1,7 @@
 from django.urls import path
 
 from apps.academic.api import AcademicOverviewView, AcademicResourceDetailView, AcademicResourceListCreateView
+from apps.academic.cohort_api import AcademicCohortListCreateView
 from apps.academic.curriculum_version_api import (
     AcademicCurriculumVersionCourseDetailView,
     AcademicCurriculumVersionCoursesView,
@@ -34,6 +35,7 @@ urlpatterns = [
     path("curriculum-versions/<uuid:version_id>/courses/", AcademicCurriculumVersionCoursesView.as_view(), name="academic-curriculum-version-courses"),
     path("curriculum-versions/<uuid:version_id>/courses/<uuid:entry_id>/", AcademicCurriculumVersionCourseDetailView.as_view(), name="academic-curriculum-version-course-detail"),
     path("curriculum-versions/<uuid:version_id>/<str:action>/", AcademicCurriculumVersionLifecycleView.as_view(), name="academic-curriculum-version-lifecycle"),
+    path("cohorts/", AcademicCohortListCreateView.as_view(), name="academic-cohort-list"),
     path("classrooms/<uuid:classroom_id>/enrollments/", AcademicEnrollmentListCreateView.as_view(), name="academic-classroom-enrollments"),
     path("enrollments/<uuid:enrollment_id>/", AcademicEnrollmentDetailView.as_view(), name="academic-enrollment-detail"),
     path("offerings/", AcademicCourseOfferingListCreateView.as_view(), name="academic-offering-list"),
