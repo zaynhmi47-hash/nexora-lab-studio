@@ -6,6 +6,10 @@ from django.db import models
 from apps.core.models import AuditableBaseModel
 
 
+def generate_public_token():
+    return secrets.token_urlsafe(32)
+
+
 class AcademicIssuedDocument(AuditableBaseModel):
     class DocumentType(models.TextChoices):
         TRANSCRIPT = "transcript", "Official transcript"
@@ -24,7 +28,7 @@ class AcademicIssuedDocument(AuditableBaseModel):
     )
     document_type = models.CharField(max_length=24, choices=DocumentType.choices)
     serial_number = models.CharField(max_length=64)
-    public_token = models.CharField(max_length=64, unique=True, default=lambda: secrets.token_urlsafe(32))
+    public_token = models.CharField(max_length=64, unique=True, default=generate_public_token)
     document_snapshot = models.JSONField()
     content_hash = models.CharField(max_length=64)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.ISSUED, db_index=True)
