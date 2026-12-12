@@ -329,3 +329,73 @@ def test_graduation_readiness_requires_cohort_policy_and_verified_academic_evide
     assert result["status"] == "ready_for_institutional_review"
     assert result["summary"]["completed_credit_units"] == 3
     assert result["checks"][1]["status"] == "passed"
+
+
+@pytest.mark.django_db
+def test_configured_grade_scale_calculates_credit_weighted_gpa(gradebook_context):
+    from apps.academic.grade_scale_services import calculate_student_gpa, configure_grade_scale
+    ctx = gradebook_context
+    org, offering = ctx["organization"], ctx["offering"]
+    AcademicGradebookService.configure_policy(
+        organization=org, offering=offering, max_score=Decimal("100"),
+        passing_score=Decimal("60"),
+    )
+    component = AcademicGradebookService.create_component(
+        organization=org, offering=offering, name="Final Exam",
+        weight_percent=Decimal("100"),
+    )
+    entry = AcademicGradebookService.record_grade(
+        organization=org, offering=offering, component=component,
+        membership=ctx["student_membership"], score=Decimal("88"),
+        graded_by=ctx["instructor"],
+    )
+    AcademicGradebookService.publish_component_grade(entry=entry, published_by=ctx["instructor"])
+    AcademicGradebookService.publish_final_grade(
+        organization=org, offering=offering, membership=ctx["student_membership"],
+        published_by=ctx["instructor"],
+    )
+    scale = configure_grade_scale(
+        organization=org, program=offering.classroom.program,
+        title="Skala Akademik 4.00", minimum_score=Decimal("0"),
+        maximum_score=Decimal("100"), repeat_attempt_policy="latest",
+        bands=[
+            {"minimum_score": Decimal("0"), "maximum_score": Decimal("59.99"), "grade_letter": "E", "grade_point": Decimal("0.00"), "is_passing": False},
+            {"minimum_score": Decimal("60"), "maximum_score": Decimal("69.99"), "grade_letter": "D", "grade_point": Decimal("1.00")},
+            {"minimum_score": Decimal("70"), "maximum_score": Decimal("79.99"), "grade_letter": "C", "grade_point": Decimal("2.00")},
+            {"minimum_score": Decimal("80"), "maximum_score": Decimal("89.99"), "grade_letter": "B", "grade_point": Decimal("3.00")},
+            {"minimum_score": Decimal("90"), "maximum_score": Decimal("100"), "grade_letter": "A", "grade_point": Decimal("4.00")},
+        ],
+    )
+    result = calculate_student_gpa(
+        organization=org, membership=ctx["student_membership"],
+        program=offering.classroom.program,
+    )
+    assert scale.version == 1
+    assert result["available"] is True
+    assert result["value"] == "3.00"
+    assert result["credit_units"] == 3
+    assert result["repeat_attempt_policy"] == "latest"
+
+
+@pytest.mark.django_db
+def test_grade_scale_rejects_overlapping_or_gapped_bands(gradebook_context):
+    from apps.academic.grade_scale_services import configure_grade_scale
+    ctx = gradebook_context
+    common = {
+        "organization": ctx["organization"],
+        "program": ctx["offering"].classroom.program,
+        "title": "Invalid scale",
+        "minimum_score": Decimal("0"),
+        "maximum_score": Decimal("100"),
+        "repeat_attempt_policy": "latest",
+    }
+    with pytest.raises(ValidationError, match="overlap"):
+        configure_grade_scale(**common, bands=[
+            {"minimum_score": Decimal("0"), "maximum_score": Decimal("60"), "grade_letter": "D", "grade_point": Decimal("1")},
+            {"minimum_score": Decimal("60"), "maximum_score": Decimal("100"), "grade_letter": "A", "grade_point": Decimal("4")},
+        ])
+    with pytest.raises(ValidationError, match="contiguous"):
+        configure_grade_scale(**common, bands=[
+            {"minimum_score": Decimal("0"), "maximum_score": Decimal("49.99"), "grade_letter": "E", "grade_point": Decimal("0")},
+            {"minimum_score": Decimal("50.01"), "maximum_score": Decimal("100"), "grade_letter": "A", "grade_point": Decimal("4")},
+        ])
