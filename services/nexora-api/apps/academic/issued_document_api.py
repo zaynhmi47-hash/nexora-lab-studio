@@ -1,3 +1,4 @@
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import FileResponse
 from django.urls import reverse
 from rest_framework.exceptions import NotFound, ValidationError
@@ -112,11 +113,8 @@ class AcademicDocumentRevokeView(APIView):
                 document=document, revoked_by=request.user,
                 reason=str(request.data.get("reason", "")),
             )
-        except Exception as exc:
-            from django.core.exceptions import ValidationError as DjangoValidationError
-            if isinstance(exc, DjangoValidationError):
-                raise ValidationError(exc.message_dict if hasattr(exc, "message_dict") else exc.messages)
-            raise
+        except DjangoValidationError as exc:
+            raise ValidationError(exc.message_dict if hasattr(exc, "message_dict") else exc.messages) from exc
         return success_response({"id": str(document.pk), "status": document.status})
 
 
