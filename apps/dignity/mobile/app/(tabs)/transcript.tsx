@@ -107,9 +107,9 @@ export default function TranscriptScreen() {
             </Text>
           </View>
           <View style={styles.documentActions}>
-            <Pressable onPress={() => void Linking.openURL(document.download_url)} accessibilityRole="button">
+            {document.status === 'issued' && <Pressable onPress={() => void Linking.openURL(document.download_url)} accessibilityRole="button">
               <Text style={styles.documentAction}>Unduh PDF</Text>
-            </Pressable>
+            </Pressable>}
             <Pressable onPress={() => void Linking.openURL(document.verification_url)} accessibilityRole="link">
               <Text style={styles.documentAction}>Verifikasi</Text>
             </Pressable>
