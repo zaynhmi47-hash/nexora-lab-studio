@@ -35,8 +35,8 @@ class AcademicGraduationDecisionView(APIView):
                 membership=membership,
                 decided_by=request.user,
                 decision=decision,
-                reference_number=str(request.data.get("reference_number", "")),
-                reason=str(request.data.get("reason", "")),
+                reference_number=str(request.data.get("reference_number") or ""),
+                reason=str(request.data.get("reason") or ""),
             )
         except DjangoValidationError as exc:
             raise ValidationError(
