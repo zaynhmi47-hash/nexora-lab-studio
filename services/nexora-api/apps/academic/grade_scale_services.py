@@ -151,7 +151,7 @@ def calculate_student_gpa(*, organization, membership, program, term=None):
         "scale": {"title": scale.title, "version": scale.version},
         "repeat_attempt_policy": scale.repeat_attempt_policy,
         "period": ({"term_code": term.code, "term_name": term.name,
-                    "starts_on": term.starts_on.isoformat(), "ends_on": term.ends_on.isoformat()}
+                    "starts_on": str(term.starts_on), "ends_on": str(term.ends_on)}
                    if term is not None else None),
         "note": ("IP semester dihitung dari nilai akhir published pada periode ini dengan bobot mutu dan SKS."
                  if term is not None else
