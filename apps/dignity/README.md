@@ -82,3 +82,16 @@ API: `GET /api/v1/organizations/{organization_id}/academic/student/graduation-re
 Institutions configure `AcademicGraduationPolicy` per cohort in Django Admin. Current configurable checks are minimum total SKS, minimum elective SKS, and whether every required curriculum course must be verified. Missing policy is explicitly reported as `policy_not_configured`; the system does not silently apply a generic national threshold.
 
 A positive result means `ready_for_institutional_review`, not graduated or eligible for yudisium. Thesis/final-project verification, study-duration rules, financial/library clearance, and institution-specific documents are not yet integrated and are explicitly disclosed in the response. The mobile Graduation tab displays the checks, blockers, and outstanding required courses.
+
+
+## Official academic documents and public verification
+
+The official transcript issuance workflow snapshots the student's published transcript at the moment of issuance. Each issued document receives an organization-scoped serial number, a high-entropy public verification token, an issuer and timestamp, and a SHA-256 hash of the canonical snapshot. The snapshot and issuance provenance are immutable; documents are retained as audit records and cannot be deleted. Revocation records the actor, timestamp and mandatory reason, and cannot be reversed.
+
+- `GET /api/v1/organizations/{organization_id}/academic/student/documents/`: list the authenticated student's issued documents.
+- `POST /api/v1/organizations/{organization_id}/academic/student/documents/issue/`: institution staff with `academic.manage` issues a transcript for an active organization membership by sending `membership_id`. Issuance is rejected when no published final-grade records exist.
+- `GET /api/v1/organizations/{organization_id}/academic/student/documents/{document_id}/download/`: owner-only PDF download. The PDF includes a QR code and verification URL.
+- `POST /api/v1/organizations/{organization_id}/academic/documents/{document_id}/revoke/`: institution staff with `academic.manage` revokes a document with a required reason.
+- `GET /api/v1/academic/documents/verify/{token}/`: public verification returns only document type, serial number, institution, issue date, integrity state and validity. It does not expose student identity, grades, transcript rows, or the snapshot hash.
+
+The PDF is a rendering of the immutable issuance snapshot, not a live transcript query. Verification recalculates the SHA-256 digest and reports integrity failure if the stored snapshot changes. Public verification is not a qualified electronic signature or a substitute for institution-specific legal signing requirements; the issuing institution remains responsible for issuer authority and applicable regulations.
