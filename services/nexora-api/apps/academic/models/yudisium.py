@@ -57,7 +57,7 @@ class AcademicYudisiumSession(AuditableBaseModel):
             present = self.committee_members.filter(attendance="present", deleted_at__isnull=True).count() if self.pk else 0
             chair_present = self.committee_members.filter(role="chair", attendance="present", deleted_at__isnull=True).exists() if self.pk else False
             if present < self.quorum_required:
-                errors["status"] = "Jumlah kehadiran belum memenuhi kuorum."
+                errors["quorum_required"] = "Jumlah kehadiran belum memenuhi kuorum."
             if not chair_present:
                 errors["status"] = "Ketua panitia harus hadir untuk menyelesaikan sidang."
         if errors:
