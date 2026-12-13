@@ -20,6 +20,14 @@ from apps.core.api.response import success_response
 from apps.organizations.models import Organization
 
 
+class YudisiumSessionInputSerializer(serializers.Serializer):
+    title = serializers.CharField(max_length=160)
+    scheduled_at = serializers.DateTimeField()
+    location = serializers.CharField(max_length=180, required=False, allow_blank=True, default="")
+    meeting_url = serializers.URLField(max_length=500, required=False, allow_blank=True, default="")
+    quorum_required = serializers.IntegerField(min_value=1, max_value=100, required=False, default=3)
+
+
 def _organization(organization_id):
     organization = Organization.objects.active().filter(
         id=organization_id, status=Organization.Status.ACTIVE,
@@ -65,12 +73,7 @@ class AcademicYudisiumSessionListCreateView(APIView):
 
     def post(self, request, organization_id, cohort_id):
         organization = _organization(organization_id)
-        serializer = serializers.Serializer(data=request.data)
-        serializer.fields["title"] = serializers.CharField(max_length=160)
-        serializer.fields["scheduled_at"] = serializers.DateTimeField()
-        serializer.fields["location"] = serializers.CharField(max_length=180, required=False, allow_blank=True)
-        serializer.fields["meeting_url"] = serializers.URLField(max_length=500, required=False, allow_blank=True)
-        serializer.fields["quorum_required"] = serializers.IntegerField(min_value=1, max_value=100, required=False, default=3)
+        serializer = YudisiumSessionInputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
             session = create_yudisium_session(
