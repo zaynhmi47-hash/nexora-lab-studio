@@ -115,6 +115,10 @@ class AcademicStudentGraduationEvidenceView(APIView):
             organization=organization, membership=membership,
             requirement=requirement, deleted_at__isnull=True,
         ).order_by("-version").first()
+        if latest and latest.status != AcademicGraduationRequirementEvidence.Status.REJECTED:
+            raise ValidationError({
+                "requirement_id": "Bukti yang masih menunggu review atau sudah terverifikasi tidak dapat diganti."
+            })
         try:
             stored = upload_graduation_evidence(
                 organization=organization, membership=membership,
