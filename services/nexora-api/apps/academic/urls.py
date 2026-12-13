@@ -11,6 +11,7 @@ from apps.academic.enrollment_api import AcademicEnrollmentDetailView, AcademicE
 from apps.academic.graduation_api import AcademicStudentGraduationReadinessView
 from apps.academic.graduation_decision_api import AcademicGraduationDecisionView
 from apps.academic.student_graduation_evidence_api import (
+    AcademicStaffGraduationEvidenceDownloadView,
     AcademicStudentGraduationEvidenceDownloadView, AcademicStudentGraduationEvidenceView,
 )
 from apps.academic.graduation_requirement_api import (
