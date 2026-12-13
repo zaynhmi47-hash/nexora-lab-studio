@@ -64,3 +64,12 @@ The Dignity mobile Progress tab displays this organization-authoritative summary
 API: `GET /api/v1/organizations/{organization_id}/academic/student/transcript/` (requires an authenticated active organization member with `academic.read`). The endpoint returns only the authenticated student's published final-grade records. Each record includes course, term, credit units, attempt number, final score, outcome, publication provenance and immutable grade-revision history.
 
 Attempt numbers are ordered per course by academic term. Grade revisions remain visible so corrections do not erase the original score history. GPA is intentionally not calculated: the current gradebook stores numeric final scores and pass thresholds, but does not define an institution-approved conversion from scores to grade points. An official transcript export and configurable GPA policy remain future work.
+
+
+## Graduation readiness (preliminary)
+
+API: `GET /api/v1/organizations/{organization_id}/academic/student/graduation-readiness/` (requires authenticated active organization membership and `academic.read`). The endpoint resolves exactly one active student cohort, reads the cohort's published curriculum, and counts only verified course-completion evidence.
+
+Institutions configure `AcademicGraduationPolicy` per cohort in Django Admin. Current configurable checks are minimum total SKS, minimum elective SKS, and whether every required curriculum course must be verified. Missing policy is explicitly reported as `policy_not_configured`; the system does not silently apply a generic national threshold.
+
+A positive result means `ready_for_institutional_review`, not graduated or eligible for yudisium. GPA conversion, thesis/final-project verification, study-duration rules, financial/library clearance, and institution-specific documents are not yet integrated and are explicitly disclosed in the response. The mobile Graduation tab displays the checks, blockers, and outstanding required courses.

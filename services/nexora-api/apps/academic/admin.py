@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from apps.academic.models import AcademicCurriculumCourse, AcademicCurriculumVersion
+from apps.academic.models import AcademicCurriculumCourse, AcademicCurriculumVersion, AcademicGraduationPolicy
 
 
 @admin.register(AcademicCurriculumCourse)
@@ -16,3 +16,10 @@ class AcademicCurriculumVersionAdmin(admin.ModelAdmin):
     list_filter = ("status", "organization")
     search_fields = ("program__code", "program__name", "code", "title")
     readonly_fields = ("created_by", "published_by", "published_at", "retired_at")
+
+
+@admin.register(AcademicGraduationPolicy)
+class AcademicGraduationPolicyAdmin(admin.ModelAdmin):
+    list_display = ("cohort", "minimum_total_credit_units", "minimum_elective_credit_units", "require_all_required_courses", "is_active")
+    list_filter = ("organization", "is_active")
+    search_fields = ("cohort__code", "cohort__program__name")
