@@ -63,7 +63,7 @@ export default function YudisiumScreen() {
     } catch (cause) {
       Alert.alert('Data yudisium gagal dimuat', cause instanceof Error ? cause.message : 'Periksa akses akademik Anda.');
     } finally { setLoading(false); }
-  }, [api, organization, cohortId, selected]);
+  }, [api, organization, cohortId, selected?.id]);
   useEffect(() => { void load(); }, [load]);
 
   const refreshSession = async (sessionId: string) => {
