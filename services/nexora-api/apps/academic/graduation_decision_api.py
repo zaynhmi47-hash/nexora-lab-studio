@@ -5,7 +5,7 @@ from rest_framework.views import APIView
 
 from apps.access.api.permissions import NexoraPermission
 from apps.academic.graduation_decision_services import record_graduation_decision
-from apps.academic.models import AcademicGraduationDecision
+from apps.academic.models import AcademicGraduationDecision, AcademicYudisiumSession
 from apps.core.api.response import success_response
 from apps.organizations.models import Membership, Organization
 
@@ -29,6 +29,18 @@ class AcademicGraduationDecisionView(APIView):
         decision = request.data.get("decision")
         if decision not in AcademicGraduationDecision.Decision.values:
             raise ValidationError({"decision": "Use approved or rejected."})
+        session = None
+        session_id = request.data.get("yudisium_session_id")
+        if decision == AcademicGraduationDecision.Decision.APPROVED and not session_id:
+            raise ValidationError({"yudisium_session_id": "Pilih sidang yudisium yang sudah selesai."})
+        if session_id:
+            session = AcademicYudisiumSession.objects.filter(
+                id=session_id, organization=organization,
+                status=AcademicYudisiumSession.Status.COMPLETED,
+                deleted_at__isnull=True,
+            ).first()
+            if session is None:
+                raise ValidationError({"yudisium_session_id": "Sidang yudisium selesai tidak ditemukan."})
         try:
             record = record_graduation_decision(
                 organization=organization,
@@ -37,6 +49,7 @@ class AcademicGraduationDecisionView(APIView):
                 decision=decision,
                 reference_number=str(request.data.get("reference_number") or ""),
                 reason=str(request.data.get("reason") or ""),
+                yudisium_session=session,
             )
         except DjangoValidationError as exc:
             raise ValidationError(
@@ -46,6 +59,7 @@ class AcademicGraduationDecisionView(APIView):
             "id": str(record.pk),
             "membership_id": str(record.membership_id),
             "cohort_id": str(record.cohort_id),
+            "yudisium_session_id": str(record.yudisium_session_id) if record.yudisium_session_id else None,
             "version": record.version,
             "decision": record.decision,
             "reference_number": record.reference_number,
@@ -66,7 +80,7 @@ class AcademicGraduationDecisionView(APIView):
         records = AcademicGraduationDecision.objects.filter(
             organization=organization, membership=membership,
             deleted_at__isnull=True,
-        ).select_related("decided_by").order_by("-version")
+        ).select_related("decided_by", "yudisium_session").order_by("-version")
         return success_response([{
             "id": str(record.pk),
             "version": record.version,
@@ -76,4 +90,5 @@ class AcademicGraduationDecisionView(APIView):
             "decided_at": record.decided_at.isoformat(),
             "decided_by": record.decided_by.email,
             "readiness_status": record.readiness_snapshot.get("status"),
+            "yudisium_session_id": str(record.yudisium_session_id) if record.yudisium_session_id else None,
         } for record in records])
