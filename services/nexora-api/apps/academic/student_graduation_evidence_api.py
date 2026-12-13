@@ -15,6 +15,7 @@ from apps.academic.models import (
     AcademicCohort, AcademicEnrollment, AcademicGraduationRequirement,
     AcademicGraduationRequirementEvidence,
 )
+from apps.control_plane.audit import record_control_plane_audit
 from apps.core.api.response import success_response
 from apps.organizations.models import Membership, Organization
 
@@ -144,8 +145,7 @@ class AcademicStudentGraduationEvidenceView(APIView):
                     exc.message_dict if hasattr(exc, "message_dict") else {"detail": exc.messages}
                 ) from exc
             raise ValidationError({"evidence": "Pengajuan bukti tidak dapat disimpan. Silakan ulangi."}) from exc
-        return success_response({
-            "id": str(record.pk), "requirement_id": str(requirement.pk),
+        record_control_plane_audit(\n            event_type="ACADEMIC_RESOURCE_CHANGED", actor=request.user,\n            metadata={\n                "organization_id": str(organization.pk),\n                "action": "student_graduation_evidence_uploaded",\n                "resource": "academic_graduation_requirement_evidence",\n                "resource_id": str(record.pk), "membership_id": str(membership.pk),\n                "requirement_id": str(requirement.pk), "version": record.version,\n                "storage_provider": record.storage_provider,\n            },\n        )\n        return success_response({\n            "id": str(record.pk), "requirement_id": str(requirement.pk),
             "version": record.version, "status": record.status,
             "filename": record.evidence_filename, "size_bytes": record.evidence_size_bytes,
         }, status=201)
@@ -170,6 +170,32 @@ class AcademicStudentGraduationEvidenceDownloadView(APIView):
         evidence = AcademicGraduationRequirementEvidence.objects.filter(
             id=evidence_id, organization=organization, membership=membership,
             deleted_at__isnull=True,
+        ).first()
+        if evidence is None:
+            raise NotFound("Graduation evidence not found.")
+        try:
+            content = download_graduation_evidence(evidence=evidence)
+        except Exception as exc:
+            raise NotFound("Private evidence file is unavailable.") from exc
+        response = HttpResponse(content, content_type=evidence.evidence_content_type or "application/octet-stream")
+        response["Content-Disposition"] = f'attachment; filename="{evidence.evidence_filename or "evidence"}"'
+        response["X-Content-Type-Options"] = "nosniff"
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+
+class AcademicStaffGraduationEvidenceDownloadView(APIView):
+    permission_classes = [IsAuthenticated, NexoraPermission]
+    required_permission = "academic.manage"
+
+    def get(self, request, organization_id, evidence_id):
+        organization = Organization.objects.active().filter(
+            id=organization_id, status=Organization.Status.ACTIVE,
+        ).first()
+        if organization is None:
+            raise NotFound("Organization not found.")
+        evidence = AcademicGraduationRequirementEvidence.objects.filter(
+            id=evidence_id, organization=organization, deleted_at__isnull=True,
         ).first()
         if evidence is None:
             raise NotFound("Graduation evidence not found.")
