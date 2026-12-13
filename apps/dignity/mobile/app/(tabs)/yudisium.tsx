@@ -16,6 +16,9 @@ type Session = {
   attendance: { committee_total: number; present: number; pending: number; absent: number; quorum_met: boolean; chair_present: boolean };
   committee: Committee[];
 };
+function jsonRequest(method: 'POST' | 'PATCH', body: Record<string, unknown>): RequestInit {
+  return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+}
 function unwrap<T>(response: unknown): T {
   if (response && typeof response === 'object' && 'data' in response) return (response as { data: T }).data;
   return response as T;
@@ -73,10 +76,7 @@ export default function YudisiumScreen() {
   const createSession = async () => {
     if (!organization || !cohortId) return;
     try {
-      await api.request(`/api/v1/organizations/${organization.id}/academic/cohorts/${cohortId}/yudisium-sessions/`, {
-        method: 'POST',
-        body: { title, scheduled_at: scheduledAt, location, quorum_required: Number(quorum) },
-      });
+      await api.request(`/api/v1/organizations/${organization.id}/academic/cohorts/${cohortId}/yudisium-sessions/`, jsonRequest('POST', { title, scheduled_at: scheduledAt, location, quorum_required: Number(quorum) }));
       await load();
       Alert.alert('Sidang dibuat', 'Jadwal yudisium tersimpan.');
     } catch (cause) { Alert.alert('Gagal membuat sidang', cause instanceof Error ? cause.message : 'Periksa data jadwal.'); }
@@ -84,9 +84,7 @@ export default function YudisiumScreen() {
   const addMember = async () => {
     if (!organization || !selected || !membershipId.trim()) return;
     try {
-      await api.request(`/api/v1/organizations/${organization.id}/academic/yudisium-sessions/${selected.id}/committee/`, {
-        method: 'POST', body: { membership_id: membershipId.trim(), role: committeeRole },
-      });
+      await api.request(`/api/v1/organizations/${organization.id}/academic/yudisium-sessions/${selected.id}/committee/`, jsonRequest('POST', { membership_id: membershipId.trim(), role: committeeRole }));
       setMembershipId('');
       await refreshSession(selected.id);
     } catch (cause) { Alert.alert('Gagal menambah panitia', cause instanceof Error ? cause.message : 'Periksa ID keanggotaan.'); }
@@ -94,18 +92,14 @@ export default function YudisiumScreen() {
   const setAttendance = async (member: Committee, attendance: 'present' | 'absent') => {
     if (!organization || !selected) return;
     try {
-      await api.request(`/api/v1/organizations/${organization.id}/academic/yudisium-sessions/${selected.id}/committee/${member.id}/attendance/`, {
-        method: 'PATCH', body: { attendance },
-      });
+      await api.request(`/api/v1/organizations/${organization.id}/academic/yudisium-sessions/${selected.id}/committee/${member.id}/attendance/`, jsonRequest('PATCH', { attendance }));
       await refreshSession(selected.id);
     } catch (cause) { Alert.alert('Gagal memperbarui kehadiran', cause instanceof Error ? cause.message : 'Periksa status sidang.'); }
   };
   const completeSession = async () => {
     if (!organization || !selected) return;
     try {
-      await api.request(`/api/v1/organizations/${organization.id}/academic/yudisium-sessions/${selected.id}/`, {
-        method: 'PATCH', body: { status: 'completed', minutes },
-      });
+      await api.request(`/api/v1/organizations/${organization.id}/academic/yudisium-sessions/${selected.id}/`, jsonRequest('PATCH', { status: 'completed', minutes }));
       await refreshSession(selected.id);
       Alert.alert('Sidang diselesaikan', 'Kuorum dan berita acara telah tervalidasi.');
     } catch (cause) { Alert.alert('Sidang belum dapat diselesaikan', cause instanceof Error ? cause.message : 'Pastikan ketua hadir, kuorum terpenuhi, dan berita acara terisi.'); }
