@@ -7,14 +7,15 @@ import { useNexoraApi } from '@/lib/api/NexoraApiProvider';
 import { useOrganization } from '@/lib/organization/OrganizationProvider';
 import { colors, spacing } from '@/theme/tokens';
 
-type Check = { key: string; label: string; status: 'passed' | 'incomplete' | 'not_configured'; required?: number; completed?: number; missing_count?: number };
+type Check = { key: string; label: string; status: 'passed' | 'incomplete' | 'pending' | 'not_configured'; required?: number; completed?: number; missing_count?: number };
 type Readiness = {
   cohort: { code: string; admission_year: number; program_name: string; curriculum_title: string };
-  summary: { completed_credit_units: number; elective_completed_credit_units: number; required_courses_completed: number; required_courses_total: number; missing_required_courses: number; policy_configured: boolean };
+  summary: { completed_credit_units: number; elective_completed_credit_units: number; required_courses_completed: number; required_courses_total: number; missing_required_courses: number; policy_configured: boolean; mandatory_institutional_requirements?: number; institutional_requirements_verified?: number };
   policy: { minimum_total_credit_units: number; minimum_elective_credit_units: number; require_all_required_courses: boolean } | null;
   checks: Check[];
   missing_required_courses: { course_code: string; course_name: string; credit_units: number; recommended_term: number }[];
   blockers: string[];
+  missing_institutional_requirements?: { key: string; label: string; requirement_type: string; status: string }[];
   status: 'ready_for_institutional_review' | 'policy_not_configured' | 'not_ready';
   limitations: string[];
 };
@@ -67,10 +68,17 @@ export default function GraduationReadinessScreen() {
             {check.missing_count !== undefined && <Text style={styles.muted}>{check.missing_count} mata kuliah belum selesai</Text>}
           </View>
           <Text style={[styles.checkStatus, check.status === 'passed' ? styles.passed : styles.failed]}>
-            {check.status === 'passed' ? 'LULUS' : check.status === 'not_configured' ? 'BELUM DIATUR' : 'BELUM'}
+            {check.status === 'passed' ? 'TERVERIFIKASI' : check.status === 'not_configured' ? 'BELUM DIATUR' : check.status === 'pending' ? 'MENUNGGU VERIFIKASI' : 'BELUM'}
           </Text>
         </View>)}
       </SurfaceCard>
+      {data.missing_institutional_requirements && data.missing_institutional_requirements.length > 0 && <SurfaceCard>
+        <SectionHeading title="Persyaratan institusi" subtitle="Bukti harus diperiksa dan diverifikasi oleh petugas institusi." />
+        {data.missing_institutional_requirements.map(item => <View key={item.key} style={styles.courseRow}>
+          <View style={{ flex: 1 }}><Text style={styles.checkLabel}>{item.label}</Text><Text style={styles.muted}>{item.requirement_type.replace(/_/g, ' ')}</Text></View>
+          <Text style={[styles.checkStatus, styles.failed]}>{item.status === 'pending' ? 'MENUNGGU' : item.status === 'rejected' ? 'DITOLAK' : 'BELUM ADA'}</Text>
+        </View>)}
+      </SurfaceCard>}
       {data.blockers.length > 0 && <SurfaceCard>
         <SectionHeading title="Hal yang masih perlu diselesaikan" />
         {data.blockers.map((item, index) => <Text key={index} style={styles.blocker}>• {item}</Text>)}
