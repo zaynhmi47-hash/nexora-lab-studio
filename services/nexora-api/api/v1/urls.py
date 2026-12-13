@@ -7,6 +7,7 @@ from apps.control_plane.mobile_api import ControlCenterMobileSecurityIncidentsVi
 from api.v1.health_profiles import HealthProfileAccessGrantView, HealthProfileDetailView, HealthProfileListCreateView
 from api.v1.health_medical_records import MedicalRecordDetailView, MedicalRecordListCreateView
 from apps.finance.api.reporting_views import FinanceCategoryBreakdownView
+from apps.academic.issued_document_api import AcademicPublicDocumentVerificationView
 from apps.finance.api.summary_views import FinanceSummaryView
 from apps.finance.api.comparison_views import FinancePeriodComparisonView
 from apps.finance.api.profit_loss_views import FinanceProfitLossView
@@ -26,6 +27,7 @@ from apps.finance.api.trend_views import FinanceTrendView
 
 urlpatterns = [
     path("health/", HealthView.as_view(), name="health"),
+    path("academic/documents/verify/<str:token>/", AcademicPublicDocumentVerificationView.as_view(), name="academic-document-public-verification"),
     path("health/live/", LivenessView.as_view(), name="health-live"),
     path("health/ready/", ReadinessView.as_view(), name="health-ready"),
     path("health/profiles/", HealthProfileListCreateView.as_view(), name="health-profile-list-create"),
