@@ -2,7 +2,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from django.http import HttpResponse
 from django.utils import timezone
-from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.exceptions import APIException, NotFound, ValidationError
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
@@ -20,7 +20,7 @@ from apps.core.api.response import success_response
 from apps.organizations.models import Membership, Organization
 
 
-class AcademicStudentGraduationEvidenceView(APIView):
+class GraduationEvidenceStorageUnavailable(APIException):\n    status_code = 503\n    default_detail = "Penyimpanan bukti privat tidak tersedia. Coba lagi nanti."\n    default_code = "graduation_evidence_storage_unavailable"\n\n\nclass AcademicStudentGraduationEvidenceView(APIView):
     permission_classes = [IsAuthenticated, NexoraPermission]
     parser_classes = [MultiPartParser, FormParser]
     required_permission = "academic.read"
