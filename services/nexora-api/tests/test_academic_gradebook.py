@@ -541,6 +541,7 @@ def test_institutional_graduation_decision_gates_certificate_and_status_letter(g
     from apps.academic.models import (
         AcademicCohort, AcademicCourseCompletion, AcademicCurriculumCourse,
         AcademicCurriculumVersion, AcademicGraduationDecision, AcademicGraduationPolicy,
+        AcademicYudisiumCommitteeMember,
     )
 
     ctx = gradebook_context
@@ -570,12 +571,35 @@ def test_institutional_graduation_decision_gates_certificate_and_status_letter(g
         organization=org, cohort=cohort, minimum_total_credit_units=3,
         minimum_elective_credit_units=0, require_all_required_courses=True,
     )
+    from apps.academic.yudisium_services import (
+        add_yudisium_committee_member, create_yudisium_session,
+        update_yudisium_attendance, update_yudisium_session,
+    )
+    session = create_yudisium_session(
+        organization=org, cohort_id=cohort.pk, created_by=instructor,
+        title="Sidang Yudisium 2026", scheduled_at=timezone.now(), quorum_required=1,
+    )
+    instructor_membership = Membership.objects.get(organization=org, user=instructor)
+    chair = add_yudisium_committee_member(
+        session=session, membership_id=instructor_membership.pk,
+        role=AcademicYudisiumCommitteeMember.Role.CHAIR, added_by=instructor,
+    )
+    update_yudisium_attendance(
+        session=session, committee_member_id=chair.pk,
+        attendance=AcademicYudisiumCommitteeMember.Attendance.PRESENT,
+        note="", updated_by=instructor,
+    )
+    session = update_yudisium_session(
+        session=session, actor=instructor,
+        payload={"status": "completed", "minutes": "Berita acara sidang yudisium."},
+    )
 
     with pytest.raises(ValidationError, match="belum memenuhi"):
         record_graduation_decision(
             organization=org, membership=member, decided_by=instructor,
             decision=AcademicGraduationDecision.Decision.APPROVED,
             reference_number="YUD/001/2026", reason="Initial review.",
+            yudisium_session=session,
         )
 
     AcademicCourseCompletion.objects.create(
@@ -587,6 +611,7 @@ def test_institutional_graduation_decision_gates_certificate_and_status_letter(g
         organization=org, membership=member, decided_by=instructor,
         decision=AcademicGraduationDecision.Decision.APPROVED,
         reference_number="YUD/001/2026", reason="All configured academic checks passed.",
+        yudisium_session=session,
     )
     assert approved.version == 1
     assert approved.readiness_snapshot["status"] == "ready_for_institutional_review"
@@ -597,6 +622,7 @@ def test_institutional_graduation_decision_gates_certificate_and_status_letter(g
     )
     assert certificate.document_type == AcademicIssuedDocument.DocumentType.GRADUATION_CERTIFICATE
     assert certificate.document_snapshot["graduation"]["decision_reference"] == "YUD/001/2026"
+    assert certificate.document_snapshot["graduation"]["yudisium_session"]["id"] == str(session.pk)
     assert render_official_transcript_pdf(
         document=certificate, verification_url="https://dignity.test/verify/certificate/",
     ).read(4) == b"%PDF"
