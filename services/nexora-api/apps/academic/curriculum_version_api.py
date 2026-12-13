@@ -99,6 +99,85 @@ def _course_payload(entry):
     }
 
 
+def _curriculum_validation_payload(version):
+    entries = list(
+        AcademicCurriculumCourse.objects.active().filter(
+            organization=version.organization,
+            program=version.program,
+            curriculum_version=version.code,
+            is_active=True,
+        ).select_related("course").order_by("recommended_term", "course__code")
+    )
+    total_credits = sum(item.credit_units for item in entries)
+    required = [item for item in entries if item.requirement == AcademicCurriculumCourse.Requirement.REQUIRED]
+    elective = [item for item in entries if item.requirement == AcademicCurriculumCourse.Requirement.ELECTIVE]
+    semesters = {}
+    for item in entries:
+        bucket = semesters.setdefault(item.recommended_term, {
+            "term": item.recommended_term,
+            "course_count": 0,
+            "total_credit_units": 0,
+            "required_credit_units": 0,
+            "elective_credit_units": 0,
+        })
+        bucket["course_count"] += 1
+        bucket["total_credit_units"] += item.credit_units
+        key = "required_credit_units" if item.requirement == AcademicCurriculumCourse.Requirement.REQUIRED else "elective_credit_units"
+        bucket[key] += item.credit_units
+
+    warnings = []
+    if not version.effective_from:
+        warnings.append({"code": "EFFECTIVE_START_MISSING", "message": "Tanggal mulai berlaku belum ditentukan."})
+    if not version.effective_until:
+        warnings.append({"code": "EFFECTIVE_END_MISSING", "message": "Tanggal akhir berlaku belum ditentukan; versi dapat berlaku sampai digantikan."})
+    if entries and not required:
+        warnings.append({"code": "REQUIRED_COURSES_MISSING", "message": "Belum ada mata kuliah wajib pada versi ini."})
+    if entries and not elective:
+        warnings.append({"code": "ELECTIVE_COURSES_MISSING", "message": "Belum ada mata kuliah pilihan pada versi ini."})
+    terms = sorted(semesters)
+    if len(terms) > 1:
+        gaps = [term for term in range(terms[0], terms[-1] + 1) if term not in semesters]
+        if gaps:
+            warnings.append({
+                "code": "SEMESTER_GAPS",
+                "message": "Ada semester tanpa mata kuliah terpetakan.",
+                "semesters": gaps,
+            })
+
+    errors = []
+    if not entries:
+        errors.append({"code": "CURRICULUM_EMPTY", "message": "Tambahkan minimal satu mata kuliah sebelum publikasi."})
+
+    return {
+        "version_id": str(version.pk),
+        "version_code": version.code,
+        "status": version.status,
+        "is_publishable": version.status == AcademicCurriculumVersion.Status.DRAFT and not errors,
+        "summary": {
+            "course_count": len(entries),
+            "total_credit_units": total_credits,
+            "required_course_count": len(required),
+            "required_credit_units": sum(item.credit_units for item in required),
+            "elective_course_count": len(elective),
+            "elective_credit_units": sum(item.credit_units for item in elective),
+            "semester_count": len(semesters),
+        },
+        "semester_distribution": list(semesters.values()),
+        "warnings": warnings,
+        "errors": errors,
+    }
+
+
+class AcademicCurriculumVersionValidationView(APIView):
+    permission_classes = [IsAuthenticated, NexoraPermission]
+    required_permission = "academic.read"
+
+    def get(self, request, organization_id, version_id):
+        organization = _organization(organization_id)
+        version = _version(organization, version_id)
+        return success_response(_curriculum_validation_payload(version))
+
+
 class AcademicCurriculumVersionListCreateView(APIView):
     permission_classes = [IsAuthenticated, NexoraPermission]
 

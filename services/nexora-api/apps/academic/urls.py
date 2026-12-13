@@ -6,6 +6,7 @@ from apps.academic.curriculum_version_api import (
     AcademicCurriculumVersionCoursesView,
     AcademicCurriculumVersionLifecycleView,
     AcademicCurriculumVersionListCreateView,
+    AcademicCurriculumVersionValidationView,
 )
 from apps.academic.enrollment_api import AcademicEnrollmentDetailView, AcademicEnrollmentListCreateView
 from apps.academic.gradebook_api import (
@@ -29,6 +30,7 @@ from apps.academic.study_plan_api import (
 urlpatterns = [
     path("overview/", AcademicOverviewView.as_view(), name="academic-overview"),
     path("curriculum-versions/", AcademicCurriculumVersionListCreateView.as_view(), name="academic-curriculum-version-list"),
+    path("curriculum-versions/<uuid:version_id>/validation/", AcademicCurriculumVersionValidationView.as_view(), name="academic-curriculum-version-validation"),
     path("curriculum-versions/<uuid:version_id>/courses/", AcademicCurriculumVersionCoursesView.as_view(), name="academic-curriculum-version-courses"),
     path("curriculum-versions/<uuid:version_id>/courses/<uuid:entry_id>/", AcademicCurriculumVersionCourseDetailView.as_view(), name="academic-curriculum-version-course-detail"),
     path("curriculum-versions/<uuid:version_id>/<str:action>/", AcademicCurriculumVersionLifecycleView.as_view(), name="academic-curriculum-version-lifecycle"),
