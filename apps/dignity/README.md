@@ -133,7 +133,7 @@ API base: `/api/v1/organizations/{organization_id}/academic/`
 
 Requirement definitions are cohort-scoped and organization-scoped. Evidence submissions and reviews are append-only versioned audit records; a review does not overwrite the submission. Review versions preserve the original private object reference and file metadata. Readiness considers only the latest evidence version and passes a mandatory requirement only when that version is verified. Rejected or pending evidence blocks readiness. Uploaded objects are never made public and are downloaded through an authenticated API after tenant and owner/staff authorization. Firebase Storage must be configured with `FIREBASE_PROJECT_ID` and `FIREBASE_STORAGE_BUCKET` (plus the service credential configuration used by the API) before uploads can succeed.
 
-These checks are configurable institutional evidence gates, not automatic proof of thesis quality, study duration, or clearance. Integrations with finance, library, laboratory and thesis repositories are not included in this stage. Institutions must configure requirements and verify evidence. Committee scheduling, minutes and quorum remain a separate workflow. The formal graduation decision endpoint already exists and checks the readiness service, including all configured mandatory requirements; it still needs a yudisium-session linkage and a quorum/approved-minutes gate before it can represent a completed committee decision.
+These checks are configurable institutional evidence gates, not automatic proof of thesis quality, study duration, or clearance. Integrations with finance, library, laboratory and thesis repositories are not included in this stage. Institutions must configure requirements and verify evidence. Committee scheduling, minutes and quorum remain a separate workflow. The formal graduation decision endpoint checks the readiness service and requires a completed yudisium session for the same cohort, including the recorded chair attendance, quorum, and minutes. The issued graduation certificate snapshot preserves the yudisium session provenance.
 
 
 ## Yudisium session and committee workflow
@@ -150,3 +150,13 @@ The workflow requires `academic.manage`. Committee membership is constrained to 
 API: `POST memberships/{membership_id}/graduation-decisions/` records the institution's decision. For `decision=approved`, the request must include `yudisium_session_id` referencing a completed session for the student's cohort; rejected decisions may be recorded without a completed session. The decision history returns the linked session reference.
 
 The mobile Yudisium tab is an operations interface. It does not itself issue a graduation decision or certificate. An approved institutional graduation decision now requires a completed yudisium session for the same cohort, with recorded chair attendance, quorum, and minutes, in addition to passing every configured readiness check. The decision stores the session reference, and the graduation certificate snapshot carries the session provenance. Rejected decisions remain available to record institutional deferrals or holds. Candidate-by-candidate agenda, signed attendance, committee voting, and formal electronic signatures remain future extensions.
+
+
+## Student evidence submission and staff review
+
+- Students view active cohort requirements at `student/graduation-evidence/` and submit evidence as multipart form data with `requirement_id`, `file`, and optional `submission_note`.
+- Private evidence accepts PDF, JPG, and PNG up to 15 MB. The backend checks the declared MIME type, filename extension, and file signature before storing it in Firebase Storage under an organization/member/requirement-scoped object reference.
+- Students can inspect only their own submissions. Staff with `academic.manage` can inspect the cohort dashboard, open private files through short-lived access references, and approve or reject the latest pending evidence.
+- Evidence and review history are append-only versions. A rejected submission can be resubmitted as a new version; pending or verified evidence cannot be replaced.
+- Storage failures return HTTP 503. Evidence file access is never exposed as a permanent public URL.
+- The mobile Graduation tab supports student submission and status tracking. The mobile Yudisium tab includes the staff evidence review dashboard and review actions.
