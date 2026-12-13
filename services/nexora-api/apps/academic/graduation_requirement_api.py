@@ -1,0 +1,193 @@
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
+from django.utils import timezone
+from rest_framework import serializers
+from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.views import APIView
+
+from apps.access.api.permissions import NexoraPermission
+from apps.academic.models import (
+    AcademicCohort,
+    AcademicGraduationRequirement,
+    AcademicGraduationRequirementEvidence,
+)
+from apps.core.api.response import success_response
+from apps.organizations.models import Membership, Organization
+
+
+class GraduationRequirementInputSerializer(serializers.Serializer):
+    key = serializers.RegexField(r"^[a-z0-9][a-z0-9_-]{1,47}$")
+    requirement_type = serializers.ChoiceField(choices=AcademicGraduationRequirement.RequirementType.choices)
+    label = serializers.CharField(max_length=120)
+    description = serializers.CharField(required=False, allow_blank=True)
+    is_mandatory = serializers.BooleanField(default=True)
+    sort_order = serializers.IntegerField(min_value=0, max_value=999)
+
+
+def _organization(organization_id):
+    item = Organization.objects.active().filter(
+        id=organization_id, status=Organization.Status.ACTIVE,
+    ).first()
+    if item is None:
+        raise NotFound("Organization not found.")
+    return item
+
+
+def _requirement_payload(item):
+    return {
+        "id": str(item.pk), "key": item.key, "requirement_type": item.requirement_type,
+        "label": item.label, "description": item.description,
+        "is_mandatory": item.is_mandatory, "is_active": item.is_active,
+        "sort_order": item.sort_order,
+    }
+
+
+class AcademicGraduationRequirementListCreateView(APIView):
+    permission_classes = [IsAuthenticated, NexoraPermission]
+
+    def get_permissions(self):
+        self.required_permission = "academic.manage" if self.request.method == "POST" else "academic.read"
+        return super().get_permissions()
+
+    def get(self, request, organization_id, cohort_id):
+        organization = _organization(organization_id)
+        cohort = AcademicCohort.objects.active().filter(
+            id=cohort_id, organization=organization,
+        ).first()
+        if cohort is None:
+            raise NotFound("Academic cohort not found.")
+        items = AcademicGraduationRequirement.objects.active().filter(
+            organization=organization, cohort=cohort,
+        )
+        return success_response([_requirement_payload(item) for item in items])
+
+    @transaction.atomic
+    def post(self, request, organization_id, cohort_id):
+        organization = _organization(organization_id)
+        cohort = AcademicCohort.objects.active().select_for_update().filter(
+            id=cohort_id, organization=organization,
+        ).first()
+        if cohort is None:
+            raise NotFound("Academic cohort not found.")
+        serializer = GraduationRequirementInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        item = AcademicGraduationRequirement(
+            organization=organization, cohort=cohort, **serializer.validated_data,
+        )
+        try:
+            item.full_clean()
+            item.save()
+        except DjangoValidationError as exc:
+            raise ValidationError(
+                exc.message_dict if hasattr(exc, "message_dict") else {"detail": exc.messages}
+            ) from exc
+        return success_response(_requirement_payload(item), status=201)
+
+
+class AcademicGraduationEvidenceView(APIView):
+    permission_classes = [IsAuthenticated, NexoraPermission]
+    required_permission = "academic.manage"
+
+    def get(self, request, organization_id, membership_id):
+        organization = _organization(organization_id)
+        membership = Membership.objects.active().filter(
+            id=membership_id, organization=organization,
+        ).first()
+        if membership is None:
+            raise NotFound("Student membership not found.")
+        records = AcademicGraduationRequirementEvidence.objects.filter(
+            organization=organization, membership=membership, deleted_at__isnull=True,
+        ).select_related("requirement", "submitted_by", "reviewed_by").order_by(
+            "requirement__sort_order", "-version",
+        )
+        latest = {}
+        for record in records:
+            latest.setdefault(str(record.requirement_id), {
+                "id": str(record.pk), "requirement_id": str(record.requirement_id),
+                "requirement_label": record.requirement.label, "version": record.version,
+                "status": record.status, "submission_note": record.submission_note,
+                "reviewer_note": record.reviewer_note, "submitted_at": record.submitted_at.isoformat(),
+                "reviewed_at": record.reviewed_at.isoformat() if record.reviewed_at else None,
+            })
+        return success_response(list(latest.values()))
+
+    @transaction.atomic
+    def post(self, request, organization_id, membership_id):
+        organization = _organization(organization_id)
+        membership = Membership.objects.active().select_for_update().filter(
+            id=membership_id, organization=organization, status=Membership.Status.ACTIVE,
+        ).first()
+        if membership is None:
+            raise NotFound("Active student membership not found.")
+        requirement = AcademicGraduationRequirement.objects.active().filter(
+            id=request.data.get("requirement_id"), organization=organization, is_active=True,
+        ).first()
+        if requirement is None:
+            raise NotFound("Active graduation requirement not found.")
+        latest = AcademicGraduationRequirementEvidence.objects.filter(
+            organization=organization, membership=membership, requirement=requirement,
+            deleted_at__isnull=True,
+        ).order_by("-version").first()
+        record = AcademicGraduationRequirementEvidence(
+            organization=organization, membership=membership, requirement=requirement,
+            version=(latest.version if latest else 0) + 1,
+            status=AcademicGraduationRequirementEvidence.Status.PENDING,
+            evidence_reference=str(request.data.get("evidence_reference") or "").strip(),
+            submission_note=str(request.data.get("submission_note") or "").strip(),
+            submitted_by=request.user, submitted_at=timezone.now(),
+        )
+        try:
+            record.full_clean()
+            record.save()
+        except DjangoValidationError as exc:
+            raise ValidationError(
+                exc.message_dict if hasattr(exc, "message_dict") else {"detail": exc.messages}
+            ) from exc
+        return success_response({
+            "id": str(record.pk), "requirement_id": str(requirement.pk),
+            "version": record.version, "status": record.status,
+        }, status=201)
+
+
+class AcademicGraduationEvidenceReviewView(APIView):
+    permission_classes = [IsAuthenticated, NexoraPermission]
+    required_permission = "academic.manage"
+
+    @transaction.atomic
+    def post(self, request, organization_id, evidence_id):
+        organization = _organization(organization_id)
+        source = AcademicGraduationRequirementEvidence.objects.select_for_update().filter(
+            id=evidence_id, organization=organization, deleted_at__isnull=True,
+        ).first()
+        if source is None:
+            raise NotFound("Graduation evidence record not found.")
+        if source.status != AcademicGraduationRequirementEvidence.Status.PENDING:
+            raise ValidationError({"status": "Hanya bukti pending yang dapat ditinjau."})
+        decision = request.data.get("decision")
+        if decision not in (
+            AcademicGraduationRequirementEvidence.Status.VERIFIED,
+            AcademicGraduationRequirementEvidence.Status.REJECTED,
+        ):
+            raise ValidationError({"decision": "Gunakan verified atau rejected."})
+        reviewed = AcademicGraduationRequirementEvidence(
+            organization=source.organization, requirement=source.requirement,
+            membership=source.membership, version=source.version + 1,
+            status=decision, evidence_reference=source.evidence_reference,
+            submission_note=source.submission_note,
+            reviewer_note=str(request.data.get("reviewer_note") or "").strip(),
+            submitted_by=source.submitted_by, reviewed_by=request.user,
+            submitted_at=source.submitted_at, reviewed_at=timezone.now(),
+        )
+        try:
+            reviewed.full_clean()
+            reviewed.save()
+        except DjangoValidationError as exc:
+            raise ValidationError(
+                exc.message_dict if hasattr(exc, "message_dict") else {"detail": exc.messages}
+            ) from exc
+        return success_response({
+            "id": str(reviewed.pk), "requirement_id": str(reviewed.requirement_id),
+            "version": reviewed.version, "status": reviewed.status,
+            "reviewed_at": reviewed.reviewed_at.isoformat(),
+        }, status=201)
