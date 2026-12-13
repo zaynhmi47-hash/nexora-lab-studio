@@ -5,11 +5,8 @@ from apps.academic.models.curriculum import AcademicCurriculumCourse
 from apps.academic.models.curriculum_version import AcademicCurriculumVersion
 from apps.academic.models.enrollment import AcademicEnrollment
 from apps.academic.models.gradebook import (
-    AcademicAssessmentComponent,
-    AcademicFinalGrade,
-    AcademicGradeEntry,
-    AcademicGradeRevision,
-    AcademicGradingPolicy,
+    AcademicAssessmentComponent, AcademicFinalGrade, AcademicGradeEntry,
+    AcademicGradeRevision, AcademicGradingPolicy,
 )
 from apps.academic.models.grade_scale import AcademicGradeScale, AcademicGradeScaleBand
 from apps.academic.models.issued_document import AcademicIssuedDocument
@@ -18,6 +15,9 @@ from apps.academic.models.prerequisite import AcademicCourseCompletion, Academic
 from apps.academic.models.program import AcademicProgram
 from apps.academic.models.graduation import AcademicGraduationPolicy
 from apps.academic.models.graduation_decision import AcademicGraduationDecision
+from apps.academic.models.graduation_requirements import (
+    AcademicGraduationRequirement, AcademicGraduationRequirementEvidence,
+)
 from apps.academic.models.schedule import AcademicOfferingSchedule
 from apps.academic.models.study_plan import AcademicStudyPlan, AcademicStudyPlanItem
 from apps.academic.models.term import AcademicTerm
@@ -29,5 +29,6 @@ __all__ = [
     "AcademicStudyPlan", "AcademicStudyPlanItem", "AcademicTerm",
     "AcademicGradingPolicy", "AcademicAssessmentComponent", "AcademicGradeEntry",
     "AcademicFinalGrade", "AcademicGradeRevision", "AcademicGraduationPolicy", "AcademicGraduationDecision",
+    "AcademicGraduationRequirement", "AcademicGraduationRequirementEvidence",
     "AcademicGradeScale", "AcademicGradeScaleBand", "AcademicIssuedDocument",
 ]
