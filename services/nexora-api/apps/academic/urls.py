@@ -12,8 +12,9 @@ from apps.academic.graduation_api import AcademicStudentGraduationReadinessView
 from apps.academic.graduation_evidence_dashboard_api import AcademicGraduationEvidenceDashboardView
 from apps.academic.graduation_decision_api import AcademicGraduationDecisionView
 from apps.academic.student_graduation_evidence_api import (
-    AcademicStaffGraduationEvidenceDownloadView,
-    AcademicStudentGraduationEvidenceDownloadView, AcademicStudentGraduationEvidenceView,
+    AcademicStaffGraduationEvidenceAccessView, AcademicStaffGraduationEvidenceDownloadView,
+    AcademicStudentGraduationEvidenceAccessView, AcademicStudentGraduationEvidenceDownloadView,
+    AcademicStudentGraduationEvidenceView,
 )
 from apps.academic.graduation_requirement_api import (
     AcademicGraduationEvidenceReviewView, AcademicGraduationEvidenceView,
@@ -52,8 +53,10 @@ urlpatterns = [
     path("memberships/<uuid:membership_id>/graduation-evidence/", AcademicGraduationEvidenceView.as_view(), name="academic-graduation-evidence"),
     path("graduation-evidence/<uuid:evidence_id>/review/", AcademicGraduationEvidenceReviewView.as_view(), name="academic-graduation-evidence-review"),
     path("graduation-evidence/<uuid:evidence_id>/download/", AcademicStaffGraduationEvidenceDownloadView.as_view(), name="academic-graduation-evidence-download"),
+    path("graduation-evidence/<uuid:evidence_id>/access/", AcademicStaffGraduationEvidenceAccessView.as_view(), name="academic-graduation-evidence-access"),
     path("student/graduation-evidence/", AcademicStudentGraduationEvidenceView.as_view(), name="academic-student-graduation-evidence"),
     path("student/graduation-evidence/<uuid:evidence_id>/download/", AcademicStudentGraduationEvidenceDownloadView.as_view(), name="academic-student-graduation-evidence-download"),
+    path("student/graduation-evidence/<uuid:evidence_id>/access/", AcademicStudentGraduationEvidenceAccessView.as_view(), name="academic-student-graduation-evidence-access"),
     path("student/progress/", AcademicStudentProgressView.as_view(), name="academic-student-progress"),
     path("student/transcript/", AcademicStudentTranscriptView.as_view(), name="academic-student-transcript"),
     path("student/documents/", AcademicStudentDocumentsView.as_view(), name="academic-student-documents"),
