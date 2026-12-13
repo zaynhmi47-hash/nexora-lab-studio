@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import hashlib
+from datetime import timedelta
 from pathlib import PurePosixPath
 from uuid import uuid4
 
+from django.utils import timezone
 from django.utils.text import get_valid_filename
 
 from infrastructure.common.types import ObjectReference
@@ -73,15 +75,30 @@ def upload_graduation_evidence(*, organization, membership, requirement, uploade
     }
 
 
-def download_graduation_evidence(*, evidence):
+def _graduation_evidence_reference(evidence):
     if evidence.storage_provider != "firebase" or not evidence.evidence_reference.startswith("firebase://"):
-        raise ValueError("Bukti ini tidak memiliki objek file privat yang dapat diunduh.")
+        raise ValueError("Bukti ini tidak memiliki objek file privat.")
     value = evidence.evidence_reference.removeprefix("firebase://")
     namespace, separator, key = value.partition("/")
     if not separator or namespace != "academic-graduation-evidence" or not key:
         raise ValueError("Referensi objek bukti tidak valid.")
-    reference = ObjectReference(namespace=namespace, key=key)
+    return ObjectReference(namespace=namespace, key=key)
+
+
+def download_graduation_evidence(*, evidence):
+    reference = _graduation_evidence_reference(evidence)
     content = FirebaseProviderRegistry().storage().download(reference)
     if evidence.evidence_checksum and hashlib.sha256(content).hexdigest() != evidence.evidence_checksum:
         raise ValueError("Integritas file bukti tidak valid.")
     return content
+
+
+def create_graduation_evidence_access(*, evidence):
+    reference = _graduation_evidence_reference(evidence)
+    expires_at = timezone.now() + timedelta(minutes=2)
+    access = FirebaseProviderRegistry().storage().create_access_reference(
+        reference, expires_at=expires_at,
+    )
+    if not access.url:
+        raise ValueError("Storage provider tidak menghasilkan tautan akses.")
+    return {"url": access.url, "expires_at": expires_at.isoformat()}
