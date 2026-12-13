@@ -84,10 +84,10 @@ export default function YudisiumScreen() {
   const addMember = async () => {
     if (!organization || !selected || !membershipId.trim()) return;
     try {
-      await api.request(`/api/v1/organizations/${organization.id}/academic/yudisium-sessions/${selected.id}/committee/`, jsonRequest('POST', { membership_id: membershipId.trim(), role: committeeRole }));
+      await api.request(`/api/v1/organizations/${organization.id}/academic/yudisium-sessions/${selected.id}/committee/`, jsonRequest('POST', { email: membershipId.trim(), role: committeeRole }));
       setMembershipId('');
       await refreshSession(selected.id);
-    } catch (cause) { Alert.alert('Gagal menambah panitia', cause instanceof Error ? cause.message : 'Periksa ID keanggotaan.'); }
+    } catch (cause) { Alert.alert('Gagal menambah panitia', cause instanceof Error ? cause.message : 'Pastikan email terdaftar sebagai anggota aktif institusi.'); }
   };
   const setAttendance = async (member: Committee, attendance: 'present' | 'absent') => {
     if (!organization || !selected) return;
@@ -148,8 +148,8 @@ export default function YudisiumScreen() {
         </View>}
       </View>)}
       {selected.status === 'scheduled' && <>
-        <Text style={styles.fieldLabel}>Tambah panitia berdasarkan ID keanggotaan</Text>
-        <TextInput value={membershipId} onChangeText={setMembershipId} placeholder="UUID membership" autoCapitalize="none" style={styles.input} />
+        <Text style={styles.fieldLabel}>Tambah panitia berdasarkan email institusi</Text>
+        <TextInput value={membershipId} onChangeText={setMembershipId} placeholder="email anggota institusi" autoCapitalize="none" style={styles.input} />
         <View style={styles.actions}>
           {(['chair', 'secretary', 'member'] as const).map(role => <Pressable key={role} onPress={() => setCommitteeRole(role)} style={[styles.smallButton, committeeRole === role && styles.roleSelected]}><Text style={styles.smallText}>{role}</Text></Pressable>)}
           <Pressable onPress={() => void addMember()} style={styles.primaryButton}><Text style={styles.primaryText}>Tambah</Text></Pressable>
