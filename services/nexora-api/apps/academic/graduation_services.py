@@ -6,6 +6,8 @@ from apps.academic.models import (
     AcademicCurriculumCourse,
     AcademicEnrollment,
     AcademicGraduationPolicy,
+    AcademicGraduationRequirement,
+    AcademicGraduationRequirementEvidence,
 )
 
 
@@ -70,28 +72,56 @@ def build_student_graduation_readiness(*, organization, membership):
         if total_completed < policy.minimum_total_credit_units:
             blockers.append(f"SKS terverifikasi belum mencapai minimum {policy.minimum_total_credit_units}.")
         checks.append({
-            "key": "minimum_total_credits",
-            "label": "Minimum total SKS",
+            "key": "minimum_total_credits", "label": "Minimum total SKS",
             "status": "passed" if total_completed >= policy.minimum_total_credit_units else "incomplete",
-            "required": policy.minimum_total_credit_units,
-            "completed": total_completed,
+            "required": policy.minimum_total_credit_units, "completed": total_completed,
         })
         if elective_completed < policy.minimum_elective_credit_units:
             blockers.append(f"SKS pilihan belum mencapai minimum {policy.minimum_elective_credit_units}.")
         checks.append({
-            "key": "minimum_elective_credits",
-            "label": "Minimum SKS pilihan",
+            "key": "minimum_elective_credits", "label": "Minimum SKS pilihan",
             "status": "passed" if elective_completed >= policy.minimum_elective_credit_units else "incomplete",
-            "required": policy.minimum_elective_credit_units,
-            "completed": elective_completed,
+            "required": policy.minimum_elective_credit_units, "completed": elective_completed,
         })
         if policy.require_all_required_courses and courses_missing:
             blockers.append("Masih ada mata kuliah wajib yang belum memiliki bukti penyelesaian terverifikasi.")
         checks.append({
-            "key": "required_courses",
-            "label": "Seluruh mata kuliah wajib",
+            "key": "required_courses", "label": "Seluruh mata kuliah wajib",
             "status": "passed" if not policy.require_all_required_courses or not courses_missing else "incomplete",
             "missing_count": len(courses_missing),
+        })
+
+    requirements = list(AcademicGraduationRequirement.objects.active().filter(
+        organization=organization, cohort=cohort, is_active=True, is_mandatory=True,
+    ))
+    evidence_records = AcademicGraduationRequirementEvidence.objects.filter(
+        organization=organization, membership=membership,
+        requirement__in=requirements, deleted_at__isnull=True,
+    ).order_by("requirement_id", "-version")
+    latest_evidence = {}
+    for evidence in evidence_records:
+        latest_evidence.setdefault(evidence.requirement_id, evidence)
+
+    missing_requirements = []
+    for requirement in requirements:
+        evidence = latest_evidence.get(requirement.pk)
+        status = evidence.status if evidence else "missing"
+        if status != AcademicGraduationRequirementEvidence.Status.VERIFIED:
+            missing_requirements.append({
+                "key": requirement.key,
+                "label": requirement.label,
+                "requirement_type": requirement.requirement_type,
+                "status": status,
+            })
+            blockers.append(f"Persyaratan institusi belum diverifikasi: {requirement.label}.")
+        checks.append({
+            "key": f"institutional_{requirement.key}",
+            "label": requirement.label,
+            "status": "passed" if status == AcademicGraduationRequirementEvidence.Status.VERIFIED else (
+                "incomplete" if status in ("missing", "rejected") else "pending"
+            ),
+            "evidence_status": status,
+            "mandatory": True,
         })
 
     return {
@@ -108,6 +138,8 @@ def build_student_graduation_readiness(*, organization, membership):
             "required_courses_total": len(required),
             "missing_required_courses": len(courses_missing),
             "policy_configured": policy is not None,
+            "mandatory_institutional_requirements": len(requirements),
+            "institutional_requirements_verified": len(requirements) - len(missing_requirements),
         },
         "policy": None if policy is None else {
             "minimum_total_credit_units": policy.minimum_total_credit_units,
@@ -116,14 +148,16 @@ def build_student_graduation_readiness(*, organization, membership):
         },
         "checks": checks,
         "missing_required_courses": courses_missing,
+        "missing_institutional_requirements": missing_requirements,
         "blockers": blockers,
         "status": "ready_for_institutional_review" if policy and not blockers else (
             "policy_not_configured" if policy is None else "not_ready"
         ),
         "limitations": [
-            "IPK belum dinilai karena kebijakan konversi nilai ke bobot mutu belum tersedia.",
-            "Tugas akhir, masa studi, administrasi, perpustakaan, dan persyaratan khusus lain belum menjadi sumber data terintegrasi.",
-            "Status ini hanya kesiapan akademik awal, bukan keputusan yudisium atau kelulusan resmi.",
+            "IPK belum dinilai sebagai syarat kelulusan karena kebijakan ambang IPK belum dikonfigurasi.",
+            "Masa studi minimum/maksimum belum dihitung otomatis; institusi dapat sementara menetapkannya sebagai persyaratan bukti manual.",
+            "Bukti persyaratan institusi hanya berupa referensi privat; integrasi otomatis ke sistem keuangan, perpustakaan, laboratorium, dan repositori tugas akhir belum tersedia.",
+            "Status ini adalah kesiapan untuk peninjauan institusi, bukan keputusan yudisium atau kelulusan resmi.",
         ],
-        "source": "verified_academic_course_completions_and_cohort_policy",
+        "source": "verified_academic_course_completions_cohort_policy_and_institutional_evidence",
     }
