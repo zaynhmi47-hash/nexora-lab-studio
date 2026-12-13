@@ -4,6 +4,7 @@ from apps.academic.models import (
     AcademicCurriculumCourse, AcademicCurriculumVersion, AcademicGraduationPolicy,
     AcademicIssuedDocument, AcademicGraduationDecision,
     AcademicGraduationRequirement, AcademicGraduationRequirementEvidence,
+    AcademicYudisiumCommitteeMember, AcademicYudisiumSession,
 )
 
 
@@ -93,3 +94,20 @@ class AcademicGraduationDecisionAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+
+@admin.register(AcademicYudisiumSession)
+class AcademicYudisiumSessionAdmin(admin.ModelAdmin):
+    list_display = ("title", "cohort", "scheduled_at", "status", "quorum_required", "completed_at")
+    list_filter = ("organization", "status", "scheduled_at")
+    search_fields = ("title", "cohort__code", "cohort__program__name")
+    readonly_fields = ("created_by", "completed_by", "completed_at", "created_at", "updated_at")
+
+
+@admin.register(AcademicYudisiumCommitteeMember)
+class AcademicYudisiumCommitteeMemberAdmin(admin.ModelAdmin):
+    list_display = ("session", "membership", "role", "attendance", "attendance_updated_at")
+    list_filter = ("organization", "role", "attendance")
+    search_fields = ("membership__user__email", "session__title", "session__cohort__code")
+    readonly_fields = ("added_by", "attendance_updated_by", "attendance_updated_at", "created_at", "updated_at")
