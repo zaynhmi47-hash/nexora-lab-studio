@@ -621,3 +621,81 @@ def test_institutional_graduation_decision_gates_certificate_and_status_letter(g
             organization=org, membership=member, issued_by=instructor,
             document_type=AcademicIssuedDocument.DocumentType.GRADUATION_CERTIFICATE,
         )
+
+
+@pytest.mark.django_db
+def test_mandatory_yudisium_evidence_blocks_readiness_until_latest_version_is_verified(gradebook_context):
+    from django.utils import timezone
+    from apps.academic.models import (
+        AcademicCohort, AcademicCourseCompletion, AcademicCurriculumCourse,
+        AcademicCurriculumVersion, AcademicGraduationPolicy,
+        AcademicGraduationRequirement, AcademicGraduationRequirementEvidence,
+    )
+    from apps.academic.graduation_services import build_student_graduation_readiness
+
+    ctx = gradebook_context
+    org, member, course = ctx["organization"], ctx["student_membership"], ctx["course"]
+    instructor, program = ctx["instructor"], ctx["offering"].classroom.program
+    version = AcademicCurriculumVersion.objects.create(
+        organization=org, program=program, code="YUD-2026",
+        title="Yudisium Curriculum", created_by=instructor,
+    )
+    AcademicCurriculumCourse.objects.create(
+        organization=org, program=program, course=course,
+        curriculum_version=version.code, recommended_term=1, credit_units=3,
+        requirement=AcademicCurriculumCourse.Requirement.REQUIRED,
+    )
+    version.status = AcademicCurriculumVersion.Status.PUBLISHED
+    version.published_at = timezone.now()
+    version.published_by = instructor
+    version.save(update_fields=("status", "published_at", "published_by", "updated_at"))
+    cohort = AcademicCohort.objects.create(
+        organization=org, program=program, curriculum_version=version,
+        code="YUD-2026", admission_year=2026,
+    )
+    classroom = ctx["offering"].classroom
+    classroom.cohort = cohort
+    classroom.save(update_fields=("cohort", "updated_at"))
+    AcademicGraduationPolicy.objects.create(
+        organization=org, cohort=cohort, minimum_total_credit_units=3,
+        minimum_elective_credit_units=0, require_all_required_courses=True,
+    )
+    AcademicCourseCompletion.objects.create(
+        organization=org, membership=member, course=course,
+        status=AcademicCourseCompletion.Status.VERIFIED,
+        completed_at=timezone.now(), verified_at=timezone.now(), verified_by=instructor,
+    )
+    requirement = AcademicGraduationRequirement.objects.create(
+        organization=org, cohort=cohort, key="thesis-defense",
+        requirement_type=AcademicGraduationRequirement.RequirementType.THESIS,
+        label="Sidang tugas akhir", is_mandatory=True,
+    )
+    submitted = AcademicGraduationRequirementEvidence.objects.create(
+        organization=org, requirement=requirement, membership=member, version=1,
+        status=AcademicGraduationRequirementEvidence.Status.PENDING,
+        evidence_reference="private://thesis/submission-001",
+        submission_note="Dokumen telah diserahkan.",
+        submitted_by=instructor, submitted_at=timezone.now(),
+    )
+
+    readiness = build_student_graduation_readiness(organization=org, membership=member)
+    assert readiness["status"] == "not_ready"
+    assert readiness["missing_institutional_requirements"][0]["status"] == "pending"
+
+    reviewed = AcademicGraduationRequirementEvidence.objects.create(
+        organization=org, requirement=requirement, membership=member, version=2,
+        status=AcademicGraduationRequirementEvidence.Status.VERIFIED,
+        evidence_reference=submitted.evidence_reference,
+        submission_note=submitted.submission_note,
+        reviewer_note="Bukti sidang telah diverifikasi.",
+        submitted_by=instructor, reviewed_by=instructor,
+        submitted_at=submitted.submitted_at, reviewed_at=timezone.now(),
+    )
+    readiness = build_student_graduation_readiness(organization=org, membership=member)
+    assert readiness["status"] == "ready_for_institutional_review"
+    assert readiness["summary"]["mandatory_institutional_requirements"] == 1
+    assert readiness["summary"]["institutional_requirements_verified"] == 1
+    assert readiness["missing_institutional_requirements"] == []
+    with pytest.raises(RuntimeError, match="immutable"):
+        reviewed.status = AcademicGraduationRequirementEvidence.Status.REJECTED
+        reviewed.save()

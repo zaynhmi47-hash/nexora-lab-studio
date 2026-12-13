@@ -114,3 +114,18 @@ The official document issuer now supports three document types through `POST /ap
 All types use immutable snapshots, organization-scoped serial numbers, issuer/time provenance, SHA-256 integrity checks and QR verification. Public verification remains limited to document type, serial number, institution, issue date, status and integrity result. Student identity, grades and the snapshot are not exposed publicly.
 
 Important scope boundary: the graduation certificate is an institutional document backed by the institution's recorded decision. It is not represented as a state-issued diploma or a qualified electronic signature. The readiness policy currently covers configured curriculum SKS and required-course checks only; institutions must complete thesis, duration, administrative, regulatory and other applicable checks before recording an official graduation decision or issuing a credential that has legal diploma status.
+
+## Graduation requirements and yudisium evidence
+
+Institutions can configure cohort-specific mandatory requirements in addition to curriculum SKS and required-course checks. Supported requirement categories include thesis/final project, study-duration evidence, financial clearance, library clearance, laboratory clearance, administrative clearance, and other local requirements.
+
+API base: `/api/v1/organizations/{organization_id}/academic/`
+
+- `GET/POST cohorts/{cohort_id}/graduation-requirements/`: list or configure a requirement (requires `academic.read` / `academic.manage`).
+- `GET/POST memberships/{membership_id}/graduation-evidence/`: inspect latest evidence or submit a private evidence reference (requires `academic.manage`).
+- `POST graduation-evidence/{evidence_id}/review/`: append a verified/rejected review version with reviewer and timestamp (requires `academic.manage`).
+- `GET student/graduation-readiness/`: includes mandatory institutional checks and blockers alongside curriculum SKS.
+
+Requirement definitions are cohort-scoped and organization-scoped. Evidence submissions and reviews are append-only versioned audit records; a review does not overwrite the submission. Readiness considers only the latest evidence version and passes a mandatory requirement only when that version is verified. Rejected or pending evidence blocks readiness. The API stores a private evidence reference, not a public file URL; institutions must connect an authorized private storage workflow before storing actual files.
+
+These checks are configurable institutional evidence gates, not automatic proof of thesis quality, study duration, or clearance. Integrations with finance, library, laboratory and thesis repositories are not included in this stage. Institutions must configure requirements and verify evidence. Committee scheduling, minutes, quorum and formal yudisium decision remain a separate workflow.

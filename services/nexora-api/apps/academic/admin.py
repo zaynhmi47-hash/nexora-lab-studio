@@ -1,6 +1,10 @@
 from django.contrib import admin
 
-from apps.academic.models import AcademicCurriculumCourse, AcademicCurriculumVersion, AcademicGraduationPolicy, AcademicIssuedDocument, AcademicGraduationDecision
+from apps.academic.models import (
+    AcademicCurriculumCourse, AcademicCurriculumVersion, AcademicGraduationPolicy,
+    AcademicIssuedDocument, AcademicGraduationDecision,
+    AcademicGraduationRequirement, AcademicGraduationRequirementEvidence,
+)
 
 
 @admin.register(AcademicCurriculumCourse)
@@ -24,6 +28,33 @@ class AcademicGraduationPolicyAdmin(admin.ModelAdmin):
     list_filter = ("organization", "is_active")
     search_fields = ("cohort__code", "cohort__program__name")
 
+
+@admin.register(AcademicGraduationRequirement)
+class AcademicGraduationRequirementAdmin(admin.ModelAdmin):
+    list_display = ("cohort", "key", "requirement_type", "label", "is_mandatory", "is_active")
+    list_filter = ("organization", "requirement_type", "is_mandatory", "is_active")
+    search_fields = ("cohort__code", "key", "label")
+
+
+@admin.register(AcademicGraduationRequirementEvidence)
+class AcademicGraduationRequirementEvidenceAdmin(admin.ModelAdmin):
+    list_display = ("membership", "requirement", "version", "status", "submitted_at", "reviewed_at")
+    list_filter = ("organization", "status", "requirement__requirement_type")
+    search_fields = ("membership__user__email", "requirement__label", "evidence_reference")
+    readonly_fields = (
+        "organization", "requirement", "membership", "version", "status",
+        "evidence_reference", "submission_note", "reviewer_note", "submitted_by",
+        "reviewed_by", "submitted_at", "reviewed_at", "created_at", "updated_at",
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(AcademicIssuedDocument)
