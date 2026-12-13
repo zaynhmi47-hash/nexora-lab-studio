@@ -1,3 +1,4 @@
+import hashlib
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -71,6 +72,7 @@ def test_download_uses_only_stored_private_firebase_reference():
     evidence = SimpleNamespace(
         storage_provider="firebase",
         evidence_reference="firebase://academic-graduation-evidence/org-1/member-1/req-1/file.pdf",
+        evidence_checksum=hashlib.sha256(b"%PDF-1.7").hexdigest(),
     )
     provider = Mock()
     provider.download.return_value = b"%PDF-1.7"
