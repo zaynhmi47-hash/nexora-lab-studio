@@ -127,7 +127,7 @@ class AcademicStudentGraduationEvidenceView(APIView):
         except ValueError as exc:
             raise ValidationError({"file": str(exc)}) from exc
         except Exception as exc:
-            raise ValidationError({"storage": "Penyimpanan bukti privat tidak tersedia. Coba lagi nanti."}) from exc
+            raise GraduationEvidenceStorageUnavailable() from exc
 
         record = AcademicGraduationRequirementEvidence(
             organization=organization, membership=membership,
