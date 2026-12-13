@@ -10,7 +10,7 @@ from apps.academic.curriculum_version_api import (
 from apps.academic.enrollment_api import AcademicEnrollmentDetailView, AcademicEnrollmentListCreateView
 from apps.academic.graduation_api import AcademicStudentGraduationReadinessView
 from apps.academic.graduation_decision_api import AcademicGraduationDecisionView
-from apps.academic.graduation_requirement_api import (
+from apps.academic.student_graduation_evidence_api import (\n    AcademicStudentGraduationEvidenceDownloadView, AcademicStudentGraduationEvidenceView,\n)\nfrom apps.academic.graduation_requirement_api import (
     AcademicGraduationEvidenceReviewView, AcademicGraduationEvidenceView,
     AcademicGraduationRequirementListCreateView,
 )
@@ -44,7 +44,7 @@ urlpatterns = [
     path("cohorts/", AcademicCohortListCreateView.as_view(), name="academic-cohort-list"),
     path("cohorts/<uuid:cohort_id>/graduation-requirements/", AcademicGraduationRequirementListCreateView.as_view(), name="academic-graduation-requirements"),
     path("memberships/<uuid:membership_id>/graduation-evidence/", AcademicGraduationEvidenceView.as_view(), name="academic-graduation-evidence"),
-    path("graduation-evidence/<uuid:evidence_id>/review/", AcademicGraduationEvidenceReviewView.as_view(), name="academic-graduation-evidence-review"),
+    path("graduation-evidence/<uuid:evidence_id>/review/", AcademicGraduationEvidenceReviewView.as_view(), name="academic-graduation-evidence-review"),\n    path("student/graduation-evidence/", AcademicStudentGraduationEvidenceView.as_view(), name="academic-student-graduation-evidence"),\n    path("student/graduation-evidence/<uuid:evidence_id>/download/", AcademicStudentGraduationEvidenceDownloadView.as_view(), name="academic-student-graduation-evidence-download"),
     path("student/progress/", AcademicStudentProgressView.as_view(), name="academic-student-progress"),
     path("student/transcript/", AcademicStudentTranscriptView.as_view(), name="academic-student-transcript"),
     path("student/documents/", AcademicStudentDocumentsView.as_view(), name="academic-student-documents"),
