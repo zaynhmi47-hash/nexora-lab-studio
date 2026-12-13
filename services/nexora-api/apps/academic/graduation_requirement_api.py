@@ -11,6 +11,7 @@ from apps.academic.models import (
     AcademicCohort,
     AcademicGraduationRequirement,
     AcademicGraduationRequirementEvidence,
+    AcademicEnrollment,
 )
 from apps.control_plane.audit import record_control_plane_audit
 from apps.core.api.response import success_response
@@ -94,6 +95,8 @@ class AcademicGraduationRequirementListCreateView(APIView):
             raise ValidationError(
                 exc.message_dict if hasattr(exc, "message_dict") else {"detail": exc.messages}
             ) from exc
+        except IntegrityError as exc:
+            raise ValidationError({"key": "Kunci persyaratan sudah digunakan pada angkatan ini."}) from exc
         record_control_plane_audit(
             event_type="ACADEMIC_RESOURCE_CHANGED", actor=request.user,
             metadata={
