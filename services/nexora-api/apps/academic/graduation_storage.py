@@ -59,6 +59,7 @@ def upload_graduation_evidence(*, organization, membership, requirement, uploade
             "membership_id": str(membership.pk),
             "requirement_id": str(requirement.pk),
             "purpose": "academic_graduation_evidence",
+            "sha256": digest.hexdigest(),
         },
     ))
     return {
@@ -80,4 +81,7 @@ def download_graduation_evidence(*, evidence):
     if not separator or namespace != "academic-graduation-evidence" or not key:
         raise ValueError("Referensi objek bukti tidak valid.")
     reference = ObjectReference(namespace=namespace, key=key)
-    return FirebaseProviderRegistry().storage().download(reference)
+    content = FirebaseProviderRegistry().storage().download(reference)
+    if evidence.evidence_checksum and hashlib.sha256(content).hexdigest() != evidence.evidence_checksum:
+        raise ValueError("Integritas file bukti tidak valid.")
+    return content
