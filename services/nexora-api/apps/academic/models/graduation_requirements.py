@@ -71,6 +71,11 @@ class AcademicGraduationRequirementEvidence(AuditableBaseModel):
     version = models.PositiveSmallIntegerField()
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
     evidence_reference = models.CharField(max_length=500)
+    storage_provider = models.CharField(max_length=24, blank=True, default="")
+    evidence_filename = models.CharField(max_length=255, blank=True, default="")
+    evidence_content_type = models.CharField(max_length=100, blank=True, default="")
+    evidence_size_bytes = models.PositiveBigIntegerField(null=True, blank=True)
+    evidence_checksum = models.CharField(max_length=64, blank=True, default="")
     submission_note = models.TextField(blank=True)
     reviewer_note = models.TextField(blank=True)
     submitted_by = models.ForeignKey(
@@ -121,7 +126,9 @@ class AcademicGraduationRequirementEvidence(AuditableBaseModel):
             previous = type(self).objects.get(pk=self.pk)
             immutable = (
                 "organization_id", "requirement_id", "membership_id", "version",
-                "status", "evidence_reference", "submission_note", "reviewer_note",
+                "status", "evidence_reference", "storage_provider", "evidence_filename",
+                "evidence_content_type", "evidence_size_bytes", "evidence_checksum",
+                "submission_note", "reviewer_note",
                 "submitted_by_id", "reviewed_by_id", "submitted_at", "reviewed_at",
             )
             if any(getattr(previous, field) != getattr(self, field) for field in immutable):
