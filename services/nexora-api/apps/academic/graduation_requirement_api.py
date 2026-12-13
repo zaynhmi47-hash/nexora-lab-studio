@@ -136,7 +136,10 @@ class AcademicGraduationEvidenceView(APIView):
                 "filename": record.evidence_filename,
                 "size_bytes": record.evidence_size_bytes,
                 "content_type": record.evidence_content_type,
-                "download_path": (\n                    f"/api/v1/organizations/{organization.pk}/academic/graduation-evidence/{record.pk}/download/"\n                    if record.storage_provider else None\n                ),
+                "download_path": (
+                    f"/api/v1/organizations/{organization.pk}/academic/graduation-evidence/{record.pk}/download/"
+                    if record.storage_provider else None
+                ),
             })
         return success_response(list(latest.values()))
 
