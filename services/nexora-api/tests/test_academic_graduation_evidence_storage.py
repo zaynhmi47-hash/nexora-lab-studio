@@ -46,6 +46,7 @@ def test_graduation_evidence_rejects_unsupported_content_type():
 
 def test_upload_uses_tenant_scoped_private_object_reference():
     provider = Mock()
+    provider.provider_name = "firebase"
     organization = SimpleNamespace(pk="org-1")
     membership = SimpleNamespace(pk="member-1")
     requirement = SimpleNamespace(pk="requirement-1")
