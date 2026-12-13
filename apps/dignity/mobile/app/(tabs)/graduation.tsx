@@ -135,10 +135,12 @@ export default function GraduationReadinessScreen() {
           <View style={{ flex: 1, gap: 4 }}>
             <Text style={styles.checkLabel}>{item.label}{item.is_mandatory ? ' · Wajib' : ' · Opsional'}</Text>
             <Text style={styles.muted}>{item.description || item.requirement_type.replace(/_/g, ' ')}</Text>
-            {item.evidence && <Text style={styles.muted}>
-              {item.evidence.filename || 'Bukti'} · v{item.evidence.version} · {item.evidence.status === 'verified' ? 'Terverifikasi' : item.evidence.status === 'rejected' ? 'Ditolak, perlu unggah ulang' : 'Menunggu verifikasi'}
-            </Text>
-            <Pressable onPress={() => void openEvidence(item)} style={styles.openEvidenceButton}><Text style={styles.openEvidenceText}>Buka bukti</Text></Pressable>}
+            {item.evidence && <>
+              <Text style={styles.muted}>
+                {item.evidence.filename || 'Bukti'} · v{item.evidence.version} · {item.evidence.status === 'verified' ? 'Terverifikasi' : item.evidence.status === 'rejected' ? 'Ditolak, perlu unggah ulang' : 'Menunggu verifikasi'}
+              </Text>
+              <Pressable onPress={() => void openEvidence(item)} style={styles.openEvidenceButton}><Text style={styles.openEvidenceText}>Buka bukti</Text></Pressable>
+            </>}
             {!!item.evidence?.reviewer_note && <Text style={styles.reviewNote}>Catatan petugas: {item.evidence.reviewer_note}</Text>}
           </View>
           <Pressable
