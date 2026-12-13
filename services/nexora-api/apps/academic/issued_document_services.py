@@ -67,11 +67,17 @@ def issue_official_document(*, organization, membership, issued_by, document_typ
     elif document_type == AcademicIssuedDocument.DocumentType.GRADUATION_CERTIFICATE:
         decision = AcademicGraduationDecision.objects.filter(
             organization=organization, membership=membership, deleted_at__isnull=True,
-        ).select_related("cohort", "cohort__program").order_by("-version").first()
+        ).select_related("cohort", "cohort__program", "cohort__curriculum_version", "yudisium_session").order_by("-version").first()
         if decision is None or decision.decision != AcademicGraduationDecision.Decision.APPROVED:
             raise ValidationError({
                 "graduation_decision": "A current approved institutional graduation decision is required."
             })
+        if decision.yudisium_session_id is None or decision.yudisium_session.status != "completed":
+            raise ValidationError({
+                "yudisium_session": "A completed yudisium session is required before issuing a graduation certificate."
+            })
+        session = decision.yudisium_session
+        present_count = session.committee_members.filter(attendance="present", deleted_at__isnull=True).count()
         readiness = build_student_graduation_readiness(
             organization=organization, membership=membership,
         )
@@ -87,6 +93,14 @@ def issue_official_document(*, organization, membership, issued_by, document_typ
             "decision_version": decision.version,
             "decision_at": decision.decided_at.isoformat(),
             "decision_reason": decision.reason,
+            "yudisium_session": {
+                "id": str(session.pk),
+                "title": session.title,
+                "scheduled_at": session.scheduled_at.isoformat(),
+                "location": session.location,
+                "quorum_required": session.quorum_required,
+                "committee_present": present_count,
+            },
             "readiness_snapshot": decision.readiness_snapshot,
         }
 
