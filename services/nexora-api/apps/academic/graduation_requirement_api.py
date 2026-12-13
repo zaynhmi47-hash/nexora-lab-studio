@@ -12,6 +12,7 @@ from apps.academic.models import (
     AcademicGraduationRequirement,
     AcademicGraduationRequirementEvidence,
 )
+from apps.control_plane.audit import record_control_plane_audit
 from apps.core.api.response import success_response
 from apps.organizations.models import Membership, Organization
 
@@ -82,6 +83,15 @@ class AcademicGraduationRequirementListCreateView(APIView):
             raise ValidationError(
                 exc.message_dict if hasattr(exc, "message_dict") else {"detail": exc.messages}
             ) from exc
+        record_control_plane_audit(
+            event_type="ACADEMIC_RESOURCE_CHANGED", actor=request.user,
+            metadata={
+                "organization_id": str(organization.pk), "action": "graduation_requirement_created",
+                "resource": "academic_graduation_requirement", "resource_id": str(item.pk),
+                "cohort_id": str(cohort.pk), "requirement_type": item.requirement_type,
+                "is_mandatory": item.is_mandatory,
+            },
+        )
         return success_response(_requirement_payload(item), status=201)
 
 
@@ -144,6 +154,15 @@ class AcademicGraduationEvidenceView(APIView):
             raise ValidationError(
                 exc.message_dict if hasattr(exc, "message_dict") else {"detail": exc.messages}
             ) from exc
+        record_control_plane_audit(
+            event_type="ACADEMIC_RESOURCE_CHANGED", actor=request.user,
+            metadata={
+                "organization_id": str(organization.pk), "action": "graduation_evidence_submitted",
+                "resource": "academic_graduation_requirement_evidence", "resource_id": str(record.pk),
+                "membership_id": str(membership.pk), "requirement_id": str(requirement.pk),
+                "version": record.version, "status": record.status,
+            },
+        )
         return success_response({
             "id": str(record.pk), "requirement_id": str(requirement.pk),
             "version": record.version, "status": record.status,
@@ -192,6 +211,15 @@ class AcademicGraduationEvidenceReviewView(APIView):
             raise ValidationError(
                 exc.message_dict if hasattr(exc, "message_dict") else {"detail": exc.messages}
             ) from exc
+        record_control_plane_audit(
+            event_type="ACADEMIC_RESOURCE_CHANGED", actor=request.user,
+            metadata={
+                "organization_id": str(organization.pk), "action": "graduation_evidence_reviewed",
+                "resource": "academic_graduation_requirement_evidence", "resource_id": str(reviewed.pk),
+                "membership_id": str(reviewed.membership_id), "requirement_id": str(reviewed.requirement_id),
+                "version": reviewed.version, "status": reviewed.status,
+            },
+        )
         return success_response({
             "id": str(reviewed.pk), "requirement_id": str(reviewed.requirement_id),
             "version": reviewed.version, "status": reviewed.status,
