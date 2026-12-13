@@ -51,6 +51,20 @@ class AcademicStudyPlanService:
         if not eligible:
             raise ValidationError({"enrollment": "An active student enrollment in this offering classroom is required."})
 
+        cohort = offering.classroom.cohort
+        if cohort is not None:
+            entry = offering.curriculum_entry
+            if (
+                entry is None
+                or not entry.is_active
+                or entry.program_id != cohort.program_id
+                or entry.curriculum_version != cohort.curriculum_version.code
+                or entry.course_id != offering.course_id
+            ):
+                raise ValidationError({
+                    "curriculum": "Mata kuliah tidak termasuk versi kurikulum yang ditetapkan untuk angkatan ini."
+                })
+
         # Never infer prerequisite completion from enrollment or a self-reported claim.
         AcademicPrerequisiteService.ensure_eligible(
             organization=organization,

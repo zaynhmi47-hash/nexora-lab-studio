@@ -21,6 +21,11 @@ type CurriculumCourse = {
   course_credit_units: number; recommended_term: number; credit_units: number;
   requirement: 'required' | 'elective';
 };
+type AcademicCohort = {
+  id: string; program_id: string; program_code: string; program_name: string;
+  curriculum_version_id: string; curriculum_code: string; curriculum_title: string;
+  admission_year: number; code: string; name: string; is_active: boolean; student_count: number;
+};
 type CurriculumValidation = {
   version_id: string; version_code: string; status: 'draft' | 'published' | 'retired';
   is_publishable: boolean;
@@ -56,6 +61,8 @@ export default function AcademicScreen() {
   const [programs, setPrograms] = useState<Program[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
   const [versions, setVersions] = useState<CurriculumVersion[]>([]);
+  const [cohorts, setCohorts] = useState<AcademicCohort[]>([]);
+  const [cohortYear, setCohortYear] = useState('2027');
   const [entries, setEntries] = useState<CurriculumCourse[]>([]);
   const [validation, setValidation] = useState<CurriculumValidation | null>(null);
   const [validationLoading, setValidationLoading] = useState(false);
@@ -80,27 +87,31 @@ export default function AcademicScreen() {
 
   const load = useCallback(async () => {
     if (!organization) {
-      setPrograms([]); setCourses([]); setVersions([]); setEntries([]);
+      setPrograms([]); setCourses([]); setVersions([]); setCohorts([]); setEntries([]);
       setProgramId(null); setVersionId(null);
       return;
     }
     setLoading(true); setError(null);
     try {
       const root = `/api/v1/organizations/${organization.id}/academic`;
-      const [programResponse, courseResponse, versionResponse] = await Promise.all([
+      const [programResponse, courseResponse, versionResponse, cohortResponse] = await Promise.all([
         api.request<Program[]>(`${root}/programs/`),
         api.request<Course[]>(`${root}/courses/`),
         api.request<CurriculumVersion[]>(`${root}/curriculum-versions/`),
+        api.request<AcademicCohort[]>(`${root}/cohorts/`),
       ]);
       const nextPrograms = payload<Program[]>(programResponse);
       const nextCourses = payload<Course[]>(courseResponse);
       const nextVersions = payload<CurriculumVersion[]>(versionResponse);
+      const nextCohorts = payload<AcademicCohort[]>(cohortResponse);
       const safePrograms = Array.isArray(nextPrograms) ? nextPrograms : [];
       const safeCourses = Array.isArray(nextCourses) ? nextCourses.filter(item => item.is_active !== false) : [];
       const safeVersions = Array.isArray(nextVersions) ? nextVersions : [];
+      const safeCohorts = Array.isArray(nextCohorts) ? nextCohorts : [];
       setPrograms(safePrograms);
       setCourses(safeCourses);
       setVersions(safeVersions);
+      setCohorts(safeCohorts);
       setProgramId(current => current && safePrograms.some(item => item.id === current) ? current : safePrograms[0]?.id ?? null);
       setVersionId(current => {
         const targetProgramId = safePrograms.find(item => item.id === programId)?.id ?? safePrograms[0]?.id;
@@ -164,6 +175,36 @@ export default function AcademicScreen() {
       setError(cause instanceof Error ? cause.message : 'Gagal membuat versi kurikulum.');
     } finally { setSaving(false); }
   }, [api, load, organization, programId, versionCode, versionTitle]);
+
+  const createCohort = useCallback(async () => {
+    if (!organization || !selectedProgram || !selectedVersion || selectedVersion.status !== 'published') {
+      setError('Pilih program studi dan versi kurikulum yang sudah dipublikasikan.');
+      return;
+    }
+    const year = Number(cohortYear);
+    if (!Number.isInteger(year) || year < 2000 || year > 2200) {
+      setError('Tahun masuk harus antara 2000 dan 2200.');
+      return;
+    }
+    setSaving(true); setError(null); setNotice(null);
+    try {
+      const code = `${selectedProgram.code}-${year}`;
+      await api.request<AcademicCohort>(
+        `/api/v1/organizations/${organization.id}/academic/cohorts/`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+          program_id: selectedProgram.id,
+          curriculum_version_id: selectedVersion.id,
+          admission_year: year,
+          code,
+          name: `${selectedProgram.name} Angkatan ${year}`,
+        }) },
+      );
+      setNotice(`Angkatan ${year} berhasil dihubungkan ke kurikulum ${selectedVersion.code}.`);
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Gagal membuat angkatan.');
+    } finally { setSaving(false); }
+  }, [api, cohortYear, load, organization, selectedProgram, selectedVersion]);
 
   const addCourse = useCallback(async (course: Course) => {
     if (!organization || !selectedVersion || selectedVersion.status !== 'draft') return;
@@ -256,6 +297,25 @@ export default function AcademicScreen() {
           <Text style={[styles.status, version.status === 'published' ? styles.statusPublished : version.status === 'retired' ? styles.statusRetired : styles.statusDraft]}>{version.status.toUpperCase()}</Text>
         </Pressable>)}
         {versions.length === 0 && <Text style={styles.muted}>Belum ada versi kurikulum.</Text>}
+      </SurfaceCard>
+
+      <SurfaceCard>
+        <SectionHeading title="Angkatan mahasiswa" subtitle="Setiap angkatan memakai satu versi kurikulum terpublikasi." />
+        <TextInput value={cohortYear} onChangeText={setCohortYear} keyboardType="number-pad" placeholder="Tahun masuk, contoh: 2027" style={styles.input} />
+        <Text style={styles.muted}>
+          Kurikulum terpilih: {selectedVersion?.status === 'published' ? `${selectedVersion.code} · ${selectedVersion.title}` : 'Pilih versi yang sudah dipublikasikan dari daftar versi.'}
+        </Text>
+        <ActionButton label={saving ? 'Menyimpan…' : 'Buat angkatan dari kurikulum'} onPress={() => void createCohort()} disabled={saving || !selectedProgram || selectedVersion?.status !== 'published'} />
+        {cohorts.filter(item => !programId || item.program_id === programId).map(item => (
+          <View key={item.id} style={styles.versionRow}>
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text style={styles.versionTitle}>{item.code} · {item.name || item.program_name}</Text>
+              <Text style={styles.muted}>Masuk {item.admission_year} · Kurikulum {item.curriculum_code} · {item.student_count} mahasiswa terdaftar</Text>
+            </View>
+            <Text style={[styles.status, item.is_active ? styles.statusPublished : styles.statusRetired]}>{item.is_active ? 'AKTIF' : 'NONAKTIF'}</Text>
+          </View>
+        ))}
+        {cohorts.length === 0 && <Text style={styles.muted}>Belum ada angkatan yang ditautkan ke kurikulum.</Text>}
       </SurfaceCard>
 
       {selectedVersion && selectedVersion.program_id === programId && <SurfaceCard>

@@ -23,6 +23,13 @@ class AcademicClassroom(AuditableBaseModel):
         on_delete=models.PROTECT,
         related_name="classrooms",
     )
+    cohort = models.ForeignKey(
+        "academic.AcademicCohort",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="classrooms",
+    )
     term = models.ForeignKey(
         "academic.AcademicTerm",
         on_delete=models.PROTECT,
@@ -52,6 +59,13 @@ class AcademicClassroom(AuditableBaseModel):
             errors["program"] = "The program must belong to the classroom organization."
         if self.organization_id and self.term_id and self.term.organization_id != self.organization_id:
             errors["term"] = "The term must belong to the classroom organization."
+        if self.cohort_id:
+            if self.cohort.organization_id != self.organization_id:
+                errors["cohort"] = "The cohort must belong to the classroom organization."
+            if self.cohort.program_id != self.program_id:
+                errors["cohort"] = "The cohort program must match the classroom program."
+            if not self.cohort.is_active:
+                errors["cohort"] = "Only active cohorts can be assigned to a classroom."
         if errors:
             raise ValidationError(errors)
 

@@ -40,3 +40,11 @@ Before a draft can be published, the mobile workspace can request a validation r
 An empty curriculum is a blocking error. Other findings are review warnings rather than universal accreditation rules; institutions remain responsible for applying their own program-specific minimum/maximum credit and accreditation requirements. The publish action is enabled only after a current validation report confirms the selected draft is publishable.
 
 API: `GET /curriculum-versions/{version_id}/validation/` (requires `academic.read`).
+
+## Student cohort and curriculum binding
+
+An academic cohort binds one organization program and admission year to exactly one published curriculum version. The API rejects draft, retired, cross-organization, cross-program, and out-of-effective-period curriculum versions. A unique constraint prevents duplicate cohorts for the same program and admission year.
+
+API: `GET/POST /cohorts/` under the Academic organization scope. Cohorts can be attached to classrooms; existing classrooms remain compatible because the cohort relation is nullable during migration.
+
+For cohort-bound classrooms, KRS only accepts an open course offering whose active curriculum mapping belongs to the cohort's exact published curriculum version and program. Legacy classrooms without a cohort retain their existing enrollment and KRS behavior. The cohort's curriculum assignment is immutable through the current API; changing a cohort to another curriculum requires a separately audited migration workflow rather than an in-place edit.
