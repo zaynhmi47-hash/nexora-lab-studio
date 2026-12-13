@@ -8,6 +8,8 @@ import { useOrganization } from '@/lib/organization/OrganizationProvider';
 import { colors, spacing } from '@/theme/tokens';
 
 type Cohort = { id: string; code: string; program_name: string; admission_year: number };
+type EvidenceRow = { id: string; requirement_id: string; requirement_label: string; version: number; status: 'pending' | 'verified' | 'rejected'; filename: string; size_bytes: number; submitted_at: string; reviewer_note: string };
+type EvidenceDashboard = { cohort: { id: string; code: string; program_name: string }; summary: { student_count: number; requirements_count: number; pending_reviews: number; missing_submissions: number }; students: { membership_id: string; email: string; evidence: EvidenceRow[] }[] };
 type Committee = { id: string; membership_id: string; email: string; role: 'chair' | 'secretary' | 'member'; attendance: 'pending' | 'present' | 'absent'; attendance_note: string };
 type Session = {
   id: string; cohort_id: string; cohort_code: string; title: string; scheduled_at: string;
@@ -38,6 +40,9 @@ export default function YudisiumScreen() {
   const [committeeRole, setCommitteeRole] = useState<'chair' | 'secretary' | 'member'>('member');
   const [minutes, setMinutes] = useState('');
   const [loading, setLoading] = useState(false);
+  const [evidenceDashboard, setEvidenceDashboard] = useState<EvidenceDashboard | null>(null);
+  const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
+  const [reviewingEvidence, setReviewingEvidence] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!organization) return;
@@ -65,6 +70,37 @@ export default function YudisiumScreen() {
     } finally { setLoading(false); }
   }, [api, organization, cohortId, selected?.id]);
   useEffect(() => { void load(); }, [load]);
+
+  const loadEvidenceDashboard = useCallback(async () => {
+    if (!organization || !cohortId) { setEvidenceDashboard(null); return; }
+    try {
+      const response = await api.request<EvidenceDashboard>(
+        `/api/v1/organizations/${organization.id}/academic/cohorts/${cohortId}/graduation-evidence-dashboard/`,
+      );
+      setEvidenceDashboard(unwrap<EvidenceDashboard>(response));
+    } catch {
+      // Students and users without academic.manage must not see the staff review dashboard.
+      setEvidenceDashboard(null);
+    }
+  }, [api, organization, cohortId]);
+  useEffect(() => { void loadEvidenceDashboard(); }, [loadEvidenceDashboard]);
+
+  const reviewEvidence = async (evidence: EvidenceRow, decision: 'verified' | 'rejected') => {
+    if (!organization) return;
+    setReviewingEvidence(evidence.id);
+    try {
+      await api.request(
+        `/api/v1/organizations/${organization.id}/academic/graduation-evidence/${evidence.id}/review/`,
+        jsonRequest('POST', { decision, reviewer_note: reviewNotes[evidence.id] ?? '' }),
+      );
+      await loadEvidenceDashboard();
+      Alert.alert('Review tersimpan', decision === 'verified' ? 'Bukti ditandai terverifikasi.' : 'Bukti ditolak dan mahasiswa dapat mengunggah ulang.');
+    } catch (cause) {
+      Alert.alert('Review gagal', cause instanceof Error ? cause.message : 'Bukti tidak dapat ditinjau.');
+    } finally {
+      setReviewingEvidence(null);
+    }
+  };
 
   const refreshSession = async (sessionId: string) => {
     if (!organization) return;
@@ -126,6 +162,41 @@ export default function YudisiumScreen() {
       <TextInput value={quorum} onChangeText={setQuorum} placeholder="Kuorum minimum" keyboardType="number-pad" style={styles.input} />
       <Pressable onPress={() => void createSession()} style={styles.primaryButton}><Text style={styles.primaryText}>Simpan jadwal</Text></Pressable>
     </SurfaceCard>}
+    {evidenceDashboard && <SurfaceCard>
+      <SectionHeading
+        title="Verifikasi bukti persyaratan"
+        subtitle={`${evidenceDashboard.cohort.program_name} · ${evidenceDashboard.cohort.code}`}
+      />
+      <View style={styles.evidenceSummary}>
+        <Text style={styles.evidenceMetric}>{evidenceDashboard.summary.pending_reviews} menunggu</Text>
+        <Text style={styles.muted}>{evidenceDashboard.summary.student_count} mahasiswa · {evidenceDashboard.summary.missing_submissions} bukti belum diajukan</Text>
+      </View>
+      {evidenceDashboard.students.map(student => <View key={student.membership_id} style={styles.evidenceStudent}>
+        <Text style={styles.fieldLabel}>{student.email}</Text>
+        {student.evidence.length === 0 && <Text style={styles.muted}>Belum ada bukti yang diajukan.</Text>}
+        {student.evidence.map(evidence => <View key={evidence.id} style={styles.evidenceItem}>
+          <Text style={styles.fieldLabel}>{evidence.requirement_label}</Text>
+          <Text style={styles.muted}>{evidence.filename || 'Lampiran'} · v{evidence.version} · {evidence.status.toUpperCase()}</Text>
+          {evidence.status === 'pending' && <>
+            <TextInput
+              value={reviewNotes[evidence.id] ?? ''}
+              onChangeText={value => setReviewNotes(current => ({ ...current, [evidence.id]: value }))}
+              placeholder="Catatan verifikasi (opsional)"
+              style={styles.input}
+            />
+            <View style={styles.actions}>
+              <Pressable disabled={reviewingEvidence === evidence.id} onPress={() => void reviewEvidence(evidence, 'verified')} style={[styles.smallButton, styles.verifyButton]}>
+                <Text style={styles.verifyText}>{reviewingEvidence === evidence.id ? 'Menyimpan…' : 'Verifikasi'}</Text>
+              </Pressable>
+              <Pressable disabled={reviewingEvidence === evidence.id} onPress={() => void reviewEvidence(evidence, 'rejected')} style={[styles.smallButton, styles.rejectButton]}>
+                <Text style={styles.rejectText}>Tolak</Text>
+              </Pressable>
+            </View>
+          </>}
+          {!!evidence.reviewer_note && <Text style={styles.muted}>Catatan: {evidence.reviewer_note}</Text>}
+        </View>)}
+      </View>)}
+    </SurfaceCard>}
     <SurfaceCard>
       <SectionHeading title="Daftar sidang" />
       {sessions.map(item => <Pressable key={item.id} onPress={() => { setSelected(item); setMinutes(item.minutes); }} style={[styles.session, selected?.id === item.id && styles.selected]}>
@@ -184,4 +255,12 @@ const styles = StyleSheet.create({
   primaryButton: { backgroundColor: colors.primary, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, marginTop: 8, alignSelf: 'flex-start' },
   primaryText: { color: '#FFFFFF', fontSize: 10, fontWeight: '900' },
   disabled: { opacity: 0.4 },
+  evidenceSummary: { paddingVertical: 8, borderBottomWidth: 1, borderColor: colors.line, gap: 3 },
+  evidenceMetric: { color: colors.primary, fontSize: 15, fontWeight: '900' },
+  evidenceStudent: { paddingTop: 12, gap: 6 },
+  evidenceItem: { paddingVertical: 8, paddingLeft: 10, borderLeftWidth: 2, borderColor: colors.line, gap: 4 },
+  verifyButton: { backgroundColor: colors.success },
+  verifyText: { color: '#FFFFFF', fontSize: 9, fontWeight: '900' },
+  rejectButton: { backgroundColor: colors.danger },
+  rejectText: { color: '#FFFFFF', fontSize: 9, fontWeight: '900' },
 });
