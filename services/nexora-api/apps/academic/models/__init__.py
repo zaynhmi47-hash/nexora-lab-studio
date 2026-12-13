@@ -21,6 +21,7 @@ from apps.academic.models.graduation_requirements import (
 from apps.academic.models.schedule import AcademicOfferingSchedule
 from apps.academic.models.study_plan import AcademicStudyPlan, AcademicStudyPlanItem
 from apps.academic.models.term import AcademicTerm
+from apps.academic.models.yudisium import AcademicYudisiumCommitteeMember, AcademicYudisiumSession
 
 __all__ = [
     "AcademicClassroom", "AcademicCohort", "AcademicCourse", "AcademicCourseCompletion",
@@ -31,4 +32,5 @@ __all__ = [
     "AcademicFinalGrade", "AcademicGradeRevision", "AcademicGraduationPolicy", "AcademicGraduationDecision",
     "AcademicGraduationRequirement", "AcademicGraduationRequirementEvidence",
     "AcademicGradeScale", "AcademicGradeScaleBand", "AcademicIssuedDocument",
+    "AcademicYudisiumSession", "AcademicYudisiumCommitteeMember",
 ]
