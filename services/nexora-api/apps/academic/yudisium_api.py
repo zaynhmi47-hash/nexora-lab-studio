@@ -17,7 +17,7 @@ from apps.academic.yudisium_services import (
 )
 from apps.control_plane.audit import record_control_plane_audit
 from apps.core.api.response import success_response
-from apps.organizations.models import Organization
+from apps.organizations.models import Membership, Organization
 
 
 class YudisiumSessionInputSerializer(serializers.Serializer):
@@ -136,7 +136,16 @@ class AcademicYudisiumCommitteeView(APIView):
         organization = _organization(organization_id)
         session = _session(organization, session_id)
         membership_id = request.data.get("membership_id")
+        member_email = str(request.data.get("email") or "").strip().lower()
+        if not membership_id and member_email:
+            membership = Membership.objects.active().filter(
+                organization=organization, status=Membership.Status.ACTIVE,
+                user__email__iexact=member_email,
+            ).first()
+            membership_id = membership.pk if membership else None
         role = request.data.get("role", AcademicYudisiumCommitteeMember.Role.MEMBER)
+        if not membership_id:
+            raise ValidationError({"email": "Masukkan email anggota aktif institusi atau membership_id yang valid."})
         if role not in AcademicYudisiumCommitteeMember.Role.values:
             raise ValidationError({"role": "Gunakan chair, secretary, atau member."})
         try:
