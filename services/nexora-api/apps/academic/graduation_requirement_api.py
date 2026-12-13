@@ -1,5 +1,5 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound, ValidationError
@@ -22,7 +22,7 @@ class GraduationRequirementInputSerializer(serializers.Serializer):
     label = serializers.CharField(max_length=120)
     description = serializers.CharField(required=False, allow_blank=True)
     is_mandatory = serializers.BooleanField(default=True)
-    sort_order = serializers.IntegerField(min_value=0, max_value=999)
+    sort_order = serializers.IntegerField(min_value=0, max_value=999, required=False, default=0)
 
 
 def _organization(organization_id):
@@ -162,8 +162,14 @@ class AcademicGraduationEvidenceReviewView(APIView):
         ).first()
         if source is None:
             raise NotFound("Graduation evidence record not found.")
+        latest = AcademicGraduationRequirementEvidence.objects.filter(
+            organization=organization, membership=source.membership,
+            requirement=source.requirement, deleted_at__isnull=True,
+        ).order_by("-version").first()
+        if latest is None or latest.pk != source.pk:
+            raise ValidationError({"evidence": "Bukti ini sudah digantikan oleh pengajuan yang lebih baru."})
         if source.status != AcademicGraduationRequirementEvidence.Status.PENDING:
-            raise ValidationError({"status": "Hanya bukti pending yang dapat ditinjau."})
+            raise ValidationError({"status": "Hanya bukti pending terbaru yang dapat ditinjau."})
         decision = request.data.get("decision")
         if decision not in (
             AcademicGraduationRequirementEvidence.Status.VERIFIED,
