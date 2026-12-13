@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { Screen } from '@/components/dignity/Screen';
 import { SectionHeading } from '@/components/dignity/SectionHeading';
@@ -56,6 +56,19 @@ export default function YudisiumDashboardScreen() {
   useEffect(() => { void loadCohorts(); }, [loadCohorts]);
   useEffect(() => { void loadDashboard(); }, [loadDashboard]);
 
+  const openEvidence = async (evidence: Evidence) => {
+    if (!organization) return;
+    try {
+      const response = await api.request<{ url: string; expires_at: string }>(
+        `/api/v1/organizations/${organization.id}/academic/graduation-evidence/${evidence.id}/access/`,
+      );
+      const access = unwrap<{ url: string; expires_at: string }>(response);
+      await Linking.openURL(access.url);
+    } catch (cause) {
+      Alert.alert('File tidak dapat dibuka', cause instanceof Error ? cause.message : 'Tautan bukti tidak tersedia.');
+    }
+  };
+
   const reviewEvidence = async (evidence: Evidence, decision: 'verified' | 'rejected') => {
     if (!organization) return;
     setBusyEvidence(evidence.id);
@@ -108,13 +121,16 @@ export default function YudisiumDashboardScreen() {
                 <Text style={styles.muted}>{evidence ? `${evidence.filename || 'Referensi bukti'} · v${evidence.version} · ${evidence.status.toUpperCase()}` : 'Belum ada pengajuan'}</Text>
                 {evidence?.reviewer_note ? <Text style={styles.reviewNote}>Catatan: {evidence.reviewer_note}</Text> : null}
               </View>
-              {evidence?.status === 'pending' && <View style={styles.actions}>
-                <Pressable disabled={busyEvidence === evidence.id} onPress={() => Alert.alert('Verifikasi bukti', 'Tandai bukti ini sebagai terverifikasi?', [{ text: 'Batal', style: 'cancel' }, { text: 'Verifikasi', onPress: () => void reviewEvidence(evidence, 'verified') }])} style={styles.verifyButton}>
-                  <Text style={styles.actionText}>{busyEvidence === evidence.id ? '...' : 'Verifikasi'}</Text>
-                </Pressable>
-                <Pressable disabled={busyEvidence === evidence.id} onPress={() => Alert.alert('Tolak bukti', 'Tolak bukti ini? Mahasiswa perlu mengajukan versi bukti baru.', [{ text: 'Batal', style: 'cancel' }, { text: 'Tolak', style: 'cancel', onPress: () => void reviewEvidence(evidence, 'rejected') }])} style={styles.rejectButton}>
-                  <Text style={styles.actionText}>Tolak</Text>
-                </Pressable>
+              {evidence && <View style={styles.actions}>
+                {evidence.download_path && <Pressable onPress={() => void openEvidence(evidence)} style={styles.openButton}><Text style={styles.actionText}>Buka</Text></Pressable>}
+                {evidence.status === 'pending' && <>
+                  <Pressable disabled={busyEvidence === evidence.id} onPress={() => Alert.alert('Verifikasi bukti', 'Tandai bukti ini sebagai terverifikasi?', [{ text: 'Batal', style: 'cancel' }, { text: 'Verifikasi', onPress: () => void reviewEvidence(evidence, 'verified') }])} style={styles.verifyButton}>
+                    <Text style={styles.actionText}>{busyEvidence === evidence.id ? '...' : 'Verifikasi'}</Text>
+                  </Pressable>
+                  <Pressable disabled={busyEvidence === evidence.id} onPress={() => Alert.alert('Tolak bukti', 'Tolak bukti ini? Mahasiswa perlu mengajukan versi bukti baru.', [{ text: 'Batal', style: 'cancel' }, { text: 'Tolak', style: 'destructive', onPress: () => void reviewEvidence(evidence, 'rejected') }])} style={styles.rejectButton}>
+                    <Text style={styles.actionText}>Tolak</Text>
+                  </Pressable>
+                </>}
               </View>}
             </View>
           </View>;
@@ -140,6 +156,7 @@ const styles = StyleSheet.create({
   evidenceHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   evidenceTitle: { color: colors.ink, fontSize: 11, fontWeight: '800' },
   actions: { gap: 6 },
+  openButton: { backgroundColor: colors.ink, paddingHorizontal: 9, paddingVertical: 7, borderRadius: 8 },
   verifyButton: { backgroundColor: colors.primary, paddingHorizontal: 9, paddingVertical: 7, borderRadius: 8 },
   rejectButton: { backgroundColor: colors.danger, paddingHorizontal: 9, paddingVertical: 7, borderRadius: 8 },
   actionText: { color: '#FFFFFF', fontSize: 9, fontWeight: '900' },
