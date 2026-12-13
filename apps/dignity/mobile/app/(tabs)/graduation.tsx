@@ -145,11 +145,11 @@ export default function GraduationReadinessScreen() {
           </View>
           <Pressable
             accessibilityRole="button"
-            disabled={uploading === item.id}
+            disabled={uploading === item.id || item.evidence?.status === "pending" || item.evidence?.status === "verified"}
             onPress={() => void submitEvidence(item)}
             style={({ pressed }) => [styles.uploadButton, pressed && styles.uploadPressed, uploading === item.id && styles.uploadDisabled]}
           >
-            <Text style={styles.uploadText}>{uploading === item.id ? 'Mengirim…' : item.evidence?.status === 'verified' ? 'Unggah baru' : 'Pilih file'}</Text>
+            <Text style={styles.uploadText}>{uploading === item.id ? 'Mengirim…' : item.evidence?.status === 'verified' ? 'Terverifikasi' : item.evidence?.status === 'pending' ? 'Menunggu review' : item.evidence?.status === 'rejected' ? 'Unggah ulang' : 'Pilih file'}</Text>
           </Pressable>
         </View>)}
       </SurfaceCard>}
