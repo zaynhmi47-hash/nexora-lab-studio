@@ -28,6 +28,10 @@ from apps.academic.gradebook_api import (
 )
 from apps.academic.progress_api import AcademicStudentProgressView
 from apps.academic.transcript_api import AcademicStudentTranscriptView
+from apps.academic.yudisium_api import (
+    AcademicYudisiumAttendanceView, AcademicYudisiumCommitteeView,
+    AcademicYudisiumSessionDetailView, AcademicYudisiumSessionListCreateView,
+)
 from apps.academic.issued_document_api import (
     AcademicDocumentIssueView, AcademicDocumentRevokeView,
     AcademicStudentDocumentDownloadView, AcademicStudentDocumentsView,
@@ -48,6 +52,10 @@ urlpatterns = [
     path("curriculum-versions/<uuid:version_id>/courses/<uuid:entry_id>/", AcademicCurriculumVersionCourseDetailView.as_view(), name="academic-curriculum-version-course-detail"),
     path("curriculum-versions/<uuid:version_id>/<str:action>/", AcademicCurriculumVersionLifecycleView.as_view(), name="academic-curriculum-version-lifecycle"),
     path("cohorts/", AcademicCohortListCreateView.as_view(), name="academic-cohort-list"),
+    path("cohorts/<uuid:cohort_id>/yudisium-sessions/", AcademicYudisiumSessionListCreateView.as_view(), name="academic-yudisium-session-list"),
+    path("yudisium-sessions/<uuid:session_id>/", AcademicYudisiumSessionDetailView.as_view(), name="academic-yudisium-session-detail"),
+    path("yudisium-sessions/<uuid:session_id>/committee/", AcademicYudisiumCommitteeView.as_view(), name="academic-yudisium-committee"),
+    path("yudisium-sessions/<uuid:session_id>/committee/<uuid:committee_member_id>/attendance/", AcademicYudisiumAttendanceView.as_view(), name="academic-yudisium-attendance"),
     path("cohorts/<uuid:cohort_id>/graduation-requirements/", AcademicGraduationRequirementListCreateView.as_view(), name="academic-graduation-requirements"),
     path("cohorts/<uuid:cohort_id>/graduation-evidence-dashboard/", AcademicGraduationEvidenceDashboardView.as_view(), name="academic-graduation-evidence-dashboard"),
     path("memberships/<uuid:membership_id>/graduation-evidence/", AcademicGraduationEvidenceView.as_view(), name="academic-graduation-evidence"),
