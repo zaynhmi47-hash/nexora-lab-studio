@@ -14,8 +14,14 @@ type TranscriptRecord = {
   attempt_number: number; final_score: string | null; outcome: 'passed' | 'failed' | 'pending_policy';
   published_at: string | null; published_by: string | null; revisions: Revision[];
 };
+type SemesterResult = {
+  available: boolean; value: string | null; credit_units: number; note: string;
+  scale?: { title: string; version: number }; repeat_attempt_policy?: string;
+  period?: { term_code: string; term_name: string; starts_on: string; ends_on: string };
+};
 type Transcript = {
   summary: { record_count: number; passed_count: number; failed_count: number };
+  semester_results: SemesterResult[];
   records: TranscriptRecord[];
   gpa_available: boolean;
   gpa_note: string;
@@ -66,6 +72,18 @@ export default function TranscriptScreen() {
         <Text style={styles.note}>{data.gpa.note}</Text>
         {data.gpa.scale && <Text style={styles.muted}>Skala: {data.gpa.scale.title} v{data.gpa.scale.version} · Pengulangan: {data.gpa.repeat_attempt_policy}</Text>}
       </SurfaceCard>
+      <SurfaceCard>
+        <SectionHeading title="Indeks prestasi semester" subtitle="Perhitungan terpisah untuk setiap periode akademik." />
+        {data.semester_results.length === 0 && <Text style={styles.muted}>Belum ada hasil semester yang dapat dihitung.</Text>}
+        {data.semester_results.map((result, index) => <View key={result.period?.term_code ?? String(index)} style={styles.semesterRow}>
+          <View style={styles.semesterInfo}>
+            <Text style={styles.courseName}>{result.period?.term_name ?? 'Periode akademik'}</Text>
+            <Text style={styles.muted}>{result.period?.starts_on ?? ''} – {result.period?.ends_on ?? ''}</Text>
+            <Text style={styles.muted}>{result.available ? `${result.credit_units} SKS dihitung` : result.note}</Text>
+          </View>
+          <Text style={styles.semesterValue}>{result.available ? result.value : '—'}</Text>
+        </View>)}
+      </SurfaceCard>
       {data.records.length === 0 && <SurfaceCard><Text style={styles.muted}>Belum ada nilai akhir yang dipublikasikan.</Text></SurfaceCard>}
       {data.records.map(record => <SurfaceCard key={record.final_grade_id}>
         <View style={styles.recordHeader}>
@@ -105,6 +123,9 @@ const styles = StyleSheet.create({
   gpaValue: { color: colors.primary, fontSize: 28, fontWeight: '900', marginTop: 4 },
   gpaCredits: { color: colors.muted, fontSize: 10, fontWeight: '700' },
   note: { color: colors.muted, fontSize: 10, lineHeight: 16, marginTop: spacing.md },
+  semesterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 1, borderColor: colors.line, paddingVertical: spacing.sm, gap: spacing.sm },
+  semesterInfo: { flex: 1, gap: 3 },
+  semesterValue: { color: colors.primary, fontSize: 20, fontWeight: '900' },
   recordHeader: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm },
   courseBlock: { flex: 1, gap: 3 },
   courseCode: { color: colors.primary, fontSize: 10, fontWeight: '900' },

@@ -83,6 +83,18 @@ def build_student_transcript(*, organization, membership):
         gpa = {"available": False, "value": None, "credit_units": 0,
                "note": "IPK belum tersedia: belum ada nilai akhir yang dipublikasikan."}
 
+    semester_results = []
+    if len(program_ids) == 1:
+        program = AcademicProgram.objects.get(pk=next(iter(program_ids)), organization=organization)
+        periods = {}
+        for grade in grades:
+            term = grade.offering.classroom.term
+            periods[term.pk] = term
+        for term in sorted(periods.values(), key=lambda item: (item.starts_on, item.code), reverse=True):
+            semester_results.append(calculate_student_gpa(
+                organization=organization, membership=membership, program=program, term=term,
+            ))
+
     return {
         "summary": {
             "record_count": len(records),
@@ -90,6 +102,7 @@ def build_student_transcript(*, organization, membership):
             "failed_count": failed_count,
         },
         "records": records,
+        "semester_results": semester_results,
         "source": "published_academic_final_grades",
         "gpa": gpa,
         "gpa_available": gpa["available"],

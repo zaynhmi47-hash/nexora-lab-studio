@@ -73,7 +73,7 @@ Institutions configure a versioned grade scale per academic program:
 - Repeat-course treatment must be selected explicitly: `latest`, `highest`, or `all`. The system never silently chooses a repeat policy.
 - GPA is the SKS-weighted mean of grade points, calculated only from published final grades for one program. Missing or out-of-range mappings make GPA unavailable rather than producing a partial result.
 
-The mobile Transcript tab displays the calculated GPA, credit total, active scale version and repeat policy. The institution remains responsible for approving the scale and its academic regulations.
+The mobile Transcript tab displays the calculated GPA, credit total, active scale version and repeat policy. It also displays an IP semester summary for each academic term with published grades, calculated independently from the cumulative GPA. Both calculations use the configured repeat-attempt policy and only published final grades; missing scales or unmapped scores remain explicitly unavailable. When the transcript spans multiple study programs, the service does not invent a combined IPK or semester index. The institution remains responsible for approving the scale and its academic regulations.
 
 ## Graduation readiness (preliminary)
 
