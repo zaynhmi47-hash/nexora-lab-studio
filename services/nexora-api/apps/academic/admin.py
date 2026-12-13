@@ -43,7 +43,10 @@ class AcademicGraduationRequirementEvidenceAdmin(admin.ModelAdmin):
     search_fields = ("membership__user__email", "requirement__label", "evidence_reference")
     readonly_fields = (
         "organization", "requirement", "membership", "version", "status",
-        "evidence_reference", "storage_provider", "evidence_filename",\n        "evidence_content_type", "evidence_size_bytes", "evidence_checksum",\n        "submission_note", "reviewer_note", "submitted_by",\n        "reviewed_by", "submitted_at", "reviewed_at", "created_at", "updated_at",
+        "evidence_reference", "storage_provider", "evidence_filename",
+        "evidence_content_type", "evidence_size_bytes", "evidence_checksum",
+        "submission_note", "reviewer_note", "submitted_by",
+        "reviewed_by", "submitted_at", "reviewed_at", "created_at", "updated_at",
     )
 
     def has_add_permission(self, request):
