@@ -80,7 +80,7 @@ class AcademicIssuedDocumentAdmin(admin.ModelAdmin):
 
 @admin.register(AcademicGraduationDecision)
 class AcademicGraduationDecisionAdmin(admin.ModelAdmin):
-    list_display = ("reference_number", "organization", "membership", "cohort", "version", "decision", "decided_at")
+    list_display = ("reference_number", "organization", "membership", "cohort", "yudisium_session", "version", "decision", "decided_at")
     list_filter = ("organization", "decision", "cohort")
     search_fields = ("reference_number", "membership__user__email", "cohort__code")
     readonly_fields = (
