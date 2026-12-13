@@ -125,6 +125,7 @@ API base: `/api/v1/organizations/{organization_id}/academic/`
 - `GET/POST memberships/{membership_id}/graduation-evidence/`: staff-only inspection and legacy reference submission (requires `academic.manage`).
 - `GET/POST student/graduation-evidence/`: authenticated student reads cohort requirements and submits their own PDF/JPG/PNG evidence (requires `academic.read`). Uploads are limited to 15 MB and stored in the private Firebase Storage namespace `academic-graduation-evidence`; the API validates the MIME type, filename extension and file signature.
 - `GET student/graduation-evidence/{evidence_id}/download/`: owner-only download for the authenticated student (requires `academic.read`).
+- `GET student/graduation-evidence/{evidence_id}/access/` and `GET graduation-evidence/{evidence_id}/access/`: owner/staff-authorized short-lived signed URL (2 minutes); do not persist or share the URL.
 - `GET graduation-evidence/{evidence_id}/download/`: staff-only download (requires `academic.manage`).
 - `GET cohorts/{cohort_id}/graduation-evidence-dashboard/`: staff dashboard data grouped by active student, requirement, and latest evidence version (requires `academic.manage`).
 - `POST graduation-evidence/{evidence_id}/review/`: append a verified/rejected review version with reviewer and timestamp (requires `academic.manage`).
