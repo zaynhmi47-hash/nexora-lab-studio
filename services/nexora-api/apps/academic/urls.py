@@ -3,23 +3,22 @@ from django.urls import path
 from apps.academic.api import AcademicOverviewView, AcademicResourceDetailView, AcademicResourceListCreateView
 from apps.academic.cohort_api import AcademicCohortListCreateView
 from apps.academic.curriculum_version_api import (
-    AcademicCurriculumVersionCourseDetailView,
-    AcademicCurriculumVersionCoursesView,
-    AcademicCurriculumVersionLifecycleView,
-    AcademicCurriculumVersionListCreateView,
+    AcademicCurriculumVersionCourseDetailView, AcademicCurriculumVersionCoursesView,
+    AcademicCurriculumVersionLifecycleView, AcademicCurriculumVersionListCreateView,
     AcademicCurriculumVersionValidationView,
 )
 from apps.academic.enrollment_api import AcademicEnrollmentDetailView, AcademicEnrollmentListCreateView
 from apps.academic.graduation_api import AcademicStudentGraduationReadinessView
 from apps.academic.graduation_decision_api import AcademicGraduationDecisionView
+from apps.academic.graduation_requirement_api import (
+    AcademicGraduationEvidenceReviewView, AcademicGraduationEvidenceView,
+    AcademicGraduationRequirementListCreateView,
+)
 from apps.academic.grade_scale_api import AcademicProgramGradeScaleView
 from apps.academic.gradebook_api import (
-    AcademicAssessmentComponentListCreateView,
-    AcademicFinalGradeListPublishView,
-    AcademicGradeEntryListCreateView,
-    AcademicGradeEntryPublishView,
-    AcademicFinalGradeRevisionView,
-    AcademicGradingPolicyView,
+    AcademicAssessmentComponentListCreateView, AcademicFinalGradeListPublishView,
+    AcademicGradeEntryListCreateView, AcademicGradeEntryPublishView,
+    AcademicFinalGradeRevisionView, AcademicGradingPolicyView,
 )
 from apps.academic.progress_api import AcademicStudentProgressView
 from apps.academic.transcript_api import AcademicStudentTranscriptView
@@ -30,10 +29,8 @@ from apps.academic.issued_document_api import (
 from apps.academic.offering_api import AcademicCourseOfferingDetailView, AcademicCourseOfferingListCreateView
 from apps.academic.schedule_api import AcademicOfferingScheduleDetailView, AcademicOfferingScheduleListCreateView
 from apps.academic.study_plan_api import (
-    AcademicStudyPlanDetailView,
-    AcademicStudyPlanItemCreateView,
-    AcademicStudyPlanItemDetailView,
-    AcademicStudyPlanListCreateView,
+    AcademicStudyPlanDetailView, AcademicStudyPlanItemCreateView,
+    AcademicStudyPlanItemDetailView, AcademicStudyPlanListCreateView,
     AcademicStudyPlanSubmitView,
 )
 
@@ -45,6 +42,9 @@ urlpatterns = [
     path("curriculum-versions/<uuid:version_id>/courses/<uuid:entry_id>/", AcademicCurriculumVersionCourseDetailView.as_view(), name="academic-curriculum-version-course-detail"),
     path("curriculum-versions/<uuid:version_id>/<str:action>/", AcademicCurriculumVersionLifecycleView.as_view(), name="academic-curriculum-version-lifecycle"),
     path("cohorts/", AcademicCohortListCreateView.as_view(), name="academic-cohort-list"),
+    path("cohorts/<uuid:cohort_id>/graduation-requirements/", AcademicGraduationRequirementListCreateView.as_view(), name="academic-graduation-requirements"),
+    path("memberships/<uuid:membership_id>/graduation-evidence/", AcademicGraduationEvidenceView.as_view(), name="academic-graduation-evidence"),
+    path("graduation-evidence/<uuid:evidence_id>/review/", AcademicGraduationEvidenceReviewView.as_view(), name="academic-graduation-evidence-review"),
     path("student/progress/", AcademicStudentProgressView.as_view(), name="academic-student-progress"),
     path("student/transcript/", AcademicStudentTranscriptView.as_view(), name="academic-student-transcript"),
     path("student/documents/", AcademicStudentDocumentsView.as_view(), name="academic-student-documents"),
