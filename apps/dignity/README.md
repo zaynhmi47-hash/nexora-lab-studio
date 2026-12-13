@@ -134,3 +134,17 @@ API base: `/api/v1/organizations/{organization_id}/academic/`
 Requirement definitions are cohort-scoped and organization-scoped. Evidence submissions and reviews are append-only versioned audit records; a review does not overwrite the submission. Review versions preserve the original private object reference and file metadata. Readiness considers only the latest evidence version and passes a mandatory requirement only when that version is verified. Rejected or pending evidence blocks readiness. Uploaded objects are never made public and are downloaded through an authenticated API after tenant and owner/staff authorization. Firebase Storage must be configured with `FIREBASE_PROJECT_ID` and `FIREBASE_STORAGE_BUCKET` (plus the service credential configuration used by the API) before uploads can succeed.
 
 These checks are configurable institutional evidence gates, not automatic proof of thesis quality, study duration, or clearance. Integrations with finance, library, laboratory and thesis repositories are not included in this stage. Institutions must configure requirements and verify evidence. Committee scheduling, minutes and quorum remain a separate workflow. The formal graduation decision endpoint already exists and checks the readiness service, including all configured mandatory requirements; it still needs a yudisium-session linkage and a quorum/approved-minutes gate before it can represent a completed committee decision.
+
+
+## Yudisium session and committee workflow
+
+The staff yudisium workspace manages an institution-scoped session for an academic cohort.
+
+- `GET/POST cohorts/{cohort_id}/yudisium-sessions/`: list or schedule a cohort yudisium session.
+- `GET/PATCH yudisium-sessions/{session_id}/`: inspect the session, update its schedule and minutes, or complete/cancel it.
+- `GET/POST yudisium-sessions/{session_id}/committee/`: inspect or assign active organization members as chair, secretary, or committee members.
+- `PATCH yudisium-sessions/{session_id}/committee/{committee_member_id}/attendance/`: record present/absent attendance.
+
+The workflow requires `academic.manage`. Committee membership is constrained to active memberships in the same organization. A session cannot be completed unless the configured quorum is present, the chair is present, and minutes are recorded. Completed and cancelled sessions are locked against further workflow changes. Session, roster, attendance, and completion changes are written to the Control Plane audit log.
+
+The mobile Yudisium tab is an operations interface. It does not itself issue a graduation decision or certificate. Institutional graduation decisions remain a separate audited action and must continue to pass the readiness checks. Candidate-by-candidate agenda, signed attendance, committee voting, and formal electronic signatures remain future extensions.
