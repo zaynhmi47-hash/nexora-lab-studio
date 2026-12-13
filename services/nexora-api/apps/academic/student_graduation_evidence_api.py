@@ -20,7 +20,13 @@ from apps.core.api.response import success_response
 from apps.organizations.models import Membership, Organization
 
 
-class GraduationEvidenceStorageUnavailable(APIException):\n    status_code = 503\n    default_detail = "Penyimpanan bukti privat tidak tersedia. Coba lagi nanti."\n    default_code = "graduation_evidence_storage_unavailable"\n\n\nclass AcademicStudentGraduationEvidenceView(APIView):
+class GraduationEvidenceStorageUnavailable(APIException):
+    status_code = 503
+    default_detail = "Penyimpanan bukti privat tidak tersedia. Coba lagi nanti."
+    default_code = "graduation_evidence_storage_unavailable"
+
+
+class AcademicStudentGraduationEvidenceView(APIView):
     permission_classes = [IsAuthenticated, NexoraPermission]
     parser_classes = [MultiPartParser, FormParser]
     required_permission = "academic.read"
@@ -145,7 +151,19 @@ class GraduationEvidenceStorageUnavailable(APIException):\n    status_code = 503
                     exc.message_dict if hasattr(exc, "message_dict") else {"detail": exc.messages}
                 ) from exc
             raise ValidationError({"evidence": "Pengajuan bukti tidak dapat disimpan. Silakan ulangi."}) from exc
-        record_control_plane_audit(\n            event_type="ACADEMIC_RESOURCE_CHANGED", actor=request.user,\n            metadata={\n                "organization_id": str(organization.pk),\n                "action": "student_graduation_evidence_uploaded",\n                "resource": "academic_graduation_requirement_evidence",\n                "resource_id": str(record.pk), "membership_id": str(membership.pk),\n                "requirement_id": str(requirement.pk), "version": record.version,\n                "storage_provider": record.storage_provider,\n            },\n        )\n        return success_response({\n            "id": str(record.pk), "requirement_id": str(requirement.pk),
+        record_control_plane_audit(
+            event_type="ACADEMIC_RESOURCE_CHANGED", actor=request.user,
+            metadata={
+                "organization_id": str(organization.pk),
+                "action": "student_graduation_evidence_uploaded",
+                "resource": "academic_graduation_requirement_evidence",
+                "resource_id": str(record.pk), "membership_id": str(membership.pk),
+                "requirement_id": str(requirement.pk), "version": record.version,
+                "storage_provider": record.storage_provider,
+            },
+        )
+        return success_response({
+            "id": str(record.pk), "requirement_id": str(requirement.pk),
             "version": record.version, "status": record.status,
             "filename": record.evidence_filename, "size_bytes": record.evidence_size_bytes,
         }, status=201)
