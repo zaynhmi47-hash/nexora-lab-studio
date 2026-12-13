@@ -26,6 +26,17 @@ class GraduationRequirementInputSerializer(serializers.Serializer):
     sort_order = serializers.IntegerField(min_value=0, max_value=999, required=False, default=0)
 
 
+class GraduationEvidenceInputSerializer(serializers.Serializer):
+    requirement_id = serializers.UUIDField()
+    evidence_reference = serializers.CharField(max_length=500, trim_whitespace=True)
+    submission_note = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class GraduationEvidenceReviewInputSerializer(serializers.Serializer):
+    decision = serializers.ChoiceField(choices=("verified", "rejected"))
+    reviewer_note = serializers.CharField(required=False, allow_blank=True, default="")
+
+
 def _organization(organization_id):
     item = Organization.objects.active().filter(
         id=organization_id, status=Organization.Status.ACTIVE,
@@ -130,11 +141,21 @@ class AcademicGraduationEvidenceView(APIView):
         ).first()
         if membership is None:
             raise NotFound("Active student membership not found.")
+        serializer = GraduationEvidenceInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        payload = serializer.validated_data
         requirement = AcademicGraduationRequirement.objects.active().filter(
-            id=request.data.get("requirement_id"), organization=organization, is_active=True,
+            id=payload["requirement_id"], organization=organization, is_active=True,
         ).first()
         if requirement is None:
             raise NotFound("Active graduation requirement not found.")
+        enrolled = AcademicEnrollment.objects.active().filter(
+            organization=organization, membership=membership,
+            role=AcademicEnrollment.Role.STUDENT, status=AcademicEnrollment.Status.ACTIVE,
+            classroom__cohort=requirement.cohort,
+        ).exists()
+        if not enrolled:
+            raise ValidationError({"membership_id": "Mahasiswa tidak memiliki pendaftaran aktif pada angkatan persyaratan ini."})
         latest = AcademicGraduationRequirementEvidence.objects.filter(
             organization=organization, membership=membership, requirement=requirement,
             deleted_at__isnull=True,
@@ -143,8 +164,8 @@ class AcademicGraduationEvidenceView(APIView):
             organization=organization, membership=membership, requirement=requirement,
             version=(latest.version if latest else 0) + 1,
             status=AcademicGraduationRequirementEvidence.Status.PENDING,
-            evidence_reference=str(request.data.get("evidence_reference") or "").strip(),
-            submission_note=str(request.data.get("submission_note") or "").strip(),
+            evidence_reference=payload["evidence_reference"],
+            submission_note=payload.get("submission_note", ""),
             submitted_by=request.user, submitted_at=timezone.now(),
         )
         try:
@@ -181,6 +202,7 @@ class AcademicGraduationEvidenceReviewView(APIView):
         ).first()
         if source is None:
             raise NotFound("Graduation evidence record not found.")
+        Membership.objects.select_for_update().get(pk=source.membership_id, organization=organization)
         latest = AcademicGraduationRequirementEvidence.objects.filter(
             organization=organization, membership=source.membership,
             requirement=source.requirement, deleted_at__isnull=True,
@@ -189,18 +211,15 @@ class AcademicGraduationEvidenceReviewView(APIView):
             raise ValidationError({"evidence": "Bukti ini sudah digantikan oleh pengajuan yang lebih baru."})
         if source.status != AcademicGraduationRequirementEvidence.Status.PENDING:
             raise ValidationError({"status": "Hanya bukti pending terbaru yang dapat ditinjau."})
-        decision = request.data.get("decision")
-        if decision not in (
-            AcademicGraduationRequirementEvidence.Status.VERIFIED,
-            AcademicGraduationRequirementEvidence.Status.REJECTED,
-        ):
-            raise ValidationError({"decision": "Gunakan verified atau rejected."})
+        serializer = GraduationEvidenceReviewInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        decision = serializer.validated_data["decision"]
         reviewed = AcademicGraduationRequirementEvidence(
             organization=source.organization, requirement=source.requirement,
             membership=source.membership, version=source.version + 1,
             status=decision, evidence_reference=source.evidence_reference,
             submission_note=source.submission_note,
-            reviewer_note=str(request.data.get("reviewer_note") or "").strip(),
+            reviewer_note=serializer.validated_data.get("reviewer_note", ""),
             submitted_by=source.submitted_by, reviewed_by=request.user,
             submitted_at=source.submitted_at, reviewed_at=timezone.now(),
         )
