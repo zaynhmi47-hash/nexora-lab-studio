@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { Screen } from '@/components/dignity/Screen';
 import { SectionHeading } from '@/components/dignity/SectionHeading';
@@ -47,6 +47,19 @@ export default function GraduationReadinessScreen() {
   }, [api, organization]);
   useEffect(() => { void load(); }, [load]);
   const ready = data?.status === 'ready_for_institutional_review';
+  const openEvidence = async (requirement: EvidenceRequirement) => {
+    if (!organization || !requirement.evidence) return;
+    try {
+      const response = await api.request<{ url: string }>(
+        `/api/v1/organizations/${organization.id}/academic/student/graduation-evidence/${requirement.evidence.id}/access/`,
+      );
+      const access = unwrap<{ url: string }>(response);
+      await Linking.openURL(access.url);
+    } catch (cause) {
+      Alert.alert('File tidak dapat dibuka', cause instanceof Error ? cause.message : 'Tautan bukti tidak tersedia.');
+    }
+  };
+
   const submitEvidence = async (requirement: EvidenceRequirement) => {
     const picked = await DocumentPicker.getDocumentAsync({
       type: ['application/pdf', 'image/jpeg', 'image/png'],
@@ -124,7 +137,8 @@ export default function GraduationReadinessScreen() {
             <Text style={styles.muted}>{item.description || item.requirement_type.replace(/_/g, ' ')}</Text>
             {item.evidence && <Text style={styles.muted}>
               {item.evidence.filename || 'Bukti'} · v{item.evidence.version} · {item.evidence.status === 'verified' ? 'Terverifikasi' : item.evidence.status === 'rejected' ? 'Ditolak, perlu unggah ulang' : 'Menunggu verifikasi'}
-            </Text>}
+            </Text>
+            <Pressable onPress={() => void openEvidence(item)} style={styles.openEvidenceButton}><Text style={styles.openEvidenceText}>Buka bukti</Text></Pressable>}
             {!!item.evidence?.reviewer_note && <Text style={styles.reviewNote}>Catatan petugas: {item.evidence.reviewer_note}</Text>}
           </View>
           <Pressable
@@ -174,6 +188,8 @@ const styles = StyleSheet.create({
   blocker: { color: colors.ink, fontSize: 11, lineHeight: 18, marginVertical: 3 },
   courseRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: spacing.sm, borderTopWidth: 1, borderColor: colors.line, gap: spacing.sm },
   evidenceRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm, borderTopWidth: 1, borderColor: colors.line },
+  openEvidenceButton: { alignSelf: "flex-start", paddingVertical: 4 },
+  openEvidenceText: { color: colors.primary, fontSize: 10, fontWeight: "800" },
   uploadButton: { backgroundColor: colors.primary, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9 },
   uploadPressed: { opacity: 0.75 },
   uploadDisabled: { opacity: 0.45 },
