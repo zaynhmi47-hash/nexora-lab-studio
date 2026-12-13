@@ -26,6 +26,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="progress" options={{ title: "Progress", tabBarIcon: ({ color, size }) => <Ionicons name="ribbon-outline" color={color} size={size} /> }} />
       <Tabs.Screen name="transcript" options={{ title: "Transcript", tabBarIcon: ({ color, size }) => <Ionicons name="document-text-outline" color={color} size={size} /> }} />
       <Tabs.Screen name="graduation" options={{ title: "Graduation", tabBarIcon: ({ color, size }) => <Ionicons name="school" color={color} size={size} /> }} />
+      <Tabs.Screen name="yudisium" options={{ title: "Yudisium", tabBarIcon: ({ color, size }) => <Ionicons name="calendar-outline" color={color} size={size} /> }} />
       <Tabs.Screen name="academic" options={{ title: 'Academic', tabBarIcon: ({ color, size }) => <Ionicons name="school-outline" color={color} size={size} /> }} />
       <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: ({ color, size }) => <Ionicons name="person-outline" color={color} size={size} /> }} />
       <Tabs.Screen name="journey" options={{ href: null }} />
