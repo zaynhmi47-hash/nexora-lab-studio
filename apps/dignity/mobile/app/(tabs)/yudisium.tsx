@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Screen } from '@/components/dignity/Screen';
 import { SectionHeading } from '@/components/dignity/SectionHeading';
 import { SurfaceCard } from '@/components/dignity/SurfaceCard';
@@ -84,6 +84,19 @@ export default function YudisiumScreen() {
     }
   }, [api, organization, cohortId]);
   useEffect(() => { void loadEvidenceDashboard(); }, [loadEvidenceDashboard]);
+
+  const openEvidence = async (evidence: EvidenceRow) => {
+    if (!organization) return;
+    try {
+      const response = await api.request<{ url: string }>(
+        '/api/v1/organizations/' + organization.id + '/academic/graduation-evidence/' + evidence.id + '/access/',
+      );
+      const access = unwrap<{ url: string }>(response);
+      await Linking.openURL(access.url);
+    } catch (cause) {
+      Alert.alert('File tidak dapat dibuka', cause instanceof Error ? cause.message : 'Tautan bukti tidak tersedia.');
+    }
+  };
 
   const reviewEvidence = async (evidence: EvidenceRow, decision: 'verified' | 'rejected') => {
     if (!organization) return;
@@ -177,6 +190,7 @@ export default function YudisiumScreen() {
         {student.evidence.map(evidence => <View key={evidence.id} style={styles.evidenceItem}>
           <Text style={styles.fieldLabel}>{evidence.requirement_label}</Text>
           <Text style={styles.muted}>{evidence.filename || 'Lampiran'} · v{evidence.version} · {evidence.status.toUpperCase()}</Text>
+          <Pressable onPress={() => void openEvidence(evidence)} style={styles.openEvidenceButton}><Text style={styles.openEvidenceText}>Buka file privat</Text></Pressable>
           {evidence.status === 'pending' && <>
             <TextInput
               value={reviewNotes[evidence.id] ?? ''}
@@ -259,6 +273,8 @@ const styles = StyleSheet.create({
   evidenceMetric: { color: colors.primary, fontSize: 15, fontWeight: '900' },
   evidenceStudent: { paddingTop: 12, gap: 6 },
   evidenceItem: { paddingVertical: 8, paddingLeft: 10, borderLeftWidth: 2, borderColor: colors.line, gap: 4 },
+  openEvidenceButton: { alignSelf: 'flex-start', paddingVertical: 4 },
+  openEvidenceText: { color: colors.primary, fontSize: 10, fontWeight: '800' },
   verifyButton: { backgroundColor: colors.success },
   verifyText: { color: '#FFFFFF', fontSize: 9, fontWeight: '900' },
   rejectButton: { backgroundColor: colors.danger },
