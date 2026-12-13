@@ -99,7 +99,6 @@ def test_yudisium_committee_is_organization_scoped(yudisium_context):
     )
     other_user = NexoraUser.objects.create(email="outsider-yudisium@school.test", status=NexoraUser.Status.ACTIVE)
     other_org = OrganizationService.create_organization(name="Other Yudisium School", created_by=other_user)
-    other_role = Role.objects.get(organization=other_org, slug="member")
     outsider = Membership.objects.get(organization=other_org, user=other_user)
     with pytest.raises(ValidationError, match="aktif"):
         add_yudisium_committee_member(
