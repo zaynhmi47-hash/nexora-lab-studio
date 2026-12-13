@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'expo-router';
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen } from '@/components/dignity/Screen';
@@ -57,6 +58,7 @@ function ActionButton({ label, onPress, disabled = false, tone = 'primary' }: {
 
 export default function AcademicScreen() {
   const api = useNexoraApi();
+  const router = useRouter();
   const { organization } = useOrganization();
   const [programs, setPrograms] = useState<Program[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
@@ -316,6 +318,7 @@ export default function AcademicScreen() {
           </View>
         ))}
         {cohorts.length === 0 && <Text style={styles.muted}>Belum ada angkatan yang ditautkan ke kurikulum.</Text>}
+        {cohorts.length > 0 && <ActionButton label="Buka dashboard verifikasi yudisium" tone="muted" onPress={() => router.push("/yudisium")} />}
       </SurfaceCard>
 
       {selectedVersion && selectedVersion.program_id === programId && <SurfaceCard>
