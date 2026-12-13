@@ -63,6 +63,19 @@ class AcademicYudisiumSession(AuditableBaseModel):
         if errors:
             raise ValidationError(errors)
 
+    def save(self, *args, **kwargs):
+        if self.pk:
+            previous = type(self).objects.filter(pk=self.pk).values("status").first()
+            if previous and previous["status"] in {self.Status.COMPLETED, self.Status.CANCELLED}:
+                raise RuntimeError("Completed or cancelled yudisium sessions are immutable.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise RuntimeError("Yudisium sessions are retained as audit records.")
+
+    def soft_delete(self):
+        raise RuntimeError("Yudisium sessions cannot be archived or deleted.")
+
 
 class AcademicYudisiumCommitteeMember(AuditableBaseModel):
     class Role(models.TextChoices):
@@ -135,3 +148,19 @@ class AcademicYudisiumCommitteeMember(AuditableBaseModel):
             errors["membership"] = "Hanya anggota institusi aktif yang dapat menjadi panitia."
         if errors:
             raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            previous = type(self).objects.filter(pk=self.pk).select_related("session").first()
+            if previous and previous.session.status in {
+                AcademicYudisiumSession.Status.COMPLETED,
+                AcademicYudisiumSession.Status.CANCELLED,
+            }:
+                raise RuntimeError("Committee attendance is immutable after the session is closed.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise RuntimeError("Yudisium committee records are retained as audit records.")
+
+    def soft_delete(self):
+        raise RuntimeError("Yudisium committee records cannot be archived or deleted.")
