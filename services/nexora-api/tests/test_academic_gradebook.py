@@ -186,3 +186,33 @@ def test_revision_reconciles_only_its_own_prerequisite_evidence(gradebook_contex
     assert evidence.status == AcademicCourseCompletion.Status.REJECTED
     assert evidence.verified_at is None
     assert evidence.verified_by is None
+
+@pytest.mark.django_db
+def test_student_progress_counts_only_verified_curriculum_completions(gradebook_context):
+    from django.utils import timezone
+    from apps.academic.models import AcademicCohort, AcademicCourseCompletion, AcademicCurriculumCourse, AcademicCurriculumVersion
+    from apps.academic.progress_services import build_student_progress
+    ctx = gradebook_context
+    org, member, course = ctx["organization"], ctx["student_membership"], ctx["course"]
+    program = ctx["offering"].classroom.program
+    version = AcademicCurriculumVersion.objects.create(organization=org, program=program, code="PROGRESS-2026", title="Progress Curriculum", created_by=ctx["instructor"])
+    AcademicCurriculumCourse.objects.create(organization=org, program=program, course=course, curriculum_version=version.code, recommended_term=1, credit_units=3, requirement=AcademicCurriculumCourse.Requirement.REQUIRED)
+    elective = type(course).objects.create(organization=org, code="GB102", name="Elective Course", credit_units=2)
+    AcademicCurriculumCourse.objects.create(organization=org, program=program, course=elective, curriculum_version=version.code, recommended_term=2, credit_units=2, requirement=AcademicCurriculumCourse.Requirement.ELECTIVE)
+    version.status = AcademicCurriculumVersion.Status.PUBLISHED
+    version.published_at = timezone.now()
+    version.published_by = ctx["instructor"]
+    version.save(update_fields=("status", "published_at", "published_by", "updated_at"))
+    cohort = AcademicCohort.objects.create(organization=org, program=program, curriculum_version=version, code="PROGRESS-2026", admission_year=2026)
+    classroom = ctx["offering"].classroom
+    classroom.cohort = cohort
+    classroom.save(update_fields=("cohort", "updated_at"))
+    AcademicCourseCompletion.objects.create(organization=org, membership=member, course=course, status=AcademicCourseCompletion.Status.PENDING)
+    result = build_student_progress(organization=org, membership=member)
+    assert result["summary"]["completed_credit_units"] == 0
+    AcademicCourseCompletion.objects.create(organization=org, membership=member, course=course, status=AcademicCourseCompletion.Status.VERIFIED, completed_at=timezone.now(), verified_at=timezone.now(), verified_by=ctx["instructor"])
+    result = build_student_progress(organization=org, membership=member)
+    assert result["summary"]["completed_credit_units"] == 3
+    assert result["summary"]["remaining_credit_units"] == 2
+    assert result["summary"]["completion_percent"] == 60.0
+    assert [item["status"] for item in result["courses"]] == ["completed", "not_completed"]
