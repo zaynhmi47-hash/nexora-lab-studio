@@ -9,7 +9,8 @@ from rest_framework.views import APIView
 
 from apps.access.api.permissions import NexoraPermission
 from apps.academic.graduation_storage import (
-    download_graduation_evidence, upload_graduation_evidence,
+    create_graduation_evidence_access, download_graduation_evidence,
+    upload_graduation_evidence,
 )
 from apps.academic.models import (
     AcademicCohort, AcademicEnrollment, AcademicGraduationRequirement,
@@ -226,3 +227,53 @@ class AcademicStaffGraduationEvidenceDownloadView(APIView):
         response["X-Content-Type-Options"] = "nosniff"
         response["Cache-Control"] = "private, no-store"
         return response
+
+
+
+class AcademicStudentGraduationEvidenceAccessView(APIView):
+    permission_classes = [IsAuthenticated, NexoraPermission]
+    required_permission = "academic.read"
+
+    def get(self, request, organization_id, evidence_id):
+        organization = Organization.objects.active().filter(
+            id=organization_id, status=Organization.Status.ACTIVE,
+        ).first()
+        if organization is None:
+            raise NotFound("Organization not found.")
+        membership = Membership.objects.active().filter(
+            organization=organization, user=request.user,
+            status=Membership.Status.ACTIVE,
+        ).first()
+        if membership is None:
+            raise NotFound("Active student membership not found.")
+        evidence = AcademicGraduationRequirementEvidence.objects.filter(
+            id=evidence_id, organization=organization, membership=membership,
+            deleted_at__isnull=True,
+        ).first()
+        if evidence is None:
+            raise NotFound("Graduation evidence not found.")
+        try:
+            return success_response(create_graduation_evidence_access(evidence=evidence))
+        except Exception as exc:
+            raise NotFound("Private evidence file is unavailable.") from exc
+
+
+class AcademicStaffGraduationEvidenceAccessView(APIView):
+    permission_classes = [IsAuthenticated, NexoraPermission]
+    required_permission = "academic.manage"
+
+    def get(self, request, organization_id, evidence_id):
+        organization = Organization.objects.active().filter(
+            id=organization_id, status=Organization.Status.ACTIVE,
+        ).first()
+        if organization is None:
+            raise NotFound("Organization not found.")
+        evidence = AcademicGraduationRequirementEvidence.objects.filter(
+            id=evidence_id, organization=organization, deleted_at__isnull=True,
+        ).first()
+        if evidence is None:
+            raise NotFound("Graduation evidence not found.")
+        try:
+            return success_response(create_graduation_evidence_access(evidence=evidence))
+        except Exception as exc:
+            raise NotFound("Private evidence file is unavailable.") from exc
