@@ -1,0 +1,106 @@
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { Screen } from '@/components/dignity/Screen';
+import { SectionHeading } from '@/components/dignity/SectionHeading';
+import { SurfaceCard } from '@/components/dignity/SurfaceCard';
+import { useNexoraApi } from '@/lib/api/NexoraApiProvider';
+import { useOrganization } from '@/lib/organization/OrganizationProvider';
+import { colors, spacing } from '@/theme/tokens';
+
+type Revision = { revision_number: number; previous_score: string | null; new_score: string; reason: string; changed_by: string; changed_at: string | null };
+type TranscriptRecord = {
+  final_grade_id: string; course_code: string; course_name: string; credit_units: number;
+  term_code: string; term_name: string; term_starts_on: string; term_ends_on: string;
+  attempt_number: number; final_score: string | null; outcome: 'passed' | 'failed' | 'pending_policy';
+  published_at: string | null; published_by: string | null; revisions: Revision[];
+};
+type Transcript = { summary: { record_count: number; passed_count: number; failed_count: number }; records: TranscriptRecord[]; gpa_available: boolean; gpa_note: string };
+function unwrap<T>(response: unknown): T {
+  if (response && typeof response === 'object' && 'data' in response) return (response as { data: T }).data;
+  return response as T;
+}
+export default function TranscriptScreen() {
+  const api = useNexoraApi();
+  const { organization } = useOrganization();
+  const [data, setData] = useState<Transcript | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    if (!organization) { setData(null); return; }
+    setLoading(true); setError(null);
+    try {
+      const response = await api.request<Transcript>(`/api/v1/organizations/${organization.id}/academic/student/transcript/`);
+      setData(unwrap<Transcript>(response));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Riwayat nilai belum dapat dimuat.');
+    } finally { setLoading(false); }
+  }, [api, organization]);
+  useEffect(() => { void load(); }, [load]);
+  return <Screen>
+    <Text style={styles.eyebrow}>DIGNITY ACADEMIC</Text>
+    <Text style={styles.title}>Transkrip akademik</Text>
+    <Text style={styles.subtitle}>Riwayat nilai akhir yang sudah dipublikasikan oleh institusi.</Text>
+    {loading && <ActivityIndicator color={colors.primary} />}
+    {error && <SurfaceCard><Text style={styles.error}>{error}</Text></SurfaceCard>}
+    {data && <>
+      <SurfaceCard>
+        <SectionHeading title="Ringkasan nilai" subtitle="Hanya nilai akhir berstatus published." />
+        <View style={styles.summaryRow}>
+          <View><Text style={styles.metric}>{data.summary.record_count}</Text><Text style={styles.label}>REKAMAN</Text></View>
+          <View><Text style={styles.metric}>{data.summary.passed_count}</Text><Text style={styles.label}>LULUS</Text></View>
+          <View><Text style={styles.metric}>{data.summary.failed_count}</Text><Text style={styles.label}>TIDAK LULUS</Text></View>
+        </View>
+        <Text style={styles.note}>{data.gpa_note}</Text>
+      </SurfaceCard>
+      {data.records.length === 0 && <SurfaceCard><Text style={styles.muted}>Belum ada nilai akhir yang dipublikasikan.</Text></SurfaceCard>}
+      {data.records.map(record => <SurfaceCard key={record.final_grade_id}>
+        <View style={styles.recordHeader}>
+          <View style={styles.courseBlock}>
+            <Text style={styles.courseCode}>{record.course_code}</Text>
+            <Text style={styles.courseName}>{record.course_name}</Text>
+            <Text style={styles.muted}>{record.term_name} · {record.credit_units} SKS · Percobaan ke-{record.attempt_number}</Text>
+          </View>
+          <View style={styles.scoreBlock}>
+            <Text style={styles.score}>{record.final_score ?? '—'}</Text>
+            <Text style={[styles.outcome, record.outcome === 'passed' ? styles.passed : record.outcome === 'failed' ? styles.failed : styles.pending]}>
+              {record.outcome === 'passed' ? 'LULUS' : record.outcome === 'failed' ? 'TIDAK LULUS' : 'KEBIJAKAN NILAI'}
+            </Text>
+          </View>
+        </View>
+        <Text style={styles.muted}>Periode: {record.term_starts_on} – {record.term_ends_on}</Text>
+        {record.revisions.length > 0 && <View style={styles.revisionBlock}>
+          <Text style={styles.revisionTitle}>Riwayat koreksi nilai</Text>
+          {record.revisions.map(revision => <View key={revision.revision_number} style={styles.revisionRow}>
+            <Text style={styles.muted}>Revisi {revision.revision_number}: {revision.previous_score ?? '—'} → {revision.new_score}</Text>
+            <Text style={styles.muted}>{revision.reason}</Text>
+          </View>)}
+        </View>}
+      </SurfaceCard>)}
+    </>}
+    {!organization && <Text style={styles.muted}>Pilih institusi untuk melihat transkrip akademik.</Text>}
+  </Screen>;
+}
+const styles = StyleSheet.create({
+  eyebrow: { color: colors.primary, fontSize: 10, fontWeight: '900', letterSpacing: 1.5 },
+  title: { color: colors.ink, fontSize: 25, fontWeight: '900' },
+  subtitle: { color: colors.muted, fontSize: 13, lineHeight: 20 },
+  summaryRow: { flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: 1, borderColor: colors.line, paddingTop: spacing.md, marginTop: spacing.sm },
+  metric: { color: colors.ink, fontSize: 21, fontWeight: '900' },
+  label: { color: colors.muted, fontSize: 8, fontWeight: '800', marginTop: 3 },
+  note: { color: colors.muted, fontSize: 10, lineHeight: 16, marginTop: spacing.md },
+  recordHeader: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm },
+  courseBlock: { flex: 1, gap: 3 },
+  courseCode: { color: colors.primary, fontSize: 10, fontWeight: '900' },
+  courseName: { color: colors.ink, fontSize: 13, fontWeight: '800' },
+  muted: { color: colors.muted, fontSize: 10, lineHeight: 16 },
+  scoreBlock: { alignItems: 'flex-end' },
+  score: { color: colors.ink, fontSize: 21, fontWeight: '900' },
+  outcome: { fontSize: 8, fontWeight: '900', marginTop: 3 },
+  passed: { color: colors.success },
+  failed: { color: colors.danger },
+  pending: { color: colors.muted },
+  revisionBlock: { borderTopWidth: 1, borderColor: colors.line, marginTop: spacing.sm, paddingTop: spacing.sm, gap: 5 },
+  revisionTitle: { color: colors.ink, fontSize: 10, fontWeight: '900' },
+  revisionRow: { gap: 2 },
+  error: { color: colors.danger, fontSize: 12 },
+});

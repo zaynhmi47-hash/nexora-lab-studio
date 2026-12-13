@@ -57,3 +57,10 @@ API: `GET /api/v1/organizations/{organization_id}/academic/student/progress/` (r
 The response reports total/completed/remaining curriculum SKS, completion percentage, required and elective credit totals, and per-course completion state. This is an academic progress view, not a final graduation decision or diploma eligibility determination. The institution remains responsible for final checks such as GPA, residency, thesis, administrative clearance and other locally configured requirements.
 
 The Dignity mobile Progress tab displays this organization-authoritative summary. Learning activity and illustrative journey metrics are not converted into official course completion.
+
+
+## Student transcript and course attempts
+
+API: `GET /api/v1/organizations/{organization_id}/academic/student/transcript/` (requires an authenticated active organization member with `academic.read`). The endpoint returns only the authenticated student's published final-grade records. Each record includes course, term, credit units, attempt number, final score, outcome, publication provenance and immutable grade-revision history.
+
+Attempt numbers are ordered per course by academic term. Grade revisions remain visible so corrections do not erase the original score history. GPA is intentionally not calculated: the current gradebook stores numeric final scores and pass thresholds, but does not define an institution-approved conversion from scores to grade points. An official transcript export and configurable GPA policy remain future work.
