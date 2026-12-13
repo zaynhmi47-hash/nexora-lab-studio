@@ -49,7 +49,6 @@ API: `GET/POST /cohorts/` under the Academic organization scope. Cohorts can be 
 
 For cohort-bound classrooms, KRS only accepts an open course offering whose active curriculum mapping belongs to the cohort's exact published curriculum version and program. Legacy classrooms without a cohort retain their existing enrollment and KRS behavior. The cohort's curriculum assignment is immutable through the current API; changing a cohort to another curriculum requires a separately audited migration workflow rather than an in-place edit.
 
-
 ## Student graduation progress
 
 API: `GET /api/v1/organizations/{organization_id}/academic/student/progress/` (requires an authenticated active organization member with `academic.read`). The endpoint resolves the student's active cohort from active student classroom enrollments and requires exactly one active cohort. It reads the cohort's published curriculum mapping and counts only `AcademicCourseCompletion` records with `verified` status. Pending or rejected evidence is not counted.
@@ -58,13 +57,23 @@ The response reports total/completed/remaining curriculum SKS, completion percen
 
 The Dignity mobile Progress tab displays this organization-authoritative summary. Learning activity and illustrative journey metrics are not converted into official course completion.
 
-
 ## Student transcript and course attempts
 
 API: `GET /api/v1/organizations/{organization_id}/academic/student/transcript/` (requires an authenticated active organization member with `academic.read`). The endpoint returns only the authenticated student's published final-grade records. Each record includes course, term, credit units, attempt number, final score, outcome, publication provenance and immutable grade-revision history.
 
-Attempt numbers are ordered per course by academic term. Grade revisions remain visible so corrections do not erase the original score history. GPA is intentionally not calculated: the current gradebook stores numeric final scores and pass thresholds, but does not define an institution-approved conversion from scores to grade points. An official transcript export and configurable GPA policy remain future work.
+Attempt numbers are ordered per course by academic term. Grade revisions remain visible so corrections do not erase the original score history. The transcript includes a GPA only when the program has a configured, complete score-to-grade-point scale. If no scale exists, the response explicitly reports why GPA is unavailable; no default conversion is assumed.
 
+## Configurable grade scale and GPA
+
+Institutions configure a versioned grade scale per academic program:
+
+- `GET/PUT programs/{program_id}/grade-scale/` (requires `academic.read` / `academic.manage`).
+- Each scale defines its numeric score range and bands, grade letter, grade-point value, and pass indicator.
+- Bands must cover the complete score range without overlaps. Each update creates a new version and deactivates the previous version; existing grade records are not rewritten.
+- Repeat-course treatment must be selected explicitly: `latest`, `highest`, or `all`. The system never silently chooses a repeat policy.
+- GPA is the SKS-weighted mean of grade points, calculated only from published final grades for one program. Missing or out-of-range mappings make GPA unavailable rather than producing a partial result.
+
+The mobile Transcript tab displays the calculated GPA, credit total, active scale version and repeat policy. The institution remains responsible for approving the scale and its academic regulations.
 
 ## Graduation readiness (preliminary)
 
@@ -72,4 +81,4 @@ API: `GET /api/v1/organizations/{organization_id}/academic/student/graduation-re
 
 Institutions configure `AcademicGraduationPolicy` per cohort in Django Admin. Current configurable checks are minimum total SKS, minimum elective SKS, and whether every required curriculum course must be verified. Missing policy is explicitly reported as `policy_not_configured`; the system does not silently apply a generic national threshold.
 
-A positive result means `ready_for_institutional_review`, not graduated or eligible for yudisium. GPA conversion, thesis/final-project verification, study-duration rules, financial/library clearance, and institution-specific documents are not yet integrated and are explicitly disclosed in the response. The mobile Graduation tab displays the checks, blockers, and outstanding required courses.
+A positive result means `ready_for_institutional_review`, not graduated or eligible for yudisium. Thesis/final-project verification, study-duration rules, financial/library clearance, and institution-specific documents are not yet integrated and are explicitly disclosed in the response. The mobile Graduation tab displays the checks, blockers, and outstanding required courses.

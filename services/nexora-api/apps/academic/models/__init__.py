@@ -11,6 +11,7 @@ from apps.academic.models.gradebook import (
     AcademicGradeRevision,
     AcademicGradingPolicy,
 )
+from apps.academic.models.grade_scale import AcademicGradeScale, AcademicGradeScaleBand
 from apps.academic.models.offering import AcademicCourseOffering
 from apps.academic.models.prerequisite import AcademicCourseCompletion, AcademicCoursePrerequisite
 from apps.academic.models.program import AcademicProgram
@@ -26,4 +27,5 @@ __all__ = [
     "AcademicStudyPlan", "AcademicStudyPlanItem", "AcademicTerm",
     "AcademicGradingPolicy", "AcademicAssessmentComponent", "AcademicGradeEntry",
     "AcademicFinalGrade", "AcademicGradeRevision", "AcademicGraduationPolicy",
+    "AcademicGradeScale", "AcademicGradeScaleBand",
 ]

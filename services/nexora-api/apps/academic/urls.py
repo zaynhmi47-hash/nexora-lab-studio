@@ -11,6 +11,7 @@ from apps.academic.curriculum_version_api import (
 )
 from apps.academic.enrollment_api import AcademicEnrollmentDetailView, AcademicEnrollmentListCreateView
 from apps.academic.graduation_api import AcademicStudentGraduationReadinessView
+from apps.academic.grade_scale_api import AcademicProgramGradeScaleView
 from apps.academic.gradebook_api import (
     AcademicAssessmentComponentListCreateView,
     AcademicFinalGradeListPublishView,
@@ -42,6 +43,7 @@ urlpatterns = [
     path("student/progress/", AcademicStudentProgressView.as_view(), name="academic-student-progress"),
     path("student/transcript/", AcademicStudentTranscriptView.as_view(), name="academic-student-transcript"),
     path("student/graduation-readiness/", AcademicStudentGraduationReadinessView.as_view(), name="academic-student-graduation-readiness"),
+    path("programs/<uuid:program_id>/grade-scale/", AcademicProgramGradeScaleView.as_view(), name="academic-program-grade-scale"),
     path("classrooms/<uuid:classroom_id>/enrollments/", AcademicEnrollmentListCreateView.as_view(), name="academic-classroom-enrollments"),
     path("enrollments/<uuid:enrollment_id>/", AcademicEnrollmentDetailView.as_view(), name="academic-enrollment-detail"),
     path("offerings/", AcademicCourseOfferingListCreateView.as_view(), name="academic-offering-list"),
