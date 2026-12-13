@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';\nimport * as DocumentPicker from 'expo-document-picker';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import * as DocumentPicker from 'expo-document-picker';
 import { Screen } from '@/components/dignity/Screen';
 import { SectionHeading } from '@/components/dignity/SectionHeading';
 import { SurfaceCard } from '@/components/dignity/SurfaceCard';
@@ -8,7 +9,8 @@ import { useOrganization } from '@/lib/organization/OrganizationProvider';
 import { colors, spacing } from '@/theme/tokens';
 
 type Check = { key: string; label: string; status: 'passed' | 'incomplete' | 'pending' | 'not_configured'; required?: number; completed?: number; missing_count?: number };
-type EvidenceRequirement = { id: string; key: string; label: string; description: string; requirement_type: string; is_mandatory: boolean; evidence: null | { id: string; version: number; status: 'pending' | 'verified' | 'rejected'; filename: string; size_bytes: number; reviewer_note: string; download_path: string | null } };\ntype Readiness = {
+type EvidenceRequirement = { id: string; key: string; label: string; description: string; requirement_type: string; is_mandatory: boolean; evidence: null | { id: string; version: number; status: 'pending' | 'verified' | 'rejected'; filename: string; size_bytes: number; reviewer_note: string; download_path: string | null } };
+type Readiness = {
   cohort: { code: string; admission_year: number; program_name: string; curriculum_title: string };
   summary: { completed_credit_units: number; elective_completed_credit_units: number; required_courses_completed: number; required_courses_total: number; missing_required_courses: number; policy_configured: boolean; mandatory_institutional_requirements?: number; institutional_requirements_verified?: number };
   policy: { minimum_total_credit_units: number; minimum_elective_credit_units: number; require_all_required_courses: boolean } | null;
@@ -28,13 +30,17 @@ export default function GraduationReadinessScreen() {
   const { organization } = useOrganization();
   const [data, setData] = useState<Readiness | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);\n  const [requirements, setRequirements] = useState<EvidenceRequirement[]>([]);\n  const [uploading, setUploading] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [requirements, setRequirements] = useState<EvidenceRequirement[]>([]);
+  const [uploading, setUploading] = useState<string | null>(null);
   const load = useCallback(async () => {
     if (!organization) { setData(null); return; }
     setLoading(true); setError(null);
     try {
       const response = await api.request<Readiness>(`/api/v1/organizations/${organization.id}/academic/student/graduation-readiness/`);
-      setData(unwrap<Readiness>(response));\n      const evidenceResponse = await api.request<EvidenceRequirement[]>(`/api/v1/organizations/${organization.id}/academic/student/graduation-evidence/`);\n      setRequirements(unwrap<EvidenceRequirement[]>(evidenceResponse));
+      setData(unwrap<Readiness>(response));
+      const evidenceResponse = await api.request<EvidenceRequirement[]>(`/api/v1/organizations/${organization.id}/academic/student/graduation-evidence/`);
+      setRequirements(unwrap<EvidenceRequirement[]>(evidenceResponse));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Pemeriksaan kesiapan kelulusan gagal dimuat.');
     } finally { setLoading(false); }
@@ -167,5 +173,11 @@ const styles = StyleSheet.create({
   muted: { color: colors.muted, fontSize: 10, lineHeight: 16 },
   blocker: { color: colors.ink, fontSize: 11, lineHeight: 18, marginVertical: 3 },
   courseRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: spacing.sm, borderTopWidth: 1, borderColor: colors.line, gap: spacing.sm },
-  evidenceRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm, borderTopWidth: 1, borderColor: colors.line },\n  uploadButton: { backgroundColor: colors.primary, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9 },\n  uploadPressed: { opacity: 0.75 },\n  uploadDisabled: { opacity: 0.45 },\n  uploadText: { color: '#FFFFFF', fontSize: 10, fontWeight: '900' },\n  reviewNote: { color: colors.danger, fontSize: 10, lineHeight: 15 },\n  error: { color: colors.danger, fontSize: 12 },
+  evidenceRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm, borderTopWidth: 1, borderColor: colors.line },
+  uploadButton: { backgroundColor: colors.primary, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9 },
+  uploadPressed: { opacity: 0.75 },
+  uploadDisabled: { opacity: 0.45 },
+  uploadText: { color: '#FFFFFF', fontSize: 10, fontWeight: '900' },
+  reviewNote: { color: colors.danger, fontSize: 10, lineHeight: 15 },
+  error: { color: colors.danger, fontSize: 12 },
 });
