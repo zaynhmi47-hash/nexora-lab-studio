@@ -5,12 +5,12 @@ from django.utils import timezone
 from apps.organizations.models import Membership
 
 from apps.academic.graduation_services import build_student_graduation_readiness
-from apps.academic.models import AcademicCohort, AcademicGraduationDecision
+from apps.academic.models import AcademicCohort, AcademicGraduationDecision, AcademicYudisiumSession
 
 
 @transaction.atomic
 def record_graduation_decision(
-    *, organization, membership, decided_by, decision, reference_number, reason,
+    *, organization, membership, decided_by, decision, reference_number, reason, yudisium_session=None,
 ):
     membership = Membership.objects.select_for_update().get(
         pk=membership.pk, organization=organization, status=Membership.Status.ACTIVE,
@@ -20,6 +20,15 @@ def record_graduation_decision(
     )
     cohort_id = readiness["cohort"]["id"]
     cohort = AcademicCohort.objects.get(pk=cohort_id, organization=organization)
+    if decision == AcademicGraduationDecision.Decision.APPROVED and (
+        yudisium_session is None
+        or yudisium_session.organization_id != organization.pk
+        or yudisium_session.cohort_id != cohort.pk
+        or yudisium_session.status != AcademicYudisiumSession.Status.COMPLETED
+    ):
+        raise ValidationError({
+            "yudisium_session": "Keputusan disetujui memerlukan sidang yudisium selesai pada angkatan mahasiswa."
+        })
     if decision == AcademicGraduationDecision.Decision.APPROVED and (
         readiness["status"] != "ready_for_institutional_review"
     ):
@@ -35,6 +44,7 @@ def record_graduation_decision(
         organization=organization,
         membership=membership,
         cohort=cohort,
+        yudisium_session=yudisium_session,
         version=version,
         decision=decision,
         reference_number=reference_number.strip(),
