@@ -260,6 +260,13 @@ def render_official_transcript_pdf(*, document, verification_url):
             Paragraph(f"Angkatan: {escape(graduation['cohort_code'])}", styles["Normal"]),
             Paragraph(f"Kurikulum: {escape(graduation['curriculum_title'])}", styles["Normal"]),
             Paragraph(f"Referensi keputusan: {escape(graduation['decision_reference'])}", styles["Normal"]),
+            Paragraph(f"Sidang yudisium: {escape(graduation['yudisium_session']['title'])}", styles["Normal"]),
+            Paragraph(f"Tanggal sidang: {escape(graduation['yudisium_session']['scheduled_at'])}", styles["Normal"]),
+            Paragraph(
+                f"Kuorum: {graduation['yudisium_session']['committee_present']} dari "
+                f"{graduation['yudisium_session']['quorum_required']} anggota hadir",
+                styles["Normal"],
+            ),
         ])
 
     elif document.document_type == AcademicIssuedDocument.DocumentType.STUDENT_STATUS_LETTER:
