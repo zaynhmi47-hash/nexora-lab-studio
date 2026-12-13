@@ -21,6 +21,10 @@ class AcademicGraduationDecision(AuditableBaseModel):
         "academic.AcademicCohort", on_delete=models.PROTECT,
         related_name="graduation_decisions",
     )
+    yudisium_session = models.ForeignKey(
+        "academic.AcademicYudisiumSession", on_delete=models.PROTECT,
+        null=True, blank=True, related_name="graduation_decisions",
+    )
     version = models.PositiveSmallIntegerField()
     decision = models.CharField(max_length=12, choices=Decision.choices)
     reference_number = models.CharField(max_length=80)
@@ -53,6 +57,16 @@ class AcademicGraduationDecision(AuditableBaseModel):
             errors["membership"] = "Student membership must belong to the issuing organization."
         if self.cohort_id and self.cohort.organization_id != self.organization_id:
             errors["cohort"] = "Cohort must belong to the issuing organization."
+        if self.yudisium_session_id:
+            if self.yudisium_session.organization_id != self.organization_id:
+                errors["yudisium_session"] = "Sidang harus berasal dari institusi yang sama."
+            if self.yudisium_session.cohort_id != self.cohort_id:
+                errors["yudisium_session"] = "Sidang harus berasal dari angkatan mahasiswa yang sama."
+        if self.decision == self.Decision.APPROVED and (
+            not self.yudisium_session_id
+            or self.yudisium_session.status != "completed"
+        ):
+            errors["yudisium_session"] = "Keputusan disetujui memerlukan sidang yudisium yang selesai dan memenuhi kuorum."
         if self.decision == self.Decision.APPROVED and (
             self.readiness_snapshot.get("status") != "ready_for_institutional_review"
         ):
@@ -69,7 +83,7 @@ class AcademicGraduationDecision(AuditableBaseModel):
             previous = type(self).objects.get(pk=self.pk)
             immutable = (
                 "organization_id", "membership_id", "cohort_id", "version", "decision",
-                "reference_number", "reason", "readiness_snapshot", "decided_at", "decided_by_id",
+                "reference_number", "reason", "readiness_snapshot", "decided_at", "decided_by_id", "yudisium_session_id",
             )
             if any(getattr(previous, field) != getattr(self, field) for field in immutable):
                 raise RuntimeError("Graduation decisions are immutable audit records.")
