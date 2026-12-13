@@ -13,6 +13,8 @@ def generate_public_token():
 class AcademicIssuedDocument(AuditableBaseModel):
     class DocumentType(models.TextChoices):
         TRANSCRIPT = "transcript", "Official transcript"
+        GRADUATION_CERTIFICATE = "graduation_certificate", "Institutional graduation certificate"
+        STUDENT_STATUS_LETTER = "student_status_letter", "Student status letter"
 
     class Status(models.TextChoices):
         ISSUED = "issued", "Issued"

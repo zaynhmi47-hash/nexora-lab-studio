@@ -8,7 +8,7 @@ from rest_framework.views import APIView
 
 from apps.access.api.permissions import NexoraPermission
 from apps.academic.issued_document_services import (
-    issue_official_transcript,
+    issue_official_document,
     render_official_transcript_pdf,
     revoke_official_document,
     verify_official_document,
@@ -65,8 +65,9 @@ class AcademicDocumentIssueView(APIView):
         if membership is None:
             raise NotFound("Active recipient membership not found.")
         try:
-            document = issue_official_transcript(
+            document = issue_official_document(
                 organization=organization, membership=membership, issued_by=request.user,
+                document_type=str(request.data.get("document_type", AcademicIssuedDocument.DocumentType.TRANSCRIPT)),
             )
         except DjangoValidationError as exc:
             raise ValidationError(exc.message_dict if hasattr(exc, "message_dict") else exc.messages) from exc

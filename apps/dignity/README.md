@@ -95,3 +95,22 @@ The official transcript issuance workflow snapshots the student's published tran
 - `GET /api/v1/academic/documents/verify/{token}/`: public verification returns only document type, serial number, institution, issue date, integrity state and validity. It does not expose student identity, grades, transcript rows, or the snapshot hash.
 
 The PDF is a rendering of the immutable issuance snapshot, not a live transcript query. Verification recalculates the SHA-256 digest and reports integrity failure if the stored snapshot changes. Public verification is not a qualified electronic signature or a substitute for institution-specific legal signing requirements; the issuing institution remains responsible for issuer authority and applicable regulations.
+
+
+## Institutional graduation decisions and additional academic documents
+
+The preliminary readiness endpoint does not itself confer graduation. An authorized institutional officer records a separate, versioned, immutable decision after reviewing the current readiness report:
+
+- `POST /api/v1/organizations/{organization_id}/academic/memberships/{membership_id}/graduation-decisions/` (requires `academic.manage`).
+- `GET` on the same route returns the decision history, including decision version, reference number, rationale, officer and date.
+- An approval is rejected unless the current configured readiness checks return `ready_for_institutional_review`. Every decision stores the readiness snapshot and institutional reference number. Later decisions append a new version rather than overwriting the previous decision.
+
+The official document issuer now supports three document types through `POST /api/v1/organizations/{organization_id}/academic/student/documents/issue/` with `membership_id` and `document_type`:
+
+- `transcript`: snapshot of published final grades.
+- `graduation_certificate`: an institutional graduation certificate; requires the latest decision to be approved and current readiness to remain eligible.
+- `student_status_letter`: requires an active student academic enrollment and snapshots the active program/cohort/term context.
+
+All types use immutable snapshots, organization-scoped serial numbers, issuer/time provenance, SHA-256 integrity checks and QR verification. Public verification remains limited to document type, serial number, institution, issue date, status and integrity result. Student identity, grades and the snapshot are not exposed publicly.
+
+Important scope boundary: the graduation certificate is an institutional document backed by the institution's recorded decision. It is not represented as a state-issued diploma or a qualified electronic signature. The readiness policy currently covers configured curriculum SKS and required-course checks only; institutions must complete thesis, duration, administrative, regulatory and other applicable checks before recording an official graduation decision or issuing a credential that has legal diploma status.
