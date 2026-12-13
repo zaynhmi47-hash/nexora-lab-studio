@@ -133,6 +133,10 @@ class AcademicGraduationEvidenceView(APIView):
                 "status": record.status, "submission_note": record.submission_note,
                 "reviewer_note": record.reviewer_note, "submitted_at": record.submitted_at.isoformat(),
                 "reviewed_at": record.reviewed_at.isoformat() if record.reviewed_at else None,
+                "filename": record.evidence_filename,
+                "size_bytes": record.evidence_size_bytes,
+                "content_type": record.evidence_content_type,
+                "download_path": (\n                    f"/api/v1/organizations/{organization.pk}/academic/graduation-evidence/{record.pk}/download/"\n                    if record.storage_provider else None\n                ),
             })
         return success_response(list(latest.values()))
 
@@ -221,6 +225,11 @@ class AcademicGraduationEvidenceReviewView(APIView):
             organization=source.organization, requirement=source.requirement,
             membership=source.membership, version=source.version + 1,
             status=decision, evidence_reference=source.evidence_reference,
+            storage_provider=source.storage_provider,
+            evidence_filename=source.evidence_filename,
+            evidence_content_type=source.evidence_content_type,
+            evidence_size_bytes=source.evidence_size_bytes,
+            evidence_checksum=source.evidence_checksum,
             submission_note=source.submission_note,
             reviewer_note=serializer.validated_data.get("reviewer_note", ""),
             submitted_by=source.submitted_by, reviewed_by=request.user,
