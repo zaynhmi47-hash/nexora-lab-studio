@@ -11,17 +11,121 @@ The Academic backend is organization-scoped and includes:
 - prerequisites and student KRS/study plans;
 - gradebook, final grades and audit history.
 
+## Curriculum version lifecycle
+
+API base: `/api/v1/organizations/{organization_id}/academic/`
+
+- `GET/POST curriculum-versions/`: list versions or create a draft.
+- `GET/POST curriculum-versions/{version_id}/courses/`: inspect or add course mappings.
+- `PATCH/DELETE curriculum-versions/{version_id}/courses/{entry_id}/`: update or remove draft mappings.
+- `POST curriculum-versions/{version_id}/publish/`: publish a non-empty draft.
+- `POST curriculum-versions/{version_id}/retire/`: retire a published version.
+
+A version is created as a draft. Publishing requires at least one active course mapping and records publisher/time provenance. Published and retired version metadata and course mappings are immutable. Catalog courses referenced by published/retired curricula cannot be edited or archived. Lifecycle and mapping changes are written to the Control Plane audit log.
+
+The mobile Academic workspace supports program selection, draft creation, course mapping, publication and retirement. Official records remain institution-authoritative; learning activity does not silently become official grades or attendance.
+
+## Verification
+
+Backend CI checks Django system configuration, migration consistency, the Academic test suite and API guardrails. Dignity mobile typecheck is included in Frontend CI.
+
+## Curriculum review and validation
+
+Before a draft can be published, the mobile workspace can request a validation report:
+- total course count and credit units;
+- required/elective course and credit totals;
+- credit distribution by recommended semester;
+- warnings for missing effective dates, missing required/elective groups, and gaps between mapped semesters.
+
+An empty curriculum is a blocking error. Other findings are review warnings rather than universal accreditation rules; institutions remain responsible for applying their own program-specific minimum/maximum credit and accreditation requirements. The publish action is enabled only after a current validation report confirms the selected draft is publishable.
+
+API: `GET /curriculum-versions/{version_id}/validation/` (requires `academic.read`).
+
+## Student cohort and curriculum binding
+
+An academic cohort binds one organization program and admission year to exactly one published curriculum version. The API rejects draft, retired, cross-organization, cross-program, and out-of-effective-period curriculum versions. A unique constraint prevents duplicate cohorts for the same program and admission year.
+
+API: `GET/POST /cohorts/` under the Academic organization scope. Cohorts can be attached to classrooms; existing classrooms remain compatible because the cohort relation is nullable during migration.
+
+For cohort-bound classrooms, KRS only accepts an open course offering whose active curriculum mapping belongs to the cohort's exact published curriculum version and program. Legacy classrooms without a cohort retain their existing enrollment and KRS behavior. The cohort's curriculum assignment is immutable through the current API; changing a cohort to another curriculum requires a separately audited migration workflow rather than an in-place edit.
+
+## Student graduation progress
+
+API: `GET /api/v1/organizations/{organization_id}/academic/student/progress/` (requires an authenticated active organization member with `academic.read`). The endpoint resolves the student's active cohort from active student classroom enrollments and requires exactly one active cohort. It reads the cohort's published curriculum mapping and counts only `AcademicCourseCompletion` records with `verified` status. Pending or rejected evidence is not counted.
+
+The response reports total/completed/remaining curriculum SKS, completion percentage, required and elective credit totals, and per-course completion state. This is an academic progress view, not a final graduation decision or diploma eligibility determination. The institution remains responsible for final checks such as GPA, residency, thesis, administrative clearance and other locally configured requirements.
+
+The Dignity mobile Progress tab displays this organization-authoritative summary. Learning activity and illustrative journey metrics are not converted into official course completion.
+
+## Student transcript and course attempts
+
+API: `GET /api/v1/organizations/{organization_id}/academic/student/transcript/` (requires an authenticated active organization member with `academic.read`). The endpoint returns only the authenticated student's published final-grade records. Each record includes course, term, credit units, attempt number, final score, outcome, publication provenance and immutable grade-revision history.
+
+Attempt numbers are ordered per course by academic term. Grade revisions remain visible so corrections do not erase the original score history. The transcript includes a GPA only when the program has a configured, complete score-to-grade-point scale. If no scale exists, the response explicitly reports why GPA is unavailable; no default conversion is assumed.
+
+## Configurable grade scale and GPA
+
+Institutions configure a versioned grade scale per academic program:
+
+- `GET/PUT programs/{program_id}/grade-scale/` (requires `academic.read` / `academic.manage`).
+- Each scale defines its numeric score range and bands, grade letter, grade-point value, and pass indicator.
+- Bands must cover the complete score range without overlaps. Each update creates a new version and deactivates the previous version; existing grade records are not rewritten.
+- Repeat-course treatment must be selected explicitly: `latest`, `highest`, or `all`. The system never silently chooses a repeat policy.
+- GPA is the SKS-weighted mean of grade points, calculated only from published final grades for one program. Missing or out-of-range mappings make GPA unavailable rather than producing a partial result.
+
+The mobile Transcript tab displays the calculated GPA, credit total, active scale version and repeat policy. It also displays an IP semester summary for each academic term with published grades, calculated independently from the cumulative GPA. Both calculations use the configured repeat-attempt policy and only published final grades; missing scales or unmapped scores remain explicitly unavailable. When the transcript spans multiple study programs, the service does not invent a combined IPK or semester index. The institution remains responsible for approving the scale and its academic regulations.
+
+## Graduation readiness (preliminary)
+
+API: `GET /api/v1/organizations/{organization_id}/academic/student/graduation-readiness/` (requires authenticated active organization membership and `academic.read`). The endpoint resolves exactly one active student cohort, reads the cohort's published curriculum, and counts only verified course-completion evidence.
+
+Institutions configure `AcademicGraduationPolicy` per cohort in Django Admin. Current configurable checks are minimum total SKS, minimum elective SKS, and whether every required curriculum course must be verified. Missing policy is explicitly reported as `policy_not_configured`; the system does not silently apply a generic national threshold.
+
+A positive result means `ready_for_institutional_review`, not graduated or eligible for yudisium. Thesis/final-project verification, study-duration rules, financial/library clearance, and institution-specific documents are not yet integrated and are explicitly disclosed in the response. The mobile Graduation tab displays the checks, blockers, and outstanding required courses.
+
+
+## Official academic documents and public verification
+
+The official transcript issuance workflow snapshots the student's published transcript at the moment of issuance. Each issued document receives an organization-scoped serial number, a high-entropy public verification token, an issuer and timestamp, and a SHA-256 hash of the canonical snapshot. The snapshot and issuance provenance are immutable; documents are retained as audit records and cannot be deleted. Revocation records the actor, timestamp and mandatory reason, and cannot be reversed.
+
+- `GET /api/v1/organizations/{organization_id}/academic/student/documents/`: list the authenticated student's issued documents.
+- `POST /api/v1/organizations/{organization_id}/academic/student/documents/issue/`: institution staff with `academic.manage` issues a transcript for an active organization membership by sending `membership_id`. Issuance is rejected when no published final-grade records exist.
+- `GET /api/v1/organizations/{organization_id}/academic/student/documents/{document_id}/download/`: owner-only PDF download. The PDF includes a QR code and verification URL.
+- `POST /api/v1/organizations/{organization_id}/academic/documents/{document_id}/revoke/`: institution staff with `academic.manage` revokes a document with a required reason.
+- `GET /api/v1/academic/documents/verify/{token}/`: public verification returns only document type, serial number, institution, issue date, integrity state and validity. It does not expose student identity, grades, transcript rows, or the snapshot hash.
+
+The PDF is a rendering of the immutable issuance snapshot, not a live transcript query. Verification recalculates the SHA-256 digest and reports integrity failure if the stored snapshot changes. Public verification is not a qualified electronic signature or a substitute for institution-specific legal signing requirements; the issuing institution remains responsible for issuer authority and applicable regulations.
+
+
+## Institutional graduation decisions and additional academic documents
+
+The preliminary readiness endpoint does not itself confer graduation. An authorized institutional officer records a separate, versioned, immutable decision after reviewing the current readiness report:
+
+- `POST /api/v1/organizations/{organization_id}/academic/memberships/{membership_id}/graduation-decisions/` (requires `academic.manage`).
+- `GET` on the same route returns the decision history, including decision version, reference number, rationale, officer and date.
+- An approval is rejected unless the current configured readiness checks return `ready_for_institutional_review`. Every decision stores the readiness snapshot and institutional reference number. Later decisions append a new version rather than overwriting the previous decision.
+
+The official document issuer now supports three document types through `POST /api/v1/organizations/{organization_id}/academic/student/documents/issue/` with `membership_id` and `document_type`:
+
+- `transcript`: snapshot of published final grades.
+- `graduation_certificate`: an institutional graduation certificate; requires the latest decision to be approved and current readiness to remain eligible.
+- `student_status_letter`: requires an active student academic enrollment and snapshots the active program/cohort/term context.
+
+All types use immutable snapshots, organization-scoped serial numbers, issuer/time provenance, SHA-256 integrity checks and QR verification. Public verification remains limited to document type, serial number, institution, issue date, status and integrity result. Student identity, grades and the snapshot are not exposed publicly.
+
+Important scope boundary: the graduation certificate is an institutional document backed by the institution's recorded decision. It is not represented as a state-issued diploma or a qualified electronic signature. The readiness policy currently covers configured curriculum SKS and required-course checks only; institutions must complete thesis, duration, administrative, regulatory and other applicable checks before recording an official graduation decision or issuing a credential that has legal diploma status.
+
 ## Graduation requirements and yudisium evidence
 
-Institutions can configure cohort-specific mandatory requirements in addition to curriculum SKS and required-course checks. Supported requirement categories include thesis/final project, study-duration evidence, financial clearance, library clearance, laboratory clearance, administrative clearance, and other institution-defined checks.
+Institutions can configure cohort-specific mandatory requirements in addition to curriculum SKS and required-course checks. Supported requirement categories include thesis/final project, study-duration evidence, financial clearance, library clearance, laboratory clearance, administrative clearance, and other local requirements.
 
 API base: `/api/v1/organizations/{organization_id}/academic/`
 
 - `GET/POST cohorts/{cohort_id}/graduation-requirements/`: list or configure a requirement (requires `academic.read` / `academic.manage`).
-- `GET/POST memberships/{membership_id}/graduation-evidence/`: inspect the latest evidence state or submit a private evidence reference (requires `academic.manage`).
+- `GET/POST memberships/{membership_id}/graduation-evidence/`: inspect latest evidence or submit a private evidence reference (requires `academic.manage`).
 - `POST graduation-evidence/{evidence_id}/review/`: append a verified/rejected review version with reviewer and timestamp (requires `academic.manage`).
-- `GET student/graduation-readiness/`: includes the mandatory institution checks and blockers alongside curriculum SKS.
+- `GET student/graduation-readiness/`: includes mandatory institutional checks and blockers alongside curriculum SKS.
 
-Requirement definitions are cohort-scoped and organization-scoped. Evidence submissions and reviews are append-only versioned audit records; a review does not overwrite the submission. The readiness service considers only the latest evidence version and passes a mandatory requirement only when that version is verified. Rejected or pending evidence blocks readiness. The API stores a private evidence reference, not a public file URL; institutions must connect an authorized private storage workflow before storing actual files.
+Requirement definitions are cohort-scoped and organization-scoped. Evidence submissions and reviews are append-only versioned audit records; a review does not overwrite the submission. Readiness considers only the latest evidence version and passes a mandatory requirement only when that version is verified. Rejected or pending evidence blocks readiness. The API stores a private evidence reference, not a public file URL; institutions must connect an authorized private storage workflow before storing actual files.
 
-These checks are configurable institutional evidence gates, not automatic proof of thesis quality, study duration, or clearance. Integrations with finance, library, laboratory and thesis repositories are not included in this stage. A student becomes ready for institutional review only after all configured mandatory requirements and existing academic policy checks pass. Yudisium committee scheduling, minutes, quorum and formal decision remain a separate subsequent workflow.
+These checks are configurable institutional evidence gates, not automatic proof of thesis quality, study duration, or clearance. Integrations with finance, library, laboratory and thesis repositories are not included in this stage. Institutions must configure requirements and verify evidence. Committee scheduling, minutes, quorum and formal yudisium decision remain a separate workflow.
