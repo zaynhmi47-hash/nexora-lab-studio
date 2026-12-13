@@ -9,6 +9,7 @@ from apps.academic.curriculum_version_api import (
 )
 from apps.academic.enrollment_api import AcademicEnrollmentDetailView, AcademicEnrollmentListCreateView
 from apps.academic.graduation_api import AcademicStudentGraduationReadinessView
+from apps.academic.graduation_evidence_dashboard_api import AcademicGraduationEvidenceDashboardView
 from apps.academic.graduation_decision_api import AcademicGraduationDecisionView
 from apps.academic.student_graduation_evidence_api import (
     AcademicStaffGraduationEvidenceDownloadView,
@@ -46,7 +47,7 @@ urlpatterns = [
     path("curriculum-versions/<uuid:version_id>/courses/<uuid:entry_id>/", AcademicCurriculumVersionCourseDetailView.as_view(), name="academic-curriculum-version-course-detail"),
     path("curriculum-versions/<uuid:version_id>/<str:action>/", AcademicCurriculumVersionLifecycleView.as_view(), name="academic-curriculum-version-lifecycle"),
     path("cohorts/", AcademicCohortListCreateView.as_view(), name="academic-cohort-list"),
-    path("cohorts/<uuid:cohort_id>/graduation-requirements/", AcademicGraduationRequirementListCreateView.as_view(), name="academic-graduation-requirements"),
+    path("cohorts/<uuid:cohort_id>/graduation-requirements/", AcademicGraduationRequirementListCreateView.as_view(), name="academic-graduation-requirements"),\n    path("cohorts/<uuid:cohort_id>/graduation-evidence-dashboard/", AcademicGraduationEvidenceDashboardView.as_view(), name="academic-graduation-evidence-dashboard"),
     path("memberships/<uuid:membership_id>/graduation-evidence/", AcademicGraduationEvidenceView.as_view(), name="academic-graduation-evidence"),
     path("graduation-evidence/<uuid:evidence_id>/review/", AcademicGraduationEvidenceReviewView.as_view(), name="academic-graduation-evidence-review"),
     path("graduation-evidence/<uuid:evidence_id>/download/", AcademicStaffGraduationEvidenceDownloadView.as_view(), name="academic-graduation-evidence-download"),
