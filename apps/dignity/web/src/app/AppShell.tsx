@@ -17,6 +17,8 @@ import {
   mockNotifications,
 } from '../data/mock';
 import { useAuth } from '../state/auth/AuthContext';
+import { roleFromMembership, useOrganization } from '../state/organization/OrganizationContext';
+import { OrganizationWorkspaceBar } from '../features/organization/OrganizationWorkspaceBar';
 import { SplashScreen } from '../features/auth/SplashScreen';
 import { WelcomeScreen } from '../features/auth/WelcomeScreen';
 import { LoginScreen } from '../features/auth/LoginScreen';
@@ -55,6 +57,7 @@ import { LayoutProvider, useLayout } from '../context/LayoutContext';
 
 export const AppShellContent: React.FC = () => {
   const { state, logout, setAuthStage } = useAuth();
+  const { membership, membershipStatus } = useOrganization();
   const {
     currentRoute,
     navigateTo,
@@ -67,7 +70,15 @@ export const AppShellContent: React.FC = () => {
     goToCommunity,
   } = useLayout();
 
-  const [currentRole, setCurrentRole] = useState<UserRole>('learner');
+  const [developmentRole, setDevelopmentRole] = useState<UserRole>('learner');
+  const currentRole: UserRole = import.meta.env.DEV
+    ? developmentRole
+    : membershipStatus === 'ready' && membership
+      ? roleFromMembership(membership.role)
+      : 'learner';
+  const handleRoleChange = (role: UserRole) => {
+    if (import.meta.env.DEV) setDevelopmentRole(role);
+  };
   const [selectedCourse, setSelectedCourse] = useState<Course | null>(mockCourses[0]);
   const [activeLesson, setActiveLesson] = useState<EngineLesson | null>(null);
   const [activeLessonModuleTitle, setActiveLessonModuleTitle] = useState<string>('Interactive Lesson');
@@ -367,7 +378,7 @@ export const AppShellContent: React.FC = () => {
       <Header
         user={activeUser}
         currentRole={currentRole}
-        onRoleChange={setCurrentRole}
+        onRoleChange={handleRoleChange}
         onNavigate={handleNavigate}
         notifications={mockNotifications}
         onOpenDesignSystem={() => handleNavigate('design-system')}
@@ -375,6 +386,7 @@ export const AppShellContent: React.FC = () => {
         onOpenOnboarding={() => setAuthStage('onboarding')}
         onToggleSidebar={toggleSidebar}
       />
+      {!import.meta.env.DEV && <OrganizationWorkspaceBar />}
 
       {/* Core Feature Quick-Switch Strip (Dashboard, Courses, Community) */}
       <div className="bg-slate-100/60 dark:bg-slate-900/40 border-b border-slate-200/60 dark:border-slate-800/60 px-4 py-1.5 hidden lg:block">
@@ -510,7 +522,7 @@ export const AppShellContent: React.FC = () => {
               <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mb-6 leading-relaxed">
                 As specified in Step 1 requirements, the multi-role navigation menus (Dashboard, Courses, Students, Analytics) are established in the sidebar. Full role-specific views will be connected in future backend milestones.
               </p>
-              <PrimaryButton size="md" onClick={() => setCurrentRole('learner')}>
+              <PrimaryButton size="md" onClick={() => handleRoleChange('learner')}>
                 Return to Learner Experience
               </PrimaryButton>
             </div>
