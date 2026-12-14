@@ -74,8 +74,21 @@ export interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 function createInitialState(): AuthState {
-  const stored = authStorage.getSession();
+  // A serialized user object is not proof of an authenticated Firebase session.
+  // Keep the legacy demo session only in local development; production must fail closed.
+  if (!import.meta.env.DEV) {
+    authStorage.clearSession();
+    return {
+      authStage: authStorage.hasSeenSplash() ? 'welcome' : 'splash',
+      isAuthenticated: false,
+      isLoading: false,
+      onboardingCompleted: false,
+      user: null,
+      error: null,
+    };
+  }
 
+  const stored = authStorage.getSession();
   if (!stored?.isAuthenticated || !stored.user) {
     return {
       authStage: authStorage.hasSeenSplash() ? 'welcome' : 'splash',
@@ -88,9 +101,7 @@ function createInitialState(): AuthState {
   }
 
   return {
-    authStage: stored.onboardingCompleted
-      ? 'authenticated'
-      : 'onboarding',
+    authStage: stored.onboardingCompleted ? 'authenticated' : 'onboarding',
     isAuthenticated: true,
     isLoading: false,
     onboardingCompleted: stored.onboardingCompleted,
@@ -107,6 +118,11 @@ export function AuthProvider({
   const [state, setState] = useState<AuthState>(createInitialState);
 
   const persistState = useCallback((next: AuthState) => {
+    if (!import.meta.env.DEV) {
+      authStorage.clearSession();
+      return;
+    }
+
     if (next.isAuthenticated && next.user) {
       authStorage.setSession({
         userId: next.user.id,
