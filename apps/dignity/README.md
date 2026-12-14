@@ -176,3 +176,19 @@ The backend organization endpoints use Firebase token verification, internal Nex
 The Dignity web demo authentication is explicitly development-only. Demo accounts, in-memory registration, simulated password-reset success, and serialized demo sessions are rejected or cleared in production builds. A user object in browser local storage is not accepted as proof of identity. This intentionally fails closed until the web client is connected to Firebase Authentication and the Nexora Identity API.
 
 Production web sign-in, registration, password reset, token-backed API requests, server-side identity resolution, organization membership verification, and role-based route protection are not yet available. Do not deploy the web client as an authenticated production application until that integration is complete. Mobile Firebase/Nexora Identity integration remains the currently available authenticated client path.
+
+
+## Dignity Web Firebase Authentication and Nexora Identity
+
+The web client now has a Firebase Authentication adapter that:
+- restores the Firebase session through the ID-token change listener;
+- supports email/password sign-in, account creation, password reset, and sign-out;
+- exchanges the Firebase ID token for the canonical internal identity through `GET /api/v1/identity/session/`;
+- rejects a session when Nexora Identity cannot verify or resolve it;
+- uses the internal Nexora UUID as the application user ID and does not accept a browser-selected role.
+
+Configure the public Firebase Web app values and the API base URL in `apps/dignity/web/.env` using `.env.example` as a template. The required variables are `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID`, and `VITE_NEXORA_API_BASE_URL`; the auth domain, storage bucket and messaging sender ID should also be populated from the Firebase Web app configuration. These are public client configuration values, not Firebase Admin credentials. Never put a service-account key in a Vite environment variable.
+
+Demo accounts, guest access, mock OAuth controls and the Auth Developer HUD are development-only. Production sessions are restored from Firebase; browser-stored demo user objects are not accepted as identity. The frontend currently assigns the least-privileged learner presentation role; organization-level permissions must be resolved from the backend membership API and must not be inferred from Firebase profile data.
+
+Remaining integration boundary: web organization selection and active membership verification, role-aware route gating, and migration of course/learning/academic pages from mock services to authenticated API clients are separate implementation steps. Do not treat a Firebase-authenticated identity as automatic membership in an institution.
