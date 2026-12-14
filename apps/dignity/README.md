@@ -169,3 +169,10 @@ Dignity mobile resolves the signed-in Firebase session through the Nexora Identi
 The mobile Organization Provider verifies the selected organization against `GET /api/v1/organizations/{organization_id}/membership/`. The returned membership ID, organization ID, role and status are server-authoritative. Academic screens should require a successfully verified active membership before treating the selected organization as an authorized workspace. A failed or suspended membership check must remain an access-denied state, not fall back to a local active status.
 
 The backend organization endpoints use Firebase token verification, internal Nexora identity resolution and active membership filtering. Cross-organization membership lookups and suspended memberships are denied. Backend regression tests cover these cases. The web client still uses its demo authentication and mock-user storage; replacing that flow with the same Firebase/Nexora Identity contract remains outstanding and is tracked as the next web integration task.
+
+
+## Web authentication safety boundary
+
+The Dignity web demo authentication is explicitly development-only. Demo accounts, in-memory registration, simulated password-reset success, and serialized demo sessions are rejected or cleared in production builds. A user object in browser local storage is not accepted as proof of identity. This intentionally fails closed until the web client is connected to Firebase Authentication and the Nexora Identity API.
+
+Production web sign-in, registration, password reset, token-backed API requests, server-side identity resolution, organization membership verification, and role-based route protection are not yet available. Do not deploy the web client as an authenticated production application until that integration is complete. Mobile Firebase/Nexora Identity integration remains the currently available authenticated client path.
