@@ -207,8 +207,8 @@ export const WelcomeScreen: React.FC = () => {
                 <span>Apple</span>
               </button>
             </div>
-          )}
           </div>
+          )}
         </div>
 
         {/* Right Column: Platform Preview & Value Highlights */}
