@@ -130,6 +130,7 @@ export const WelcomeScreen: React.FC = () => {
             </PrimaryButton>
 
 {import.meta.env.DEV && (
+            <>
             <SecondaryButton
               size="lg"
               onClick={() => demoLogin('alexandria')}
@@ -147,6 +148,7 @@ export const WelcomeScreen: React.FC = () => {
               <Compass className="w-4 h-4" />
               <span>Explore as Guest</span>
             </GhostButton>
+            </>
             )}
           </div>
 
