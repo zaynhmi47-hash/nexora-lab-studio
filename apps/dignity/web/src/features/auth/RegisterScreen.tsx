@@ -168,8 +168,8 @@ export const RegisterScreen: React.FC = () => {
               required
             />
 
-            {import.meta.env.DEV && (
             {/* Role Selection with Clear Learner Default Note */}
+            {import.meta.env.DEV && (
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center justify-between">
                 <span>Account Role</span>
