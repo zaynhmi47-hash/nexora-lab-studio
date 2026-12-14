@@ -18,6 +18,8 @@ export const AuthDevBar: React.FC = () => {
   const { state, setAuthStage, demoLogin, logout, resetDemoState } = useAuth();
   const [isExpanded, setIsExpanded] = useState(false);
 
+  if (!import.meta.env.DEV) return null;
+
   return (
     <aside aria-label="Dev State Switcher" className="fixed bottom-3 right-3 z-50">
       {/* Collapsed Pill */}
