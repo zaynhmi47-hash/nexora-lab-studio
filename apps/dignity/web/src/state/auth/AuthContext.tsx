@@ -21,6 +21,7 @@ import {
 } from '../../services/auth/authService';
 
 import { authStorage } from '../../services/auth/authStorage';
+import { createFirebaseWebAuthPort, type WebAuthSession } from '../../services/auth/firebaseWebAuth';
 
 export type AuthStage =
   | 'splash'
@@ -116,6 +117,42 @@ export function AuthProvider({
   children: ReactNode;
 }) {
   const [state, setState] = useState<AuthState>(createInitialState);
+  const webAuthPort = useMemo(() => createFirebaseWebAuthPort(), []);
+
+  const applyWebSession = useCallback((session: WebAuthSession) => {
+    if (session.status === 'signed_in' && session.identity) {
+      const base = authService.getDefaultUser();
+      const user: User = {
+        ...base,
+        id: session.identity.id,
+        name: session.identity.displayName || session.identity.email || 'Dignity User',
+        email: session.identity.email || '',
+        avatarUrl: session.identity.photoUrl || '',
+        role: 'learner',
+        learningStreakDays: 0,
+        completedCoursesCount: 0,
+        certificatesCount: 0,
+        totalStudyHours: 0,
+        dailyGoalProgressMinutes: 0,
+        skills: [],
+      };
+      setState({ authStage: 'authenticated', isAuthenticated: true, isLoading: false, onboardingCompleted: true, user, error: null });
+      return;
+    }
+
+    if (session.status === 'signed_out') {
+      setState({ authStage: 'welcome', isAuthenticated: false, isLoading: false, onboardingCompleted: false, user: null, error: null });
+      return;
+    }
+
+    setState((current) => ({ ...current, authStage: current.isAuthenticated ? 'authenticated' : 'login', isAuthenticated: false, isLoading: false, onboardingCompleted: false, user: null, error: session.error || 'Unable to verify the Nexora identity.' }));
+  }, []);
+
+  useEffect(() => {
+    if (import.meta.env.DEV) return;
+    setState((current) => ({ ...current, isLoading: true }));
+    return webAuthPort.subscribe(applyWebSession);
+  }, [webAuthPort, applyWebSession]);
 
   const persistState = useCallback((next: AuthState) => {
     if (!import.meta.env.DEV) {
@@ -150,6 +187,13 @@ export function AuthProvider({
   }, []);
 
   const login = useCallback(async (input: LoginInput) => {
+    if (!import.meta.env.DEV) {
+      setState((current) => ({ ...current, isLoading: true, error: null }));
+      const session = await webAuthPort.signIn(input.email, input.password);
+      applyWebSession(session);
+      return session.status === 'signed_in' ? { success: true } : { success: false, error: session.error || 'Sign-in failed.' };
+    }
+
     setState((current) => ({
       ...current,
       isLoading: true,
@@ -185,7 +229,7 @@ export function AuthProvider({
     });
 
     return { success: true };
-  }, []);
+  }, [webAuthPort, applyWebSession]);
 
   const demoLogin = useCallback(async (preset: DemoPreset) => {
     setState((current) => ({
@@ -226,6 +270,13 @@ export function AuthProvider({
   }, []);
 
   const register = useCallback(async (input: RegisterInput) => {
+    if (!import.meta.env.DEV) {
+      setState((current) => ({ ...current, isLoading: true, error: null }));
+      const session = await webAuthPort.register(input.name, input.email, input.password);
+      applyWebSession(session);
+      return session.status === 'signed_in' ? { success: true } : { success: false, error: session.error || 'Registration failed.' };
+    }
+
     setState((current) => ({
       ...current,
       isLoading: true,
@@ -259,9 +310,21 @@ export function AuthProvider({
     });
 
     return { success: true };
-  }, []);
+  }, [webAuthPort, applyWebSession]);
 
   const resetPassword = useCallback(async (email: string) => {
+    if (!import.meta.env.DEV) {
+      try {
+        await webAuthPort.resetPassword(email);
+        setState((current) => ({ ...current, error: null }));
+        return { success: true };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Password reset failed.';
+        setState((current) => ({ ...current, error: message }));
+        return { success: false, error: message };
+      }
+    }
+
     const result = await authService.resetPassword(email);
 
     setState((current) => ({
@@ -277,7 +340,7 @@ export function AuthProvider({
           success: false,
           error: result.error ?? 'Password reset failed.',
         };
-  }, []);
+  }, [webAuthPort]);
 
   const completeOnboarding = useCallback(
     async (data: OnboardingData) => {
@@ -334,6 +397,7 @@ export function AuthProvider({
   }, [demoLogin]);
 
   const logout = useCallback(() => {
+    if (!import.meta.env.DEV) void webAuthPort.signOut();
     authStorage.clearSession();
 
     setState({
@@ -344,7 +408,7 @@ export function AuthProvider({
       user: null,
       error: null,
     });
-  }, []);
+  }, [webAuthPort]);
 
   const resetDemoState = useCallback(() => {
     authStorage.clearAll();
@@ -383,6 +447,8 @@ export function AuthProvider({
       guestLogin,
       logout,
       resetDemoState,
+      applyWebSession,
+      webAuthPort,
     ],
   );
 
