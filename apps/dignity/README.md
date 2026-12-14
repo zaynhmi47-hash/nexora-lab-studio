@@ -160,3 +160,12 @@ The mobile Yudisium tab is an operations interface. It does not itself issue a g
 - Evidence and review history are append-only versions. A rejected submission can be resubmitted as a new version; pending or verified evidence cannot be replaced.
 - Storage failures return HTTP 503. Evidence file access is never exposed as a permanent public URL.
 - The mobile Graduation tab supports student submission and status tracking. The mobile Yudisium tab includes the staff evidence review dashboard and review actions.
+
+
+## Identity and organization membership integration
+
+Dignity mobile resolves the signed-in Firebase session through the Nexora Identity API and loads only organizations returned by the authenticated organization-list endpoint. Selecting an organization is a local navigation choice; it does not grant access or manufacture an active membership.
+
+The mobile Organization Provider verifies the selected organization against `GET /api/v1/organizations/{organization_id}/membership/`. The returned membership ID, organization ID, role and status are server-authoritative. Academic screens should require a successfully verified active membership before treating the selected organization as an authorized workspace. A failed or suspended membership check must remain an access-denied state, not fall back to a local active status.
+
+The backend organization endpoints use Firebase token verification, internal Nexora identity resolution and active membership filtering. Cross-organization membership lookups and suspended memberships are denied. Backend regression tests cover these cases. The web client still uses its demo authentication and mock-user storage; replacing that flow with the same Firebase/Nexora Identity contract remains outstanding and is tracked as the next web integration task.
