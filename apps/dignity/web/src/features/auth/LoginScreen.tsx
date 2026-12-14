@@ -143,10 +143,10 @@ export const LoginScreen: React.FC = () => {
 
 
 )}
-          {errors.general && (
+          {(errors.general || state.error) && (
             <div className="mb-4 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-xs text-rose-700 dark:text-rose-400 flex items-start gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{errors.general}</span>
+              <span>{errors.general || state.error}</span>
             </div>
           )}
 
