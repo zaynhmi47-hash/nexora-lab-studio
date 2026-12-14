@@ -129,6 +129,7 @@ export const WelcomeScreen: React.FC = () => {
               <ArrowRight className="w-4 h-4" />
             </PrimaryButton>
 
+{import.meta.env.DEV && (
             <SecondaryButton
               size="lg"
               onClick={() => demoLogin('alexandria')}
@@ -146,8 +147,10 @@ export const WelcomeScreen: React.FC = () => {
               <Compass className="w-4 h-4" />
               <span>Explore as Guest</span>
             </GhostButton>
+            )}
           </div>
 
+{import.meta.env.DEV && (
           {/* Social Sign-in divider */}
           <div className="pt-4 border-t border-slate-200 dark:border-slate-800">
             <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-3">
@@ -202,6 +205,7 @@ export const WelcomeScreen: React.FC = () => {
                 <span>Apple</span>
               </button>
             </div>
+          )}
           </div>
         </div>
 
