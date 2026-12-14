@@ -239,6 +239,7 @@ export const LoginScreen: React.FC = () => {
             </PrimaryButton>
           </form>
 
+{import.meta.env.DEV && (
           {/* Social Sign In */}
           <div className="mt-6 pt-6 border-t border-slate-200 dark:border-slate-800">
             <div className="text-center text-xs text-slate-400 mb-3">Or sign in with</div>
@@ -292,6 +293,8 @@ export const LoginScreen: React.FC = () => {
               </button>
             </div>
           </div>
+
+)}
         </div>
 
         {/* Bottom register link */}
