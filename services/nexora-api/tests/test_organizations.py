@@ -95,3 +95,41 @@ def test_membership_endpoint_returns_tenant_id_and_role():
         "role": membership.role.slug,
         "status": "active",
     }
+
+
+@pytest.mark.django_db
+def test_membership_endpoint_rejects_suspended_membership():
+    from rest_framework.test import APIRequestFactory, force_authenticate
+
+    from api.v1.organizations import OrganizationMembershipView
+
+    user = make_user("suspended-membership@example.com")
+    organization = OrganizationService.create_organization(name="Suspended Membership Org", created_by=user)
+    membership = get_active_membership(user=user, organization_id=organization.id)
+    assert membership is not None
+    membership.status = membership.Status.SUSPENDED
+    membership.save(update_fields=["status", "updated_at"])
+
+    request = APIRequestFactory().get(f"/api/v1/organizations/{organization.id}/membership/")
+    force_authenticate(request, user=user)
+    response = OrganizationMembershipView.as_view()(request, organization_id=organization.id)
+
+    assert response.status_code == 403
+
+
+@pytest.mark.django_db
+def test_membership_endpoint_rejects_membership_from_another_organization():
+    from rest_framework.test import APIRequestFactory, force_authenticate
+
+    from api.v1.organizations import OrganizationMembershipView
+
+    user = make_user("cross-organization@example.com")
+    own_organization = OrganizationService.create_organization(name="Own Membership Org", created_by=user)
+    other_user = make_user("other-organization@example.com")
+    other_organization = OrganizationService.create_organization(name="Other Membership Org", created_by=other_user)
+
+    request = APIRequestFactory().get(f"/api/v1/organizations/{other_organization.id}/membership/")
+    force_authenticate(request, user=user)
+    response = OrganizationMembershipView.as_view()(request, organization_id=other_organization.id)
+
+    assert response.status_code == 403
