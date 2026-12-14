@@ -132,6 +132,7 @@ const createDemoUser = (
 };
 
 const registeredUsers = new Map<string, User>();
+const isDemoMode = import.meta.env.DEV;
 
 export const evaluatePasswordStrength = (
   password: string,
@@ -180,6 +181,10 @@ export const authService = {
       };
     }
 
+    if (!isDemoMode) {
+      return { success: false, error: 'Web authentication is not configured for production. Sign-in is temporarily unavailable; demo identities are development-only.' };
+    }
+
     const registeredUser = registeredUsers.get(email);
 
     if (registeredUser) {
@@ -215,6 +220,10 @@ export const authService = {
   },
 
   async register(input: RegisterInput): Promise<AuthResult> {
+    if (!isDemoMode) {
+      return { success: false, error: 'Web registration is not configured for production. Use the Dignity mobile app until Firebase/Nexora Identity web integration is enabled.' };
+    }
+
     const email = input.email.trim().toLowerCase();
 
     if (!input.name.trim()) {
@@ -288,6 +297,10 @@ export const authService = {
   },
 
   async resetPassword(email: string): Promise<AuthResult> {
+    if (!isDemoMode) {
+      return { success: false, error: 'Password reset is unavailable until production Firebase authentication is connected.' };
+    }
+
     const normalizedEmail = email.trim().toLowerCase();
 
     if (!normalizedEmail || !normalizedEmail.includes('@')) {
@@ -303,6 +316,10 @@ export const authService = {
   },
 
   async demoLogin(preset: DemoPreset): Promise<AuthResult> {
+    if (!isDemoMode) {
+      return { success: false, error: 'Demo accounts are disabled outside development builds.' };
+    }
+
     const demo = createDemoUser(preset);
 
     return {
