@@ -121,20 +121,23 @@ export function AuthProvider({
 
   const applyWebSession = useCallback((session: WebAuthSession) => {
     if (session.status === 'signed_in' && session.identity) {
-      const base = authService.getDefaultUser();
       const user: User = {
-        ...base,
         id: session.identity.id,
         name: session.identity.displayName || session.identity.email || 'Dignity User',
         email: session.identity.email || '',
         avatarUrl: session.identity.photoUrl || '',
+        headline: 'Dignity Learner',
         role: 'learner',
+        joinedDate: new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' }).format(new Date()),
+        learningLevel: 'Beginner',
         learningStreakDays: 0,
         completedCoursesCount: 0,
         certificatesCount: 0,
         totalStudyHours: 0,
+        dailyGoalMinutes: 30,
         dailyGoalProgressMinutes: 0,
         skills: [],
+        bio: '',
       };
       setState({ authStage: 'authenticated', isAuthenticated: true, isLoading: false, onboardingCompleted: true, user, error: null });
       return;
