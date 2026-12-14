@@ -397,7 +397,11 @@ export function AuthProvider({
   }, [demoLogin]);
 
   const logout = useCallback(() => {
-    if (!import.meta.env.DEV) void webAuthPort.signOut();
+    if (!import.meta.env.DEV) {
+      void webAuthPort.signOut().catch((error: unknown) => {
+        setState((current) => ({ ...current, error: error instanceof Error ? error.message : 'Unable to sign out.' }));
+      });
+    }
     authStorage.clearSession();
 
     setState({
