@@ -99,6 +99,7 @@ export const LoginScreen: React.FC = () => {
 
         {/* Auth Form Card */}
         <div className="bg-white dark:bg-slate-900 py-8 px-6 sm:px-8 shadow-xl rounded-3xl border border-slate-200 dark:border-slate-800 relative">
+{import.meta.env.DEV && (
           {/* Quick Demo Logins Banner */}
           <div className="mb-6 p-3.5 rounded-2xl bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60">
             <div className="flex items-center gap-1.5 text-xs font-bold text-blue-700 dark:text-blue-300 mb-2">
@@ -140,6 +141,8 @@ export const LoginScreen: React.FC = () => {
             </div>
           </div>
 
+
+)}
           {errors.general && (
             <div className="mb-4 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-xs text-rose-700 dark:text-rose-400 flex items-start gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
