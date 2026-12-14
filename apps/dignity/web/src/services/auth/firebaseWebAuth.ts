@@ -134,3 +134,8 @@ export function createFirebaseWebAuthPort(): WebAuthPort {
     },
   };
 }
+
+export async function getFirebaseWebIdToken(): Promise<string | null> {
+  const user = getFirebaseAuth().currentUser;
+  return user ? user.getIdToken() : null;
+}
