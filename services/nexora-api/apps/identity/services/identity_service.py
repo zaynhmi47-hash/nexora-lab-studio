@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone as datetime_timezone
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.core.exceptions import AuthenticationException
@@ -29,16 +29,31 @@ class IdentityService:
             .first()
         )
         if account is None:
-            user = NexoraUser.objects.create(
-                email=claims.email,
-                display_name=claims.display_name or "",
-                status=NexoraUser.Status.ACTIVE,
-            )
-            account = IdentityProviderAccount.objects.create(
-                user=user,
-                provider=claims.provider,
-                provider_subject=claims.provider_subject,
-            )
+            # The unique provider/subject constraint is the final concurrency guard.
+            # Use a savepoint so a competing first login can win without leaving an
+            # orphan NexoraUser row in this outer transaction.
+            try:
+                with transaction.atomic():
+                    user = NexoraUser.objects.create(
+                        email=claims.email,
+                        display_name=claims.display_name or "",
+                        status=NexoraUser.Status.ACTIVE,
+                    )
+                    account = IdentityProviderAccount.objects.create(
+                        user=user,
+                        provider=claims.provider,
+                        provider_subject=claims.provider_subject,
+                    )
+            except IntegrityError:
+                account = (
+                    IdentityProviderAccount.objects.select_for_update()
+                    .select_related("user")
+                    .filter(provider=claims.provider, provider_subject=claims.provider_subject)
+                    .first()
+                )
+                if account is None:
+                    raise
+                user = account.user
         else:
             user = account.user
             if user.deleted_at is not None or user.status in {
