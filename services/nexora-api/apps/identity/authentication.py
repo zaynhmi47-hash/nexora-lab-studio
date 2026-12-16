@@ -5,12 +5,14 @@ from typing import Any
 from rest_framework.authentication import BaseAuthentication, get_authorization_header
 from rest_framework.exceptions import AuthenticationFailed
 
-from infrastructure.firebase.registry import FirebaseProviderRegistry
+from apps.core.exceptions import AuthenticationException
 from apps.identity.services import IdentityService
+from infrastructure.common.exceptions import ProviderAuthenticationError, ProviderUnavailableError
+from infrastructure.identity.registry import IdentityProviderRegistry
 
 
-class FirebaseIdentityAuthentication(BaseAuthentication):
-    """Verify a Firebase bearer token, then resolve the internal NEXORA user."""
+class NexoraIdentityAuthentication(BaseAuthentication):
+    """Verify a configured provider token and resolve the internal NEXORA user."""
 
     keyword = b"bearer"
 
@@ -26,11 +28,23 @@ class FirebaseIdentityAuthentication(BaseAuthentication):
             return None
         if len(parts) != 2 or parts[0].lower() != self.keyword:
             raise AuthenticationFailed("Invalid authorization header.")
-        token = parts[1].decode("utf-8", errors="strict")
-        provider = self.provider or FirebaseProviderRegistry().identity()
+        try:
+            token = parts[1].decode("utf-8", errors="strict")
+        except UnicodeDecodeError as exc:
+            raise AuthenticationFailed("Invalid authorization header.") from exc
+        if not token:
+            raise AuthenticationFailed("Invalid bearer token.")
+
+        provider = self.provider or IdentityProviderRegistry().identity()
         try:
             device_id = request.META.get("HTTP_X_NEXORA_DEVICE_ID")
             user = IdentityService(provider).authenticate_token(token, device_id=device_id)
-        except Exception as exc:
+        except (ProviderAuthenticationError, AuthenticationException) as exc:
             raise AuthenticationFailed("Authentication credentials were not accepted.") from exc
+        except ProviderUnavailableError as exc:
+            raise AuthenticationFailed("Identity provider is temporarily unavailable.") from exc
         return user, None
+
+
+# Backward-compatible import for existing view configurations.
+FirebaseIdentityAuthentication = NexoraIdentityAuthentication
