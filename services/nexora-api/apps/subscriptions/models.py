@@ -203,3 +203,54 @@ class AccountProductLink(AuditableBaseModel):
 
     def delete(self, *args, **kwargs):
         raise ValidationError("Application link history must be retained.")
+
+
+
+class BillingEvent(AuditableBaseModel):
+    """Minimal, append-only record of a provider event after signature verification."""
+
+    class Status(models.TextChoices):
+        VERIFIED = "verified", "Verified"
+        PROCESSED = "processed", "Processed"
+        REJECTED = "rejected", "Rejected"
+
+    provider = models.CharField(max_length=32)
+    event_id = models.CharField(max_length=255)
+    event_type = models.CharField(max_length=120)
+    payload_sha256 = models.CharField(max_length=64)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.VERIFIED, db_index=True)
+    verified_at = models.DateTimeField()
+    processed_at = models.DateTimeField(null=True, blank=True)
+    error_code = models.CharField(max_length=64, blank=True)
+
+    class Meta:
+        db_table = "billing_events"
+        constraints = [
+            models.UniqueConstraint(fields=("provider", "event_id"), name="billing_provider_event_unique"),
+        ]
+        indexes = [
+            models.Index(fields=("status", "created_at"), name="billing_event_status_created_idx"),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.status == self.Status.PROCESSED and self.processed_at is None:
+            raise ValidationError({"processed_at": "Processed billing events require a processed timestamp."})
+        if self.status != self.Status.PROCESSED and self.processed_at is not None:
+            raise ValidationError({"processed_at": "Only processed billing events may have a processed timestamp."})
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            original = type(self).objects.filter(pk=self.pk).values(
+                "provider", "event_id", "event_type", "payload_sha256", "verified_at"
+            ).first()
+            if original and any(
+                original[field] != getattr(self, field)
+                for field in ("provider", "event_id", "event_type", "payload_sha256", "verified_at")
+            ):
+                raise ValidationError("Billing event identity and verification evidence are immutable.")
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Billing event records are append-only.")
