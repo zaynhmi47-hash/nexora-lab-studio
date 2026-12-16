@@ -12,5 +12,6 @@ urlpatterns = [
     path("identity/", include("apps.identity.api.urls")),
     path("identity/me/", CurrentIdentityView.as_view(), name="identity-me"),
     path("account/", CurrentAccountControlView.as_view(), name="account-control"),
+    path("account/", include("apps.subscriptions.urls")),
     path("app-state/", CurrentAppStateView.as_view(), name="app-state"),
 ]

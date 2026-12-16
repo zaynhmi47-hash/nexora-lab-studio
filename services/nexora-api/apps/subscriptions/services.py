@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.core.exceptions import ConflictException, NotFoundException, ValidationException
@@ -40,11 +41,7 @@ def unlink_application(*, user: NexoraUser, product_key: str) -> AccountProductL
     link = (
         AccountProductLink.objects.select_for_update()
         .select_related("product")
-        .filter(
-            user=user,
-            product__key=product_key,
-            product__deleted_at__isnull=True,
-        )
+        .filter(user=user, product__key=product_key, product__deleted_at__isnull=True)
         .first()
     )
     if link is None:
@@ -68,21 +65,11 @@ def get_account_subscription(user: NexoraUser) -> AccountSubscription | None:
             plan__status="active",
             plan__deleted_at__isnull=True,
         )
-        .filter(
-            # No end date means an explicitly perpetual grant; otherwise it must be in the future.
-        )
-        .filter(
-            current_period_end__isnull=True
-        )
-        | AccountSubscription.objects.active().filter(
-            user=user,
-            status__in=(AccountSubscription.Status.ACTIVE, AccountSubscription.Status.TRIALING),
-            starts_at__lte=now,
-            current_period_end__gt=now,
-            plan__status="active",
-            plan__deleted_at__isnull=True,
-        )
-    ).select_related("plan").order_by("-starts_at").first()
+        .filter(Q(current_period_end__isnull=True) | Q(current_period_end__gt=now))
+        .select_related("plan")
+        .order_by("-starts_at")
+        .first()
+    )
 
 
 def get_entitlements_for_product(*, subscription: AccountSubscription | None, product: Product) -> list[dict]:
