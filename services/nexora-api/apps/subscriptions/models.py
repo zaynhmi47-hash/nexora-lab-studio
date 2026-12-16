@@ -229,7 +229,7 @@ class BillingEvent(AuditableBaseModel):
             models.UniqueConstraint(fields=("provider", "event_id"), name="billing_provider_event_unique"),
         ]
         indexes = [
-            models.Index(fields=("status", "created_at"), name="billing_event_status_created_idx"),
+            models.Index(fields=("status", "created_at"), name="bill_evt_status_created_idx"),
         ]
 
     def clean(self):

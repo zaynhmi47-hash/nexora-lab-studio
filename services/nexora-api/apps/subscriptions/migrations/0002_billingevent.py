@@ -24,7 +24,7 @@ class Migration(migrations.Migration):
             ],
             options={
                 "db_table": "billing_events",
-                "indexes": [models.Index(fields=["status", "created_at"], name="billing_event_status_created_idx")],
+                "indexes": [models.Index(fields=["status", "created_at"], name="bill_evt_status_created_idx")],
                 "constraints": [models.UniqueConstraint(fields=("provider", "event_id"), name="billing_provider_event_unique")],
             },
         ),
