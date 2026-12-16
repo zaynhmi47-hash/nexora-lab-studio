@@ -1,4 +1,4 @@
-from django.urls import path
+from django.urls import include, path
 
 from apps.finance.api.budget_summary_views import FinanceBudgetSummaryView
 from apps.finance.api.budget_views import FinanceBudgetDetailView, FinanceBudgetListView
@@ -12,13 +12,13 @@ from apps.finance.api.goal_views import (
     FinanceGoalSummaryView,
 )
 from apps.finance.api.insights_views import FinanceInsightsView
-from apps.finance.api.planning_views import FinancePlanningSummaryView
 from apps.finance.api.profit_loss_views import FinanceProfitLossView
 from apps.finance.api.reporting_views import FinanceCategoryBreakdownView
 from apps.finance.api.summary_views import FinanceSummaryView
 from apps.finance.api.trend_views import FinanceTrendView
 
 urlpatterns = [
+    path("organizations/<uuid:organization_id>/finance/transactions/", include("apps.finance.api.urls")),
     path("organizations/<uuid:organization_id>/finance/budgets/summary/", FinanceBudgetSummaryView.as_view(), name="finance-budget-summary"),
     path("organizations/<uuid:organization_id>/finance/budgets/", FinanceBudgetListView.as_view(), name="finance-budget-list"),
     path("organizations/<uuid:organization_id>/finance/budgets/<uuid:budget_id>/", FinanceBudgetDetailView.as_view(), name="finance-budget-detail"),
@@ -34,5 +34,4 @@ urlpatterns = [
     path("organizations/<uuid:organization_id>/finance/reporting/profit-loss/", FinanceProfitLossView.as_view(), name="finance-profit-loss"),
     path("organizations/<uuid:organization_id>/finance/reporting/cash-flow/", FinanceCashFlowView.as_view(), name="finance-cash-flow"),
     path("organizations/<uuid:organization_id>/finance/reporting/insights/", FinanceInsightsView.as_view(), name="finance-insights"),
-    path("organizations/<uuid:organization_id>/finance/transactions/", __import__("apps.finance.api.urls", fromlist=["urlpatterns"]).__dict__["urlpatterns"][0].callback, name="finance-transaction-list-compat"),
 ]
