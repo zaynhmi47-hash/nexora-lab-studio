@@ -30,7 +30,7 @@ class Migration(migrations.Migration):
                 ("currency", models.CharField(default="IDR", max_length=3)),
                 ("metadata", models.JSONField(blank=True, default=dict)),
             ],
-            options={"db_table": "subscription_plans", "ordering": ("price_minor", "name"), "indexes": [models.Index(fields=["status", "billing_interval"], name="sub_plan_status_interval_idx")], "constraints": [models.CheckConstraint(condition=models.Q(("currency__regex", "^[A-Z]{3}$")), name="subscription_plan_currency_iso")]},
+            options={"db_table": "subscription_plans", "ordering": ("price_minor", "name"), "indexes": [models.Index(fields=["status", "billing_interval"], name="sub_plan_status_interval_idx")], "constraints": [models.CheckConstraint(condition=models.Q(("currency__regex", "^[A-Z]{3}$")), name="subscription_plan_currency_iso"), models.CheckConstraint(condition=models.Q(("billing_interval", "free"), ("price_minor", 0)) | ~models.Q(("billing_interval", "free")), name="subscription_free_plan_zero_price")]},
         ),
         migrations.CreateModel(
             name="PlanCapability",
