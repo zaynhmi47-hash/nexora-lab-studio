@@ -5,13 +5,10 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.identity.models import IdentityDevice, IdentityLoginEvent, IdentityProviderAccount
-from apps.identity.services.device_security import (
-    fingerprint_hash,
-    mark_device_trusted,
-    record_security_event,
-    register_device,
+from apps.identity.models import (
+    IdentityDevice, IdentityLoginEvent, IdentityProviderAccount, IdentitySession,
 )
+from apps.identity.services.device_security import mark_device_trusted, record_security_event, register_device
 from infrastructure.identity.registry import IdentityProviderRegistry
 
 
@@ -25,14 +22,23 @@ class DeviceRegistrationSerializer(serializers.Serializer):
 
 def _serialize_device(device):
     return {
-        "id": str(device.id),
-        "display_name": device.display_name,
-        "platform": device.platform,
-        "first_seen_at": device.first_seen_at.isoformat(),
-        "last_seen_at": device.last_seen_at.isoformat(),
+        "id": str(device.id), "display_name": device.display_name, "platform": device.platform,
+        "first_seen_at": device.first_seen_at.isoformat(), "last_seen_at": device.last_seen_at.isoformat(),
         "trusted_at": device.trusted_at.isoformat() if device.trusted_at else None,
         "revoked_at": device.revoked_at.isoformat() if device.revoked_at else None,
         "is_currently_revoked": device.revoked_at is not None,
+    }
+
+
+def _serialize_session(session):
+    return {
+        "id": str(session.id), "provider": session.provider,
+        "device": str(session.device_id) if session.device_id else None,
+        "created_at": session.created_at.isoformat(),
+        "last_seen_at": session.last_seen_at.isoformat(),
+        "expires_at": session.expires_at.isoformat(),
+        "revoked_at": session.revoked_at.isoformat() if session.revoked_at else None,
+        "is_current": False,
     }
 
 
@@ -40,9 +46,7 @@ class IdentityDevicesView(APIView):
     permission_classes = (IsAuthenticated,)
 
     def get(self, request):
-        devices = IdentityDevice.objects.filter(
-            user=request.user, deleted_at__isnull=True
-        ).order_by("-last_seen_at")
+        devices = IdentityDevice.objects.filter(user=request.user, deleted_at__isnull=True).order_by("-last_seen_at")
         return Response({"items": [_serialize_device(device) for device in devices]})
 
     def post(self, request):
@@ -50,8 +54,7 @@ class IdentityDevicesView(APIView):
         serializer.is_valid(raise_exception=True)
         try:
             device = register_device(
-                user=request.user,
-                device_id=serializer.validated_data["device_id"],
+                user=request.user, device_id=serializer.validated_data["device_id"],
                 display_name=serializer.validated_data.get("display_name", ""),
                 platform=serializer.validated_data.get("platform", IdentityDevice.Platform.OTHER),
             )
@@ -64,14 +67,12 @@ class IdentityDeviceTrustView(APIView):
     permission_classes = (IsAuthenticated,)
 
     def post(self, request, device_id):
-        device = IdentityDevice.objects.filter(
-            id=device_id, user=request.user, deleted_at__isnull=True
-        ).first()
+        device = IdentityDevice.objects.filter(id=device_id, user=request.user, deleted_at__isnull=True).first()
         if not device:
             return Response({"detail": "Device not found."}, status=status.HTTP_404_NOT_FOUND)
         provider_account = IdentityProviderAccount.objects.filter(
-            user=request.user, provider="firebase", deleted_at__isnull=True
-        ).first()
+            user=request.user, deleted_at__isnull=True
+        ).order_by("-last_verified_at").first()
         auth_time = (provider_account.claims or {}).get("auth_time") if provider_account else None
         try:
             auth_age = timezone.now().timestamp() - float(auth_time)
@@ -87,6 +88,40 @@ class IdentityDeviceTrustView(APIView):
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response({"data": _serialize_device(device)})
+
+
+class IdentitySessionsView(APIView):
+    permission_classes = (IsAuthenticated,)
+
+    def get(self, request):
+        sessions = IdentitySession.objects.filter(
+            user=request.user, deleted_at__isnull=True
+        ).select_related("device").order_by("-last_seen_at")
+        current_id = getattr(getattr(request, "nexora_session", None), "id", None)
+        items = [_serialize_session(session) for session in sessions]
+        for item in items:
+            item["is_current"] = item["id"] == str(current_id) if current_id else False
+        return Response({"items": items})
+
+
+class IdentitySessionRevokeView(APIView):
+    permission_classes = (IsAuthenticated,)
+
+    def post(self, request, session_id):
+        session = IdentitySession.objects.filter(
+            id=session_id, user=request.user, deleted_at__isnull=True
+        ).first()
+        if session is None:
+            return Response({"detail": "Session not found."}, status=status.HTTP_404_NOT_FOUND)
+        if session.revoked_at is None:
+            session.revoked_at = timezone.now()
+            session.save(update_fields=["revoked_at", "updated_at"])
+            record_security_event(
+                user=request.user, device=session.device,
+                event_type=IdentityLoginEvent.Type.ALL_SESSIONS_REVOKED,
+                metadata={"scope": "single_nexora_session", "session_id": str(session.id)},
+            )
+        return Response({"status": "revoked", "scope": "single_nexora_session"})
 
 
 class IdentitySessionRevocationView(APIView):
@@ -105,22 +140,23 @@ class IdentitySessionRevocationView(APIView):
             with transaction.atomic():
                 device.revoked_at = now
                 device.save(update_fields=["revoked_at", "updated_at"])
+                IdentitySession.objects.filter(
+                    user=request.user, device=device, revoked_at__isnull=True, deleted_at__isnull=True
+                ).update(revoked_at=now, updated_at=now)
                 record_security_event(
-                    user=request.user,
-                    device=device,
+                    user=request.user, device=device,
                     event_type=IdentityLoginEvent.Type.DEVICE_REVOKED,
                     metadata={"scope": "nexora_device"},
                 )
             return Response({
-                "status": "revoked",
-                "scope": "nexora_device",
+                "status": "revoked", "scope": "nexora_device",
                 "provider_session_revoked": False,
-                "message": "This device is marked revoked in NEXORA. Provider-wide sessions on other devices are unchanged.",
+                "message": "NEXORA sessions on this device are revoked. Other devices remain active.",
             })
 
         account = IdentityProviderAccount.objects.filter(
             user=request.user, deleted_at__isnull=True
-        ).first()
+        ).order_by("-last_verified_at").first()
         if account is None:
             return Response(
                 {"detail": "No linked identity provider account was found."},
@@ -130,25 +166,25 @@ class IdentitySessionRevocationView(APIView):
             IdentityProviderRegistry().identity().revoke_session(account.provider_subject)
         except Exception:
             return Response(
-                {"detail": "The identity provider could not revoke sessions. No local device state was changed."},
+                {"detail": "The identity provider could not revoke sessions. No local session state was changed."},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
 
         now = timezone.now()
         with transaction.atomic():
+            IdentitySession.objects.filter(
+                user=request.user, revoked_at__isnull=True, deleted_at__isnull=True
+            ).update(revoked_at=now, updated_at=now)
             IdentityDevice.objects.filter(
                 user=request.user, revoked_at__isnull=True, deleted_at__isnull=True
             ).update(revoked_at=now, updated_at=now)
             record_security_event(
-                user=request.user,
-                event_type=IdentityLoginEvent.Type.ALL_SESSIONS_REVOKED,
+                user=request.user, event_type=IdentityLoginEvent.Type.ALL_SESSIONS_REVOKED,
                 metadata={"provider": account.provider, "scope": "all_provider_sessions"},
             )
         return Response({
-            "status": "revoked",
-            "scope": "all_provider_sessions",
-            "provider": account.provider,
-            "message": "All refresh sessions for the linked identity were revoked. Sign in again on devices that should remain active.",
+            "status": "revoked", "scope": "all_provider_sessions", "provider": account.provider,
+            "message": "All provider and NEXORA sessions were revoked. Sign in again to create a new session.",
         })
 
 
@@ -164,10 +200,7 @@ class IdentityLoginHistoryView(APIView):
             user=request.user, deleted_at__isnull=True
         ).select_related("device").order_by("-occurred_at")[:limit]
         return Response({"items": [{
-            "event_type": event.event_type,
-            "occurred_at": event.occurred_at.isoformat(),
-            "device": {
-                "display_name": event.device.display_name,
-                "platform": event.device.platform,
-            } if event.device else None,
+            "event_type": event.event_type, "occurred_at": event.occurred_at.isoformat(),
+            "device": {"display_name": event.device.display_name, "platform": event.device.platform}
+            if event.device else None,
         } for event in events]})

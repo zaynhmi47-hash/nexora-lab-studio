@@ -12,7 +12,7 @@ from infrastructure.identity.registry import IdentityProviderRegistry
 
 
 class NexoraIdentityAuthentication(BaseAuthentication):
-    """Verify a configured provider token and resolve the internal NEXORA user."""
+    """Verify a configured provider token and enforce a NEXORA-owned session."""
 
     keyword = b"bearer"
 
@@ -43,8 +43,8 @@ class NexoraIdentityAuthentication(BaseAuthentication):
             raise AuthenticationFailed("Authentication credentials were not accepted.") from exc
         except ProviderUnavailableError as exc:
             raise AuthenticationFailed("Identity provider is temporarily unavailable.") from exc
-        return user, None
+        request.nexora_session = getattr(user, "_nexora_session", None)
+        return user, request.nexora_session
 
 
-# Backward-compatible import for existing view configurations.
 FirebaseIdentityAuthentication = NexoraIdentityAuthentication

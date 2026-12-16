@@ -9,20 +9,26 @@ from apps.identity.models import NexoraUser
 
 
 class IdentitySessionView(APIView):
-    """Return the internal NEXORA identity for a verified provider session."""
+    """Return the internal NEXORA identity and server-side session state."""
 
     authentication_classes = (FirebaseIdentityAuthentication,)
     permission_classes = (IsAuthenticated,)
 
     def get(self, request):
         user: NexoraUser = request.user
-        return Response(
-            {
-                "data": {
-                    "id": str(user.id),
-                    "displayName": user.display_name or None,
-                    "email": user.email,
-                    "photoUrl": user.avatar_url or None,
-                }
-            }
-        )
+        session = getattr(request, "nexora_session", None)
+        return Response({
+            "data": {
+                "id": str(user.id),
+                "displayName": user.display_name or None,
+                "email": user.email,
+                "photoUrl": user.avatar_url or None,
+            },
+            "session": {
+                "id": str(session.id),
+                "provider": session.provider,
+                "createdAt": session.created_at.isoformat(),
+                "lastSeenAt": session.last_seen_at.isoformat(),
+                "expiresAt": session.expires_at.isoformat(),
+            } if session else None,
+        })
