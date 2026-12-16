@@ -24,7 +24,7 @@ function apiBaseUrl() {
 }
 
 // Catalog and work metadata are public. Do not initialize Firebase Auth just to read them.
-const publicApi = createNexoraApiClient(apiBaseUrl(), { getToken: async () => null });
+function publicApi() {\n  return createNexoraApiClient(apiBaseUrl(), { getToken: async () => null });\n}
 
 function compactViews(value: number) {
   return new Intl.NumberFormat('id-ID', { notation: 'compact', maximumFractionDigits: 1 }).format(value);
@@ -48,11 +48,11 @@ export async function getCatalog(options: { query?: string; genre?: string; lang
   if (options.language?.trim()) params.set('language', options.language.trim());
   params.set('page', String(options.page ?? 1));
   params.set('page_size', String(options.pageSize ?? 12));
-  const response = await publicApi.request<ApiCatalogResponse>('/nexverse/works/?' + params.toString());
+  const response = await publicApi().request<ApiCatalogResponse>('/nexverse/works/?' + params.toString());
   return { items: response.items.map(mapWork), pagination: response.pagination };
 }
 export async function getWorkDetail(slug: string): Promise<WorkDetail> {
-  const work = await publicApi.request<ApiWork>('/nexverse/works/' + encodeURIComponent(slug) + '/');
+  const work = await publicApi().request<ApiWork>('/nexverse/works/' + encodeURIComponent(slug) + '/');
   const mapped = mapWork(work);
   return { ...mapped, chapterList: mapped.chapterList ?? [] };
 }
