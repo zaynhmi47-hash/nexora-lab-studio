@@ -1,24 +1,29 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getApp, getApps, initializeApp } from 'firebase/app';
 import {
+  browserLocalPersistence,
   getAuth,
   initializeAuth,
   type Auth,
 } from 'firebase/auth';
-// Firebase 12.19 exports this from its React Native runtime entry, but its shared
-// TypeScript declarations omit the symbol. Keep the suppression local to this import.
-// @ts-expect-error React Native runtime export missing from Firebase 12 shared typings.
+// @ts-expect-error React Native runtime export missing from Firebase shared typings.
 import { getReactNativePersistence } from 'firebase/auth';
+import { Platform } from 'react-native';
 
-import { firebaseConfig } from './config';
+import { getFirebaseConfig } from './config';
 
 const hasExistingFirebaseApp = getApps().length > 0;
-const firebaseApp = hasExistingFirebaseApp ? getApp() : initializeApp(firebaseConfig);
+const firebaseApp = hasExistingFirebaseApp
+  ? getApp()
+  : initializeApp(getFirebaseConfig());
 
 export const firebaseAuth: Auth = hasExistingFirebaseApp
   ? getAuth(firebaseApp)
   : initializeAuth(firebaseApp, {
-      persistence: getReactNativePersistence(AsyncStorage),
+      persistence:
+        Platform.OS === 'web'
+          ? browserLocalPersistence
+          : getReactNativePersistence(AsyncStorage),
     });
 
 export { firebaseApp };

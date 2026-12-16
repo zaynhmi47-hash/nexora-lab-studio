@@ -1,7 +1,17 @@
 import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import React from 'react';
+import { 
+  Pressable, 
+  DimensionValue, 
+  ScrollView, 
+  StyleSheet, 
+  Text, 
+  View, 
+  type StyleProp, 
+  type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+const barWidth = `${onprogress}%` as DimensionValue;
 export const palette = {
   ink: '#17213B',
   muted: '#77819A',

@@ -1,4 +1,4 @@
-export type AuthStatus = 'signed_out' | 'signed_in' | 'loading' | 'error';
+export type AuthStatus = 'signed_out' | 'signed_in' | 'loading' | 'error' | 'unavailable';
 
 export interface NexoraIdentity {
   id: string;
@@ -13,9 +13,18 @@ export interface AuthSession {
   error?: string;
 }
 
+export interface RegisterInput {
+  displayName: string;
+  email: string;
+  password: string;
+}
+
 export interface AuthPort {
   getSession(): Promise<AuthSession>;
-  signIn(): Promise<AuthSession>;
+  signIn(email: string, password: string): Promise<AuthSession>;
+  signInWithGoogle(): Promise<AuthSession>;
+  register(input: RegisterInput): Promise<AuthSession>;
+  sendPasswordReset(email: string): Promise<void>;
   signOut(): Promise<void>;
   subscribe?(listener: (session: AuthSession) => void): () => void;
 }

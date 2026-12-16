@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -14,7 +14,7 @@ import { router } from 'expo-router';
 import { useAuth } from '@/lib/auth';
 
 export default function SignInScreen() {
-  const { status, error, signIn, register, sendPasswordReset } = useAuth();
+  const { status, error, signIn, signInWithGoogle, register, sendPasswordReset } = useAuth();
   const [mode, setMode] = useState<'sign_in' | 'register'>('sign_in');
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
@@ -30,7 +30,9 @@ export default function SignInScreen() {
     setBusy(true);
     setNotice(null);
     try {
+      if (!email.trim()) throw new Error('Enter your email address.');
       if (mode === 'sign_in') {
+        if (!password) throw new Error('Enter your password.');
         await signIn(email, password);
       } else {
         if (displayName.trim().length < 2) throw new Error('Enter your full name.');
@@ -39,6 +41,18 @@ export default function SignInScreen() {
       }
     } catch (submitError) {
       setNotice(submitError instanceof Error ? submitError.message : 'Authentication failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleGoogleAuth = async () => {
+    setBusy(true);
+    setNotice(null);
+    try {
+      await signInWithGoogle();
+    } catch (googleError) {
+      setNotice(googleError instanceof Error ? googleError.message : 'Google authentication failed.');
     } finally {
       setBusy(false);
     }
@@ -90,6 +104,24 @@ export default function SignInScreen() {
             {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>{mode === 'sign_in' ? 'Sign in' : 'Create account'}</Text>}
           </Pressable>
 
+          <View style={styles.dividerRow}>
+            <View style={styles.dividerLine} />
+            <Text style={styles.dividerText}>OR</Text>
+            <View style={styles.dividerLine} />
+          </View>
+
+          <Pressable
+            accessibilityRole="button"
+            disabled={busy || status === 'unavailable'}
+            onPress={() => void handleGoogleAuth()}
+            style={({ pressed }) => [styles.googleButton, pressed && styles.pressed, (busy || status === 'unavailable') && styles.disabled]}
+          >
+            <Text style={styles.googleBadge}>G</Text>
+            <Text style={styles.googleText}>
+              {mode === 'sign_in' ? 'Continue with Google' : 'Sign up with Google'}
+            </Text>
+          </Pressable>
+
           {mode === 'sign_in' && (
             <Pressable onPress={() => void handlePasswordReset()} disabled={busy} style={styles.textButton}>
               <Text style={styles.linkText}>Forgot password?</Text>
@@ -130,6 +162,12 @@ const styles = StyleSheet.create({
   error: { color: '#be123c', fontSize: 12, lineHeight: 18, marginTop: 12 },
   primaryButton: { minHeight: 48, borderRadius: 13, backgroundColor: '#2563eb', alignItems: 'center', justifyContent: 'center', marginTop: 20 },
   primaryText: { color: '#fff', fontWeight: '800', fontSize: 14 },
+  dividerRow: { flexDirection: 'row', alignItems: 'center', marginVertical: 16 },
+  dividerLine: { flex: 1, height: 1, backgroundColor: '#e2e8f0' },
+  dividerText: { color: '#94a3b8', fontSize: 11, fontWeight: '700', marginHorizontal: 12 },
+  googleButton: { minHeight: 48, borderRadius: 13, backgroundColor: '#fff', borderWidth: 1, borderColor: '#cbd5e1', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  googleBadge: { color: '#ea4335', fontWeight: '900', fontSize: 16 },
+  googleText: { color: '#0f172a', fontWeight: '700', fontSize: 14 },
   pressed: { opacity: 0.85 },
   disabled: { opacity: 0.5 },
   textButton: { alignItems: 'center', paddingVertical: 14 },

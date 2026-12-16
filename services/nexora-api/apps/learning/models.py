@@ -1,4 +1,6 @@
 from __future__ import annotations
+from django.conf import settings
+import uuid
 
 from pathlib import Path
 
@@ -191,8 +193,8 @@ class LearningUserAchievement(AuditableBaseModel):
 class LessonProgress(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='lesson_progresses')
-    lesson = models.ForeignKey(Lesson, on_delete=models.CASCADE, related_name='progresses')
-    enrollment = models.ForeignKey(Enrollment, on_delete=models.CASCADE, related_name='lesson_progresses')
+    lesson = models.ForeignKey(LearningLesson, on_delete=models.CASCADE, related_name='progresses')
+    enrollment = models.ForeignKey('LearningProgress', on_delete=models.CASCADE, related_name='lesson_progresses', null=True, blank=True)
     
     is_completed = models.BooleanField(default=False)
     completed_at = models.DateTimeField(blank=True, null=True)

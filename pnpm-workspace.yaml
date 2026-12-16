@@ -7,3 +7,7 @@ packages:
 # Keep workspace dependencies isolated. Each package must declare what it imports.
 # This prevents accidental dependency access through hoisting.
 nodeLinker: isolated
+
+overrides:
+  react: 19.2.3
+  react-dom: 19.2.3

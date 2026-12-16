@@ -1,19 +1,34 @@
-import { createContext, PropsWithChildren, useContext, useEffect, useMemo, useState } from 'react';
-import type { AuthPort, AuthSession, NexoraIdentity } from './types';
+import React, { createContext, PropsWithChildren, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import type { AuthPort, AuthSession, NexoraIdentity, RegisterInput } from './types';
+
+export interface AuthContextValue extends AuthSession {
+  signIn(email: string, password: string): Promise<void>;
+  signInWithGoogle(): Promise<void>;
+  register(input: RegisterInput): Promise<void>;
+  sendPasswordReset(email: string): Promise<void>;
+  signOut(): Promise<void>;
+}
 
 const initialSession: AuthSession = {
   status: 'loading',
   identity: null,
 };
 
-const AuthContext = createContext<AuthSession>(initialSession);
-
 function createUnavailableAuthPort(): AuthPort {
   return {
     async getSession() {
-      return initialSession;
+      return { status: 'unavailable', identity: null };
     },
     async signIn() {
+      throw new Error('Authentication provider is not configured yet.');
+    },
+    async signInWithGoogle() {
+      throw new Error('Authentication provider is not configured yet.');
+    },
+    async register() {
+      throw new Error('Authentication provider is not configured yet.');
+    },
+    async sendPasswordReset() {
       throw new Error('Authentication provider is not configured yet.');
     },
     async signOut() {
@@ -22,9 +37,13 @@ function createUnavailableAuthPort(): AuthPort {
   };
 }
 
+const AuthContext = createContext<AuthContextValue | null>(null);
+
 export function AuthProvider({ children, port }: PropsWithChildren<{ port?: AuthPort }>) {
   const authPort = useMemo(() => port ?? createUnavailableAuthPort(), [port]);
-  const [session, setSession] = useState<AuthSession>(initialSession);
+  const [session, setSession] = useState<AuthSession>(
+    port ? initialSession : { status: 'unavailable', identity: null }
+  );
 
   useEffect(() => {
     let active = true;
@@ -55,11 +74,51 @@ export function AuthProvider({ children, port }: PropsWithChildren<{ port?: Auth
     };
   }, [authPort]);
 
-  return <AuthContext.Provider value={session}>{children}</AuthContext.Provider>;
+  const signIn = useCallback(async (email: string, password: string) => {
+    const nextSession = await authPort.signIn(email, password);
+    setSession(nextSession);
+  }, [authPort]);
+
+  const signInWithGoogle = useCallback(async () => {
+    const nextSession = await authPort.signInWithGoogle();
+    setSession(nextSession);
+  }, [authPort]);
+
+  const register = useCallback(async (input: RegisterInput) => {
+    const nextSession = await authPort.register(input);
+    setSession(nextSession);
+  }, [authPort]);
+
+  const sendPasswordReset = useCallback(async (email: string) => {
+    await authPort.sendPasswordReset(email);
+  }, [authPort]);
+
+  const signOut = useCallback(async () => {
+    await authPort.signOut();
+    setSession({ status: 'signed_out', identity: null });
+  }, [authPort]);
+
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      ...session,
+      signIn,
+      signInWithGoogle,
+      register,
+      sendPasswordReset,
+      signOut,
+    }),
+    [session, signIn, signInWithGoogle, register, sendPasswordReset, signOut]
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
-export function useAuth(): AuthSession {
-  return useContext(AuthContext);
+export function useAuth(): AuthContextValue {
+  const context = useContext(AuthContext);
+  if (!context) {
+    throw new Error('useAuth must be used inside an AuthProvider.');
+  }
+  return context;
 }
 
 export function identityToSession(identity: NexoraIdentity | null): AuthSession {
