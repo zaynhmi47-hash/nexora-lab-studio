@@ -34,8 +34,7 @@ def _serialize_session(session):
     return {
         "id": str(session.id), "provider": session.provider,
         "device": str(session.device_id) if session.device_id else None,
-        "created_at": session.created_at.isoformat(),
-        "last_seen_at": session.last_seen_at.isoformat(),
+        "created_at": session.created_at.isoformat(), "last_seen_at": session.last_seen_at.isoformat(),
         "expires_at": session.expires_at.isoformat(),
         "revoked_at": session.revoked_at.isoformat() if session.revoked_at else None,
         "is_current": False,
@@ -108,19 +107,20 @@ class IdentitySessionRevokeView(APIView):
     permission_classes = (IsAuthenticated,)
 
     def post(self, request, session_id):
-        session = IdentitySession.objects.filter(
-            id=session_id, user=request.user, deleted_at__isnull=True
-        ).first()
-        if session is None:
-            return Response({"detail": "Session not found."}, status=status.HTTP_404_NOT_FOUND)
-        if session.revoked_at is None:
-            session.revoked_at = timezone.now()
-            session.save(update_fields=["revoked_at", "updated_at"])
-            record_security_event(
-                user=request.user, device=session.device,
-                event_type=IdentityLoginEvent.Type.ALL_SESSIONS_REVOKED,
-                metadata={"scope": "single_nexora_session", "session_id": str(session.id)},
-            )
+        with transaction.atomic():
+            session = IdentitySession.objects.select_for_update().filter(
+                id=session_id, user=request.user, deleted_at__isnull=True
+            ).first()
+            if session is None:
+                return Response({"detail": "Session not found."}, status=status.HTTP_404_NOT_FOUND)
+            if session.revoked_at is None:
+                session.revoked_at = timezone.now()
+                session.save(update_fields=["revoked_at", "updated_at"])
+                record_security_event(
+                    user=request.user, device=session.device,
+                    event_type=IdentityLoginEvent.Type.SESSION_REVOKED,
+                    metadata={"scope": "single_nexora_session", "session_id": str(session.id)},
+                )
         return Response({"status": "revoked", "scope": "single_nexora_session"})
 
 
@@ -173,9 +173,6 @@ class IdentitySessionRevocationView(APIView):
         now = timezone.now()
         with transaction.atomic():
             IdentitySession.objects.filter(
-                user=request.user, revoked_at__isnull=True, deleted_at__isnull=True
-            ).update(revoked_at=now, updated_at=now)
-            IdentityDevice.objects.filter(
                 user=request.user, revoked_at__isnull=True, deleted_at__isnull=True
             ).update(revoked_at=now, updated_at=now)
             record_security_event(

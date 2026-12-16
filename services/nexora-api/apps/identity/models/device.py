@@ -35,6 +35,7 @@ class IdentityLoginEvent(AuditableBaseModel):
         DEVICE_SEEN = "device_seen", "Device seen"
         DEVICE_TRUSTED = "device_trusted", "Device trusted"
         DEVICE_REVOKED = "device_revoked", "Device revoked"
+        SESSION_REVOKED = "session_revoked", "Session revoked"
         ALL_SESSIONS_REVOKED = "all_sessions_revoked", "All sessions revoked"
 
     user = models.ForeignKey("identity.NexoraUser", on_delete=models.CASCADE, related_name="login_events")

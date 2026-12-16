@@ -1,5 +1,4 @@
 import time
-from unittest.mock import Mock
 
 import pytest
 from django.urls import reverse
@@ -13,8 +12,7 @@ from infrastructure.identity.ports.identity_provider import IdentityClaims
 
 def _claims(auth_time=None):
     return IdentityClaims(
-        provider="firebase",
-        provider_subject="firebase-session-user",
+        provider="firebase", provider_subject="firebase-session-user",
         claims={"auth_time": auth_time or int(time.time())},
     )
 
@@ -99,3 +97,23 @@ def test_device_revoke_also_revokes_only_sessions_for_that_device():
     second.refresh_from_db()
     assert first.revoked_at is not None
     assert second.revoked_at is None
+
+
+@pytest.mark.django_db
+def test_revoke_all_sessions_does_not_revoke_registered_devices():
+    from unittest.mock import patch
+
+    from apps.identity.models import IdentityProviderAccount
+
+    user = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE)
+    device = register_device(user=user, device_id="keep-device-after-revoke-all")
+    IdentityProviderAccount.objects.create(
+        user=user, provider="firebase", provider_subject="firebase-revoke-all-subject"
+    )
+    client = APIClient()
+    client.force_authenticate(user=user)
+    with patch("apps.identity.api.security.IdentityProviderRegistry") as registry:
+        response = client.post(reverse("identity-sessions-revoke-all"))
+    assert response.status_code == 200
+    device.refresh_from_db()
+    assert device.revoked_at is None
