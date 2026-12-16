@@ -39,8 +39,9 @@ def test_account_control_returns_only_authenticated_user_account_and_safe_identi
     assert "private-provider-subject" not in response.content.decode()
     assert "must-never-be-returned" not in response.content.decode()
     assert payload["subscription"] == {
-        "status": "not_configured",
+        "status": "not_subscribed",
         "plan": None,
+        "periodEnd": None,
         "source": None,
     }
 
@@ -73,11 +74,8 @@ def test_account_control_lists_active_app_catalog_and_capabilities_without_grant
     applications = response.json()["applications"]
     assert [item["key"] for item in applications] == ["dignity"]
     assert applications[0]["capabilities"] == [{"key": "learning", "name": "Learning"}]
-    assert applications[0]["link"] == {"status": "not_configured"}
-    assert applications[0]["entitlement"] == {
-        "status": "not_configured",
-        "plan": None,
-    }
+    assert applications[0]["link"] == {"status": "not_linked", "linkedAt": None}
+    assert applications[0]["entitlements"] == []
 
 
 @pytest.mark.django_db
