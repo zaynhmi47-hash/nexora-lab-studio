@@ -8,6 +8,7 @@ import pytest
     [
         ("/api/v1/health/live/", "health-live"),
         ("/api/v1/identity/session/", "identity-session"),
+        ("/api/v1/account/", "account-control"),
         ("/api/v1/learning/courses/", "learning-courses"),
         ("/api/v1/nexverse/works/", "nexverse-catalog"),
         ("/api/v1/organizations/00000000-0000-0000-0000-000000000001/finance/transactions/", "finance-transaction-list"),
