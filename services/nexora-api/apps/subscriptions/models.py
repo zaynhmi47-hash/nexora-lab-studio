@@ -252,5 +252,8 @@ class BillingEvent(AuditableBaseModel):
         self.full_clean()
         return super().save(*args, **kwargs)
 
+    def soft_delete(self):
+        raise ValidationError("Billing event records are append-only.")
+
     def delete(self, *args, **kwargs):
         raise ValidationError("Billing event records are append-only.")

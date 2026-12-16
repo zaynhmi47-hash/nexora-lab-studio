@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, transaction
+from django.db import transaction
 from django.utils import timezone
 
 from apps.core.exceptions import ConflictException, ValidationException
@@ -56,20 +56,16 @@ def ingest_verified_billing_event(
         raise ValidationException("Verified billing event identity is invalid.")
 
     digest = hashlib.sha256(raw_body).hexdigest()
-    try:
-        event, created = BillingEvent.objects.get_or_create(
-            provider=provider,
-            event_id=event_id,
-            defaults={
-                "event_type": event_type,
-                "payload_sha256": digest,
-                "status": BillingEvent.Status.VERIFIED,
-                "verified_at": timezone.now(),
-            },
-        )
-    except IntegrityError:
-        event = BillingEvent.objects.select_for_update().get(provider=provider, event_id=event_id)
-        created = False
+    event, created = BillingEvent.objects.get_or_create(
+        provider=provider,
+        event_id=event_id,
+        defaults={
+            "event_type": event_type,
+            "payload_sha256": digest,
+            "status": BillingEvent.Status.VERIFIED,
+            "verified_at": timezone.now(),
+        },
+    )
 
     if not created and (
         event.payload_sha256 != digest or event.event_type != event_type
