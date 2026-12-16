@@ -7,11 +7,12 @@ from rest_framework.views import APIView
 
 from apps.identity.models import IdentityDevice, IdentityLoginEvent, IdentityProviderAccount
 from apps.identity.services.device_security import (
+    fingerprint_hash,
     mark_device_trusted,
     record_security_event,
     register_device,
 )
-from infrastructure.firebase.registry import FirebaseProviderRegistry
+from infrastructure.identity.registry import IdentityProviderRegistry
 
 
 class DeviceRegistrationSerializer(serializers.Serializer):
@@ -91,60 +92,65 @@ class IdentityDeviceTrustView(APIView):
 class IdentitySessionRevocationView(APIView):
     permission_classes = (IsAuthenticated,)
 
-    @staticmethod
-    def _revoke_provider_sessions(user):
-        account = IdentityProviderAccount.objects.filter(
-            user=user, provider="firebase", deleted_at__isnull=True
-        ).first()
-        if account is None:
-            return False
-        FirebaseProviderRegistry().identity().revoke_session(account.provider_subject)
-        return True
-
     def post(self, request, device_id=None):
-        device = None
         if device_id is not None:
             device = IdentityDevice.objects.filter(
                 id=device_id, user=request.user, deleted_at__isnull=True
             ).first()
             if not device:
                 return Response({"detail": "Device not found."}, status=status.HTTP_404_NOT_FOUND)
-
-        try:
-            revoked = self._revoke_provider_sessions(request.user)
-        except Exception:
-            return Response(
-                {"detail": "The identity provider could not revoke sessions. No local device state was changed."},
-                status=status.HTTP_503_SERVICE_UNAVAILABLE,
-            )
-        if not revoked:
-            return Response(
-                {"detail": "No revocable Firebase identity is linked to this account."},
-                status=status.HTTP_409_CONFLICT,
-            )
-
-        now = timezone.now()
-        with transaction.atomic():
-            if device is not None:
+            if device.revoked_at is not None:
+                return Response({"status": "already_revoked", "scope": "nexora_device"})
+            now = timezone.now()
+            with transaction.atomic():
                 device.revoked_at = now
                 device.save(update_fields=["revoked_at", "updated_at"])
                 record_security_event(
                     user=request.user,
                     device=device,
                     event_type=IdentityLoginEvent.Type.DEVICE_REVOKED,
-                    metadata={"scope": "all_firebase_sessions"},
+                    metadata={"scope": "nexora_device"},
                 )
-            else:
-                record_security_event(
-                    user=request.user,
-                    event_type=IdentityLoginEvent.Type.ALL_SESSIONS_REVOKED,
-                    metadata={"provider": "firebase"},
-                )
+            return Response({
+                "status": "revoked",
+                "scope": "nexora_device",
+                "provider_session_revoked": False,
+                "message": "This device is marked revoked in NEXORA. Provider-wide sessions on other devices are unchanged.",
+            })
+
+        account = IdentityProviderAccount.objects.filter(
+            user=request.user, deleted_at__isnull=True
+        ).first()
+        if account is None:
+            return Response(
+                {"detail": "No linked identity provider account was found."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        try:
+            IdentityProviderRegistry().identity().revoke_session(account.provider_subject)
+        except Exception:
+            return Response(
+                {"detail": "The identity provider could not revoke sessions. No local device state was changed."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        now = timezone.now()
+        with transaction.atomic():
+            IdentityDevice.objects.filter(
+                user=request.user, revoked_at__isnull=True, deleted_at__isnull=True
+            ).update(revoked_at=now, updated_at=now)
+            record_security_event(
+                user=request.user,
+                event_type=IdentityLoginEvent.Type.ALL_SESSIONS_REVOKED,
+                metadata={"provider": account.provider, "scope": "all_provider_sessions"},
+            )
         return Response({
             "status": "revoked",
-            "scope": "all_firebase_sessions",
-            "message": "Firebase refresh tokens for this account were revoked. Sign in again on devices that should remain active.",
+            "scope": "all_provider_sessions",
+            "provider": account.provider,
+            "message": "All refresh sessions for the linked identity were revoked. Sign in again on devices that should remain active.",
         })
+
 
 class IdentityLoginHistoryView(APIView):
     permission_classes = (IsAuthenticated,)
