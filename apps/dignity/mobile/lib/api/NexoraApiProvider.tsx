@@ -1,4 +1,4 @@
-import { createContext, PropsWithChildren, useContext, useMemo } from 'react';
+import React, { createContext, PropsWithChildren, useContext, useMemo } from 'react';
 import { createNexoraApiClient, NexoraApiClient } from './client';
 import type { TokenPort } from '@/lib/auth';
 
