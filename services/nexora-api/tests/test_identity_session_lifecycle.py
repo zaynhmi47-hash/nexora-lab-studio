@@ -117,3 +117,20 @@ def test_revoke_all_sessions_does_not_revoke_registered_devices():
     assert response.status_code == 200
     device.refresh_from_db()
     assert device.revoked_at is None
+
+
+@pytest.mark.django_db
+def test_logout_revokes_only_the_current_nexora_session():
+    user = NexoraUser.objects.create(status=NexoraUser.Status.ACTIVE)
+    current = resolve_identity_session(user=user, claims=_claims(), device_id="logout-current-device-identifier")
+    other = resolve_identity_session(
+        user=user, claims=_claims(), device_id="logout-other-device-identifier"
+    )
+    client = APIClient()
+    client.force_authenticate(user=user, auth=current)
+    response = client.post(reverse("identity-session-logout"))
+    assert response.status_code == 200
+    current.refresh_from_db()
+    other.refresh_from_db()
+    assert current.revoked_at is not None
+    assert other.revoked_at is None

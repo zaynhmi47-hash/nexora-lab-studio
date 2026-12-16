@@ -18,6 +18,7 @@ import { Platform } from "react-native";
 
 import type { AuthPort, AuthSession as AppAuthSession, RegisterInput } from "../types";
 import { createNexoraAuthAdapter } from "../createAuthAdapter";
+import { createNexoraApiClient } from "@/lib/api/client";
 import { firebaseAuth } from "./client";
 import { createFirebaseNexoraIdentityPort } from "./identityPort";
 import { createFirebaseTokenPort } from "./tokenPort";
@@ -51,6 +52,7 @@ function mapFirebaseAuthError(error: unknown): Error {
 export function createFirebaseAuthPort(baseUrl: string): AuthPort {
   const tokenPort = createFirebaseTokenPort();
   const identityPort = createFirebaseNexoraIdentityPort(baseUrl);
+  const api = createNexoraApiClient(baseUrl, { tokenPort });
   const adapter = createNexoraAuthAdapter({ tokenPort, identityPort });
 
   if (Platform.OS === "web") {
@@ -142,8 +144,11 @@ export function createFirebaseAuthPort(baseUrl: string): AuthPort {
     },
 
     async signOut(): Promise<void> {
+      const revokeCurrentSession = api.request("/api/v1/identity/session/logout/", { method: "POST" })
+        .catch(() => undefined);
       await firebaseSignOut(firebaseAuth);
       await adapter.signOut();
+      await revokeCurrentSession;
     },
 
     subscribe(listener): () => void {
