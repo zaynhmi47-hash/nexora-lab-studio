@@ -6,10 +6,9 @@ const NexoraApiContext = createContext<NexoraApiClient | null>(null);
 
 export function NexoraApiProvider({ children, tokenPort }: PropsWithChildren<{ tokenPort?: TokenPort }>) {
   const client = useMemo(
-    () => createNexoraApiClient(process.env.EXPO_PUBLIC_NEXORA_API_URL ?? 'http://localhost:8000', { tokenPort }),
+    () => createNexoraApiClient(process.env.EXPO_PUBLIC_NEXORA_API_URL ?? '', { tokenPort }),
     [tokenPort],
   );
-
   return <NexoraApiContext.Provider value={client}>{children}</NexoraApiContext.Provider>;
 }
 
