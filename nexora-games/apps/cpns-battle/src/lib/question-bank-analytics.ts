@@ -8,7 +8,7 @@ export interface QuestionBankAnalytics { total:number; categoryCoverage:Coverage
 const CATEGORIES:ExamCategory[]=["TWK","TIU","TKP"];
 const DIFFICULTIES:PracticeQuestion["difficulty"][]=["Mudah","Menengah","Sulit"];
 const TARGET:Record<PracticeQuestion["difficulty"],number>={Mudah:30,Menengah:50,Sulit:20};
-function rows(map:Map<string,number>,total:number):CoverageRow[]{return [...map.entries()].map(([name,count])=>({name,count,share:total?Math.round(count/total*100):0,level:total&&count/total>=.2?"Kuat":total&&count/total>=.1?"Cukup":"Perlu diperluas"})).sort((a,b)=>a.count-b.count||a.name.localeCompare(b.name,"id"));}
+function rows(map:Map<string,number>,total:number):CoverageRow[]{return [...map.entries()].map(([name,count])=>({name,count,share:total?Math.round(count/total*100):0,level:(total&&count/total>=.2?"Kuat":total&&count/total>=.1?"Cukup":"Perlu diperluas") as CoverageLevel})).sort((a,b)=>a.count-b.count||a.name.localeCompare(b.name,"id"));}
 function balance(values:number[]):number{const total=values.reduce((a,b)=>a+b,0);if(!total||values.length<2)return 0;const expected=total/values.length;const deviation=values.reduce((sum,value)=>sum+Math.abs(value-expected),0);return Math.max(0,Math.round(100*(1-deviation/(2*total))));}
 export function analyzeQuestionBank(questions:PracticeQuestion[]=getQuestions()):QuestionBankAnalytics{
  const categories=new Map<string,number>(),topics=new Map<string,number>(),subtopics=new Map<string,number>(),skills=new Map<string,number>();
