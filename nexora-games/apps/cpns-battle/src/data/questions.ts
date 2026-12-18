@@ -10,6 +10,8 @@ export interface PracticeQuestion {
   id: string;
   category: ExamCategory;
   topic: string;
+  subtopic?: string;
+  skills?: string[];
   difficulty: "Mudah" | "Menengah" | "Sulit";
   prompt: string;
   options: PracticeOption[];

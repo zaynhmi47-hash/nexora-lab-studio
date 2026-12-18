@@ -1,5 +1,6 @@
 import { CATEGORY_LABELS, QUESTION_BANK, type ExamCategory, type PracticeQuestion } from "@/data/questions";
 import { EXPANDED_QUESTIONS } from "@/data/question-expansion";
+import { inspectQuestionBank } from "@/lib/question-quality";
 
 const ALL_QUESTIONS: PracticeQuestion[] = [...QUESTION_BANK, ...EXPANDED_QUESTIONS];
 
@@ -63,7 +64,7 @@ export function shuffleQuestions<T>(items: readonly T[]): T[] {
   return result;
 }
 
-export function getQuestionBankStats(): QuestionBankStats {
+export function getQuestionBankQualityReport() {\n  return inspectQuestionBank(ALL_QUESTIONS);\n}\n\nexport function getQuestionBankStats(): QuestionBankStats {
   const byCategory: Record<ExamCategory, number> = { TWK: 0, TIU: 0, TKP: 0 };
   const byDifficulty: Record<QuestionDifficulty, number> = { Mudah: 0, Menengah: 0, Sulit: 0 };
   const topics = new Set<string>();
