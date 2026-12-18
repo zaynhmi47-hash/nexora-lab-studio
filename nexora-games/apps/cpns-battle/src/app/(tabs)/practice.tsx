@@ -5,6 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { CATEGORY_LABELS, type ExamCategory, type PracticeQuestion } from "@/data/questions";
 import { getQuestions, getQuestionBankStats, type QuestionDifficulty } from "@/lib/question-bank";
 import { savePracticeAttempt } from "@/lib/progress-store";
+import { hydrateApprovedQuestions } from "@/lib/question-content-store";
 
 const C={bg:"#08111F",panel:"#101D2E",line:"#263B52",ink:"#F4F8FC",muted:"#91A4B8",cyan:"#55D6E8",mint:"#55D6A5",amber:"#F5C66B",red:"#F28C8C"};
 const FILTERS:Array<ExamCategory|"CAMPURAN">=["CAMPURAN","TWK","TIU","TKP"];
@@ -26,7 +27,7 @@ export default function PracticeScreen(){
  const selected=current?.options.find(o=>o.id===selectedId);
  const points=useMemo(()=>questions.reduce((n,q)=>n+(q.options.find(o=>o.id===answers[q.id])?.score??0),0),[questions,answers]);
  const maxPoints=questions.length*5,top=questions.filter(q=>q.options.find(o=>o.id===answers[q.id])?.score===5).length;
- function start(next:ExamCategory|"CAMPURAN"){const pool=getQuestions({category:next,difficulty,subtopic:subtopic==="SEMUA"?undefined:subtopic,topic:topic||undefined,shuffle:true});setCategory(next);setQuestions(pool);setAnswers({});setIndex(0);setRevealed(false);setFinished(false);setError("");}
+ async function start(next:ExamCategory|"CAMPURAN"){try{await hydrateApprovedQuestions();}catch{setError("Bank soal lokal tidak dapat dimuat. Periksa penyimpanan perangkat.");return;}const pool=getQuestions({category:next,difficulty,subtopic:subtopic==="SEMUA"?undefined:subtopic,topic:topic||undefined,shuffle:true});setCategory(next);setQuestions(pool);setAnswers({});setIndex(0);setRevealed(false);setFinished(false);setError("");}
  function choose(id:string){if(!revealed&&current)setAnswers(v=>({...v,[current.id]:id}));}
  async function finish(){if(saving)return;setSaving(true);setError("");try{await savePracticeAttempt({category,totalQuestions:questions.length,topScoreAnswers:top,points,maxPoints,questionResults:questions.map(q=>({questionId:q.id,category:q.category,topic:q.topic,subtopic:q.subtopic,skills:q.skills,difficulty:q.difficulty,points:q.options.find(o=>o.id===answers[q.id])?.score??0,maxPoints:Math.max(...q.options.map(o=>o.score))}))});setFinished(true);}catch{setError("Hasil belum tersimpan. Periksa penyimpanan perangkat dan coba lagi.");}finally{setSaving(false);}}
  function next(){if(index<questions.length-1){setIndex(v=>v+1);setRevealed(false);}else void finish();}

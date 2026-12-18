@@ -5,6 +5,7 @@ import { getQuestions, getQuestionById, getQuestionBankStats, getQuestionBankQua
 import { buildBlueprintQuestionSet, getExamBlueprintSummary } from "@/lib/exam-blueprint";
 import { clearExamDraft, getExamDraft, getPracticeSummary, saveExamDraft, savePracticeAttempt, type ExamDraft } from "@/lib/progress-store";
 import type { PracticeQuestion } from "@/data/questions";
+import { hydrateApprovedQuestions } from "@/lib/question-content-store";
 const C={bg:"#08111F",panel:"#101D2E",line:"#263B52",ink:"#F4F8FC",muted:"#91A4B8",cyan:"#55D6E8",mint:"#55D6A5",amber:"#F5C66B",red:"#F28C8C"};
 const QUESTION_COUNTS=[5,10,20,getQuestionBankStats().total];
 const DURATIONS=[10,25,40] as const;
@@ -33,7 +34,7 @@ export default function ExamScreen(){
  }),[answers,questions]);
  useEffect(()=>{
    let active=true;
-   void getExamDraft().then(draft=>{
+   void hydrateApprovedQuestions().then(()=>getExamDraft()).then(draft=>{
      if(!active||!draft)return;
      const restored=draft.questionIds.map(getQuestionById).filter((q):q is PracticeQuestion=>Boolean(q));
      if(restored.length!==draft.questionIds.length||restored.length===0){void clearExamDraft();return;}
@@ -69,6 +70,7 @@ export default function ExamScreen(){
    }
  },[hydrating,started,finished,endsAt,questions,answers,marked,index,durationMinutes,adaptive]);
  async function begin(){
+   try{await hydrateApprovedQuestions();}catch{setError("Bank soal lokal tidak dapat dimuat. Periksa penyimpanan perangkat.");return;}
    const bank=getQuestions();
    let summary: Awaited<ReturnType<typeof getPracticeSummary>> | null = null;
    if(adaptive){try{summary=await getPracticeSummary();}catch{setError("Riwayat latihan tidak dapat dibaca. Coba kembali atau gunakan mode seimbang.");return;}}
