@@ -11,6 +11,7 @@ export interface ExamDraft {
   durationSeconds: number;
   endsAt: number;
   adaptive?: boolean;
+  sessionId?: string;
 }
 
 export async function saveExamDraft(draft: ExamDraft): Promise<void> {
@@ -27,7 +28,7 @@ export async function getExamDraft(): Promise<ExamDraft | null> {
     if (!Array.isArray(draft.questionIds) || !draft.questionIds.every((id) => typeof id === "string") ||
         !draft.answers || typeof draft.answers !== "object" || Array.isArray(draft.answers) ||
         !Array.isArray(draft.marked) || !draft.marked.every((id) => typeof id === "string") ||
-        typeof draft.index !== "number" || typeof draft.durationSeconds !== "number" || typeof draft.endsAt !== "number") return null;
+        typeof draft.index !== "number" || !Number.isInteger(draft.index) || typeof draft.durationSeconds !== "number" || !Number.isFinite(draft.durationSeconds) || draft.durationSeconds <= 0 || typeof draft.endsAt !== "number" || !Number.isFinite(draft.endsAt) || draft.endsAt <= 0 || (draft.sessionId !== undefined && typeof draft.sessionId !== "string")) return null;
     return draft as unknown as ExamDraft;
   } catch {
     return null;
@@ -49,8 +50,10 @@ function isAttempt(value:unknown):value is PracticeAttempt{
 async function readAttempts():Promise<PracticeAttempt[]>{
  try{const raw=await AsyncStorage.getItem(STORAGE_KEY);if(!raw)return[];const parsed:unknown=JSON.parse(raw);return Array.isArray(parsed)?parsed.filter(isAttempt).map((a)=>({...a,questionResults:Array.isArray((a as PracticeAttempt).questionResults)?(a as PracticeAttempt).questionResults!.filter((q)=>q&&typeof q.questionId==="string"&&(q.category==="TWK"||q.category==="TIU"||q.category==="TKP")&&typeof q.topic==="string"&&(q.subtopic===undefined||typeof q.subtopic==="string")&&(q.skills===undefined||(Array.isArray(q.skills)&&q.skills.every((skill)=>typeof skill==="string")))&&typeof q.points==="number"&&typeof q.maxPoints==="number"&&q.maxPoints>0&&q.points>=0&&q.points<=q.maxPoints):[]})).slice(0,100):[];}catch{return[];}
 }
-export async function savePracticeAttempt(attempt:Omit<PracticeAttempt,"id"|"completedAt">):Promise<void>{
- const attempts=await readAttempts();const next:PracticeAttempt={...attempt,id:`attempt_${Date.now()}_${Math.random().toString(36).slice(2,8)}`,completedAt:Date.now()};
+export async function savePracticeAttempt(attempt:Omit<PracticeAttempt,"id"|"completedAt">,idempotencyKey?:string):Promise<void>{
+ const attempts=await readAttempts();
+ if(idempotencyKey&&attempts.some(item=>item.id===`session_${idempotencyKey}`))return;
+ const next:PracticeAttempt={...attempt,id:idempotencyKey?`session_${idempotencyKey}`:`attempt_${Date.now()}_${Math.random().toString(36).slice(2,8)}`,completedAt:Date.now()};
  await AsyncStorage.setItem(STORAGE_KEY,JSON.stringify([next,...attempts].slice(0,100)));
 }
 export async function getPracticeAttempts():Promise<PracticeAttempt[]>{return readAttempts();}\nexport async function getPracticeSummary():Promise<PracticeSummary>{

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { AppState, Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { getQuestions, getQuestionById, getQuestionBankStats, getQuestionBankQualityReport } from "@/lib/question-bank";
 import { buildBlueprintQuestionSet, getExamBlueprintSummary } from "@/lib/exam-blueprint";
@@ -20,8 +20,15 @@ export default function ExamScreen(){
  const [started,setStarted]=useState(false),[finished,setFinished]=useState(false),[confirm,setConfirm]=useState(false);
  const [seconds,setSeconds]=useState(25*60),[endsAt,setEndsAt]=useState<number|null>(null);
  const [index,setIndex]=useState(0),[answers,setAnswers]=useState<AnswerMap>({}),[marked,setMarked]=useState<string[]>([]);
- const [saving,setSaving]=useState(false),[error,setError]=useState(""),[hydrating,setHydrating]=useState(true),[hasDraft,setHasDraft]=useState(false);
+ const [saving,setSaving]=useState(false),[error,setError]=useState(""),[hydrating,setHydrating]=useState(true),[hasDraft,setHasDraft]=useState(false),[sessionId,setSessionId]=useState("");
  const submitting=useRef(false);
+ const draftWriteRef=useRef<Promise<void>>(Promise.resolve());
+ const latestDraftRef=useRef<ExamDraft|null>(null);
+ const queueDraftSave=useCallback((draft:ExamDraft)=>{
+   const next=draftWriteRef.current.catch(()=>undefined).then(()=>saveExamDraft(draft));
+   draftWriteRef.current=next;
+   return next;
+ },[]);
  const progressAnim=useRef(new Animated.Value(0)).current;
  const questionAnim=useRef(new Animated.Value(1)).current;
  const questionCounts=[...BASE_QUESTION_COUNTS,getQuestions().length].filter((value,index,array)=>array.indexOf(value)===index);
@@ -45,7 +52,7 @@ export default function ExamScreen(){
      if(restored.length!==draft.questionIds.length||restored.length===0){void clearExamDraft();return;}
      const remaining=Math.max(0,Math.ceil((draft.endsAt-Date.now())/1000));
      if(remaining===0){void clearExamDraft();return;}
-     setQuestions(restored);setAnswers(draft.answers);setMarked(draft.marked);setIndex(Math.min(Math.max(0,draft.index),restored.length-1));
+     setQuestions(restored);setAnswers(draft.answers);setMarked(draft.marked);setIndex(Math.min(Math.max(0,draft.index),restored.length-1));setSessionId(draft.sessionId??`recovered_${draft.endsAt}`);
      setSeconds(remaining);setEndsAt(draft.endsAt);setStarted(true);setQuestionCount(restored.length);
      setDurationMinutes(Math.max(1,Math.round(draft.durationSeconds/60)));setAdaptive(draft.adaptive??false);setHasDraft(true);
    }).catch(()=>undefined).finally(()=>{if(active)setHydrating(false);});
@@ -56,24 +63,34 @@ export default function ExamScreen(){
    const tick=()=>setSeconds(Math.max(0,Math.ceil((endsAt-Date.now())/1000)));
    tick();
    const id=setInterval(tick,1000);
-   return()=>clearInterval(id);
+   const subscription=AppState.addEventListener("change",state=>{if(state==="active")tick();});
+   return()=>{clearInterval(id);subscription.remove();};
  },[started,finished,endsAt]);
  const submit=useCallback(async()=>{
    if(submitting.current||finished||!questions.length)return;
    submitting.current=true;setSaving(true);setError("");
    try{
-     await savePracticeAttempt({category:"CAMPURAN",totalQuestions:questions.length,topScoreAnswers:top,points:score,maxPoints:max,questionResults:questions.map(q=>({questionId:q.id,category:q.category,topic:q.topic,subtopic:q.subtopic,skills:q.skills,difficulty:q.difficulty,points:q.options.find(o=>o.id===answers[q.id])?.score??0,maxPoints:Math.max(...q.options.map(o=>o.score))}))});
+     await savePracticeAttempt({category:"CAMPURAN",totalQuestions:questions.length,topScoreAnswers:top,points:score,maxPoints:max,questionResults:questions.map(q=>({questionId:q.id,category:q.category,topic:q.topic,subtopic:q.subtopic,skills:q.skills,difficulty:q.difficulty,points:q.options.find(o=>o.id===answers[q.id])?.score??0,maxPoints:Math.max(...q.options.map(o=>o.score))}))},sessionId);
      await clearExamDraft();setFinished(true);setConfirm(false);setHasDraft(false);
    }catch{setError("Hasil belum dapat disimpan. Data ujian tetap dipertahankan; coba kumpulkan kembali.");submitting.current=false;}
    finally{setSaving(false);}
- },[finished,questions,top,score,max]);
+ },[finished,questions,top,score,max,answers,sessionId]);
  useEffect(()=>{if(started&&!finished&&seconds===0)void submit();},[seconds,started,finished,submit]);
  useEffect(()=>{
    if(!hydrating&&started&&!finished&&endsAt&&questions.length){
-     const draft:ExamDraft={questionIds:questions.map(q=>q.id),answers,marked,index,durationSeconds:durationMinutes*60,endsAt,adaptive};
-     void saveExamDraft(draft).catch(()=>setError("Autosave gagal. Periksa ruang penyimpanan perangkat."));
+     const draft:ExamDraft={questionIds:questions.map(q=>q.id),answers,marked,index,durationSeconds:durationMinutes*60,endsAt,adaptive,sessionId};
+     latestDraftRef.current=draft;
+     void queueDraftSave(draft).catch(()=>setError("Autosave gagal. Periksa ruang penyimpanan perangkat."));
    }
- },[hydrating,started,finished,endsAt,questions,answers,marked,index,durationMinutes,adaptive]);
+ },[hydrating,started,finished,endsAt,questions,answers,marked,index,durationMinutes,adaptive,sessionId,queueDraftSave]);
+ useEffect(()=>{
+   const subscription=AppState.addEventListener("change",state=>{
+     if(state!=="active"&&latestDraftRef.current){
+       void queueDraftSave(latestDraftRef.current).catch(()=>setError("Penyimpanan sesi tertunda. Buka kembali aplikasi untuk mencoba lagi."));
+     }
+   });
+   return()=>subscription.remove();
+ },[queueDraftSave]);
  function goToNextUnanswered(){
    if(!questions.length)return;
    for(let offset=1;offset<=questions.length;offset++){
@@ -91,8 +108,8 @@ export default function ExamScreen(){
    const selected=buildBlueprintQuestionSet(bank,questionCount,adaptive?"adaptive":"balanced",summary??undefined,recentQuestionIds);
    if(!selected.length){setError("Bank soal belum memiliki pertanyaan.");return;}
    const duration=durationMinutes*60;
-   setQuestions(selected);setStarted(true);setFinished(false);setSeconds(duration);setEndsAt(Date.now()+duration*1000);
-   setIndex(0);setAnswers({});setMarked([]);setError("");setHasDraft(false);submitting.current=false;
+   const nextSessionId=`session_${Date.now()}_${Math.random().toString(36).slice(2,10)}`;setSessionId(nextSessionId);setQuestions(selected);setStarted(true);setFinished(false);setSeconds(duration);setEndsAt(Date.now()+duration*1000);
+   setIndex(0);setAnswers({});setMarked([]);setError("");setHasDraft(false);submitting.current=false;latestDraftRef.current=null;
  }
  async function discardDraft(){await clearExamDraft();setStarted(false);setFinished(false);setQuestions([]);setAnswers({});setMarked([]);setEndsAt(null);setHasDraft(false);setError("");}
  if(hydrating)return <SafeAreaView style={s.safe} edges={["top"]}><View style={s.page}><Text style={s.kicker}>COMPUTER ASSISTED TEST</Text><Text style={s.title}>Memeriksa sesi ujian...</Text></View></SafeAreaView>;
