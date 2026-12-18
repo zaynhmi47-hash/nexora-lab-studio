@@ -5,6 +5,7 @@ import { getQuestions, getQuestionById, getQuestionBankStats, getQuestionBankQua
 import { buildBlueprintQuestionSet, getExamBlueprintSummary } from "@/lib/exam-blueprint";
 import { clearExamDraft, getExamDraft, getPracticeSummary, saveExamDraft, savePracticeAttempt, type ExamDraft } from "@/lib/progress-store";
 import type { PracticeQuestion } from "@/data/questions";
+import { auditExamSet, calculateExamScore } from "@/lib/exam-scoring";
 import { hydrateApprovedQuestions } from "@/lib/question-content-store";
 const C={bg:"#08111F",panel:"#101D2E",line:"#263B52",ink:"#F4F8FC",muted:"#91A4B8",cyan:"#55D6E8",mint:"#55D6A5",amber:"#F5C66B",red:"#F28C8C"};
 const BASE_QUESTION_COUNTS=[5,10,20];
@@ -35,15 +36,9 @@ export default function ExamScreen(){
  const current=questions[index],answered=Object.keys(answers).filter(id=>questions.some(q=>q.id===id)).length,unanswered=Math.max(0,questions.length-answered);
  useEffect(()=>{Animated.timing(progressAnim,{toValue:questions.length?answered/questions.length:0,duration:320,easing:Easing.out(Easing.cubic),useNativeDriver:false}).start();},[answered,questions.length,progressAnim]);
  useEffect(()=>{if(!started||finished)return;questionAnim.setValue(0);Animated.timing(questionAnim,{toValue:1,duration:210,easing:Easing.out(Easing.cubic),useNativeDriver:true}).start();},[index,started,finished,questionAnim]);
- const score=useMemo(()=>questions.reduce((n,q)=>n+(q.options.find(o=>o.id===answers[q.id])?.score??0),0),[answers,questions]);
- const max=questions.reduce((n,q)=>n+Math.max(...q.options.map(o=>o.score)),0);
- const top=questions.filter(q=>q.options.find(o=>o.id===answers[q.id])?.score===Math.max(...q.options.map(o=>o.score))).length;
- const categoryResults=useMemo(()=>["TWK","TIU","TKP"].map(category=>{
-   const subset=questions.filter(q=>q.category===category);
-   const points=subset.reduce((sum,q)=>sum+(q.options.find(o=>o.id===answers[q.id])?.score??0),0);
-   const maximum=subset.reduce((sum,q)=>sum+Math.max(...q.options.map(o=>o.score)),0);
-   return {category,total:subset.length,points,maximum};
- }),[answers,questions]);
+ const scoring=useMemo(()=>calculateExamScore(questions,answers),[answers,questions]);
+ const {points:score,maxPoints:max,topScoreAnswers:top}=scoring;
+ const categoryResults=scoring.byCategory.map(item=>({category:item.category,total:item.total,points:item.points,maximum:item.maxPoints}));
  useEffect(()=>{
    let active=true;
    void hydrateApprovedQuestions().then(()=>getExamDraft()).then(draft=>{
@@ -52,7 +47,11 @@ export default function ExamScreen(){
      if(restored.length!==draft.questionIds.length||restored.length===0){void clearExamDraft();return;}
      const remaining=Math.max(0,Math.ceil((draft.endsAt-Date.now())/1000));
      if(remaining===0){void clearExamDraft();return;}
-     setQuestions(restored);setAnswers(draft.answers);setMarked(draft.marked);setIndex(Math.min(Math.max(0,draft.index),restored.length-1));setSessionId(draft.sessionId??`recovered_${draft.endsAt}`);
+     const restoredIds=new Set(restored.map(q=>q.id));
+     const restoredAnswers=Object.fromEntries(Object.entries(draft.answers).filter(([questionId,optionId])=>restoredIds.has(questionId)&&restored.find(q=>q.id===questionId)?.options.some(option=>option.id===optionId)));
+     const restoredMarked=draft.marked.filter(id=>restoredIds.has(id));
+     if(auditExamSet(restored).length){void clearExamDraft();return;}
+     setQuestions(restored);setAnswers(restoredAnswers);setMarked(restoredMarked);setIndex(Math.min(Math.max(0,draft.index),restored.length-1));setSessionId(draft.sessionId??`recovered_${draft.endsAt}`);
      setSeconds(remaining);setEndsAt(draft.endsAt);setStarted(true);setQuestionCount(restored.length);
      setDurationMinutes(Math.max(1,Math.round(draft.durationSeconds/60)));setAdaptive(draft.adaptive??false);setHasDraft(true);
    }).catch(()=>undefined).finally(()=>{if(active)setHydrating(false);});
@@ -111,6 +110,8 @@ export default function ExamScreen(){
    if(adaptive){try{summary=await getPracticeSummary();}catch{setError("Riwayat latihan tidak dapat dibaca. Coba kembali atau gunakan mode seimbang.");return;}}
    const recentQuestionIds=summary?.recentAttempts.slice(0,5).flatMap(attempt=>(attempt.questionResults??[]).map(result=>result.questionId))??[];
    const selected=buildBlueprintQuestionSet(bank,questionCount,adaptive?"adaptive":"balanced",summary??undefined,recentQuestionIds);
+   const auditIssues=auditExamSet(selected);
+   if(auditIssues.length){setError("Simulasi dibatalkan karena validasi skor gagal: "+auditIssues.slice(0,3).map(issue=>issue.message).join(" "));return;}
    if(!selected.length){setError("Bank soal belum memiliki pertanyaan.");return;}
    const duration=durationMinutes*60;
    const nextSessionId=`session_${Date.now()}_${Math.random().toString(36).slice(2,10)}`;setSessionId(nextSessionId);setQuestions(selected);setStarted(true);setFinished(false);setSeconds(duration);setEndsAt(Date.now()+duration*1000);
