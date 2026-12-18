@@ -54,7 +54,7 @@ export default function ExamScreen(){
    if(submitting.current||finished||!questions.length)return;
    submitting.current=true;setSaving(true);setError("");
    try{
-     await savePracticeAttempt({category:"CAMPURAN",totalQuestions:questions.length,topScoreAnswers:top,points:score,maxPoints:max});
+     await savePracticeAttempt({category:"CAMPURAN",totalQuestions:questions.length,topScoreAnswers:top,points:score,maxPoints:max,questionResults:questions.map(q=>({questionId:q.id,category:q.category,topic:q.topic,difficulty:q.difficulty,points:q.options.find(o=>o.id===answers[q.id])?.score??0,maxPoints:Math.max(...q.options.map(o=>o.score))}))});
      await clearExamDraft();setFinished(true);setConfirm(false);setHasDraft(false);
    }catch{setError("Hasil belum dapat disimpan. Data ujian tetap dipertahankan; coba kumpulkan kembali.");submitting.current=false;}
    finally{setSaving(false);}
