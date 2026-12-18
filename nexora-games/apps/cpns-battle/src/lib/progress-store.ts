@@ -1,6 +1,41 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { ExamCategory } from "@/data/questions";
 const STORAGE_KEY="@cpns-battle/progress/v1";
+const EXAM_DRAFT_KEY="@cpns-battle/exam-draft/v1";
+
+export interface ExamDraft {
+  questionIds: string[];
+  answers: Record<string, string>;
+  marked: string[];
+  index: number;
+  durationSeconds: number;
+  endsAt: number;
+}
+
+export async function saveExamDraft(draft: ExamDraft): Promise<void> {
+  await AsyncStorage.setItem(EXAM_DRAFT_KEY, JSON.stringify(draft));
+}
+
+export async function getExamDraft(): Promise<ExamDraft | null> {
+  try {
+    const raw = await AsyncStorage.getItem(EXAM_DRAFT_KEY);
+    if (!raw) return null;
+    const value: unknown = JSON.parse(raw);
+    if (!value || typeof value !== "object") return null;
+    const draft = value as Record<string, unknown>;
+    if (!Array.isArray(draft.questionIds) || !draft.questionIds.every((id) => typeof id === "string") ||
+        !draft.answers || typeof draft.answers !== "object" || Array.isArray(draft.answers) ||
+        !Array.isArray(draft.marked) || !draft.marked.every((id) => typeof id === "string") ||
+        typeof draft.index !== "number" || typeof draft.durationSeconds !== "number" || typeof draft.endsAt !== "number") return null;
+    return draft as unknown as ExamDraft;
+  } catch {
+    return null;
+  }
+}
+
+export async function clearExamDraft(): Promise<void> {
+  await AsyncStorage.removeItem(EXAM_DRAFT_KEY);
+}
 export interface PracticeAttempt{id:string;category:ExamCategory|"CAMPURAN";totalQuestions:number;topScoreAnswers:number;points:number;maxPoints:number;completedAt:number;}
 export interface PracticeSummary{attempts:number;questionsAnswered:number;topScoreAnswers:number;points:number;maxPoints:number;accuracy:number;recentAttempts:PracticeAttempt[];}
 function isAttempt(value:unknown):value is PracticeAttempt{
