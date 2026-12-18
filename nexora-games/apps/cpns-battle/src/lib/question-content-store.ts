@@ -1,13 +1,16 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { PracticeQuestion } from "@/data/questions";
 import { inspectQuestionBank } from "@/lib/question-quality";
-import { setManagedApprovedQuestions } from "@/lib/question-bank";
+import { setManagedApprovedQuestions, getQuestions } from "@/lib/question-bank";
+import { inspectEditorial } from "@/lib/question-editorial";
 
 const STORAGE_KEY = "@cpns-battle/question-content/v1";
 export type QuestionStatus = "draft" | "review" | "approved" | "archived";
 export interface QuestionSource { title: string; publisher: string; url?: string; reference?: string; accessedAt: string; }
 export interface QuestionRevision { version: number; changedAt: string; changeNote: string; question: PracticeQuestion; source?: QuestionSource; }
-export interface ManagedQuestion { question: PracticeQuestion; status: QuestionStatus; version: number; createdAt: string; updatedAt: string; reviewedAt?: string; source?: QuestionSource; revisions?: QuestionRevision[]; }
+
+export interface EditorialReview { reviewer: string; decision: "submitted" | "approved" | "rejected" | "changes_requested"; note: string; reviewedAt: string; version: number; }
+export interface ManagedQuestion { question: PracticeQuestion; status: QuestionStatus; version: number; createdAt: string; updatedAt: string; reviewedAt?: string; source?: QuestionSource; revisions?: QuestionRevision[]; editorialReviews?: EditorialReview[]; }
 export interface ImportReport { accepted: number; rejected: number; duplicates: string[]; issues: Array<{ questionId: string; severity: "error" | "warning"; message: string }>; }
 const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === "object" && !Array.isArray(value));
 export const validQuestion = (value: unknown): value is PracticeQuestion => {
@@ -55,14 +58,24 @@ export async function saveAuthoredQuestion(question:PracticeQuestion,source:Ques
  await persist(existing?current.map(item=>item.question.id===existingId?next:item):[...current,next]);
  await hydrateApprovedQuestions(); return next;
 }
-export async function setQuestionStatus(id:string,status:QuestionStatus):Promise<void>{
+export async function setQuestionStatus(id:string,status:QuestionStatus,reviewerName="",reviewNote=""):Promise<void>{
  const items=await getManagedQuestions(),target=items.find(item=>item.question.id===id);
  if(!target)throw new Error("Soal tidak ditemukan.");
+ if(status==="review" && target.status!=="draft")throw new Error("Hanya soal Draft yang dapat diajukan ke Review.");
+ if(status==="approved" && target.status!=="review")throw new Error("Persetujuan hanya dapat diberikan pada soal berstatus Review.");
+ if(status==="archived" && target.status!=="approved")throw new Error("Hanya soal Approved yang dapat diarsipkan.");
+ if(status==="draft" && target.status!=="review" && target.status!=="archived")throw new Error("Perubahan ke Draft tidak diizinkan dari status ini.");
+ const reviewer=reviewerName.trim();
+ if((status==="review"||status==="approved"||status==="draft")&&!reviewer)throw new Error("Nama pengaju atau reviewer wajib dicatat.");
+ if(status==="approved"&&!reviewNote.trim())throw new Error("Catatan keputusan reviewer wajib diisi.");
  if(status==="approved"){
-  if(!target.source?.title.trim()||!target.source.publisher.trim())throw new Error("Soal wajib memiliki atribusi sumber sebelum disetujui.");
-  const report=inspectQuestionBank([target.question]);if(report.errors)throw new Error("Soal belum lolos validasi kualitas.");
+  const quality=inspectQuestionBank([target.question]);
+  if(quality.errors)throw new Error("Soal belum lolos validasi struktur.");
+  const editorial=inspectEditorial(target.question,target.source,getQuestions());
+  if(!editorial.publishable)throw new Error("Temuan editorial wajib diperbaiki sebelum publikasi.");
  }
- const now=new Date().toISOString(),next=items.map(item=>item.question.id===id?{...item,status,version:item.version+1,updatedAt:now,...(status==="approved"||status==="review"?{reviewedAt:now}:{})}:item);
+ const now=new Date().toISOString(),decision=status==="approved"?"approved":status==="review"?"submitted":status==="draft"?"changes_requested":undefined;
+ const next=items.map(item=>item.question.id===id?{...item,status,version:item.version+1,updatedAt:now,...(status==="approved"||status==="review"?{reviewedAt:now}:{}),...(decision?{editorialReviews:[...(item.editorialReviews??[]),{reviewer,decision,note:reviewNote.trim(),reviewedAt:now,version:item.version}]}:{})}:item);
  await persist(next);await hydrateApprovedQuestions();
 }
 export async function removeManagedQuestion(id:string):Promise<void>{const items=await getManagedQuestions();await persist(items.filter(item=>item.question.id!==id));await hydrateApprovedQuestions();}
