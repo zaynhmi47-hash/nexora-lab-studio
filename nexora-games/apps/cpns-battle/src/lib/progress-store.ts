@@ -36,17 +36,17 @@ export async function getExamDraft(): Promise<ExamDraft | null> {
 export async function clearExamDraft(): Promise<void> {
   await AsyncStorage.removeItem(EXAM_DRAFT_KEY);
 }
-export interface QuestionPerformance { questionId:string; category:ExamCategory; topic:string; difficulty:"Mudah"|"Menengah"|"Sulit"; points:number; maxPoints:number; }
+export interface QuestionPerformance { questionId:string; category:ExamCategory; topic:string; subtopic?:string; skills?:string[]; difficulty:"Mudah"|"Menengah"|"Sulit"; points:number; maxPoints:number; }
 export interface PracticeAttempt{id:string;category:ExamCategory|"CAMPURAN";totalQuestions:number;topScoreAnswers:number;points:number;maxPoints:number;completedAt:number;questionResults?:QuestionPerformance[];}
 export interface PerformanceMetric {key:string;label:string;questions:number;points:number;maxPoints:number;score:number;}
-export interface PracticeSummary{attempts:number;questionsAnswered:number;topScoreAnswers:number;points:number;maxPoints:number;accuracy:number;recentAttempts:PracticeAttempt[];categoryPerformance:PerformanceMetric[];topicPerformance:PerformanceMetric[];scoreTrend:Array<{id:string;label:string;score:number;completedAt:number}>;}
+export interface PracticeSummary{attempts:number;questionsAnswered:number;topScoreAnswers:number;points:number;maxPoints:number;accuracy:number;recentAttempts:PracticeAttempt[];categoryPerformance:PerformanceMetric[];topicPerformance:PerformanceMetric[];subtopicPerformance:PerformanceMetric[];scoreTrend:Array<{id:string;label:string;score:number;completedAt:number}>;}
 function isAttempt(value:unknown):value is PracticeAttempt{
  if(!value||typeof value!=="object")return false;
  const v=value as Record<string,unknown>;
  return typeof v.id==="string"&&(v.category==="TWK"||v.category==="TIU"||v.category==="TKP"||v.category==="CAMPURAN")&&typeof v.totalQuestions==="number"&&Number.isFinite(v.totalQuestions)&&typeof v.topScoreAnswers==="number"&&typeof v.points==="number"&&typeof v.maxPoints==="number"&&typeof v.completedAt==="number"&&Number.isFinite(v.completedAt);
 }
 async function readAttempts():Promise<PracticeAttempt[]>{
- try{const raw=await AsyncStorage.getItem(STORAGE_KEY);if(!raw)return[];const parsed:unknown=JSON.parse(raw);return Array.isArray(parsed)?parsed.filter(isAttempt).map((a)=>({...a,questionResults:Array.isArray((a as PracticeAttempt).questionResults)?(a as PracticeAttempt).questionResults!.filter((q)=>q&&typeof q.questionId==="string"&&(q.category==="TWK"||q.category==="TIU"||q.category==="TKP")&&typeof q.topic==="string"&&typeof q.points==="number"&&typeof q.maxPoints==="number"&&q.maxPoints>0&&q.points>=0&&q.points<=q.maxPoints):[]})).slice(0,100):[];}catch{return[];}
+ try{const raw=await AsyncStorage.getItem(STORAGE_KEY);if(!raw)return[];const parsed:unknown=JSON.parse(raw);return Array.isArray(parsed)?parsed.filter(isAttempt).map((a)=>({...a,questionResults:Array.isArray((a as PracticeAttempt).questionResults)?(a as PracticeAttempt).questionResults!.filter((q)=>q&&typeof q.questionId==="string"&&(q.category==="TWK"||q.category==="TIU"||q.category==="TKP")&&typeof q.topic==="string"&&(q.subtopic===undefined||typeof q.subtopic==="string")&&(q.skills===undefined||(Array.isArray(q.skills)&&q.skills.every((skill)=>typeof skill==="string")))&&typeof q.points==="number"&&typeof q.maxPoints==="number"&&q.maxPoints>0&&q.points>=0&&q.points<=q.maxPoints):[]})).slice(0,100):[];}catch{return[];}
 }
 export async function savePracticeAttempt(attempt:Omit<PracticeAttempt,"id"|"completedAt">):Promise<void>{
  const attempts=await readAttempts();const next:PracticeAttempt={...attempt,id:`attempt_${Date.now()}_${Math.random().toString(36).slice(2,8)}`,completedAt:Date.now()};
@@ -58,8 +58,9 @@ export async function getPracticeSummary():Promise<PracticeSummary>{
  const metric=(key:string,label:string,items:QuestionPerformance[]):PerformanceMetric=>{const p=items.reduce((n,q)=>n+q.points,0),m=items.reduce((n,q)=>n+q.maxPoints,0);return{key,label,questions:items.length,points:p,maxPoints:m,score:m?Math.round(p/m*100):0};};
  const categoryPerformance=(["TWK","TIU","TKP"] as ExamCategory[]).map(c=>metric(c,c,results.filter(q=>q.category===c)));
  const topicPerformance=[...new Set(results.map(q=>q.topic))].map(t=>metric(t,t,results.filter(q=>q.topic===t))).sort((a,b)=>a.score-b.score||b.questions-a.questions);
+ const subtopicPerformance=[...new Set(results.map(q=>q.subtopic).filter((v):v is string=>Boolean(v)))].map(t=>metric(t,t,results.filter(q=>q.subtopic===t))).sort((a,b)=>a.score-b.score||b.questions-a.questions);
  const chronological=[...attempts].reverse(),trend=chronological.slice(-8);
  const scoreTrend=trend.map((a,i)=>({id:a.id,label:"S"+(chronological.length-trend.length+i+1),score:a.maxPoints?Math.round(a.points/a.maxPoints*100):0,completedAt:a.completedAt}));
- return{attempts:attempts.length,questionsAnswered,topScoreAnswers,points,maxPoints,accuracy:maxPoints?Math.round(points/maxPoints*100):0,recentAttempts:attempts.slice(0,8),categoryPerformance,topicPerformance,scoreTrend};
+ return{attempts:attempts.length,questionsAnswered,topScoreAnswers,points,maxPoints,accuracy:maxPoints?Math.round(points/maxPoints*100):0,recentAttempts:attempts.slice(0,8),categoryPerformance,topicPerformance,subtopicPerformance,scoreTrend};
 }
 export async function clearPracticeProgress():Promise<void>{await AsyncStorage.removeItem(STORAGE_KEY);}

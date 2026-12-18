@@ -1,4 +1,7 @@
 import { CATEGORY_LABELS, QUESTION_BANK, type ExamCategory, type PracticeQuestion } from "@/data/questions";
+import { EXPANDED_QUESTIONS } from "@/data/question-expansion";
+
+const ALL_QUESTIONS: PracticeQuestion[] = [...QUESTION_BANK, ...EXPANDED_QUESTIONS];
 
 export type QuestionDifficulty = PracticeQuestion["difficulty"];
 
@@ -6,6 +9,7 @@ export interface QuestionBankFilter {
   category?: ExamCategory | "CAMPURAN";
   difficulty?: QuestionDifficulty | "SEMUA";
   topic?: string;
+  subtopic?: string;
   search?: string;
   limit?: number;
   shuffle?: boolean;
@@ -16,6 +20,7 @@ export interface QuestionBankStats {
   byCategory: Record<ExamCategory, number>;
   byDifficulty: Record<QuestionDifficulty, number>;
   topics: string[];
+  subtopics: string[];
 }
 
 function normalize(value: string): string {
@@ -25,14 +30,16 @@ function normalize(value: string): string {
 /** Returns a new array; the canonical question bank is never mutated. */
 export function getQuestions(filter: QuestionBankFilter = {}): PracticeQuestion[] {
   const topic = filter.topic ? normalize(filter.topic) : "";
+  const subtopic = filter.subtopic ? normalize(filter.subtopic) : "";
   const search = filter.search ? normalize(filter.search) : "";
 
-  let result = QUESTION_BANK.filter((question) => {
+  let result = ALL_QUESTIONS.filter((question) => {
     if (filter.category && filter.category !== "CAMPURAN" && question.category !== filter.category) return false;
     if (filter.difficulty && filter.difficulty !== "SEMUA" && question.difficulty !== filter.difficulty) return false;
     if (topic && !normalize(question.topic).includes(topic)) return false;
+    if (subtopic && !normalize(question.subtopic ?? "").includes(subtopic)) return false;
     if (search) {
-      const searchable = [question.prompt, question.topic, question.explanation, CATEGORY_LABELS[question.category],
+      const searchable = [question.prompt, question.topic, question.subtopic ?? "", ...(question.skills ?? []), question.explanation, CATEGORY_LABELS[question.category],
         ...question.options.map((option) => option.text)].join(" ");
       if (!normalize(searchable).includes(search)) return false;
     }
@@ -60,21 +67,24 @@ export function getQuestionBankStats(): QuestionBankStats {
   const byCategory: Record<ExamCategory, number> = { TWK: 0, TIU: 0, TKP: 0 };
   const byDifficulty: Record<QuestionDifficulty, number> = { Mudah: 0, Menengah: 0, Sulit: 0 };
   const topics = new Set<string>();
+  const subtopics = new Set<string>();
 
-  for (const question of QUESTION_BANK) {
+  for (const question of ALL_QUESTIONS) {
     byCategory[question.category] += 1;
     byDifficulty[question.difficulty] += 1;
     topics.add(question.topic);
+    if (question.subtopic) subtopics.add(question.subtopic);
   }
 
   return {
-    total: QUESTION_BANK.length,
+    total: ALL_QUESTIONS.length,
     byCategory,
     byDifficulty,
     topics: [...topics].sort((a, b) => a.localeCompare(b, "id")),
+    subtopics: [...subtopics].sort((a, b) => a.localeCompare(b, "id")),
   };
 }
 
 export function getQuestionById(id: string): PracticeQuestion | undefined {
-  return QUESTION_BANK.find((question) => question.id === id);
+  return ALL_QUESTIONS.find((question) => question.id === id);
 }
