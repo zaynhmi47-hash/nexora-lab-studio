@@ -1,18 +1,18 @@
+import { useState } from "react";
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { FeatureScreen } from "@/components/feature-screen";
-
-export default function ProfileScreen() {
-  const router = useRouter();
-
-  return (
-    <FeatureScreen
-      eyebrow="Account & Settings"
-      title="Profil Pengguna"
-      description="Kelola identitas akun, preferensi aplikasi, keamanan, dan pengaturan pengalaman belajar."
-      icon="◎"
-      status="Pengaturan akun sedang disiapkan"
-      actionLabel="Kembali ke Home"
-      onAction={() => router.push("/(tabs)")}
-    />
-  );
+import { clearPracticeProgress } from "@/lib/progress-store";
+const C={bg:"#08111F",panel:"#101D2E",line:"#263B52",ink:"#F4F8FC",muted:"#91A4B8",cyan:"#55D6E8",red:"#F28C8C"};
+export default function ProfileScreen(){
+ const router=useRouter();const [busy,setBusy]=useState(false);
+ function confirmReset(){Alert.alert("Hapus seluruh progres lokal?","Semua riwayat latihan dan simulasi yang tersimpan di perangkat ini akan dihapus. Tindakan ini tidak dapat dibatalkan.",[{text:"Batal",style:"cancel"},{text:"Hapus progres",style:"destructive",onPress:async()=>{if(busy)return;setBusy(true);try{await clearPracticeProgress();Alert.alert("Progres dihapus","Riwayat lokal telah dibersihkan.");}catch{Alert.alert("Gagal menghapus","Penyimpanan perangkat tidak dapat diperbarui. Coba lagi.");}finally{setBusy(false);}}}]);}
+ return <SafeAreaView style={s.safe} edges={["top"]}><ScrollView contentContainerStyle={s.page}><Text style={s.kicker}>ACCOUNT & PREFERENCES</Text><Text style={s.title}>Profil pengguna</Text><Text style={s.subtitle}>Pengaturan pengalaman belajar CPNS Battle.</Text>
+  <View style={s.identity}><View style={s.avatar}><Text style={s.avatarText}>CB</Text></View><View style={{flex:1}}><Text style={s.name}>Pengguna CPNS Battle</Text><Text style={s.status}>Mode tamu · penyimpanan lokal</Text></View><View style={s.badge}><Text style={s.badgeText}>BASIC</Text></View></View>
+  <Text style={s.section}>PREFERENSI</Text><View style={s.group}><View style={s.item}><View style={s.itemIcon}><Text style={s.icon}>◐</Text></View><View style={s.itemBody}><Text style={s.itemTitle}>Tampilan</Text><Text style={s.itemDesc}>Tema gelap · tampilan aplikasi saat ini</Text></View><Text style={s.itemValue}>Dark</Text></View><View style={s.item}><View style={s.itemIcon}><Text style={s.icon}>▤</Text></View><View style={s.itemBody}><Text style={s.itemTitle}>Bahasa</Text><Text style={s.itemDesc}>Bahasa antarmuka</Text></View><Text style={s.itemValue}>Indonesia</Text></View></View>
+  <Text style={s.section}>DATA & PRIVASI</Text><View style={s.group}><View style={s.item}><View style={s.itemIcon}><Text style={s.icon}>▣</Text></View><View style={s.itemBody}><Text style={s.itemTitle}>Penyimpanan progres</Text><Text style={s.itemDesc}>Riwayat latihan disimpan di perangkat ini.</Text></View></View><View style={s.item}><View style={s.itemIcon}><Text style={s.icon}>☁</Text></View><View style={s.itemBody}><Text style={s.itemTitle}>Sinkronisasi akun</Text><Text style={s.itemDesc}>Belum aktif. Login dan sinkronisasi cloud belum diimplementasikan.</Text></View></View><Pressable onPress={confirmReset} style={s.item}><View style={[s.itemIcon,{backgroundColor:"#3A202A"}]}><Text style={[s.icon,{color:C.red}]}>⌫</Text></View><View style={s.itemBody}><Text style={[s.itemTitle,{color:C.red}]}>Hapus progres lokal</Text><Text style={s.itemDesc}>Hapus seluruh riwayat latihan dari perangkat ini.</Text></View><Text style={s.chevron}>›</Text></Pressable></View>
+  <Text style={s.section}>TENTANG APLIKASI</Text><View style={s.about}><Text style={s.aboutName}>NEXORA GAMES</Text><Text style={s.aboutTitle}>CPNS Battle</Text><Text style={s.aboutCopy}>Aplikasi pembelajaran dan simulasi untuk membantu pengguna berlatih kompetensi seleksi CASN. Materi contoh bukan soal resmi pemerintah.</Text><View style={s.aboutLine}/><View style={s.aboutRow}><Text style={s.itemDesc}>Versi aplikasi</Text><Text style={s.itemValue}>1.0.0 · Early Access</Text></View></View>
+  <Pressable onPress={()=>router.push("/(tabs)")} style={s.home}><Text style={s.homeText}>Kembali ke beranda</Text></Pressable><Text style={s.footer}>NEXORA GAMES · CPNS BATTLE</Text>
+ </ScrollView></SafeAreaView>;
 }
+const s=StyleSheet.create({safe:{flex:1,backgroundColor:C.bg},page:{padding:20,paddingTop:20,paddingBottom:36},kicker:{color:C.cyan,fontSize:9,fontWeight:"900",letterSpacing:1.5},title:{color:C.ink,fontSize:27,fontWeight:"900",marginTop:8},subtitle:{color:C.muted,fontSize:11,lineHeight:18,marginTop:8},identity:{flexDirection:"row",alignItems:"center",gap:12,backgroundColor:"#143448",borderWidth:1,borderColor:"#2D6575",borderRadius:17,padding:15,marginTop:22},avatar:{width:47,height:47,borderRadius:15,backgroundColor:"#1C5265",alignItems:"center",justifyContent:"center"},avatarText:{color:C.cyan,fontSize:16,fontWeight:"900"},name:{color:C.ink,fontSize:12,fontWeight:"900"},status:{color:C.muted,fontSize:9,marginTop:5},badge:{backgroundColor:"#1A3E50",paddingHorizontal:8,paddingVertical:5,borderRadius:6},badgeText:{color:C.cyan,fontSize:8,fontWeight:"900"},section:{color:C.muted,fontSize:9,fontWeight:"900",letterSpacing:1.2,marginTop:25,marginBottom:10},group:{backgroundColor:C.panel,borderWidth:1,borderColor:C.line,borderRadius:15,overflow:"hidden"},item:{flexDirection:"row",alignItems:"center",gap:11,padding:13,borderBottomWidth:1,borderBottomColor:"#1E2D40"},itemIcon:{width:34,height:34,borderRadius:10,backgroundColor:"#1A2B3E",alignItems:"center",justifyContent:"center"},icon:{color:C.cyan,fontSize:16,fontWeight:"900"},itemBody:{flex:1},itemTitle:{color:C.ink,fontSize:11,fontWeight:"800"},itemDesc:{color:C.muted,fontSize:9,lineHeight:15,marginTop:4},itemValue:{color:C.cyan,fontSize:9,fontWeight:"800"},chevron:{color:C.muted,fontSize:20},about:{backgroundColor:C.panel,borderWidth:1,borderColor:C.line,borderRadius:15,padding:16},aboutName:{color:C.cyan,fontSize:8,fontWeight:"900",letterSpacing:1.4},aboutTitle:{color:C.ink,fontSize:17,fontWeight:"900",marginTop:8},aboutCopy:{color:C.muted,fontSize:10,lineHeight:17,marginTop:7},aboutLine:{height:1,backgroundColor:C.line,marginVertical:13},aboutRow:{flexDirection:"row",justifyContent:"space-between",alignItems:"center"},home:{backgroundColor:C.cyan,padding:14,borderRadius:11,alignItems:"center",marginTop:20},homeText:{color:"#06212B",fontSize:11,fontWeight:"900"},footer:{color:"#53697E",fontSize:8,fontWeight:"900",letterSpacing:1.2,textAlign:"center",marginTop:22}});

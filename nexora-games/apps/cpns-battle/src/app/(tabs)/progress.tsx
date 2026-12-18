@@ -1,92 +1,23 @@
 import { useCallback, useState } from "react";
 import { useFocusEffect } from "expo-router";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { getPracticeSummary, type PracticeSummary } from "@/lib/progress-store";
-
-const EMPTY: PracticeSummary = {
-  attempts: 0, questionsAnswered: 0, topScoreAnswers: 0,
-  points: 0, maxPoints: 0, accuracy: 0, recentAttempts: []
-};
-
-export default function ProgressScreen() {
-  const [summary, setSummary] = useState<PracticeSummary>(EMPTY);
-  const [loading, setLoading] = useState(true);
-
-  useFocusEffect(useCallback(() => {
-    let active = true;
-    setLoading(true);
-    getPracticeSummary().then(value => {
-      if (active) setSummary(value);
-    }).finally(() => {
-      if (active) setLoading(false);
-    });
-    return () => { active = false; };
-  }, []));
-
-  return (
-    <SafeAreaView style={styles.safe} edges={["top"]}>
-      <ScrollView contentContainerStyle={styles.container}>
-        <Text style={styles.brand}>NEXORA GAMES</Text>
-        <Text style={styles.eyebrow}>LEARNING ANALYTICS</Text>
-        <Text style={styles.title}>Perkembangan Belajar</Text>
-        <Text style={styles.subtitle}>Ringkasan aktivitas latihan yang tersimpan pada perangkat ini.</Text>
-        <View style={styles.grid}>
-          <Stat label="Sesi latihan" value={loading ? "…" : String(summary.attempts)} />
-          <Stat label="Soal dijawab" value={loading ? "…" : String(summary.questionsAnswered)} />
-          <Stat label="Skor tertinggi" value={loading ? "…" : `${summary.topScoreAnswers}`} />
-          <Stat label="Akurasi skor tertinggi" value={loading ? "…" : `${summary.accuracy}%`} />
-        </View>
-        <View style={styles.scoreCard}>
-          <Text style={styles.cardLabel}>TOTAL POIN</Text>
-          <Text style={styles.score}>{summary.points}<Text style={styles.scoreMax}> / {summary.maxPoints}</Text></Text>
-          <Text style={styles.cardHint}>Akumulasi poin dari sesi latihan yang tersimpan.</Text>
-        </View>
-        <Text style={styles.sectionTitle}>Riwayat terbaru</Text>
-        {summary.recentAttempts.length === 0 ? (
-          <View style={styles.empty}><Text style={styles.emptyTitle}>Belum ada riwayat</Text><Text style={styles.emptyText}>Selesaikan satu sesi latihan untuk melihat hasilnya di sini.</Text></View>
-        ) : summary.recentAttempts.map(item => (
-          <View key={item.id} style={styles.historyItem}>
-            <View style={styles.historyTop}><Text style={styles.historyCategory}>{item.category}</Text><Text style={styles.historyDate}>{new Date(item.completedAt).toLocaleDateString("id-ID")}</Text></View>
-            <Text style={styles.historyScore}>{item.points} / {item.maxPoints} poin</Text>
-            <Text style={styles.historyMeta}>{item.totalQuestions} soal · {item.topScoreAnswers} jawaban skor tertinggi</Text>
-          </View>
-        ))}
-        <Text style={styles.disclaimer}>Data saat ini tersimpan secara lokal di perangkat. Sinkronisasi akun dan cloud akan ditambahkan setelah alur autentikasi ditetapkan.</Text>
-      </ScrollView>
-    </SafeAreaView>
-  );
+const EMPTY:PracticeSummary={attempts:0,questionsAnswered:0,topScoreAnswers:0,points:0,maxPoints:0,accuracy:0,recentAttempts:[]};
+const C={bg:"#08111F",panel:"#101D2E",line:"#263B52",ink:"#F4F8FC",muted:"#91A4B8",cyan:"#55D6E8",mint:"#55D6A5"};
+export default function ProgressScreen(){
+ const [data,setData]=useState(EMPTY),[loading,setLoading]=useState(true),[error,setError]=useState("");
+ const refresh=useCallback(()=>{let active=true;setLoading(true);setError("");getPracticeSummary().then(v=>{if(active)setData(v);}).catch(()=>{if(active)setError("Riwayat belum dapat dibaca.");}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[]);
+ useFocusEffect(refresh);
+ const pct=data.maxPoints?Math.round(data.points/data.maxPoints*100):0;
+ return <SafeAreaView style={s.safe} edges={["top"]}><ScrollView contentContainerStyle={s.page}><Text style={s.kicker}>LEARNING ANALYTICS</Text><Text style={s.title}>Perkembangan belajar</Text><Text style={s.subtitle}>Pantau konsistensi dan capaian dari sesi latihan yang tersimpan di perangkat.</Text>
+  <View style={s.hero}><Text style={s.label}>CAPAIAN SKOR KESELURUHAN</Text><View style={s.heroRow}><Text style={s.heroScore}>{loading?"…":pct+"%"}</Text><Text style={s.heroMeta}>{data.points} / {data.maxPoints} poin</Text></View><View style={s.track}><View style={[s.fill,{width:pct+"%"}]}/></View><Text style={s.heroHint}>Perbandingan poin yang diperoleh dengan poin maksimum dari seluruh sesi.</Text></View>
+  <View style={s.grid}><Stat label="SESI LATIHAN" value={loading?"…":String(data.attempts)}/><Stat label="SOAL DIKERJAKAN" value={loading?"…":String(data.questionsAnswered)}/><Stat label="POIN TERKUMPUL" value={loading?"…":String(data.points)}/><Stat label="JAWABAN SKOR 5" value={loading?"…":String(data.topScoreAnswers)}/></View>
+  <View style={s.sectionHead}><Text style={s.section}>Riwayat terbaru</Text><Pressable onPress={refresh}><Text style={s.refresh}>Muat ulang ↻</Text></Pressable></View>
+  {error?<Text style={s.error}>{error}</Text>:null}
+  {!loading&&!data.recentAttempts.length?<View style={s.empty}><Text style={s.emptyTitle}>Belum ada riwayat latihan</Text><Text style={s.emptyCopy}>Selesaikan latihan atau simulasi CAT untuk mulai membangun rekam progres.</Text></View>:data.recentAttempts.map((item,i)=><View key={item.id} style={s.history}><View style={s.historyTop}><View style={s.categoryPill}><Text style={s.category}>{item.category}</Text></View><Text style={s.date}>{new Date(item.completedAt).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short"})}</Text></View><View style={s.historyBottom}><View><Text style={s.historyScore}>{item.points} <Text style={s.historyMax}>/ {item.maxPoints} poin</Text></Text><Text style={s.historyMeta}>{item.totalQuestions} soal · {item.topScoreAnswers} jawaban skor 5</Text></View><Text style={s.historyPct}>{item.maxPoints?Math.round(item.points/item.maxPoints*100):0}%</Text></View></View>)}
+  <View style={s.footnote}><Text style={s.footnoteText}>Catatan pengukuran: capaian skor adalah rasio poin terhadap poin maksimum. TKP menggunakan skor bertingkat 1–5, sehingga metrik ini bukan akurasi benar/salah.</Text><Text style={s.footnoteText}>Data tersimpan lokal pada perangkat. Sinkronisasi cloud belum diaktifkan.</Text></View>
+ </ScrollView></SafeAreaView>;
 }
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return <View style={styles.stat}><Text style={styles.statLabel}>{label}</Text><Text style={styles.statValue}>{value}</Text></View>;
-}
-
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: "#0B1220" },
-  container: { padding: 20, paddingTop: 22, paddingBottom: 35 },
-  brand: { color: "#38BDF8", fontSize: 10, fontWeight: "900", letterSpacing: 2 },
-  eyebrow: { color: "#94A3B8", fontSize: 10, fontWeight: "800", letterSpacing: 1.2, marginTop: 30 },
-  title: { color: "#F8FAFC", fontSize: 27, fontWeight: "900", marginTop: 8 },
-  subtitle: { color: "#94A3B8", fontSize: 12, lineHeight: 19, marginTop: 8, marginBottom: 20 },
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  stat: { width: "48%", flexGrow: 1, backgroundColor: "#111C2E", borderWidth: 1, borderColor: "#24344B", borderRadius: 15, padding: 15 },
-  statLabel: { color: "#94A3B8", fontSize: 10, fontWeight: "600" },
-  statValue: { color: "#F8FAFC", fontSize: 23, fontWeight: "900", marginTop: 9 },
-  scoreCard: { backgroundColor: "#142B43", borderColor: "#244966", borderWidth: 1, borderRadius: 17, padding: 18, marginTop: 14 },
-  cardLabel: { color: "#7DD3FC", fontSize: 10, fontWeight: "900", letterSpacing: 1 },
-  score: { color: "#F8FAFC", fontSize: 32, fontWeight: "900", marginTop: 7 },
-  scoreMax: { color: "#94A3B8", fontSize: 15 },
-  cardHint: { color: "#B5C8D9", fontSize: 10, marginTop: 5 },
-  sectionTitle: { color: "#F8FAFC", fontSize: 16, fontWeight: "900", marginTop: 27, marginBottom: 12 },
-  empty: { backgroundColor: "#111C2E", borderRadius: 15, padding: 18, borderWidth: 1, borderColor: "#24344B" },
-  emptyTitle: { color: "#F8FAFC", fontSize: 13, fontWeight: "800" },
-  emptyText: { color: "#94A3B8", fontSize: 11, lineHeight: 18, marginTop: 6 },
-  historyItem: { backgroundColor: "#111C2E", borderWidth: 1, borderColor: "#24344B", borderRadius: 14, padding: 15, marginBottom: 9 },
-  historyTop: { flexDirection: "row", justifyContent: "space-between" },
-  historyCategory: { color: "#38BDF8", fontSize: 11, fontWeight: "900" },
-  historyDate: { color: "#64748B", fontSize: 10 },
-  historyScore: { color: "#F8FAFC", fontSize: 17, fontWeight: "900", marginTop: 8 },
-  historyMeta: { color: "#94A3B8", fontSize: 10, marginTop: 4 },
-  disclaimer: { color: "#64748B", fontSize: 10, lineHeight: 16, marginTop: 20 }
-});
+function Stat({label,value}:{label:string;value:string}){return <View style={s.stat}><Text style={s.statLabel}>{label}</Text><Text style={s.statValue}>{value}</Text></View>;}
+const s=StyleSheet.create({safe:{flex:1,backgroundColor:C.bg},page:{padding:20,paddingTop:20,paddingBottom:35},kicker:{color:C.cyan,fontSize:9,fontWeight:"900",letterSpacing:1.5},title:{color:C.ink,fontSize:27,fontWeight:"900",marginTop:8},subtitle:{color:C.muted,fontSize:11,lineHeight:18,marginTop:8,marginBottom:19},hero:{backgroundColor:"#143448",borderWidth:1,borderColor:"#2D6575",borderRadius:18,padding:17},label:{color:C.cyan,fontSize:8,fontWeight:"900",letterSpacing:1},heroRow:{flexDirection:"row",justifyContent:"space-between",alignItems:"baseline",marginTop:8},heroScore:{color:C.ink,fontSize:39,fontWeight:"900"},heroMeta:{color:"#B5C8D9",fontSize:10,fontWeight:"800"},track:{height:7,backgroundColor:"#28465A",borderRadius:7,overflow:"hidden",marginTop:7},fill:{height:7,backgroundColor:C.mint},heroHint:{color:"#B5C8D9",fontSize:9,lineHeight:15,marginTop:9},grid:{flexDirection:"row",flexWrap:"wrap",gap:9,marginTop:12},stat:{width:"48%",flexGrow:1,backgroundColor:C.panel,borderWidth:1,borderColor:C.line,borderRadius:14,padding:14},statLabel:{color:C.muted,fontSize:8,fontWeight:"900",letterSpacing:.8},statValue:{color:C.ink,fontSize:23,fontWeight:"900",marginTop:8},sectionHead:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",marginTop:25,marginBottom:12},section:{color:C.ink,fontSize:15,fontWeight:"900"},refresh:{color:C.cyan,fontSize:10,fontWeight:"800"},empty:{backgroundColor:C.panel,borderWidth:1,borderColor:C.line,borderRadius:14,padding:17},emptyTitle:{color:C.ink,fontSize:12,fontWeight:"900"},emptyCopy:{color:C.muted,fontSize:10,lineHeight:17,marginTop:6},history:{backgroundColor:C.panel,borderWidth:1,borderColor:C.line,borderRadius:14,padding:14,marginBottom:9},historyTop:{flexDirection:"row",justifyContent:"space-between",alignItems:"center"},categoryPill:{backgroundColor:"#183647",paddingHorizontal:8,paddingVertical:5,borderRadius:6},category:{color:C.cyan,fontSize:8,fontWeight:"900"},date:{color:C.muted,fontSize:8},historyBottom:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",marginTop:12},historyScore:{color:C.ink,fontSize:17,fontWeight:"900"},historyMax:{color:C.muted,fontSize:10,fontWeight:"600"},historyMeta:{color:C.muted,fontSize:9,marginTop:4},historyPct:{color:C.mint,fontSize:18,fontWeight:"900"},footnote:{marginTop:13,gap:7},footnoteText:{color:"#657B90",fontSize:9,lineHeight:15},error:{color:"#F28C8C",fontSize:10,marginBottom:8}});

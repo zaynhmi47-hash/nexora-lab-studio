@@ -1,230 +1,46 @@
 import { useMemo, useState } from "react";
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View
-} from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { CATEGORY_LABELS, QUESTION_BANK, type ExamCategory, type PracticeQuestion } from "@/data/questions";
 import { savePracticeAttempt } from "@/lib/progress-store";
 
-const CATEGORIES: Array<ExamCategory | "CAMPURAN"> = ["CAMPURAN", "TWK", "TIU", "TKP"];
-const COLORS = {
-  bg: "#0B1220", surface: "#111C2E", border: "#24344B",
-  text: "#F8FAFC", muted: "#94A3B8", primary: "#38BDF8",
-  green: "#34D399", amber: "#FBBF24", red: "#FB7185"
-};
+const C={bg:"#08111F",panel:"#101D2E",line:"#263B52",ink:"#F4F8FC",muted:"#91A4B8",cyan:"#55D6E8",mint:"#55D6A5",amber:"#F5C66B",red:"#F28C8C"};
+const FILTERS:Array<ExamCategory|"CAMPURAN">=["CAMPURAN","TWK","TIU","TKP"];
+type Answers=Record<string,string>;
 
-type AnswerMap = Record<string, string>;
-
-export default function PracticeScreen() {
-  const [category, setCategory] = useState<ExamCategory | "CAMPURAN">("CAMPURAN");
-  const [questions, setQuestions] = useState<PracticeQuestion[]>([]);
-  const [answers, setAnswers] = useState<AnswerMap>({});
-  const [index, setIndex] = useState(0);
-  const [showResult, setShowResult] = useState(false);
-  const [finished, setFinished] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-
-  const current = questions[index];
-  const selectedId = current ? answers[current.id] : undefined;
-  const selected = current?.options.find(option => option.id === selectedId);
-  const earned = useMemo(() => questions.reduce((sum, question) => {
-    const answerId = answers[question.id];
-    return sum + (question.options.find(option => option.id === answerId)?.score ?? 0);
-  }, 0), [answers, questions]);
-  const maxPoints = questions.length * 5;
-  const topScoreAnswers = questions.filter(question =>
-    question.options.find(option => option.id === answers[question.id])?.score === 5
-  ).length;
-
-  function startSession(nextCategory: ExamCategory | "CAMPURAN") {
-    const pool = nextCategory === "CAMPURAN"
-      ? QUESTION_BANK
-      : QUESTION_BANK.filter(question => question.category === nextCategory);
-    setCategory(nextCategory);
-    setQuestions(pool);
-    setAnswers({});
-    setIndex(0);
-    setShowResult(false);
-    setFinished(false);
-    setSaved(false);
-  }
-
-  function chooseAnswer(optionId: string) {
-    if (showResult || !current) return;
-    setAnswers(previous => ({ ...previous, [current.id]: optionId }));
-  }
-
-  async function finishSession() {
-    if (saving || saved) return;
-    setSaving(true);
-    try {
-      await savePracticeAttempt({
-        category,
-        totalQuestions: questions.length,
-        topScoreAnswers,
-        points: earned,
-        maxPoints
-      });
-      setSaved(true);
-      setFinished(true);
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  if (finished) {
-    return (
-      <SafeAreaView style={styles.safe} edges={["top"]}>
-        <ScrollView contentContainerStyle={styles.container}>
-          <Text style={styles.eyebrow}>SESI SELESAI</Text>
-          <Text style={styles.title}>Hasil latihan</Text>
-          <View style={styles.resultCard}>
-            <Text style={styles.resultScore}>{earned}<Text style={styles.resultMax}> / {maxPoints}</Text></Text>
-            <Text style={styles.muted}>Total poin latihan</Text>
-            <View style={styles.resultDivider} />
-            <View style={styles.resultRow}><Text style={styles.muted}>Jawaban dengan skor tertinggi</Text><Text style={styles.resultValue}>{topScoreAnswers}/{questions.length}</Text></View>
-            <View style={styles.resultRow}><Text style={styles.muted}>Kategori</Text><Text style={styles.resultValue}>{category}</Text></View>
-            <Text style={styles.note}>Skor ini merupakan hasil latihan dari bank soal contoh, bukan prediksi atau nilai resmi seleksi CPNS.</Text>
-          </View>
-          <Pressable style={styles.primaryButton} onPress={() => startSession(category)}><Text style={styles.primaryText}>Ulangi latihan</Text></Pressable>
-          <Pressable style={styles.secondaryButton} onPress={() => { setQuestions([]); setFinished(false); }}><Text style={styles.secondaryText}>Pilih kategori lain</Text></Pressable>
-        </ScrollView>
-      </SafeAreaView>
-    );
-  }
-
-  if (questions.length === 0) {
-    return (
-      <SafeAreaView style={styles.safe} edges={["top"]}>
-        <ScrollView contentContainerStyle={styles.container}>
-          <Text style={styles.brand}>NEXORA GAMES</Text>
-          <Text style={styles.eyebrow}>QUESTION BANK</Text>
-          <Text style={styles.title}>Pusat Latihan</Text>
-          <Text style={styles.subtitle}>Pilih kategori untuk memulai sesi latihan. Setiap sesi berisi seluruh soal contoh yang tersedia pada kategori tersebut.</Text>
-          <View style={styles.categoryGrid}>
-            {CATEGORIES.map(item => (
-              <Pressable key={item} style={styles.categoryCard} onPress={() => startSession(item)}>
-                <Text style={styles.categoryCode}>{item}</Text>
-                <Text style={styles.categoryName}>{item === "CAMPURAN" ? "Semua kategori" : CATEGORY_LABELS[item]}</Text>
-                <Text style={styles.categoryCount}>{item === "CAMPURAN" ? QUESTION_BANK.length : QUESTION_BANK.filter(q => q.category === item).length} soal tersedia</Text>
-              </Pressable>
-            ))}
-          </View>
-          <View style={styles.disclaimer}><Text style={styles.disclaimerText}>Materi awal ini adalah konten latihan edukatif. Bank soal akan diperluas dan ditinjau sebelum dipakai sebagai materi persiapan resmi.</Text></View>
-        </ScrollView>
-      </SafeAreaView>
-    );
-  }
-
-  if (!current) return null;
-
-  return (
-    <SafeAreaView style={styles.safe} edges={["top"]}>
-      <ScrollView contentContainerStyle={styles.container}>
-        <View style={styles.sessionHeader}>
-          <View><Text style={styles.eyebrow}>{current.category} · {current.topic}</Text><Text style={styles.title}>Latihan soal</Text></View>
-          <Text style={styles.counter}>{index + 1}/{questions.length}</Text>
-        </View>
-        <View style={styles.progressTrack}><View style={[styles.progressFill, { width: `${((index + 1) / questions.length) * 100}%` }]} /></View>
-        <View style={styles.metaRow}><Text style={styles.meta}>{current.difficulty}</Text><Text style={styles.meta}>{current.category}</Text></View>
-        <View style={styles.questionCard}>
-          <Text style={styles.question}>{current.prompt}</Text>
-          <View style={styles.options}>
-            {current.options.map(option => {
-              const active = selectedId === option.id;
-              const revealed = showResult;
-              const best = revealed && option.score === 5;
-              const wrong = revealed && active && option.score < 5;
-              return (
-                <Pressable key={option.id} disabled={revealed} onPress={() => chooseAnswer(option.id)}
-                  style={[styles.option, active && styles.optionActive, best && styles.optionBest, wrong && styles.optionWrong]}>
-                  <Text style={[styles.optionLetter, active && styles.optionLetterActive]}>{option.id}</Text>
-                  <Text style={styles.optionText}>{option.text}</Text>
-                  {revealed ? <Text style={styles.optionPoints}>{option.score} pt</Text> : null}
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-        {showResult ? (
-          <View style={styles.explanation}>
-            <Text style={styles.explanationTitle}>Pembahasan</Text>
-            <Text style={styles.explanationText}>{current.explanation}</Text>
-            <Text style={styles.earnedText}>Poin diperoleh: {selected?.score ?? 0} dari 5</Text>
-          </View>
-        ) : null}
-        {!showResult ? (
-          <Pressable disabled={!selectedId} style={[styles.primaryButton, !selectedId && styles.disabled]} onPress={() => setShowResult(true)}>
-            <Text style={styles.primaryText}>Periksa jawaban</Text>
-          </Pressable>
-        ) : (
-          <Pressable style={styles.primaryButton} onPress={() => {
-            if (index < questions.length - 1) { setIndex(value => value + 1); setShowResult(false); }
-            else void finishSession();
-          }}>
-            <Text style={styles.primaryText}>{index < questions.length - 1 ? "Soal berikutnya" : saving ? "Menyimpan hasil..." : "Lihat hasil akhir"}</Text>
-          </Pressable>
-        )}
-        <Pressable style={styles.textButton} onPress={() => { setQuestions([]); setAnswers({}); setShowResult(false); }}>
-          <Text style={styles.muted}>Akhiri sesi dan kembali</Text>
-        </Pressable>
-      </ScrollView>
-    </SafeAreaView>
-  );
+export default function PracticeScreen(){
+ const [category,setCategory]=useState<ExamCategory|"CAMPURAN">("CAMPURAN");
+ const [questions,setQuestions]=useState<PracticeQuestion[]>([]);
+ const [answers,setAnswers]=useState<Answers>({});
+ const [index,setIndex]=useState(0),[revealed,setRevealed]=useState(false),[finished,setFinished]=useState(false);
+ const [saving,setSaving]=useState(false),[error,setError]=useState("");
+ const current=questions[index],selectedId=current?answers[current.id]:undefined;
+ const selected=current?.options.find(o=>o.id===selectedId);
+ const points=useMemo(()=>questions.reduce((n,q)=>n+(q.options.find(o=>o.id===answers[q.id])?.score??0),0),[questions,answers]);
+ const maxPoints=questions.length*5,top=questions.filter(q=>q.options.find(o=>o.id===answers[q.id])?.score===5).length;
+ function start(next:ExamCategory|"CAMPURAN"){const pool=next==="CAMPURAN"?QUESTION_BANK:QUESTION_BANK.filter(q=>q.category===next);setCategory(next);setQuestions(pool);setAnswers({});setIndex(0);setRevealed(false);setFinished(false);setError("");}
+ function choose(id:string){if(!revealed&&current)setAnswers(v=>({...v,[current.id]:id}));}
+ async function finish(){if(saving)return;setSaving(true);setError("");try{await savePracticeAttempt({category,totalQuestions:questions.length,topScoreAnswers:top,points,maxPoints});setFinished(true);}catch{setError("Hasil belum tersimpan. Periksa penyimpanan perangkat dan coba lagi.");}finally{setSaving(false);}}
+ function next(){if(index<questions.length-1){setIndex(v=>v+1);setRevealed(false);}else void finish();}
+ if(finished)return <SafeAreaView style={s.safe} edges={["top"]}><ScrollView contentContainerStyle={s.page}><Text style={s.kicker}>PRACTICE SUMMARY</Text><Text style={s.title}>Latihan selesai</Text><View style={s.result}><Text style={s.label}>POIN YANG DIPEROLEH</Text><Text style={s.score}>{points}<Text style={s.scoreMax}> / {maxPoints}</Text></Text><View style={s.resultLine}/><View style={s.row}><Text style={s.muted}>Jawaban skor tertinggi</Text><Text style={s.value}>{top}/{questions.length}</Text></View><View style={s.row}><Text style={s.muted}>Kategori</Text><Text style={s.value}>{category}</Text></View><Text style={s.small}>Skor latihan berdasarkan bank soal contoh, bukan nilai resmi atau prediksi kelulusan.</Text></View><Pressable style={s.primary} onPress={()=>start(category)}><Text style={s.primaryText}>Ulangi latihan</Text></Pressable><Pressable style={s.outline} onPress={()=>{setQuestions([]);setFinished(false);}}><Text style={s.outlineText}>Pilih kategori lain</Text></Pressable></ScrollView></SafeAreaView>;
+ if(!questions.length)return <SafeAreaView style={s.safe} edges={["top"]}><ScrollView contentContainerStyle={s.page}><Text style={s.kicker}>QUESTION BANK · 12 SOAL AWAL</Text><Text style={s.title}>Pusat latihan</Text><Text style={s.subtitle}>Pilih fokus latihan. Pembahasan tersedia setelah setiap jawaban diperiksa.</Text><View style={s.filterRow}>{FILTERS.map(f=><Pressable key={f} onPress={()=>setCategory(f)} style={[s.filter,category===f&&s.filterActive]}><Text style={[s.filterText,category===f&&s.filterTextActive]}>{f}</Text></Pressable>)}</View><View style={s.categoryList}>{FILTERS.map(f=>{const count=f==="CAMPURAN"?QUESTION_BANK.length:QUESTION_BANK.filter(q=>q.category===f).length;const name=f==="CAMPURAN"?"Semua kategori":CATEGORY_LABELS[f];return <Pressable key={f} onPress={()=>start(f)} style={s.categoryCard}><View style={s.categoryTop}><Text style={s.categoryCode}>{f}</Text><Text style={s.categoryCount}>{count} SOAL</Text></View><Text style={s.categoryName}>{name}</Text><Text style={s.categoryDesc}>{f==="TWK"?"Pancasila, konstitusi, nasionalisme":f==="TIU"?"Verbal, numerik, dan penalaran":f==="TKP"?"Pelayanan, integritas, dan adaptasi":"Latihan lintas kompetensi"}</Text><Text style={s.startText}>Mulai latihan  →</Text></Pressable>;})}</View><View style={s.notice}><Text style={s.noticeText}>Bank soal saat ini berisi materi contoh. Penambahan soal dan validasi substansi dilakukan bertahap.</Text></View></ScrollView></SafeAreaView>;
+ if(!current)return null;
+ const progress=(index+1)/questions.length*100;
+ return <SafeAreaView style={s.safe} edges={["top"]}><ScrollView contentContainerStyle={s.page} showsVerticalScrollIndicator={false}>
+  <View style={s.header}><View><Text style={s.kicker}>LATIHAN TERARAH</Text><Text style={s.title}>Latihan soal</Text></View><Pressable onPress={()=>{setQuestions([]);setAnswers({});setRevealed(false);}}><Text style={s.exit}>Keluar</Text></Pressable></View>
+  <View style={s.progressMeta}><Text style={s.label}>SOAL {index+1} DARI {questions.length}</Text><Text style={s.label}>{Object.keys(answers).length} TERJAWAB</Text></View><View style={s.track}><View style={[s.fill,{width:progress+"%"}]}/></View>
+  <View style={s.tags}><Text style={s.tag}>{current.category}</Text><Text style={s.tag}>{current.topic}</Text><Text style={s.difficulty}>{current.difficulty}</Text></View>
+  <View style={s.questionCard}><Text style={s.question}>{current.prompt}</Text><View style={s.options}>{current.options.map(o=>{const active=selectedId===o.id,correct=revealed&&o.score===5,wrong=revealed&&active&&o.score<5;return <Pressable key={o.id} disabled={revealed} onPress={()=>choose(o.id)} style={[s.option,active&&s.optionActive,correct&&s.optionCorrect,wrong&&s.optionWrong]}><View style={[s.optionKey,active&&s.optionKeyActive,correct&&s.optionKeyCorrect]}><Text style={[s.optionLetter,active&&s.optionLetterActive,correct&&{color:"#06212B"}]}>{o.id}</Text></View><Text style={s.optionText}>{o.text}</Text>{revealed?<Text style={[s.optionScore,{color:o.score===5?C.mint:C.muted}]}>{o.score}/5</Text>:null}</Pressable>;})}</View></View>
+  {revealed?<View style={s.explanation}><Text style={s.explanationTitle}>Pembahasan</Text><Text style={s.explanationText}>{current.explanation}</Text><Text style={s.earned}>Poin jawaban: {selected?.score??0} dari 5</Text></View>:<Text style={s.helper}>Pilih satu jawaban, lalu periksa untuk melihat pembahasan.</Text>}
+  {error?<Text style={s.error}>{error}</Text>:null}
+  {!revealed?<Pressable disabled={!selectedId} style={[s.primary,!selectedId&&s.disabled]} onPress={()=>setRevealed(true)}><Text style={s.primaryText}>Periksa jawaban</Text></Pressable>:<Pressable disabled={saving} style={s.primary} onPress={next}><Text style={s.primaryText}>{saving?"Menyimpan hasil...":index===questions.length-1?"Selesaikan latihan":"Soal berikutnya  →"}</Text></Pressable>}
+  <View style={s.footerNav}><Pressable disabled={index===0} onPress={()=>{setIndex(v=>v-1);setRevealed(false);}}><Text style={[s.footerAction,index===0&&{opacity:.3}]}>‹ Sebelumnya</Text></Pressable><Text style={s.footerHint}>Jawaban tersimpan selama sesi</Text></View>
+ </ScrollView></SafeAreaView>;
 }
-
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: COLORS.bg },
-  container: { padding: 20, paddingTop: 22, paddingBottom: 36 },
-  brand: { color: COLORS.primary, fontSize: 10, fontWeight: "900", letterSpacing: 2 },
-  eyebrow: { color: COLORS.primary, fontSize: 10, fontWeight: "800", letterSpacing: 1.3, textTransform: "uppercase" },
-  title: { color: COLORS.text, fontSize: 27, fontWeight: "900", marginTop: 8 },
-  subtitle: { color: COLORS.muted, fontSize: 13, lineHeight: 21, marginTop: 10, marginBottom: 22 },
-  categoryGrid: { gap: 11, marginTop: 24 },
-  categoryCard: { backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, borderRadius: 17, padding: 18 },
-  categoryCode: { color: COLORS.primary, fontSize: 18, fontWeight: "900" },
-  categoryName: { color: COLORS.text, fontSize: 13, fontWeight: "700", marginTop: 7 },
-  categoryCount: { color: COLORS.muted, fontSize: 11, marginTop: 6 },
-  disclaimer: { backgroundColor: "#17263B", borderRadius: 13, padding: 14, marginTop: 18 },
-  disclaimerText: { color: "#CBD5E1", fontSize: 11, lineHeight: 18 },
-  sessionHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  counter: { color: COLORS.text, fontSize: 15, fontWeight: "800" },
-  progressTrack: { height: 5, backgroundColor: COLORS.border, borderRadius: 5, marginTop: 19, overflow: "hidden" },
-  progressFill: { height: 5, backgroundColor: COLORS.primary, borderRadius: 5 },
-  metaRow: { flexDirection: "row", gap: 8, marginTop: 18, marginBottom: 10 },
-  meta: { color: COLORS.muted, fontSize: 10, fontWeight: "700", backgroundColor: COLORS.surface, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 7, overflow: "hidden" },
-  questionCard: { backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, borderRadius: 18, padding: 17 },
-  question: { color: COLORS.text, fontSize: 16, fontWeight: "700", lineHeight: 25, marginBottom: 18 },
-  options: { gap: 9 },
-  option: { flexDirection: "row", alignItems: "flex-start", borderWidth: 1, borderColor: COLORS.border, borderRadius: 12, padding: 12, gap: 10 },
-  optionActive: { borderColor: COLORS.primary, backgroundColor: "#142B43" },
-  optionBest: { borderColor: COLORS.green, backgroundColor: "#12332E" },
-  optionWrong: { borderColor: COLORS.red, backgroundColor: "#3A202A" },
-  optionLetter: { color: COLORS.muted, fontSize: 12, fontWeight: "900", width: 20 },
-  optionLetterActive: { color: COLORS.primary },
-  optionText: { color: COLORS.text, fontSize: 12, lineHeight: 19, flex: 1 },
-  optionPoints: { color: COLORS.green, fontSize: 10, fontWeight: "800" },
-  explanation: { backgroundColor: "#142B43", borderWidth: 1, borderColor: "#244966", borderRadius: 15, padding: 16, marginTop: 13 },
-  explanationTitle: { color: COLORS.primary, fontSize: 13, fontWeight: "900" },
-  explanationText: { color: "#DCE8F2", fontSize: 12, lineHeight: 20, marginTop: 8 },
-  earnedText: { color: COLORS.green, fontSize: 11, fontWeight: "800", marginTop: 10 },
-  primaryButton: { backgroundColor: COLORS.primary, padding: 15, borderRadius: 12, alignItems: "center", marginTop: 17 },
-  primaryText: { color: "#082032", fontSize: 13, fontWeight: "900" },
-  disabled: { opacity: 0.35 },
-  textButton: { alignItems: "center", padding: 15 },
-  muted: { color: COLORS.muted, fontSize: 11 },
-  resultCard: { backgroundColor: COLORS.surface, borderColor: COLORS.border, borderWidth: 1, borderRadius: 18, padding: 20, marginTop: 24 },
-  resultScore: { color: COLORS.primary, fontSize: 42, fontWeight: "900" },
-  resultMax: { color: COLORS.muted, fontSize: 18 },
-  resultDivider: { height: 1, backgroundColor: COLORS.border, marginVertical: 18 },
-  resultRow: { flexDirection: "row", justifyContent: "space-between", marginVertical: 7 },
-  resultValue: { color: COLORS.text, fontSize: 12, fontWeight: "800" },
-  note: { color: COLORS.muted, fontSize: 10, lineHeight: 16, marginTop: 16 },
-  secondaryButton: { borderColor: COLORS.primary, borderWidth: 1, padding: 14, borderRadius: 12, alignItems: "center", marginTop: 10 },
-  secondaryText: { color: COLORS.primary, fontWeight: "800", fontSize: 12 }
+const s=StyleSheet.create({
+ safe:{flex:1,backgroundColor:C.bg},page:{padding:20,paddingTop:18,paddingBottom:36},kicker:{color:C.cyan,fontSize:9,fontWeight:"900",letterSpacing:1.5},title:{color:C.ink,fontSize:27,fontWeight:"900",marginTop:7},subtitle:{color:C.muted,fontSize:12,lineHeight:19,marginTop:9},header:{flexDirection:"row",alignItems:"center",justifyContent:"space-between"},exit:{color:C.red,fontSize:11,fontWeight:"800",padding:8},
+ filterRow:{flexDirection:"row",gap:7,marginTop:20},filter:{borderWidth:1,borderColor:C.line,borderRadius:9,paddingHorizontal:14,paddingVertical:9},filterActive:{backgroundColor:"#173A4B",borderColor:C.cyan},filterText:{color:C.muted,fontSize:10,fontWeight:"800"},filterTextActive:{color:C.cyan},categoryList:{gap:10,marginTop:16},categoryCard:{backgroundColor:C.panel,borderWidth:1,borderColor:C.line,borderRadius:16,padding:16},categoryTop:{flexDirection:"row",justifyContent:"space-between",alignItems:"center"},categoryCode:{color:C.cyan,fontSize:16,fontWeight:"900"},categoryCount:{color:C.muted,fontSize:8,fontWeight:"900",letterSpacing:1},categoryName:{color:C.ink,fontSize:13,fontWeight:"800",marginTop:8},categoryDesc:{color:C.muted,fontSize:10,marginTop:5},startText:{color:C.cyan,fontSize:10,fontWeight:"900",marginTop:14},notice:{backgroundColor:"#29291F",borderWidth:1,borderColor:"#65502B",borderRadius:12,padding:13,marginTop:17},noticeText:{color:"#E8D5A8",fontSize:10,lineHeight:17},
+ progressMeta:{flexDirection:"row",justifyContent:"space-between",marginTop:23},label:{color:C.muted,fontSize:8,fontWeight:"900",letterSpacing:1},track:{height:5,backgroundColor:C.line,borderRadius:5,overflow:"hidden",marginTop:10},fill:{height:5,backgroundColor:C.mint},tags:{flexDirection:"row",alignItems:"center",gap:7,marginTop:22},tag:{color:C.cyan,backgroundColor:"#183647",paddingHorizontal:9,paddingVertical:6,borderRadius:7,fontSize:8,fontWeight:"900"},difficulty:{color:C.muted,fontSize:9},questionCard:{backgroundColor:C.panel,borderWidth:1,borderColor:C.line,borderRadius:17,padding:16,marginTop:12},question:{color:C.ink,fontSize:15,fontWeight:"800",lineHeight:23,marginBottom:17},options:{gap:8},option:{flexDirection:"row",alignItems:"center",gap:10,borderWidth:1,borderColor:C.line,borderRadius:11,padding:11},optionActive:{borderColor:C.cyan,backgroundColor:"#142F40"},optionCorrect:{borderColor:C.mint,backgroundColor:"#15362F"},optionWrong:{borderColor:C.red,backgroundColor:"#3A202A"},optionKey:{width:27,height:27,borderRadius:8,backgroundColor:"#1A2B3E",alignItems:"center",justifyContent:"center"},optionKeyActive:{backgroundColor:C.cyan},optionKeyCorrect:{backgroundColor:C.mint},optionLetter:{color:C.muted,fontSize:10,fontWeight:"900"},optionLetterActive:{color:"#06212B"},optionText:{color:"#D7E1EA",fontSize:10,lineHeight:16,flex:1},optionScore:{fontSize:9,fontWeight:"900"},
+ helper:{color:C.muted,fontSize:10,lineHeight:17,marginTop:13},explanation:{backgroundColor:"#142B43",borderWidth:1,borderColor:"#244966",borderRadius:14,padding:15,marginTop:13},explanationTitle:{color:C.cyan,fontSize:12,fontWeight:"900"},explanationText:{color:"#DCE8F2",fontSize:11,lineHeight:18,marginTop:7},earned:{color:C.mint,fontSize:10,fontWeight:"900",marginTop:9},primary:{backgroundColor:C.cyan,padding:15,borderRadius:12,alignItems:"center",marginTop:17},primaryText:{color:"#06212B",fontSize:12,fontWeight:"900"},disabled:{opacity:.35},error:{color:C.red,fontSize:10,marginTop:9},footerNav:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",marginTop:16},footerAction:{color:C.cyan,fontSize:10,fontWeight:"800"},footerHint:{color:"#61768B",fontSize:9},
+ result:{backgroundColor:"#143448",borderColor:"#2D6575",borderWidth:1,borderRadius:18,padding:20,marginTop:22},score:{color:C.ink,fontSize:43,fontWeight:"900",marginTop:8},scoreMax:{color:C.muted,fontSize:18},resultLine:{height:1,backgroundColor:C.line,marginVertical:17},row:{flexDirection:"row",justifyContent:"space-between",marginVertical:7},muted:{color:C.muted,fontSize:10},value:{color:C.ink,fontSize:11,fontWeight:"900"},small:{color:C.muted,fontSize:9,lineHeight:15,marginTop:16},outline:{borderWidth:1,borderColor:C.cyan,borderRadius:12,padding:14,alignItems:"center",marginTop:10},outlineText:{color:C.cyan,fontSize:11,fontWeight:"900"}
 });
