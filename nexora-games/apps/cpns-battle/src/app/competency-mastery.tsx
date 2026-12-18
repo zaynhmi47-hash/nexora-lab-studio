@@ -1,0 +1,34 @@
+import { useCallback, useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { buildCompetencyMastery, summarizeMastery, type CompetencyMastery } from "@/lib/competency-mastery";
+import { getPracticeAttempts } from "@/lib/progress-store";
+import { hydrateApprovedQuestions } from "@/lib/question-content-store";
+const C={bg:"#08111F",panel:"#101D2E",line:"#263B52",ink:"#F4F8FC",muted:"#91A4B8",cyan:"#55D6E8",mint:"#55D6A5",amber:"#F5C66B",red:"#F28C8C"};
+const LEVEL_COLOR:Record<string,string>={"Belum dipelajari":C.muted,"Dasar":C.red,"Berkembang":C.amber,"Kompeten":C.cyan,"Mahir":C.mint};
+export default function CompetencyMasteryScreen(){
+ const router=useRouter(); const [items,setItems]=useState<CompetencyMastery[]>([]); const [loading,setLoading]=useState(true); const [error,setError]=useState("");
+ useFocusEffect(useCallback(()=>{let active=true;setLoading(true);setError("");void(async()=>{try{await hydrateApprovedQuestions();const attempts=await getPracticeAttempts();if(active)setItems(buildCompetencyMastery(attempts));}catch{if(active)setError("Data penguasaan kompetensi tidak dapat dibaca dari perangkat.");}finally{if(active)setLoading(false);}})();return()=>{active=false;};},[]));
+ const summary=summarizeMastery(items);
+ const start=(item:CompetencyMastery)=>router.push({pathname:"/(tabs)/practice",params:{indicatorId:item.id}});
+ return <SafeAreaView style={s.safe} edges={["top"]}><ScrollView contentContainerStyle={s.page}>
+  <Pressable onPress={()=>router.back()}><Text style={s.back}>‹ Kembali</Text></Pressable>
+  <Text style={s.kicker}>COMPETENCY DEVELOPMENT</Text><Text style={s.title}>Penguasaan kompetensi</Text>
+  <Text style={s.subtitle}>Pantau perkembangan tiap indikator dan ikuti jalur belajar berdasarkan hasil jawaban yang tersimpan.</Text>
+  <View style={s.summary}><Stat label="BELUM DIMULAI" value={summary.unstarted}/><Stat label="PERLU PENGUATAN" value={summary.developing}/><Stat label="KOMPETEN / MAHIR" value={summary.competent}/></View>
+  <View style={s.note}><Text style={s.noteTitle}>Cara membaca level</Text><Text style={s.noteText}>Dasar: minimal 1 jawaban. Berkembang: minimal 3 jawaban dan skor 60%. Kompeten: minimal 5 jawaban dan skor 80%. Mahir: minimal 10 jawaban dan skor 90%. Skor adalah rasio poin terhadap poin maksimum, termasuk skala bertingkat TKP.</Text><Text style={s.noteText}>Level ini merupakan indikator belajar internal, bukan standar resmi atau prediksi kelulusan. Keyakinan data meningkat seiring jumlah jawaban.</Text></View>
+  {loading?<View style={s.card}><Text style={s.body}>Menghitung penguasaan kompetensi…</Text></View>:null}{error?<Text style={s.error}>{error}</Text>:null}
+  {!loading&&!error?<><View style={s.sectionRow}><Text style={s.section}>Jalur belajar yang disarankan</Text><Text style={s.small}>{items.length} indikator</Text></View>
+   {items.map((item,index)=><View key={item.id} style={s.card}><View style={s.head}><Text style={s.code}>{item.category} · {item.id}</Text><Text style={[s.level,{color:LEVEL_COLOR[item.mastery]}]}>{item.mastery.toUpperCase()}</Text></View>
+    <Text style={s.cardTitle}>{index+1}. {item.title}</Text><Text style={s.body}>{item.domain} · {item.responses} jawaban · {item.sessions} sesi</Text>
+    <View style={s.scoreRow}><Text style={s.small}>Skor penguasaan</Text><Text style={s.score}>{item.score===null?"Belum ada data":item.score+"%"}</Text></View>
+    <View style={s.track}><View style={[s.fill,{width:(item.score??0)+"%",backgroundColor:LEVEL_COLOR[item.mastery]}]}/></View>
+    <View style={s.metaRow}><Text style={s.small}>Keyakinan data: {item.confidence}</Text><Text style={s.small}>Materi: {item.availableQuestions}/{item.targetQuestions}</Text></View>
+    <Text style={s.actionText}>{item.nextAction}</Text>
+    {item.availableQuestions>0?<Pressable style={s.button} onPress={()=>start(item)}><Text style={s.buttonText}>{item.responses===0?"Mulai belajar":"Lanjutkan latihan"} →</Text></Pressable>:<Text style={s.missing}>Belum tersedia soal yang cocok untuk indikator ini.</Text>}
+   </View>)}<Text style={s.footer}>Perhitungan menggunakan detail jawaban dari riwayat lokal yang tersedia. Sesi lama tanpa detail jawaban tidak dapat digunakan untuk menentukan level kompetensi. Riwayat lokal mengikuti batas penyimpanan aplikasi.</Text></>:null}
+ </ScrollView></SafeAreaView>;
+}
+function Stat({label,value}:{label:string;value:number}){return <View style={s.stat}><Text style={s.statLabel}>{label}</Text><Text style={s.statValue}>{value}</Text></View>;}
+const s=StyleSheet.create({safe:{flex:1,backgroundColor:C.bg},page:{padding:18,paddingBottom:38},back:{color:C.cyan,fontSize:11,fontWeight:"800",marginBottom:18},kicker:{color:C.cyan,fontSize:8,fontWeight:"900",letterSpacing:1.4},title:{color:C.ink,fontSize:25,fontWeight:"900",marginTop:7},subtitle:{color:C.muted,fontSize:10,lineHeight:17,marginTop:7},summary:{flexDirection:"row",gap:7,marginTop:15},stat:{flex:1,backgroundColor:"#143448",borderWidth:1,borderColor:"#2D6575",borderRadius:12,padding:10},statLabel:{color:C.muted,fontSize:7,fontWeight:"900"},statValue:{color:C.ink,fontSize:21,fontWeight:"900",marginTop:6},note:{backgroundColor:"#14263B",borderWidth:1,borderColor:C.line,borderRadius:13,padding:13,marginTop:12},noteTitle:{color:C.cyan,fontSize:10,fontWeight:"900"},noteText:{color:C.muted,fontSize:8,lineHeight:14,marginTop:6},sectionRow:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",marginTop:22,marginBottom:6},section:{color:C.ink,fontSize:12,fontWeight:"900"},small:{color:C.muted,fontSize:8},card:{backgroundColor:C.panel,borderWidth:1,borderColor:C.line,borderRadius:14,padding:13,marginTop:9},head:{flexDirection:"row",justifyContent:"space-between",alignItems:"center"},code:{color:C.cyan,fontSize:8,fontWeight:"900"},level:{fontSize:8,fontWeight:"900"},cardTitle:{color:C.ink,fontSize:12,fontWeight:"900",marginTop:9},body:{color:C.muted,fontSize:8,lineHeight:14,marginTop:5},scoreRow:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",marginTop:12},score:{color:C.ink,fontSize:12,fontWeight:"900"},track:{height:6,backgroundColor:"#263B52",borderRadius:6,overflow:"hidden",marginTop:7},fill:{height:6,borderRadius:6},metaRow:{flexDirection:"row",justifyContent:"space-between",marginTop:8},actionText:{color:"#C1D0DE",fontSize:8,lineHeight:14,marginTop:9},button:{backgroundColor:"#173A4B",borderWidth:1,borderColor:C.cyan,borderRadius:9,padding:10,alignItems:"center",marginTop:10},buttonText:{color:C.cyan,fontSize:9,fontWeight:"900"},missing:{color:C.red,fontSize:8,marginTop:10},footer:{color:C.muted,fontSize:8,lineHeight:14,marginTop:16},error:{color:C.red,fontSize:9,marginTop:10}});
