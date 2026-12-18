@@ -84,7 +84,8 @@ export async function savePracticeAttempt(attempt:Omit<PracticeAttempt,"id"|"com
  const next:PracticeAttempt={...attempt,id:idempotencyKey?`session_${idempotencyKey}`:`attempt_${Date.now()}_${Math.random().toString(36).slice(2,8)}`,completedAt:Date.now()};
  await AsyncStorage.setItem(STORAGE_KEY,JSON.stringify([next,...attempts].slice(0,100)));
 }
-export async function getPracticeAttempts():Promise<PracticeAttempt[]>{return readAttempts();}\nexport async function getPracticeSummary():Promise<PracticeSummary>{
+export async function getPracticeAttempts():Promise<PracticeAttempt[]>{return readAttempts();}
+export async function getPracticeSummary():Promise<PracticeSummary>{
  const attempts=await readAttempts();const questionsAnswered=attempts.reduce((n,a)=>n+a.totalQuestions,0),topScoreAnswers=attempts.reduce((n,a)=>n+a.topScoreAnswers,0),points=attempts.reduce((n,a)=>n+a.points,0),maxPoints=attempts.reduce((n,a)=>n+a.maxPoints,0);
  const results=attempts.flatMap(a=>a.questionResults??[]);
  const metric=(key:string,label:string,items:QuestionPerformance[]):PerformanceMetric=>{const p=items.reduce((n,q)=>n+q.points,0),m=items.reduce((n,q)=>n+q.maxPoints,0);return{key,label,questions:items.length,points:p,maxPoints:m,score:m?Math.round(p/m*100):0};};
