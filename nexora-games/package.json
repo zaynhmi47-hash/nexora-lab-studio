@@ -1,0 +1,23 @@
+{
+  "name": "nexora-games",
+  "version": "0.1.0",
+  "private": "true",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "dev": "pnpm --filter cpns-battle start",
+    "typecheck": "pnpm -r typecheck",
+    "doctor": "pnpm --filter cpns-battle exec expo-doctor"
+    
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0",
+    "@nexora/game-core": "workspace:*",
+    "@nexora/firebase-core": "workspace:*"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "packageManager": "pnpm@10.15.0"
+}
