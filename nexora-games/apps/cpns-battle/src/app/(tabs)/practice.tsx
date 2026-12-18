@@ -16,8 +16,9 @@ type Answers=Record<string,string>;
 
 export default function PracticeScreen(){
  const router=useRouter();
- const params=useLocalSearchParams<{subtopic?:string;topic?:string;indicatorId?:string;questionId?:string}>();
+ const params=useLocalSearchParams<{subtopic?:string;topic?:string;indicatorId?:string;questionId?:string;category?:string}>();
  const [category,setCategory]=useState<ExamCategory|"CAMPURAN">("CAMPURAN");
+ useEffect(()=>{if(params.category==="TWK"||params.category==="TIU"||params.category==="TKP")setCategory(params.category);},[params.category]);
  const [subtopic,setSubtopic]=useState("SEMUA");
  const [topic,setTopic]=useState("");
  useEffect(()=>{if(params.subtopic)setSubtopic(params.subtopic);if(params.topic)setTopic(params.topic);},[params.subtopic,params.topic]);
