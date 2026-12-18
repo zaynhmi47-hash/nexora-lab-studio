@@ -39,13 +39,41 @@ export async function clearExamDraft(): Promise<void> {
   await AsyncStorage.removeItem(EXAM_DRAFT_KEY);
 }
 export interface QuestionPerformance { questionId:string; category:ExamCategory; topic:string; subtopic?:string; skills?:string[]; difficulty:"Mudah"|"Menengah"|"Sulit"; points:number; maxPoints:number; }
-export interface PracticeAttempt{id:string;category:ExamCategory|"CAMPURAN";totalQuestions:number;topScoreAnswers:number;points:number;maxPoints:number;completedAt:number;questionResults?:QuestionPerformance[];}
+export interface QuestionReviewSnapshot {
+ questionId:string;
+ category:ExamCategory;
+ topic:string;
+ subtopic?:string;
+ difficulty:"Mudah"|"Menengah"|"Sulit";
+ prompt:string;
+ selectedOptionId:string|null;
+ selectedOptionText:string|null;
+ selectedScore:number;
+ maxScore:number;
+ bestOptionIds:string[];
+ bestOptionTexts:string[];
+ explanation:string;
+}
+export interface PracticeAttempt{id:string;category:ExamCategory|"CAMPURAN";totalQuestions:number;topScoreAnswers:number;points:number;maxPoints:number;completedAt:number;questionResults?:QuestionPerformance[];reviewSnapshot?:QuestionReviewSnapshot[];}
 export interface PerformanceMetric {key:string;label:string;questions:number;points:number;maxPoints:number;score:number;}
 export interface PracticeSummary{attempts:number;questionsAnswered:number;topScoreAnswers:number;points:number;maxPoints:number;accuracy:number;recentAttempts:PracticeAttempt[];categoryPerformance:PerformanceMetric[];topicPerformance:PerformanceMetric[];subtopicPerformance:PerformanceMetric[];scoreTrend:Array<{id:string;label:string;score:number;completedAt:number}>;}
 function isAttempt(value:unknown):value is PracticeAttempt{
  if(!value||typeof value!=="object")return false;
  const v=value as Record<string,unknown>;
- return typeof v.id==="string"&&(v.category==="TWK"||v.category==="TIU"||v.category==="TKP"||v.category==="CAMPURAN")&&typeof v.totalQuestions==="number"&&Number.isFinite(v.totalQuestions)&&typeof v.topScoreAnswers==="number"&&typeof v.points==="number"&&typeof v.maxPoints==="number"&&typeof v.completedAt==="number"&&Number.isFinite(v.completedAt);
+ const validReview = v.reviewSnapshot === undefined || (Array.isArray(v.reviewSnapshot) && v.reviewSnapshot.every((item) => {
+  if (!item || typeof item !== "object") return false;
+  const q = item as Record<string, unknown>;
+  return typeof q.questionId === "string" && (q.category === "TWK" || q.category === "TIU" || q.category === "TKP") &&
+    typeof q.topic === "string" && typeof q.prompt === "string" &&
+    (q.selectedOptionId === null || typeof q.selectedOptionId === "string") &&
+    (q.selectedOptionText === null || typeof q.selectedOptionText === "string") &&
+    typeof q.selectedScore === "number" && Number.isFinite(q.selectedScore) &&
+    typeof q.maxScore === "number" && Number.isFinite(q.maxScore) && q.maxScore > 0 &&
+    Array.isArray(q.bestOptionIds) && q.bestOptionIds.every((id) => typeof id === "string") &&
+    Array.isArray(q.bestOptionTexts) && q.bestOptionTexts.every((text) => typeof text === "string") &&
+    typeof q.explanation === "string";
+ }));
+ return validReview && typeof v.id==="string"&&(v.category==="TWK"||v.category==="TIU"||v.category==="TKP"||v.category==="CAMPURAN")&&typeof v.totalQuestions==="number"&&Number.isFinite(v.totalQuestions)&&typeof v.topScoreAnswers==="number"&&typeof v.points==="number"&&typeof v.maxPoints==="number"&&typeof v.completedAt==="number"&&Number.isFinite(v.completedAt);
 }
 async function readAttempts():Promise<PracticeAttempt[]>{
  try{const raw=await AsyncStorage.getItem(STORAGE_KEY);if(!raw)return[];const parsed:unknown=JSON.parse(raw);return Array.isArray(parsed)?parsed.filter(isAttempt).map((a)=>({...a,questionResults:Array.isArray((a as PracticeAttempt).questionResults)?(a as PracticeAttempt).questionResults!.filter((q)=>q&&typeof q.questionId==="string"&&(q.category==="TWK"||q.category==="TIU"||q.category==="TKP")&&typeof q.topic==="string"&&(q.subtopic===undefined||typeof q.subtopic==="string")&&(q.skills===undefined||(Array.isArray(q.skills)&&q.skills.every((skill)=>typeof skill==="string")))&&typeof q.points==="number"&&typeof q.maxPoints==="number"&&q.maxPoints>0&&q.points>=0&&q.points<=q.maxPoints):[]})).slice(0,100):[];}catch{return[];}
