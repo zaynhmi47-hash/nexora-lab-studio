@@ -64,7 +64,11 @@ export function shuffleQuestions<T>(items: readonly T[]): T[] {
   return result;
 }
 
-export function getQuestionBankQualityReport() {\n  return inspectQuestionBank(ALL_QUESTIONS);\n}\n\nexport function getQuestionBankStats(): QuestionBankStats {
+export function getQuestionBankQualityReport() {
+  return inspectQuestionBank(ALL_QUESTIONS);
+}
+
+export function getQuestionBankStats(): QuestionBankStats {
   const byCategory: Record<ExamCategory, number> = { TWK: 0, TIU: 0, TKP: 0 };
   const byDifficulty: Record<QuestionDifficulty, number> = { Mudah: 0, Menengah: 0, Sulit: 0 };
   const topics = new Set<string>();
