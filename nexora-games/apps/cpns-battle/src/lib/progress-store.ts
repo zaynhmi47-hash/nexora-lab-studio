@@ -10,6 +10,7 @@ export interface ExamDraft {
   index: number;
   durationSeconds: number;
   endsAt: number;
+  adaptive?: boolean;
 }
 
 export async function saveExamDraft(draft: ExamDraft): Promise<void> {
