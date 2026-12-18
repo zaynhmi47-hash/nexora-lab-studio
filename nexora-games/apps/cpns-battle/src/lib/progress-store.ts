@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { ExamCategory } from "@/data/questions";
+import { validateAttemptConsistency } from "@/lib/exam-scoring";
 const STORAGE_KEY="@cpns-battle/progress/v1";
 const EXAM_DRAFT_KEY="@cpns-battle/exam-draft/v1";
 
@@ -79,6 +80,10 @@ async function readAttempts():Promise<PracticeAttempt[]>{
  try{const raw=await AsyncStorage.getItem(STORAGE_KEY);if(!raw)return[];const parsed:unknown=JSON.parse(raw);return Array.isArray(parsed)?parsed.filter(isAttempt).map((a)=>({...a,questionResults:Array.isArray((a as PracticeAttempt).questionResults)?(a as PracticeAttempt).questionResults!.filter((q)=>q&&typeof q.questionId==="string"&&(q.category==="TWK"||q.category==="TIU"||q.category==="TKP")&&typeof q.topic==="string"&&(q.subtopic===undefined||typeof q.subtopic==="string")&&(q.skills===undefined||(Array.isArray(q.skills)&&q.skills.every((skill)=>typeof skill==="string")))&&typeof q.points==="number"&&typeof q.maxPoints==="number"&&q.maxPoints>0&&q.points>=0&&q.points<=q.maxPoints):[]})).slice(0,100):[];}catch{return[];}
 }
 export async function savePracticeAttempt(attempt:Omit<PracticeAttempt,"id"|"completedAt">,idempotencyKey?:string):Promise<void>{
+ if(attempt.reviewSnapshot){
+  const issues=validateAttemptConsistency({totalQuestions:attempt.totalQuestions,points:attempt.points,maxPoints:attempt.maxPoints,topScoreAnswers:attempt.topScoreAnswers,reviewSnapshot:attempt.reviewSnapshot});
+  if(issues.length)throw new Error("CAT result integrity check failed: "+issues.join(" "));
+ }
  const attempts=await readAttempts();
  if(idempotencyKey&&attempts.some(item=>item.id===`session_${idempotencyKey}`))return;
  const next:PracticeAttempt={...attempt,id:idempotencyKey?`session_${idempotencyKey}`:`attempt_${Date.now()}_${Math.random().toString(36).slice(2,8)}`,completedAt:Date.now()};
