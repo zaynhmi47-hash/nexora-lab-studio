@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { QUESTION_BANK } from "@/data/questions";
+import { getQuestions } from "@/lib/question-bank";
 import { savePracticeAttempt } from "@/lib/progress-store";
 const C={bg:"#08111F",panel:"#101D2E",line:"#263B52",ink:"#F4F8FC",muted:"#91A4B8",cyan:"#55D6E8",mint:"#55D6A5",amber:"#F5C66B",red:"#F28C8C"};
 const LIMIT=25*60;
 type AnswerMap=Record<string,string>;
 const clock=(n:number)=>String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
 export default function ExamScreen(){
- const questions=QUESTION_BANK;
+ const questions=useMemo(()=>getQuestions({shuffle:true}),[]);
  const [started,setStarted]=useState(false),[finished,setFinished]=useState(false),[confirm,setConfirm]=useState(false);
  const [seconds,setSeconds]=useState(LIMIT),[index,setIndex]=useState(0),[answers,setAnswers]=useState<AnswerMap>({}),[marked,setMarked]=useState<string[]>([]);
  const [saving,setSaving]=useState(false),[error,setError]=useState("");
