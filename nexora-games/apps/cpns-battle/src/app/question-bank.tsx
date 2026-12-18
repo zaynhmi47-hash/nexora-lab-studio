@@ -3,7 +3,6 @@ import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View 
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { getQuestions } from "@/lib/question-bank";
-import { useFocusEffect } from "expo-router";
 import { exportManagedQuestions, getManagedQuestions, importQuestionPayload, removeManagedQuestion, setQuestionStatus, type ManagedQuestion, type QuestionStatus } from "@/lib/question-content-store";
 const C={bg:"#08111F",panel:"#101D2E",line:"#263B52",ink:"#F4F8FC",muted:"#91A4B8",cyan:"#55D6E8",mint:"#55D6A5",amber:"#F5C66B",red:"#F28C8C"};
 const statuses:QuestionStatus[]=["draft","review","approved","archived"];
