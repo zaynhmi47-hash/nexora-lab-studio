@@ -76,7 +76,7 @@ function matchScore(question: PracticeQuestion, indicator: CompetencyIndicator):
   return score;
 }
 
-export function mapQuestionToIndicator(question: PracticeQuestion): CompetencyIndicator | undefined {
+export function mapQuestionToIndicator(question: Pick<PracticeQuestion, "category" | "topic" | "subtopic" | "skills">): CompetencyIndicator | undefined {
   let best: CompetencyIndicator | undefined;
   let bestScore = 0;
   for (const indicator of COMPETENCY_BLUEPRINT) {
