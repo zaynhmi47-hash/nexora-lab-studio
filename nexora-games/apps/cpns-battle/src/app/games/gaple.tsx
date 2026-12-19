@@ -282,7 +282,7 @@ export default function GapleScreen() {
         <View style={s.opponent}>
           <View><Text style={s.opponentTitle}>LAWAN BOT</Text><Text style={s.opponentSub}>Domino tersembunyi</Text></View>
           <View style={s.opponentCount}><Text style={s.opponentNumber}>{botHand.length}</Text><Text style={s.opponentSub}>keping</Text></View>
-          <Text style={s.opponentPoints}>{countGaplePips(botHand)} poin</Text>
+          <Text style={s.opponentPoints}>Nilai tangan tersembunyi</Text>
         </View>
         <View style={s.actions}>
           <Pressable style={s.action} onPress={() => {
