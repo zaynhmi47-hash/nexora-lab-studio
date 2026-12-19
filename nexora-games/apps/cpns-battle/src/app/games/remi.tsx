@@ -93,7 +93,7 @@ export default function RemiScreen() {
     setMessage("Kartu dibuang. Bot sedang mengambil dan memilih kartu…");
   };
 
-  const layMeld = () => {\n    if (turn !== "player" || phase !== "discard" || status !== "playing") return;\n    const cards = hand.filter((card) => selected.includes(card.id));\n    const validation = validateRemiMeld(cards);\n    if (!validation.valid) { setMessage(validation.reason); return; }\n    const meld: RemiMeld = { id: cards.map((card) => card.id).sort().join("|"), kind: validation.kind, cards };\n    setTableMelds((current) => [...current, meld]);\n    setHand((current) => current.filter((card) => !selected.includes(card.id)));\n    setSelected([]);\n    setMessage(`${validation.kind.toUpperCase()} diletakkan di meja. Buang satu kartu tersisa untuk mengakhiri giliran.`);\n  };\n\n  const validateMeld = () => {
+  const layMeld = () => {\n    if (turn !== "player" || phase !== "discard" || status !== "playing") return;\n    const cards = hand.filter((card) => selected.includes(card.id));\n    const validation = validateRemiMeld(cards);\n    if (!validation.valid) { setMessage(validation.reason); return; }\n    const meld: RemiMeld = { id: cards.map((card) => card.id).sort().join("|"), kind: validation.kind, cards };\n    setTableMelds((current) => [...current, meld]);\n    setHand((current) => current.filter((card) => !selected.includes(card.id)));\n    setSelected([]);\n    if (cards.length === hand.length) {\n      const result = scoreRemiRound([], botHand);\n      setRoundResult(result);\n      setStatus("round-ended");\n      setMessage("Semua kartu Anda berhasil menjadi kombinasi. Ronde selesai; Anda menang.");\n      return;\n    }\n    setMessage(`${validation.kind.toUpperCase()} diletakkan di meja. Buang satu kartu tersisa untuk mengakhiri giliran.`);\n  };\n\n  const validateMeld = () => {
     const cards = hand.filter((card) => selected.includes(card.id));
     const result = validateRemiMeld(cards);
     setMessage(result.valid
@@ -170,7 +170,7 @@ export default function RemiScreen() {
             height={205}
             animationKey={animationKey}
             pieces={hand.map((card) => ({ id: card.id, accent: card.color }))}
-            tablePieces={discard.slice(0, 3).map((card) => ({ id: card.id, accent: card.color }))}
+            tablePieces={[...tableMelds.flatMap((meld) => meld.cards), ...discard.slice(0, 3)].slice(-9).map((card) => ({ id: card.id, accent: card.color }))}
             opponentCount={botHand.length}
             activeSeat={turn === "player" ? "player" : "opponent"}
             motionAction={motionAction}
