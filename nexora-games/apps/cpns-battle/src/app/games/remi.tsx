@@ -164,6 +164,7 @@ export default function RemiScreen() {
             height={205}
             animationKey={animationKey}
             pieces={hand.map((card) => ({ id: card.id, accent: card.color }))}
+            tablePieces={discard.slice(0, 3).map((card) => ({ id: card.id, accent: card.color }))}
             selectedId={selected[0] ?? null}
             onSelect={(id) => {
               if (turn === "player" && phase === "discard" && status === "playing") {
