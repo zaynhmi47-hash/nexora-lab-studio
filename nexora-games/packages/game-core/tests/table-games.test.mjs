@@ -140,6 +140,60 @@ test("Gaple bot always selects a legal move", () => {
     candidate.tile.id === move.tile.id && candidate.side === move.side));
 });
 
+
+test("Gaple completes deterministic full rounds without losing or duplicating tiles", () => {
+  for (let seed = 1; seed <= 25; seed += 1) {
+    let state = seed;
+    const random = () => {
+      state = (state * 48271) % 2147483647;
+      return (state - 1) / 2147483646;
+    };
+    const shuffled = createGapleSet(random);
+    const opening = selectGapleOpening(shuffled.slice(0, 7), shuffled.slice(7, 14));
+    let player = opening.playerHand;
+    let bot = opening.botHand;
+    let stock = shuffled.slice(14);
+    let chain = [opening.tile];
+    let turn = opening.firstTurn;
+    let passes = 0;
+    let ended = false;
+
+    for (let step = 0; step < 250 && !ended; step += 1) {
+      const left = chain[0].a;
+      const right = chain[chain.length - 1].b;
+      const active = turn === "player" ? player : bot;
+      const drawn = drawGapleUntilPlayable(active, stock, left, right);
+      stock = drawn.stock;
+      if (turn === "player") player = drawn.hand;
+      else bot = drawn.hand;
+
+      const move = turn === "bot"
+        ? chooseGapleBotMove(drawn.hand, left, right)
+        : drawn.move;
+      if (move) {
+        const nextHand = drawn.hand.filter((item) => item.id !== move.tile.id);
+        if (turn === "player") player = nextHand;
+        else bot = nextHand;
+        chain = move.side === "left"
+          ? [move.oriented, ...chain]
+          : [...chain, move.oriented];
+        passes = 0;
+        if (nextHand.length === 0) ended = true;
+      } else {
+        passes += 1;
+        if (passes >= 2) ended = true;
+      }
+
+      const allIds = [...player, ...bot, ...stock, ...chain].map((item) => item.id);
+      assert.equal(allIds.length, 28, `seed ${seed}, step ${step}: tile count`);
+      assert.equal(new Set(allIds).size, 28, `seed ${seed}, step ${step}: unique tile identity`);
+      turn = turn === "player" ? "bot" : "player";
+    }
+
+    assert.equal(ended, true, `seed ${seed}: round should finish`);
+  }
+});
+
 test("Gaple round scoring handles blocked wins, ties, and empty-hand wins", () => {
   const blockedPlayer = scoreGapleRound([tile(0, 1)], [tile(3, 3)], "blocked");
   assert.equal(blockedPlayer.winner, "player");
