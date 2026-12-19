@@ -4,6 +4,8 @@ import {
   canGaplePass,
   chooseGapleBotMove,
   countGaplePips,
+  chooseRemiBotDiscard,
+  chooseRemiBotDraw,
   createGapleSet,
   createRemiDeck,
   drawGapleUntilPlayable,
@@ -69,6 +71,14 @@ test("Remi round scoring awards the Gin-style zero-deadwood bonus", () => {
   assert.equal(result.playerDeadwood, 0);
   assert.equal(result.playerScore, 38);
   assert.equal(scoreRemiRound(bot, bot).winner, "draw");
+});
+
+
+test("Remi bot discards isolated deadwood and takes a discard that completes a run", () => {
+  const suited = [card("4", "♠"), card("5", "♠"), card("6", "♠"), card("K", "♦")];
+  assert.equal(chooseRemiBotDiscard(suited)?.id, "K♦");
+  assert.equal(chooseRemiBotDraw(suited.slice(0, 2), card("6", "♠")), "discard");
+  assert.equal(chooseRemiBotDraw(suited.slice(0, 2), card("K", "♦")), "stock");
 });
 
 test("Gaple set contains all 28 unique double-six tiles", () => {
