@@ -4,7 +4,7 @@ import type {
   AssetValidationIssue,
   AssetValidationResult,
   InterchangeFormat,
-} from "./types.js";
+} from "./types.ts";
 
 const EXTENSION_FORMATS: Record<string, InterchangeFormat> = {
   glb: "glb",
@@ -34,21 +34,18 @@ const MIME_FORMATS: Record<string, InterchangeFormat[]> = {
 };
 
 export const DEFAULT_ASSET_IMPORT_POLICY: AssetImportPolicy = {
-  // Conservative initial cap for mobile/browser memory safety.
   maxBytes: 250 * 1024 * 1024,
   allowedFormats: ["glb", "gltf", "png", "jpg", "jpeg", "webp", "wav", "mp3", "ogg"],
 };
 
 export function inferInterchangeFormat(fileName: string): InterchangeFormat {
-  const extension = fileName.trim().toLowerCase().split(".").pop();
-  if (!extension || extension === fileName.trim().toLowerCase()) return "unknown";
+  const normalized = fileName.trim().toLowerCase();
+  const extension = normalized.split(".").pop();
+  if (!extension || extension === normalized) return "unknown";
   return EXTENSION_FORMATS[extension] ?? "unknown";
 }
 
-/**
- * Performs inexpensive preflight checks only. It does not parse model contents
- * and must not be treated as proof that a file is valid or safe to render.
- */
+/** Preflight only: this does not parse file contents or prove a file is safe to render. */
 export function validateAssetCandidate(
   candidate: AssetImportCandidate,
   policy: AssetImportPolicy = DEFAULT_ASSET_IMPORT_POLICY,
