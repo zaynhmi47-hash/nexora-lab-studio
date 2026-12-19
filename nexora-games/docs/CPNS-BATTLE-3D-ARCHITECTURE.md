@@ -15,7 +15,7 @@
 - `cards`: low-poly card stack and table.
 - `domino`: domino tiles and table.
 
-The Remi and Gaple screens embed this scene. React Native controls own the game state, while `@nexora/game-core` owns deterministic card/domino validation and bot move selection. 3D mesh taps feed selection state; they do not decide game legality. Remi now has a player/bot draw-discard cycle. Gaple now has a player/bot turn cycle, legal-move selection, draw/pass behavior, and blocked-game winner resolution. Draw, discard, and placement events trigger a short eased lift-and-tilt animation on the 3D prop group; the animation is presentation-only and cannot mutate game state.
+The Remi and Gaple screens embed this scene. React Native controls own the game state, while `@nexora/game-core` owns deterministic card/domino validation and bot move selection. 3D mesh taps feed selection state; they do not decide game legality. Remi now has a player/bot draw-discard cycle. Gaple now has a player/bot turn cycle, legal-move selection, draw/pass behavior, and blocked-game winner resolution. Each stable-ID piece now animates independently: new hand pieces enter from above/front, while newly placed dominoes and newly discarded cards travel from the player-side area toward the table center. Position changes use a short cubic-eased interpolation with a small arc; selection lift is local to the selected piece. Animation is presentation-only and cannot mutate game state.
 
 ## Performance budget
 
@@ -28,11 +28,11 @@ The first target is mid-range and entry-level Android devices:
 - no large GLTF assets until profiling confirms the budget
 - keep menus, score, accessibility labels, and controls in React Native
 
-The scene maps each player's hand (up to 12 visible pieces) and live table state to stable game IDs. Gaple tiles carry pip values into 3D dot geometry; up to nine chain tiles render across the center table. Remi cards carry suit color accents; the three newest discards render as a compact stack. Player pieces sit in the foreground and table pieces in the center, while accessible React Native controls remain synchronized with the same game state. Taps return the original game ID, so selection does not depend on array position. The scene uses a very slow idle rotation plus brief event-driven lift/tilt motion. Profile frame time, memory, and thermal behavior on physical Android hardware before increasing geometry or effects.
+The scene maps each player's hand (up to 12 visible pieces) and live table state to stable game IDs. Gaple tiles carry pip values into 3D dot geometry; up to nine chain tiles render across the center table. Remi cards carry suit color accents; the three newest discards render as a compact stack. Player pieces sit in the foreground and table pieces in the center, while accessible React Native controls remain synchronized with the same game state. Taps return the original game ID, so selection does not depend on array position. The scene avoids whole-table movement; motion is attached to individual keyed pieces so unrelated cards and dominoes remain still. Profile frame time, memory, and thermal behavior on physical Android hardware before increasing geometry or effects.
 
 ## Next implementation stages
 
-1. Refine per-object deal, draw, place, and discard trajectories; current event motion is a scene-level first pass.
+1. Add action-specific choreography and tune trajectories after physical-device profiling; current per-piece motion uses a shared lightweight arc.
 2. Add face-value typography and per-object deal, draw, place, and discard trajectories.
 3. Complete standard Remi rules, meld laydown, scoring, and bot strategy.
 4. Complete Gaple rule variants, draw-until-playable behavior, and scoring validation.
