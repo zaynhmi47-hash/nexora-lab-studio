@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Canvas, useFrame } from "@react-three/fiber/native";
 import type { Group } from "three";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 
 type GamePiece = {
   id: string;
@@ -48,10 +48,12 @@ function MotionPiece({
   target,
   origin,
   children,
+  animationKey = 0,
 }: {
   target: [number, number, number];
   origin: [number, number, number];
   children: ReactNode;
+  animationKey?: number;
 }) {
   const ref = useRef<Group | null>(null);
   const elapsed = useRef(0);
@@ -68,7 +70,7 @@ function MotionPiece({
     start.current = [ref.current.position.x, ref.current.position.y, ref.current.position.z];
     elapsed.current = 0;
     settled.current = false;
-  }, [target[0], target[1], target[2], origin[0], origin[1], origin[2]]);
+  }, [target[0], target[1], target[2], origin[0], origin[1], origin[2], animationKey]);
 
   useFrame((_, delta) => {
     if (!ref.current || settled.current) return;
@@ -129,9 +131,10 @@ function FloatingProps({
             <group position={[0, selected ? 0.2 : 0, 0]} rotation={mode === "cards" ? [0.04, 0, offset * -0.055] : [0, 0, offset * -0.012]}>
               {mode === "cards" ? (
                 <>
+                  {selected && <mesh position={[0, -0.018, 0]}><boxGeometry args={[0.47, 0.012, 0.72]} /><meshStandardMaterial color="#55D6E8" emissive="#16899B" emissiveIntensity={0.7} /></mesh>}
                   <mesh onPointerDown={(event) => { event.stopPropagation(); onSelect?.(piece.id); }}>
                     <boxGeometry args={[0.43, 0.045, 0.68]} />
-                    <meshStandardMaterial color={selected ? "#55D6E8" : "#F2EEE5"} roughness={0.72} />
+                    <meshStandardMaterial color={selected ? "#D9FAFF" : "#F2EEE5"} emissive={selected ? "#16899B" : "#000000"} emissiveIntensity={selected ? 0.35 : 0} roughness={0.72} />
                   </mesh>
                   <mesh position={[0, 0.025, 0]}>
                     <boxGeometry args={[0.36, 0.008, 0.61]} />
@@ -144,9 +147,10 @@ function FloatingProps({
                 </>
               ) : (
                 <>
+                  {selected && <mesh position={[0, -0.066, 0]}><boxGeometry args={[0.47, 0.012, 0.29]} /><meshStandardMaterial color="#55D6E8" emissive="#16899B" emissiveIntensity={0.7} /></mesh>}
                   <mesh onPointerDown={(event) => { event.stopPropagation(); onSelect?.(piece.id); }}>
                     <boxGeometry args={[0.43, 0.12, 0.25]} />
-                    <meshStandardMaterial color={selected ? "#55D6E8" : "#F2EBDD"} roughness={0.62} />
+                    <meshStandardMaterial color={selected ? "#D9FAFF" : "#F2EBDD"} emissive={selected ? "#16899B" : "#000000"} emissiveIntensity={selected ? 0.35 : 0} roughness={0.62} />
                   </mesh>
                   <mesh position={[0, 0.066, 0]}>
                     <boxGeometry args={[0.014, 0.012, 0.22]} />
@@ -164,7 +168,7 @@ function FloatingProps({
   );
 }
 
-function TablePieces({ mode, pieces, action }: { mode: GameTablePropsMode; pieces: GamePiece[]; action: string }) {
+function TablePieces({ mode, pieces, action, animationKey }: { mode: GameTablePropsMode; pieces: GamePiece[]; action: string; animationKey: number }) {
   const visible = mode === "domino" ? pieces.slice(-9) : pieces.slice(0, 3);
   const spacing = mode === "domino" ? 0.47 : 0.18;
   return (
@@ -174,7 +178,7 @@ function TablePieces({ mode, pieces, action }: { mode: GameTablePropsMode; piece
         const offset = index - center;
         const target: [number, number, number] = [offset * spacing, 0.055 + (mode === "cards" ? index * 0.006 : 0), -0.78];
         return (
-          <MotionPiece key={piece.id} target={target} origin={action === "opponent-play" ? [offset * spacing * 0.2, 0.62, -1.28] : [offset * spacing * 0.2, 0.62, 0.68]}>
+          <MotionPiece key={piece.id} target={target} origin={action === "opponent-play" ? [offset * spacing * 0.2, 0.62, -1.28] : [offset * spacing * 0.2, 0.62, 0.68]} animationKey={animationKey}>
             <group rotation={mode === "cards" ? [-0.03, 0, offset * -0.025] : [0, 0, 0]}>
               {mode === "domino" ? (
                 <>
@@ -315,6 +319,7 @@ export function GameTableScene({
 }: GameTableSceneProps) {
   return (
     <View style={[styles.frame, { height }]}>
+      <View pointerEvents="none" style={styles.turnOverlay}><View style={[styles.turnDot, activeSeat === "opponent" && styles.opponentDot]} /><Text style={styles.turnText}>{activeSeat === "player" ? "GILIRAN ANDA" : "GILIRAN BOT"}</Text></View>
       <Canvas
         camera={{ position: [0, 4.2, 6.3], fov: 38, near: 0.1, far: 40 }}
         dpr={1}
@@ -327,7 +332,7 @@ export function GameTableScene({
         <directionalLight position={[3, 6, 4]} intensity={1.25} />
         <pointLight position={[-3, 2, -2]} intensity={0.45} color="#55D6E8" />
         <Table />
-        <TablePieces mode={mode} pieces={tablePieces} action={motionAction} />
+        <TablePieces mode={mode} pieces={tablePieces} action={motionAction} animationKey={animationKey} />
         <OpponentPieces mode={mode} count={opponentCount} />
         <SeatIndicator active={activeSeat === "opponent"} position={[0, 0.025, -1.62]} />
         <SeatIndicator active={activeSeat === "player"} position={[0, 0.025, 1.28]} />
@@ -344,6 +349,10 @@ export function GameTableScene({
 }
 
 const styles = StyleSheet.create({
+  turnOverlay: { position: "absolute", zIndex: 2, top: 10, left: 10, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 20, backgroundColor: "rgba(8,17,31,0.82)", borderWidth: 1, borderColor: "#285064" },
+  turnDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: "#55D6E8" },
+  opponentDot: { backgroundColor: "#F0B56B" },
+  turnText: { color: "#E8F4FA", fontSize: 8, fontWeight: "900", letterSpacing: 0.8 },
   frame: {
     width: "100%",
     overflow: "hidden",
