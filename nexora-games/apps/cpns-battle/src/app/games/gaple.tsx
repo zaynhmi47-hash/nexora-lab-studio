@@ -285,7 +285,7 @@ export default function GapleScreen() {
           <Text style={s.opponentPoints}>Nilai tangan tersembunyi</Text>
         </View>
         <View style={s.actions}>
-          <Pressable style={s.action} onPress={() => {
+          <Pressable disabled={!selected || turn !== "player" || status !== "playing"} style={[s.action, (!selected || turn !== "player" || status !== "playing") && s.actionDisabled]} onPress={() => {
             const tile = hand.find((item) => item.id === selected);
             if (tile) play(tile, "left");
             else setMessage("Pilih satu domino terlebih dahulu.");
@@ -306,13 +306,13 @@ export default function GapleScreen() {
               key={tile.id}
               tile={tile}
               active={selected === tile.id}
-              onPress={() => setSelected(tile.id === selected ? null : tile.id)}
+              onPress={() => { if (turn === "player" && status === "playing") setSelected(tile.id === selected ? null : tile.id); }}
             />
           ))}
         </View>
         <View style={s.actions}>
-          <Pressable style={[s.action, s.drawAction]} onPress={draw}><Text style={s.actionText}>Ambil domino</Text></Pressable>
-          <Pressable style={[s.action, s.passAction]} onPress={pass}><Text style={s.actionText}>Lewati giliran</Text></Pressable>
+          <Pressable disabled={turn !== "player" || status !== "playing" || playerCanPlay || stock.length === 0} style={[s.action, s.drawAction, (turn !== "player" || status !== "playing" || playerCanPlay || stock.length === 0) && s.actionDisabled]} onPress={draw}><Text style={s.actionText}>Ambil domino</Text></Pressable>
+          <Pressable disabled={turn !== "player" || status !== "playing" || !canGaplePass(hand, stock, left, right)} style={[s.action, s.passAction, (turn !== "player" || status !== "playing" || !canGaplePass(hand, stock, left, right)) && s.actionDisabled]} onPress={pass}><Text style={s.actionText}>Lewati giliran</Text></Pressable>
         </View>
         <Pressable style={s.secondary} onPress={reset}><Text style={s.secondaryText}>Mulai ulang</Text></Pressable>
         <Text style={s.note}>Pembukaan menggunakan domino kembar tertinggi (atau nilai tertinggi jika tidak ada kembar). Pemain mengambil dari stok berulang hingga memiliki langkah legal atau stok habis. Pass hanya diizinkan saat tidak ada langkah dan stok kosong. Kondisi terkunci dinilai dari total pip tersisa; pemenang mendapat selisih poin.</Text>
@@ -350,6 +350,7 @@ const s = StyleSheet.create({
   actions: { flexDirection: "row", gap: 9, marginTop: 13 },
   action: { flex: 1, backgroundColor: "#18394A", padding: 12, borderRadius: 10, alignItems: "center" },
   actionText: { color: "#55D6E8", fontSize: 10, fontWeight: "900" },
+  actionDisabled: { opacity: 0.35 },
   drawAction: { backgroundColor: "#204B43" },
   passAction: { backgroundColor: "#3B3545" },
   row: { flexDirection: "row", justifyContent: "space-between", marginTop: 22, marginBottom: 12 },
