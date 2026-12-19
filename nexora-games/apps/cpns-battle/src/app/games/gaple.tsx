@@ -56,6 +56,7 @@ export default function GapleScreen() {
   const [status, setStatus] = useState<GameStatus>("playing");
   const [message, setMessage] = useState("Giliran Anda. Pilih domino yang cocok dengan ujung rantai.");
   const [animationKey, setAnimationKey] = useState(0);
+  const [motionAction, setMotionAction] = useState<"deal" | "draw" | "player-play" | "opponent-play" | "turn">("deal");
 
   const left = chain[0]?.a ?? 0;
   const right = chain[chain.length - 1]?.b ?? 0;
@@ -70,6 +71,7 @@ export default function GapleScreen() {
       return;
     }
 
+    setMotionAction("player-play");
     setAnimationKey((value) => value + 1);
     const nextHand = hand.filter((item) => item.id !== tile.id);
     setChain((current) => side === "left" ? [result.tile, ...current] : [...current, result.tile]);
@@ -92,6 +94,7 @@ export default function GapleScreen() {
     const timer = setTimeout(() => {
       const move = findGapleMove(botHand, left, right);
       if (move) {
+        setMotionAction("opponent-play");
         setAnimationKey((value) => value + 1);
         const nextBotHand = botHand.filter((tile) => tile.id !== move.tile.id);
         setChain((current) => move.side === "left"
@@ -110,6 +113,7 @@ export default function GapleScreen() {
       }
 
       if (stock.length > 0) {
+        setMotionAction("draw");
         setAnimationKey((value) => value + 1);
         const drawn = stock[0];
         const nextStock = stock.slice(1);
@@ -155,6 +159,7 @@ export default function GapleScreen() {
       setMessage("Stok habis. Gunakan tombol Lewati giliran.");
       return;
     }
+    setMotionAction("draw");
     setAnimationKey((value) => value + 1);
     setHand((current) => [...current, stock[0]]);
     setStock((current) => current.slice(1));
@@ -187,6 +192,8 @@ export default function GapleScreen() {
 
   const reset = () => {
     const next = deal();
+    setMotionAction("deal");
+    setAnimationKey((value) => value + 1);
     setHand(next.player);
     setBotHand(next.bot);
     setChain(next.chain);
@@ -222,6 +229,7 @@ export default function GapleScreen() {
             tablePieces={chain.map((tile) => ({ id: tile.id, values: [tile.a, tile.b] as [number, number] }))}
             opponentCount={botHand.length}
             activeSeat={turn === "player" ? "player" : "opponent"}
+            motionAction={motionAction}
             selectedId={selected}
             onSelect={(id) => {
               if (turn === "player" && status === "playing") setSelected(id);
