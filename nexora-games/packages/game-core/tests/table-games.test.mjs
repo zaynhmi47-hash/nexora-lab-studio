@@ -5,6 +5,7 @@ import {
   chooseGapleBotMove,
   countGaplePips,
   createGapleSet,
+  createRemiDeck,
   drawGapleUntilPlayable,
   findGapleMoves,
   findRemiMelds,
@@ -24,9 +25,9 @@ const card = (rank, suit) => ({
 });
 
 test("Remi deck contains 52 unique cards", () => {
-  const deck = (awaitImportNotUsed => awaitImportNotUsed);
-  assert.equal(createGapleSet(() => 0.5).length, 28);
-  void deck;
+  const deck = createRemiDeck(() => 0.5);
+  assert.equal(deck.length, 52);
+  assert.equal(new Set(deck.map((item) => item.id)).size, 52);
 });
 
 test("Remi validates sets and same-suit consecutive runs", () => {
