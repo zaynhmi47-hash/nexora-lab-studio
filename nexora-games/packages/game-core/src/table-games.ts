@@ -311,7 +311,6 @@ export function selectGapleOpening(
     const aDouble = a.tile.a === a.tile.b ? 1 : 0;
     const bDouble = b.tile.a === b.tile.b ? 1 : 0;
     return bDouble - aDouble ||
-      Math.max(b.tile.a, b.tile.b) - Math.max(a.tile.a, a.tile.b) ||
       countGaplePips([b.tile]) - countGaplePips([a.tile]);
   });
   const opening = all[0];
