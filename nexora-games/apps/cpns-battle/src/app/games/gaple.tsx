@@ -290,7 +290,7 @@ export default function GapleScreen() {
             if (tile) play(tile, "left");
             else setMessage("Pilih satu domino terlebih dahulu.");
           }}><Text style={s.actionText}>Pasang kiri</Text></Pressable>
-          <Pressable style={s.action} onPress={() => {
+          <Pressable disabled={!selected || turn !== "player" || status !== "playing"} style={[s.action, (!selected || turn !== "player" || status !== "playing") && s.actionDisabled]} onPress={() => {
             const tile = hand.find((item) => item.id === selected);
             if (tile) play(tile, "right");
             else setMessage("Pilih satu domino terlebih dahulu.");
