@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Canvas, useFrame } from "@react-three/fiber/native";
 import type { Group } from "three";
 import { StyleSheet, View } from "react-native";
@@ -7,21 +7,46 @@ type GameTableSceneProps = {
   mode: "cards" | "domino";
   height?: number;
   selectedIndex?: number | null;
+  animationKey?: number;
   onSelect?: (index: number) => void;
 };
 
 function FloatingProps({
   mode,
   selectedIndex,
+  animationKey,
   onSelect,
 }: {
   mode: GameTableSceneProps["mode"];
   selectedIndex: number | null;
+  animationKey: number;
   onSelect?: (index: number) => void;
 }) {
   const group = useRef<Group | null>(null);
+  const progress = useRef(1);
+  const active = useRef(false);
+
+  useEffect(() => {
+    if (animationKey > 0) {
+      progress.current = 0;
+      active.current = true;
+    }
+  }, [animationKey]);
+
   useFrame((_, delta) => {
-    if (group.current) group.current.rotation.y += delta * 0.025;
+    if (!group.current) return;
+    group.current.rotation.y += delta * 0.012;
+    if (active.current) {
+      progress.current = Math.min(1, progress.current + delta * 2.8);
+      const wave = Math.sin(progress.current * Math.PI);
+      group.current.position.y = 0.16 + wave * 0.24;
+      group.current.rotation.x = wave * 0.055;
+      if (progress.current >= 1) {
+        active.current = false;
+        group.current.position.y = 0.16;
+        group.current.rotation.x = 0;
+      }
+    }
   });
 
   return (
@@ -41,7 +66,6 @@ function FloatingProps({
             {mode === "cards" ? (
               <>
                 <mesh
-                  castShadow={false}
                   onPointerDown={(event) => {
                     event.stopPropagation();
                     onSelect?.(i);
@@ -62,7 +86,6 @@ function FloatingProps({
             ) : (
               <>
                 <mesh
-                  castShadow={false}
                   onPointerDown={(event) => {
                     event.stopPropagation();
                     onSelect?.(i);
@@ -117,6 +140,7 @@ export function GameTableScene({
   mode,
   height = 210,
   selectedIndex = null,
+  animationKey = 0,
   onSelect,
 }: GameTableSceneProps) {
   return (
@@ -133,7 +157,12 @@ export function GameTableScene({
         <directionalLight position={[3, 6, 4]} intensity={1.25} />
         <pointLight position={[-3, 2, -2]} intensity={0.45} color="#55D6E8" />
         <Table />
-        <FloatingProps mode={mode} selectedIndex={selectedIndex} onSelect={onSelect} />
+        <FloatingProps
+          mode={mode}
+          selectedIndex={selectedIndex}
+          animationKey={animationKey}
+          onSelect={onSelect}
+        />
       </Canvas>
     </View>
   );
