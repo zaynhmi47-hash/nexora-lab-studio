@@ -11,28 +11,43 @@ type SessionEnvelope<T> = {
   state: T;
 };
 
+export type GameSessionLoadResult<T> =
+  | { status: "restored"; state: T; updatedAt: number }
+  | { status: "missing" }
+  | { status: "invalid" }
+  | { status: "unavailable" };
+
 const storageKey = (gameId: string) => `${KEY_PREFIX}/${gameId}`;
 
 export async function loadGameSession<T>(
   gameId: string,
   isValid: (value: unknown) => value is T,
-): Promise<{ state: T; updatedAt: number } | null> {
+): Promise<GameSessionLoadResult<T>> {
+  let raw: string | null;
   try {
-    const raw = await AsyncStorage.getItem(storageKey(gameId));
-    if (!raw) return null;
+    raw = await AsyncStorage.getItem(storageKey(gameId));
+  } catch {
+    return { status: "unavailable" };
+  }
+  if (raw === null) return { status: "missing" };
+
+  try {
     const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object") return null;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return { status: "invalid" };
+    }
     const envelope = parsed as Partial<SessionEnvelope<unknown>>;
     if (
       envelope.schemaVersion !== STORAGE_SCHEMA_VERSION ||
       envelope.gameId !== gameId ||
       typeof envelope.updatedAt !== "number" ||
+      !Number.isFinite(envelope.updatedAt) ||
+      envelope.updatedAt <= 0 ||
       !isValid(envelope.state)
-    ) return null;
-    return { state: envelope.state, updatedAt: envelope.updatedAt };
+    ) return { status: "invalid" };
+    return { status: "restored", state: envelope.state, updatedAt: envelope.updatedAt };
   } catch {
-    // A corrupt or inaccessible local save must never prevent a new match.
-    return null;
+    return { status: "invalid" };
   }
 }
 
