@@ -2,14 +2,17 @@ import { useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { GameTableScene } from "@/components/three-d/game-table-scene";
 import {
   createGapleSet,
   resolveGaplePlacement,
   countGaplePips,
-  findGapleMove,
-  resolveGapleBlockedWinner,
+  findGapleMoves,
+  chooseGapleBotMove,
+  drawGapleUntilPlayable,
+  selectGapleOpening,
+  scoreGapleRound,
   type GapleTile,
+  type GapleRoundResult,
 } from "@nexora/game-core";
 
 type Tile = GapleTile;
@@ -18,11 +21,13 @@ type GameStatus = "playing" | "player-won" | "bot-won" | "draw";
 
 const deal = () => {
   const tiles = createGapleSet();
+  const opening = selectGapleOpening(tiles.slice(0, 7), tiles.slice(7, 14));
   return {
-    player: tiles.slice(0, 7),
-    bot: tiles.slice(7, 14),
-    chain: tiles.slice(14, 15),
-    stock: tiles.slice(15),
+    player: opening.playerHand,
+    bot: opening.botHand,
+    chain: [opening.tile],
+    stock: tiles.slice(14),
+    turn: opening.firstTurn,
   };
 };
 
@@ -52,7 +57,8 @@ export default function GapleScreen() {
   const [botHand, setBotHand] = useState(initial.bot);
   const [chain, setChain] = useState(initial.chain);
   const [selected, setSelected] = useState<string | null>(null);
-  const [turn, setTurn] = useState<Turn>(initial.turn);\n  const [roundResult, setRoundResult] = useState<GapleRoundResult | null>(null);
+  const [turn, setTurn] = useState<Turn>(initial.turn);
+  const [roundResult, setRoundResult] = useState<GapleRoundResult | null>(null);
   const [status, setStatus] = useState<GameStatus>("playing");
   const [message, setMessage] = useState("Giliran Anda. Pilih domino yang cocok dengan ujung rantai.");
   const [animationKey, setAnimationKey] = useState(0);
@@ -60,8 +66,8 @@ export default function GapleScreen() {
 
   const left = chain[0]?.a ?? 0;
   const right = chain[chain.length - 1]?.b ?? 0;
-  const playerCanPlay = Boolean(findGapleMove(hand, left, right));
-  const botCanPlay = Boolean(findGapleMove(botHand, left, right));
+  const playerCanPlay = findGapleMoves(hand, left, right).length > 0;
+  const botCanPlay = findGapleMoves(botHand, left, right).length > 0;
 
   const play = (tile: Tile, side: "left" | "right") => {
     if (turn !== "player" || status !== "playing") return;
@@ -79,8 +85,10 @@ export default function GapleScreen() {
     setSelected(null);
 
     if (nextHand.length === 0) {
+      const result = scoreGapleRound([], botHand, "empty-hand", "player");
+      setRoundResult(result);
       setStatus("player-won");
-      setMessage("Anda menang. Semua domino berhasil dipasang.");
+      setMessage(`Anda menang. Semua domino terpasang dan memperoleh ${result.pointsAwarded} poin.`);
       return;
     }
 
@@ -103,8 +111,10 @@ export default function GapleScreen() {
         setBotHand(nextBotHand);
 
         if (nextBotHand.length === 0) {
+          const result = scoreGapleRound(hand, [], "empty-hand", "bot");
+          setRoundResult(result);
           setStatus("bot-won");
-          setMessage("Bot menang. Semua domino bot berhasil dipasang.");
+          setMessage(`Bot menang. Semua domino bot terpasang dan memperoleh ${result.pointsAwarded} poin.`);
         } else {
           setTurn("player");
           setMessage("Bot memasang domino. Giliran Anda.");
@@ -189,17 +199,16 @@ export default function GapleScreen() {
       return;
     }
     if (stock.length > 0) {
-      setMessage("Stok masih tersedia. Ambil domino sebelum melewati giliran.");
+      setMessage("Stok masih tersedia. Ambil domino hingga menemukan langkah legal sebelum pass.");
       return;
     }
     if (!botCanPlay) {
-      const winner = resolveGapleBlockedWinner(hand, botHand);
-      setStatus(winner === "player" ? "player-won" : winner === "bot" ? "bot-won" : "draw");
-      setMessage(winner === "draw"
-        ? "Permainan seri. Nilai kedua pemain sama."
-        : winner === "player"
-          ? "Permainan terkunci. Anda menang dengan nilai sisa lebih rendah."
-          : "Permainan terkunci. Bot menang dengan nilai sisa lebih rendah.");
+      const result = scoreGapleRound(hand, botHand, "blocked");
+      setRoundResult(result);
+      setStatus(result.winner === "player" ? "player-won" : result.winner === "bot" ? "bot-won" : "draw");
+      setMessage(result.winner === "draw"
+        ? `Permainan seri. Kedua pemain memiliki ${result.playerPips} poin tersisa.`
+        : `Permainan terkunci. ${result.winner === "player" ? "Anda" : "Bot"} menang dengan selisih ${result.pointsAwarded} poin.`);
       return;
     }
     setTurn("bot");
@@ -215,7 +224,8 @@ export default function GapleScreen() {
     setChain(next.chain);
     setStock(next.stock);
     setSelected(null);
-    setTurn("player");
+    setTurn(next.turn);
+    setRoundResult(null);
     setStatus("playing");
     setMessage("Permainan baru dimulai. Giliran Anda.");
   };
@@ -260,7 +270,8 @@ export default function GapleScreen() {
           </ScrollView>
           <Text style={s.message}>{message}</Text>
         </View>
-        {roundResult && <View style={s.resultPanel}><Text style={s.resultTitle}>HASIL RONDE</Text><Text style={s.resultText}>Anda: {roundResult.playerPips} · Bot: {roundResult.botPips} poin tersisa</Text><Text style={s.resultText}>Pemenang: {roundResult.winner} · +{roundResult.pointsAwarded} poin</Text></View>}\n        <View style={s.opponent}>
+        {roundResult && <View style={s.resultPanel}><Text style={s.resultTitle}>HASIL RONDE</Text><Text style={s.resultText}>Anda: {roundResult.playerPips} · Bot: {roundResult.botPips} poin tersisa</Text><Text style={s.resultText}>Pemenang: {roundResult.winner} · +{roundResult.pointsAwarded} poin</Text></View>}
+        <View style={s.opponent}>
           <View><Text style={s.opponentTitle}>LAWAN BOT</Text><Text style={s.opponentSub}>Domino tersembunyi</Text></View>
           <View style={s.opponentCount}><Text style={s.opponentNumber}>{botHand.length}</Text><Text style={s.opponentSub}>keping</Text></View>
           <Text style={s.opponentPoints}>{countGaplePips(botHand)} poin</Text>
@@ -339,5 +350,8 @@ const s = StyleSheet.create({
   hand: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 7 },
   secondary: { borderColor: "#31485E", borderWidth: 1, borderRadius: 12, padding: 13, alignItems: "center", marginTop: 13 },
   secondaryText: { color: "#B7C8D8", fontWeight: "800", fontSize: 11 },
-  resultPanel: { backgroundColor: "#14283A", borderRadius: 12, padding: 13, marginTop: 13, gap: 5 },\n  resultTitle: { color: "#55D6E8", fontSize: 9, fontWeight: "900" },\n  resultText: { color: "#D0E2DC", fontSize: 10 },\n  note: { color: "#6F849A", fontSize: 9, lineHeight: 15, marginTop: 17 },
+  resultPanel: { backgroundColor: "#14283A", borderRadius: 12, padding: 13, marginTop: 13, gap: 5 },
+  resultTitle: { color: "#55D6E8", fontSize: 9, fontWeight: "900" },
+  resultText: { color: "#D0E2DC", fontSize: 10 },
+  note: { color: "#6F849A", fontSize: 9, lineHeight: 15, marginTop: 17 },
 });
