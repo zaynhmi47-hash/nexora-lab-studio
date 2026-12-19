@@ -40,8 +40,8 @@ export type RemiMeldResult =
   | { valid: false; reason: string };
 
 export function validateRemiMeld(cards: RemiCard[]): RemiMeldResult {
-  if (cards.length < 3 || cards.length > 4) {
-    return { valid: false, reason: "Meld harus terdiri dari 3 atau 4 kartu." };
+  if (cards.length < 3 || cards.length > 13) {
+    return { valid: false, reason: "Meld harus terdiri dari minimal 3 kartu." };
   }
 
   if (new Set(cards.map((card) => card.id)).size !== cards.length) {
@@ -49,7 +49,7 @@ export function validateRemiMeld(cards: RemiCard[]): RemiMeldResult {
   }
 
   const sameRank = cards.every((card) => card.rank === cards[0].rank);
-  if (sameRank && new Set(cards.map((card) => card.suit)).size === cards.length) {
+  if (sameRank && cards.length <= 4 && new Set(cards.map((card) => card.suit)).size === cards.length) {
     return { valid: true, kind: "set" };
   }
 
@@ -129,4 +129,144 @@ export function resolveGapleBlockedWinner(
   if (playerPoints < botPoints) return "player";
   if (botPoints < playerPoints) return "bot";
   return "draw";
+}
+
+
+/** Gin-style deadwood values: Ace=1, number cards=pip value, J/Q/K=10. */
+export function getRemiCardPoints(card: RemiCard): number {
+  if (card.rank === "A") return 1;
+  if (["J", "Q", "K"].includes(card.rank)) return 10;
+  return Number(card.rank);
+}
+
+export type RemiMeld = { id: string; kind: "set" | "run"; cards: RemiCard[] };
+export type RemiBotDecision = {
+  discard: RemiCard;
+  takeDiscardPile: boolean;
+  melds: RemiMeld[];
+  deadwood: number;
+};
+
+function combinations<T>(items: T[], size: number): T[][] {
+  const result: T[][] = [];
+  const visit = (start: number, chosen: T[]) => {
+    if (chosen.length === size) {
+      result.push(chosen);
+      return;
+    }
+    for (let index = start; index <= items.length - (size - chosen.length); index += 1) {
+      visit(index + 1, [...chosen, items[index]]);
+    }
+  };
+  visit(0, []);
+  return result;
+}
+
+/** Finds a deterministic, non-overlapping meld plan that maximizes covered cards. */
+export function findRemiMelds(hand: RemiCard[]): RemiMeld[] {
+  const candidates: RemiMeld[] = [];
+  for (let size = 3; size <= Math.min(13, hand.length); size += 1) {
+    for (const cards of combinations(hand, size)) {
+      const validation = validateRemiMeld(cards);
+      if (validation.valid) {
+        candidates.push({
+          id: cards.map((card) => card.id).sort().join("|"),
+          kind: validation.kind,
+          cards,
+        });
+      }
+    }
+  }
+
+  candidates.sort((a, b) =>
+    b.cards.length - a.cards.length ||
+    b.cards.reduce((sum, card) => sum + getRemiCardPoints(card), 0) -
+      a.cards.reduce((sum, card) => sum + getRemiCardPoints(card), 0),
+  );
+
+  const used = new Set<string>();
+  const selected: RemiMeld[] = [];
+  for (const meld of candidates) {
+    if (meld.cards.some((card) => used.has(card.id))) continue;
+    selected.push(meld);
+    meld.cards.forEach((card) => used.add(card.id));
+  }
+  return selected;
+}
+
+export function getRemiDeadwood(hand: RemiCard[], melds = findRemiMelds(hand)): number {
+  const meldCardIds = new Set(melds.flatMap((meld) => meld.cards.map((card) => card.id)));
+  return hand.reduce(
+    (total, card) => total + (meldCardIds.has(card.id) ? 0 : getRemiCardPoints(card)),
+    0,
+  );
+}
+
+function remiPotential(hand: RemiCard[]): number {
+  const melds = findRemiMelds(hand);
+  const covered = melds.reduce((sum, meld) => sum + meld.cards.length, 0);
+  const deadwood = getRemiDeadwood(hand, melds);
+  const ranks = hand.map((card) => RANK_VALUE[card.rank]);
+  let nearRunPairs = 0;
+  for (let i = 0; i < hand.length; i += 1) {
+    for (let j = i + 1; j < hand.length; j += 1) {
+      if (hand[i].suit === hand[j].suit && Math.abs(ranks[i] - ranks[j]) <= 2) {
+        nearRunPairs += 1;
+      }
+      if (hand[i].rank === hand[j].rank && hand[i].suit !== hand[j].suit) {
+        nearRunPairs += 1;
+      }
+    }
+  }
+  return covered * 20 - deadwood + nearRunPairs * 2;
+}
+
+/** Chooses a discard by maximizing meld coverage and minimizing deadwood. */
+export function chooseRemiBotDiscard(hand: RemiCard[]): RemiCard | null {
+  if (!hand.length) return null;
+  return hand
+    .map((card) => ({
+      card,
+      score: remiPotential(hand.filter((item) => item.id !== card.id)),
+    }))
+    .sort((a, b) => b.score - a.score || getRemiCardPoints(b.card) - getRemiCardPoints(a.card))[0].card;
+}
+
+/** Take the visible discard only when it improves the bot's hand potential. */
+export function chooseRemiBotDraw(
+  hand: RemiCard[],
+  discardTop: RemiCard | null,
+): "discard" | "stock" {
+  if (!discardTop) return "stock";
+  return remiPotential([...hand, discardTop]) > remiPotential(hand) ? "discard" : "stock";
+}
+
+export type RemiRoundResult = {
+  winner: "player" | "bot" | "draw";
+  playerDeadwood: number;
+  botDeadwood: number;
+  playerScore: number;
+  botScore: number;
+};
+
+/** Local 7-card practice scoring: lowest deadwood wins; a zero-deadwood hand gets a 25-point bonus. */
+export function scoreRemiRound(
+  playerHand: RemiCard[],
+  botHand: RemiCard[],
+): RemiRoundResult {
+  const playerDeadwood = getRemiDeadwood(playerHand);
+  const botDeadwood = getRemiDeadwood(botHand);
+  if (playerDeadwood === botDeadwood) {
+    return { winner: "draw", playerDeadwood, botDeadwood, playerScore: 0, botScore: 0 };
+  }
+  const playerWins = playerDeadwood < botDeadwood;
+  const margin = Math.abs(playerDeadwood - botDeadwood);
+  const bonus = playerWins ? (playerDeadwood === 0 ? 25 : 0) : (botDeadwood === 0 ? 25 : 0);
+  return {
+    winner: playerWins ? "player" : "bot",
+    playerDeadwood,
+    botDeadwood,
+    playerScore: playerWins ? margin + bonus : 0,
+    botScore: playerWins ? 0 : margin + bonus,
+  };
 }
