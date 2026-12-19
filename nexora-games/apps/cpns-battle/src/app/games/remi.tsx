@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
+import { loadGameSession, saveGameSession } from "@/lib/game-session-storage";
 import { GameTableScene } from "@/components/three-d/game-table-scene";
 import {
   chooseRemiBotDiscard,
@@ -20,6 +21,41 @@ type Turn = "player" | "bot";
 type Phase = "draw" | "discard";
 type Status = "playing" | "round-ended";
 type MatchScore = { player: number; bot: number };
+type RemiSession = {
+  deck: RemiCard[];
+  hand: RemiCard[];
+  botHand: RemiCard[];
+  selected: string[];
+  discard: RemiCard[];
+  tableMelds: RemiMeld[];
+  roundResult: RemiRoundResult | null;
+  matchScore: MatchScore;
+  roundNumber: number;
+  turn: Turn;
+  phase: Phase;
+  status: Status;
+  message: string;
+  animationKey: number;
+  motionAction: "deal" | "draw" | "discard" | "opponent-play";
+};
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isRemiSession = (value: unknown): value is RemiSession => {
+  if (!isRecord(value)) return false;
+  return Array.isArray(value.deck) && Array.isArray(value.hand) &&
+    Array.isArray(value.botHand) && Array.isArray(value.selected) &&
+    Array.isArray(value.discard) && Array.isArray(value.tableMelds) &&
+    (value.roundResult === null || isRecord(value.roundResult)) &&
+    isRecord(value.matchScore) &&
+    typeof value.roundNumber === "number" &&
+    (value.turn === "player" || value.turn === "bot") &&
+    (value.phase === "draw" || value.phase === "discard") &&
+    (value.status === "playing" || value.status === "round-ended") &&
+    typeof value.message === "string" &&
+    typeof value.animationKey === "number" &&
+    ["deal", "draw", "discard", "opponent-play"].includes(String(value.motionAction));
+};
 
 const deal = () => {
   const cards = createRemiDeck();
@@ -61,10 +97,60 @@ export default function RemiScreen() {
   const [message, setMessage] = useState("Giliran Anda. Ambil satu kartu dari tumpukan.");
   const [animationKey, setAnimationKey] = useState(0);
   const [motionAction, setMotionAction] = useState<"deal" | "draw" | "discard" | "opponent-play">("deal");
+  const [hydrated, setHydrated] = useState(false);
+  const sessionRef = useRef<RemiSession | null>(null);
   const lastActionAt = useRef(0);
+
+  const session: RemiSession = {
+    deck, hand, botHand, selected, discard, tableMelds, roundResult,
+    matchScore, roundNumber, turn, phase, status, message, animationKey, motionAction,
+  };
+  sessionRef.current = session;
+
+  useEffect(() => {
+    let active = true;
+    void loadGameSession("remi", isRemiSession).then((saved) => {
+      if (!active) return;
+      if (saved) {
+        const state = saved.state;
+        setDeck(state.deck);
+        setHand(state.hand);
+        setBotHand(state.botHand);
+        setSelected(state.selected);
+        setDiscard(state.discard);
+        setTableMelds(state.tableMelds);
+        setRoundResult(state.roundResult);
+        setMatchScore(state.matchScore);
+        setRoundNumber(state.roundNumber);
+        setTurn(state.turn);
+        setPhase(state.phase);
+        setStatus(state.status);
+        setMessage(state.message);
+        setAnimationKey(state.animationKey);
+        setMotionAction(state.motionAction);
+      }
+      setHydrated(true);
+    });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    void saveGameSession("remi", session).catch(() => undefined);
+  }, [hydrated, deck, hand, botHand, selected, discard, tableMelds, roundResult, matchScore, roundNumber, turn, phase, status, message, animationKey, motionAction]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const subscription = AppState.addEventListener("change", (state) => {
+      if ((state === "background" || state === "inactive") && sessionRef.current) {
+        void saveGameSession("remi", sessionRef.current).catch(() => undefined);
+      }
+    });
+    return () => subscription.remove();
+  }, [hydrated]);
   const claimAction = () => {
     const now = Date.now();
-    if (now - lastActionAt.current < 220) return false;
+    if (!hydrated || now - lastActionAt.current < 220) return false;
     lastActionAt.current = now;
     return true;
   };
@@ -168,7 +254,7 @@ export default function RemiScreen() {
   };
 
   useEffect(() => {
-    if (turn !== "bot" || status !== "playing") return;
+    if (!hydrated || turn !== "bot" || status !== "playing") return;
     const timer = setTimeout(() => {
       const discardTop = discard[0] ?? null;
       if (deck.length === 0 && !discardTop) {
@@ -204,7 +290,7 @@ export default function RemiScreen() {
         : "Bot mengambil dari tumpukan dan membuang satu kartu. Giliran Anda.");
     }, 650);
     return () => clearTimeout(timer);
-  }, [turn, status, botHand, deck, discard, hand, finishRound]);
+  }, [hydrated, turn, status, botHand, deck, discard, hand, finishRound]);
 
   const startNextRound = (skipActionGuard = false) => {
     if (!skipActionGuard && !claimAction()) return;
