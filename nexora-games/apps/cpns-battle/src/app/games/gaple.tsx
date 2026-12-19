@@ -132,7 +132,12 @@ export default function GapleScreen() {
         setStock(drawnResult.stock);
 
         if (drawnResult.move) {
-          const moveAfterDraw = chooseGapleBotMove(drawnResult.hand, left, right);\n          if (!moveAfterDraw) {\n            setTurn("player");\n            setMessage("Bot mengambil domino tetapi belum menemukan langkah yang dapat dipasang.");\n            return;\n          }
+          const moveAfterDraw = chooseGapleBotMove(drawnResult.hand, left, right);
+          if (!moveAfterDraw) {
+            setTurn("player");
+            setMessage("Bot mengambil domino tetapi belum menemukan langkah yang dapat dipasang.");
+            return;
+          }
           const remaining = drawnResult.hand.filter((tile) => tile.id !== moveAfterDraw.tile.id);
           setChain((current) => moveAfterDraw.side === "left"
             ? [moveAfterDraw.oriented, ...current]
