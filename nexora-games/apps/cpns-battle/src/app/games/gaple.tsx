@@ -37,16 +37,32 @@ type GapleSession = {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+const isGapleTile = (value: unknown): value is Tile => {
+  if (!isRecord(value) || !Number.isInteger(value.a) || !Number.isInteger(value.b) ||
+      (value.a as number) < 0 || (value.a as number) > 6 ||
+      (value.b as number) < 0 || (value.b as number) > 6 ||
+      typeof value.id !== "string") return false;
+  return value.id === `${Math.min(value.a as number, value.b as number)}-${Math.max(value.a as number, value.b as number)}`;
+};
+
 const isGapleSession = (value: unknown): value is GapleSession => {
-  if (!isRecord(value)) return false;
-  return Array.isArray(value.stock) && Array.isArray(value.hand) &&
-    Array.isArray(value.botHand) && Array.isArray(value.chain) &&
-    (value.selected === null || typeof value.selected === "string") &&
-    (value.turn === "player" || value.turn === "bot") &&
-    (value.roundResult === null || isRecord(value.roundResult)) &&
+  if (!isRecord(value) || !Array.isArray(value.stock) || !Array.isArray(value.hand) ||
+      !Array.isArray(value.botHand) || !Array.isArray(value.chain)) return false;
+  const allTiles = [...value.stock, ...value.hand, ...value.botHand, ...value.chain];
+  if (!allTiles.every(isGapleTile)) return false;
+  const ids = allTiles.map((tile: Tile) => tile.id);
+  if (ids.length !== 28 || new Set(ids).size !== 28 || value.chain.length < 1) return false;
+  if (value.selected !== null &&
+      (typeof value.selected !== "string" || !value.hand.some((tile: Tile) => tile.id === value.selected))) return false;
+  if (!Number.isInteger(value.animationKey) || (value.animationKey as number) < 0) return false;
+  if (value.roundResult !== null && (!isRecord(value.roundResult) ||
+      !["player", "bot", "draw"].includes(String(value.roundResult.winner)) ||
+      !["empty-hand", "blocked"].includes(String(value.roundResult.reason)) ||
+      ![value.roundResult.playerPips, value.roundResult.botPips, value.roundResult.pointsAwarded].every(Number.isFinite))) return false;
+  return (value.turn === "player" || value.turn === "bot") &&
     ["playing", "player-won", "bot-won", "draw"].includes(String(value.status)) &&
+    (value.status === "playing") === (value.roundResult === null) &&
     typeof value.message === "string" &&
-    typeof value.animationKey === "number" &&
     ["deal", "draw", "player-play", "opponent-play", "turn"].includes(String(value.motionAction));
 };
 
@@ -97,7 +113,7 @@ export default function GapleScreen() {
   const [animationKey, setAnimationKey] = useState(0);
   const [motionAction, setMotionAction] = useState<"deal" | "draw" | "player-play" | "opponent-play" | "turn">("deal");
   const [hydrated, setHydrated] = useState(false);
-  const [restoredSession, setRestoredSession] = useState(false);
+  const [restoreNotice, setRestoreNotice] = useState<"restored" | "invalid" | "unavailable" | "missing">("missing");
   const sessionRef = useRef<GapleSession | null>(null);
   const lastActionAt = useRef(0);
 
@@ -111,8 +127,8 @@ export default function GapleScreen() {
     let active = true;
     void loadGameSession("gaple", isGapleSession).then((saved) => {
       if (!active) return;
-      if (saved) {
-        setRestoredSession(true);
+      setRestoreNotice(saved.status);
+      if (saved.status === "restored") {
         const state = saved.state;
         setStock(state.stock);
         setHand(state.hand);
@@ -345,7 +361,7 @@ export default function GapleScreen() {
         <Text style={s.kicker}>DOMINO TABLE / VS BOT</Text>
         <Text style={s.title}>Gaple</Text>
         <Text style={s.sub}>Mode latihan · satu lawan satu</Text>
-        <Text style={s.sub}>{!hydrated ? "Memulihkan sesi..." : restoredSession ? "Sesi sebelumnya dipulihkan dari perangkat ini." : "Sesi baru · progres disimpan otomatis."}</Text>
+        <Text style={s.sub}>{!hydrated ? "Memulihkan sesi..." : restoreNotice === "restored" ? "Sesi sebelumnya dipulihkan dari perangkat ini." : restoreNotice === "invalid" ? "Data sesi tidak valid. Pertandingan baru dimulai." : restoreNotice === "unavailable" ? "Penyimpanan tidak tersedia. Progres mungkin tidak tersimpan." : "Sesi baru · progres disimpan otomatis."}</Text>
         <View style={s.status}><Text style={s.statusText}>{resultLabel}</Text><Text style={s.stockText}>STOK {stock.length}</Text></View>
         <View style={{ marginTop: 14 }}>
           <GameTableScene
