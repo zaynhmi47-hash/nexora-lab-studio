@@ -15,7 +15,7 @@
 - `cards`: low-poly card stack and table.
 - `domino`: domino tiles and table.
 
-The Remi and Gaple screens embed this scene. React Native controls own the game state, while `@nexora/game-core` owns deterministic card/domino validation and bot move selection. 3D mesh taps feed selection state; they do not decide game legality. Remi now has a player/bot draw-discard cycle. Gaple now has a player/bot turn cycle, legal-move selection, draw/pass behavior, and blocked-game winner resolution.
+The Remi and Gaple screens embed this scene. React Native controls own the game state, while `@nexora/game-core` owns deterministic card/domino validation and bot move selection. 3D mesh taps feed selection state; they do not decide game legality. Remi now has a player/bot draw-discard cycle. Gaple now has a player/bot turn cycle, legal-move selection, draw/pass behavior, and blocked-game winner resolution. Draw, discard, and placement events trigger a short eased lift-and-tilt animation on the 3D prop group; the animation is presentation-only and cannot mutate game state.
 
 ## Performance budget
 
@@ -28,15 +28,15 @@ The first target is mid-range and entry-level Android devices:
 - no large GLTF assets until profiling confirms the budget
 - keep menus, score, accessibility labels, and controls in React Native
 
-The scene currently uses a subtle continuous idle rotation. Profile frame time, memory, and thermal behavior on physical Android hardware before increasing geometry or effects.
+The scene uses a very slow idle rotation plus brief event-driven lift/tilt motion. Profile frame time, memory, and thermal behavior on physical Android hardware before increasing geometry or effects.
 
 ## Next implementation stages
 
-1. Move card and domino objects into reusable 3D components with stable IDs.
-2. Add tap/pick interaction and selection feedback to 3D meshes.
-3. Add deal, draw, place, discard, and turn animations.
-4. Connect visual events to deterministic game-core rules; rendering must never decide game legality.
-5. Add opponent seats and bot turns.
+1. Replace the five-piece illustrative scene with stable-ID 3D objects mapped to the complete hand and table state.
+2. Refine per-object deal, draw, place, and discard trajectories; current event motion is a scene-level first pass.
+3. Complete standard Remi rules, meld laydown, scoring, and bot strategy.
+4. Complete Gaple rule variants, draw-until-playable behavior, and scoring validation.
+5. Add opponent seats and a game result/replay flow.
 6. Add multiplayer synchronization through Firebase after local rules are complete.
 7. Add asset loading, sound, haptics, accessibility, and device capability fallback.
 
