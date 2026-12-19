@@ -40,13 +40,28 @@ The local Gaple mode uses a double-six set (28 unique tiles), seven tiles dealt 
 
 A player who has no legal placement must draw repeatedly until a legal tile is found or the stock is empty. Passing is legal only when no legal move exists and the stock is empty. The bot uses the same draw-until-playable rule and selects moves using a lightweight heuristic that values doubles, pip total, and endpoint control. A player who empties their hand wins and receives the opponent's remaining pip total. If both players are unable to move after the stock is exhausted, the round is blocked: the lower remaining pip total wins, and the awarded points equal the difference. Equal totals produce a draw. These are the current local practice rules; regional house-rule variants should be explicit configuration before online matchmaking.
 
+## Local rules test suite
+
+The game-core package includes a Node built-in test suite covering Remi deck uniqueness, SET/RUN validation, Ace-low behavior, meld overlap, deadwood values, Gin-style scoring, and bot draw/discard decisions. Gaple tests cover the 28-tile set, opening ownership and fallback selection, left/right orientation, illegal placements, draw-until-playable, pass eligibility, bot move legality, blocked-round ties, and empty-hand scoring.
+
+Run the suite from the Nexora Games workspace root with Node 24 or later:
+
+```bash
+pnpm test
+```
+
+Or run only the game-core suite:
+
+```bash
+pnpm --filter @nexora/game-core test
+```
+
 ## Next implementation stages
 
-1. Add edge-case tests for opening selection, both-side orientation, draw-until-playable, pass legality, and blocked scoring.
-2. Add explicit Remi round result/replay presentation and edge-case tests.
-3. Run a complete local rules test cycle on Android and web.
-4. Add multiplayer synchronization through Firebase only after local rules are stable.
-5. Add asset loading, sound, haptics, accessibility, and device capability fallback.
+1. Add explicit Remi round result/replay presentation and test the full turn lifecycle.
+2. Run a complete local rules test cycle on Android and web, then resolve device-specific issues.
+3. Add multiplayer synchronization through Firebase only after local rules are stable.
+4. Add asset loading, sound, haptics, accessibility, and device capability fallback.
 
 ## Dependency installation
 
