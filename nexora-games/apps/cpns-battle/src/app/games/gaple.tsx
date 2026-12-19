@@ -220,6 +220,8 @@ export default function GapleScreen() {
             animationKey={animationKey}
             pieces={hand.map((tile) => ({ id: tile.id, values: [tile.a, tile.b] as [number, number] }))}
             tablePieces={chain.map((tile) => ({ id: tile.id, values: [tile.a, tile.b] as [number, number] }))}
+            opponentCount={botHand.length}
+            activeSeat={turn === "player" ? "player" : "opponent"}
             selectedId={selected}
             onSelect={(id) => {
               if (turn === "player" && status === "playing") setSelected(id);
