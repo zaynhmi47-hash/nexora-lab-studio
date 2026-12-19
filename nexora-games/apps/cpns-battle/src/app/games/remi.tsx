@@ -3,12 +3,22 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { GameTableScene } from "@/components/three-d/game-table-scene";
-import { chooseRemiBotDiscard, chooseRemiBotDraw, createRemiDeck, findRemiMelds, getRemiDeadwood, scoreRemiRound, validateRemiMeld, type RemiCard, type RemiMeld } from "@nexora/game-core";
+import {
+  chooseRemiBotDiscard,
+  chooseRemiBotDraw,
+  createRemiDeck,
+  getRemiDeadwood,
+  scoreRemiRound,
+  validateRemiMeld,
+  type RemiCard,
+  type RemiMeld,
+  type RemiRoundResult,
+} from "@nexora/game-core";
 
-type Card = RemiCard;
 type Turn = "player" | "bot";
 type Phase = "draw" | "discard";
 type Status = "playing" | "round-ended";
+type MatchScore = { player: number; bot: number };
 
 const deal = () => {
   const cards = createRemiDeck();
@@ -19,20 +29,8 @@ const deal = () => {
   };
 };
 
-function rankValue(card: Card) {
-  if (card.rank === "A") return 1;
-  if (card.rank === "J") return 11;
-  if (card.rank === "Q") return 12;
-  if (card.rank === "K") return 13;
-  return Number(card.rank);
-}
-
-function CardFace({
-  card,
-  selected,
-  onPress,
-}: {
-  card: Card;
+function CardFace({ card, selected, onPress }: {
+  card: RemiCard;
   selected: boolean;
   onPress: () => void;
 }) {
@@ -51,7 +49,11 @@ export default function RemiScreen() {
   const [hand, setHand] = useState(initial.player);
   const [botHand, setBotHand] = useState(initial.bot);
   const [selected, setSelected] = useState<string[]>([]);
-  const [discard, setDiscard] = useState<Card[]>([]);\n  const [tableMelds, setTableMelds] = useState<RemiMeld[]>([]);\n  const [roundResult, setRoundResult] = useState<ReturnType<typeof scoreRemiRound> | null>(null);
+  const [discard, setDiscard] = useState<RemiCard[]>([]);
+  const [tableMelds, setTableMelds] = useState<RemiMeld[]>([]);
+  const [roundResult, setRoundResult] = useState<RemiRoundResult | null>(null);
+  const [matchScore, setMatchScore] = useState<MatchScore>({ player: 0, bot: 0 });
+  const [roundNumber, setRoundNumber] = useState(1);
   const [turn, setTurn] = useState<Turn>("player");
   const [phase, setPhase] = useState<Phase>("draw");
   const [status, setStatus] = useState<Status>("playing");
@@ -59,11 +61,32 @@ export default function RemiScreen() {
   const [animationKey, setAnimationKey] = useState(0);
   const [motionAction, setMotionAction] = useState<"deal" | "draw" | "discard" | "opponent-play">("deal");
 
+  const finishRound = (result: RemiRoundResult, reason: string) => {
+    if (status !== "playing") return;
+    setRoundResult(result);
+    setMatchScore((current) => ({
+      player: current.player + result.playerScore,
+      bot: current.bot + result.botScore,
+    }));
+    setStatus("round-ended");
+    setSelected([]);
+    setMessage(reason);
+  };
+
   const draw = (fromDiscard = false) => {
     if (turn !== "player" || phase !== "draw" || status !== "playing") return;
-    if (fromDiscard && discard.length) {\n      const [top, ...remaining] = discard;\n      setMotionAction("draw");\n      setAnimationKey((value) => value + 1);\n      setHand((current) => [...current, top]);\n      setDiscard(remaining);\n      setPhase("discard");\n      setMessage("Kartu teratas dari buangan diambil. Pilih satu kartu untuk dibuang.");\n      return;\n    }\n    if (!deck.length) {
-      setStatus("round-ended");
-      setMessage("Tumpukan habis. Ronde berakhir; mulai ulang untuk bermain lagi.");
+    if (fromDiscard && discard.length > 0) {
+      const [top, ...remaining] = discard;
+      setMotionAction("draw");
+      setAnimationKey((value) => value + 1);
+      setHand((current) => [...current, top]);
+      setDiscard(remaining);
+      setPhase("discard");
+      setMessage("Kartu teratas dari buangan diambil. Pilih kartu untuk dibuang atau bentuk kombinasi.");
+      return;
+    }
+    if (deck.length === 0) {
+      finishRound(scoreRemiRound(hand, botHand), "Tumpukan habis. Skor deadwood menentukan hasil ronde.");
       return;
     }
     setMotionAction("draw");
@@ -71,7 +94,7 @@ export default function RemiScreen() {
     setHand((current) => [...current, deck[0]]);
     setDeck((current) => current.slice(1));
     setPhase("discard");
-    setMessage("Pilih satu kartu untuk dibuang. Anda dapat memvalidasi kombinasi sebelum membuang.");
+    setMessage("Kartu diambil. Anda dapat memvalidasi dan meletakkan meld sebelum membuang satu kartu.");
   };
 
   const drop = () => {
@@ -82,18 +105,46 @@ export default function RemiScreen() {
     }
     const card = hand.find((item) => item.id === selected[0]);
     if (!card) return;
-
+    const remaining = hand.filter((item) => item.id !== card.id);
     setMotionAction("discard");
     setAnimationKey((value) => value + 1);
-    setHand((current) => current.filter((item) => item.id !== card.id));
+    setHand(remaining);
     setDiscard((current) => [card, ...current]);
     setSelected([]);
+    if (remaining.length === 0) {
+      finishRound(scoreRemiRound([], botHand), "Anda menghabiskan kartu. Ronde selesai.");
+      return;
+    }
     setTurn("bot");
     setPhase("draw");
-    setMessage("Kartu dibuang. Bot sedang mengambil dan memilih kartu…");
+    setMessage("Kartu dibuang. Bot sedang mengambil dan memilih kartu.");
   };
 
-  const layMeld = () => {\n    if (turn !== "player" || phase !== "discard" || status !== "playing") return;\n    const cards = hand.filter((card) => selected.includes(card.id));\n    const validation = validateRemiMeld(cards);\n    if (!validation.valid) { setMessage(validation.reason); return; }\n    const meld: RemiMeld = { id: cards.map((card) => card.id).sort().join("|"), kind: validation.kind, cards };\n    setTableMelds((current) => [...current, meld]);\n    setHand((current) => current.filter((card) => !selected.includes(card.id)));\n    setSelected([]);\n    if (cards.length === hand.length) {\n      const result = scoreRemiRound([], botHand);\n      setRoundResult(result);\n      setStatus("round-ended");\n      setMessage("Semua kartu Anda berhasil menjadi kombinasi. Ronde selesai; Anda menang.");\n      return;\n    }\n    setMessage(`${validation.kind.toUpperCase()} diletakkan di meja. Buang satu kartu tersisa untuk mengakhiri giliran.`);\n  };\n\n  const validateMeld = () => {
+  const layMeld = () => {
+    if (turn !== "player" || phase !== "discard" || status !== "playing") return;
+    const cards = hand.filter((card) => selected.includes(card.id));
+    const validation = validateRemiMeld(cards);
+    if (!validation.valid) {
+      setMessage(validation.reason);
+      return;
+    }
+    const meld: RemiMeld = {
+      id: cards.map((card) => card.id).sort().join("|"),
+      kind: validation.kind,
+      cards,
+    };
+    const remaining = hand.filter((card) => !selected.includes(card.id));
+    setTableMelds((current) => [...current, meld]);
+    setHand(remaining);
+    setSelected([]);
+    if (remaining.length === 0) {
+      finishRound(scoreRemiRound([], botHand), "Semua kartu Anda membentuk meld. Ronde selesai.");
+      return;
+    }
+    setMessage(`${validation.kind.toUpperCase()} diletakkan di meja. Buang satu kartu untuk mengakhiri giliran.`);
+  };
+
+  const validateMeld = () => {
     const cards = hand.filter((card) => selected.includes(card.id));
     const result = validateRemiMeld(cards);
     setMessage(result.valid
@@ -103,48 +154,64 @@ export default function RemiScreen() {
 
   useEffect(() => {
     if (turn !== "bot" || status !== "playing") return;
-
     const timer = setTimeout(() => {
-      if (!deck.length) {
-        setStatus("round-ended");
-        setMessage("Tumpukan habis setelah giliran bot. Ronde berakhir.");
+      if (deck.length === 0) {
+        finishRound(scoreRemiRound(hand, botHand), "Tumpukan habis pada giliran bot. Skor deadwood menentukan hasil ronde.");
         return;
       }
 
+      const discardTop = discard[0] ?? null;
+      const takeDiscard = chooseRemiBotDraw(botHand, discardTop) === "discard";
+      const drawnCard = takeDiscard ? discardTop : deck[0];
+      const nextBotHand = [...botHand, drawnCard];
+      const nextDeck = takeDiscard ? deck : deck.slice(1);
+      const nextDiscard = takeDiscard ? discard.slice(1) : discard;
+      const discardedCard = chooseRemiBotDiscard(nextBotHand);
+      if (!discardedCard) {
+        finishRound(scoreRemiRound(hand, botHand), "Bot tidak memiliki kartu untuk melanjutkan. Ronde selesai.");
+        return;
+      }
+      const remainingBot = nextBotHand.filter((card) => card.id !== discardedCard.id);
       setMotionAction("opponent-play");
       setAnimationKey((value) => value + 1);
-      const drawn = [...botHand, deck[0]];
-      const nextDeck = deck.slice(1);
-      const discardIndex = drawn.reduce(
-        (bestIndex, card, index, cards) =>
-          rankValue(card) > rankValue(cards[bestIndex]) ? index : bestIndex,
-        0,
-      );
-      const discarded = drawn[discardIndex];
-      setBotHand(drawn.filter((_, index) => index !== discardIndex));
+      setBotHand(remainingBot);
       setDeck(nextDeck);
-      setDiscard((current) => [discarded, ...current]);
+      setDiscard([discardedCard, ...nextDiscard]);
+      if (getRemiDeadwood(remainingBot) === 0) {
+        finishRound(scoreRemiRound(hand, remainingBot), "Bot menyelesaikan seluruh kartu dalam kombinasi.");
+        return;
+      }
       setTurn("player");
       setPhase("draw");
-      setMessage("Bot mengambil dan membuang satu kartu. Giliran Anda.");
-    }, 700);
-
+      setMessage(takeDiscard
+        ? "Bot mengambil kartu buangan dan membuang satu kartu. Giliran Anda."
+        : "Bot mengambil dari tumpukan dan membuang satu kartu. Giliran Anda.");
+    }, 650);
     return () => clearTimeout(timer);
   }, [turn, status, botHand, deck, discard, hand]);
 
-  const reset = () => {
+  const startNextRound = () => {
     const next = deal();
     setMotionAction("deal");
     setAnimationKey((value) => value + 1);
     setHand(next.player);
     setBotHand(next.bot);
     setDeck(next.deck);
-    setDiscard([]);\n    setTableMelds([]);\n    setRoundResult(null);
+    setDiscard([]);
+    setTableMelds([]);
+    setRoundResult(null);
     setSelected([]);
     setTurn("player");
     setPhase("draw");
     setStatus("playing");
+    setRoundNumber((value) => value + 1);
     setMessage("Ronde baru dimulai. Giliran Anda.");
+  };
+
+  const resetMatch = () => {
+    setMatchScore({ player: 0, bot: 0 });
+    setRoundNumber(1);
+    startNextRound();
   };
 
   const statusLabel = status === "round-ended"
@@ -153,13 +220,22 @@ export default function RemiScreen() {
       ? phase === "draw" ? "GILIRAN ANDA · AMBIL" : "GILIRAN ANDA · BUANG"
       : "GILIRAN BOT";
 
+  const winnerLabel = roundResult?.winner === "player"
+    ? "ANDA MENANG"
+    : roundResult?.winner === "bot" ? "BOT MENANG" : "SERI";
+
   return (
     <SafeAreaView style={s.safe} edges={["top"]}>
       <ScrollView contentContainerStyle={s.page}>
         <Pressable onPress={() => router.back()}><Text style={s.back}>‹  GAME HUB</Text></Pressable>
         <Text style={s.kicker}>CARD TABLE / VS BOT</Text>
         <Text style={s.title}>Remi</Text>
-        <Text style={s.sub}>Mode latihan · satu lawan satu</Text>
+        <Text style={s.sub}>Mode latihan · Gin-style · 7 kartu</Text>
+        <View style={s.scoreStrip}>
+          <View><Text style={s.scoreCaption}>SKOR ANDA</Text><Text style={s.scoreValue}>{matchScore.player}</Text></View>
+          <View style={s.roundPill}><Text style={s.roundText}>RONDE {roundNumber}</Text></View>
+          <View style={s.scoreRight}><Text style={s.scoreCaption}>SKOR BOT</Text><Text style={s.scoreValue}>{matchScore.bot}</Text></View>
+        </View>
         <View style={s.status}>
           <Text style={s.statusText}>{statusLabel}</Text>
           <Text style={s.deckCount}>DEK {deck.length}</Text>
@@ -177,7 +253,9 @@ export default function RemiScreen() {
             selectedId={selected[0] ?? null}
             onSelect={(id) => {
               if (turn === "player" && phase === "discard" && status === "playing") {
-                setSelected([id]);
+                setSelected((current) => current.includes(id)
+                  ? current.filter((value) => value !== id)
+                  : [...current, id]);
               }
             }}
           />
@@ -185,7 +263,7 @@ export default function RemiScreen() {
         <View style={s.table}>
           <Text style={s.tableLabel}>AREA KARTU</Text>
           <View style={s.piles}>
-            <Pressable style={s.deck} onPress={draw}>
+            <Pressable style={s.deck} onPress={() => draw(false)} disabled={status !== "playing" || turn !== "player" || phase !== "draw" || deck.length === 0}>
               <Text style={s.deckMark}>N</Text>
               <Text style={s.deckCount}>{deck.length} kartu</Text>
               <Text style={s.deckHint}>AMBIL</Text>
@@ -196,7 +274,8 @@ export default function RemiScreen() {
               <Text style={s.deckCount}>BUANGAN</Text>
             </View>
           </View>
-          <Text style={s.message}>{message}</Text>\n          {discard.length > 0 && <Pressable style={s.takeDiscard} onPress={() => draw(true)}><Text style={s.takeDiscardText}>AMBIL KARTU BUANGAN</Text></Pressable>}
+          <Text style={s.message}>{message}</Text>
+          {discard.length > 0 && <Pressable style={s.takeDiscard} onPress={() => draw(true)} disabled={status !== "playing" || turn !== "player" || phase !== "draw"}><Text style={s.takeDiscardText}>AMBIL KARTU BUANGAN</Text></Pressable>}
         </View>
         <View style={s.opponent}>
           <View><Text style={s.opponentTitle}>LAWAN BOT</Text><Text style={s.opponentSub}>Kartu tertutup</Text></View>
@@ -221,14 +300,35 @@ export default function RemiScreen() {
             />
           ))}
         </View>
-        <View style={s.meldArea}><Text style={s.tableLabel}>KOMBINASI DI MEJA · {tableMelds.length}</Text>{tableMelds.map((meld) => <Text key={meld.id} style={s.meldText}>{meld.kind.toUpperCase()}: {meld.cards.map((card) => card.rank + card.suit).join("  ")}</Text>)}</View>\n        <Text style={s.deadwood}>Deadwood tangan: {getRemiDeadwood(hand)} poin</Text>\n        {roundResult && <Text style={s.message}>Skor ronde — Anda: {roundResult.playerScore} · Bot: {roundResult.botScore}</Text>}\n        <Pressable style={s.primary} onPress={validateMeld} disabled={turn !== "player" || phase !== "discard"}>
+        <View style={s.meldArea}>
+          <Text style={s.tableLabel}>KOMBINASI DI MEJA · {tableMelds.length}</Text>
+          {tableMelds.map((meld) => <Text key={meld.id} style={s.meldText}>{meld.kind.toUpperCase()}: {meld.cards.map((card) => card.rank + card.suit).join("  ")}</Text>)}
+        </View>
+        <Text style={s.deadwood}>Deadwood tangan: {getRemiDeadwood(hand)} poin</Text>
+        {roundResult && (
+          <View style={s.resultPanel}>
+            <Text style={s.resultKicker}>HASIL RONDE {roundNumber}</Text>
+            <Text style={s.resultTitle}>{winnerLabel}</Text>
+            <View style={s.resultGrid}>
+              <View style={s.resultCell}><Text style={s.resultLabel}>DEADWOOD ANDA</Text><Text style={s.resultNumber}>{roundResult.playerDeadwood}</Text><Text style={s.resultPoints}>+{roundResult.playerScore} poin</Text></View>
+              <View style={s.resultCell}><Text style={s.resultLabel}>DEADWOOD BOT</Text><Text style={s.resultNumber}>{roundResult.botDeadwood}</Text><Text style={s.resultPoints}>+{roundResult.botScore} poin</Text></View>
+            </View>
+            <Text style={s.totalScore}>TOTAL PERTANDINGAN  ·  {matchScore.player} — {matchScore.bot}</Text>
+            <Pressable style={s.primary} onPress={startNextRound}><Text style={s.primaryText}>MAINKAN RONDE BERIKUTNYA</Text></Pressable>
+            <Pressable style={s.secondary} onPress={resetMatch}><Text style={s.secondaryText}>RESET PERTANDINGAN</Text></Pressable>
+          </View>
+        )}
+        <Pressable style={s.primary} onPress={validateMeld} disabled={turn !== "player" || phase !== "discard" || status !== "playing"}>
           <Text style={s.primaryText}>Validasi kombinasi terpilih</Text>
         </Pressable>
-        <Pressable style={s.primary} onPress={layMeld} disabled={turn !== "player" || phase !== "discard"}>\n          <Text style={s.primaryText}>Letakkan SET / RUN ke meja</Text>\n        </Pressable>\n        <Pressable style={s.primary} onPress={drop} disabled={turn !== "player" || phase !== "discard"}>
+        <Pressable style={s.primary} onPress={layMeld} disabled={turn !== "player" || phase !== "discard" || status !== "playing"}>
+          <Text style={s.primaryText}>Letakkan SET / RUN ke meja</Text>
+        </Pressable>
+        <Pressable style={s.primary} onPress={drop} disabled={turn !== "player" || phase !== "discard" || status !== "playing"}>
           <Text style={s.primaryText}>Buang satu kartu terpilih</Text>
         </Pressable>
-        <Pressable style={s.secondary} onPress={reset}><Text style={s.secondaryText}>Mulai ulang</Text></Pressable>
-        <Text style={s.note}>Giliran dasar sudah berjalan melawan bot: pemain mengambil lalu membuang satu kartu, bot melakukan hal yang sama. Bot saat ini membuang kartu dengan nilai tertinggi; strategi membentuk set/run, mengambil dari tumpukan buangan, dan penentuan pemenang Remi menjadi iterasi lanjutan.</Text>
+        {status === "playing" && <Pressable style={s.secondary} onPress={resetMatch}><Text style={s.secondaryText}>Akhiri dan reset pertandingan</Text></Pressable>}
+        <Text style={s.note}>Mode latihan menggunakan aturan Gin-style tujuh kartu. Skor ronde dihitung dari deadwood; deadwood nol mendapat bonus 25 poin. Skor pertandingan terakumulasi antar ronde. Bot dapat mengambil kartu buangan jika meningkatkan potensi kombinasi.</Text>
       </ScrollView>
     </SafeAreaView>
   );
@@ -241,7 +341,13 @@ const s = StyleSheet.create({
   kicker: { color: "#55D6E8", fontSize: 8, fontWeight: "900", letterSpacing: 1.4 },
   title: { color: "#F4F8FC", fontSize: 28, fontWeight: "900", marginTop: 5 },
   sub: { color: "#91A4B8", fontSize: 11, marginTop: 5 },
-  status: { flexDirection: "row", justifyContent: "space-between", backgroundColor: "#14283A", borderRadius: 12, padding: 12, marginTop: 17 },
+  scoreStrip: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: "#14283A", borderRadius: 13, padding: 13, marginTop: 16 },
+  scoreCaption: { color: "#91A4B8", fontSize: 8, fontWeight: "800" },
+  scoreValue: { color: "#F4F8FC", fontSize: 21, fontWeight: "900", marginTop: 3 },
+  scoreRight: { alignItems: "flex-end" },
+  roundPill: { backgroundColor: "#203D52", borderRadius: 20, paddingHorizontal: 11, paddingVertical: 7 },
+  roundText: { color: "#55D6E8", fontSize: 8, fontWeight: "900" },
+  status: { flexDirection: "row", justifyContent: "space-between", backgroundColor: "#14283A", borderRadius: 12, padding: 12, marginTop: 10 },
   statusText: { color: "#55D6E8", fontWeight: "900", fontSize: 9 },
   table: { backgroundColor: "#123B35", borderColor: "#2B6658", borderWidth: 1, borderRadius: 20, padding: 18, marginTop: 16, minHeight: 215 },
   tableLabel: { color: "#9ADBC7", fontSize: 8, fontWeight: "900", letterSpacing: 1 },
@@ -270,5 +376,19 @@ const s = StyleSheet.create({
   primaryText: { color: "#06212B", fontWeight: "900", fontSize: 11 },
   secondary: { borderColor: "#31485E", borderWidth: 1, borderRadius: 12, padding: 13, alignItems: "center", marginTop: 9 },
   secondaryText: { color: "#B7C8D8", fontWeight: "800", fontSize: 11 },
-  takeDiscard: { marginTop: 12, alignSelf: "center", borderWidth: 1, borderColor: "#9ADBC7", borderRadius: 9, padding: 9 },\n  takeDiscardText: { color: "#D0E2DC", fontSize: 8, fontWeight: "900" },\n  meldArea: { backgroundColor: "#14283A", borderRadius: 12, padding: 12, marginTop: 16, gap: 6 },\n  meldText: { color: "#9ADBC7", fontSize: 10 },\n  deadwood: { color: "#B7C8D8", fontSize: 10, marginTop: 12 },\n  note: { color: "#6F849A", fontSize: 9, lineHeight: 15, marginTop: 17 },
+  takeDiscard: { marginTop: 12, alignSelf: "center", borderWidth: 1, borderColor: "#9ADBC7", borderRadius: 9, padding: 9 },
+  takeDiscardText: { color: "#D0E2DC", fontSize: 8, fontWeight: "900" },
+  meldArea: { backgroundColor: "#14283A", borderRadius: 12, padding: 12, marginTop: 16, gap: 6 },
+  meldText: { color: "#9ADBC7", fontSize: 10 },
+  deadwood: { color: "#B7C8D8", fontSize: 10, marginTop: 12 },
+  resultPanel: { backgroundColor: "#14283A", borderColor: "#31536B", borderWidth: 1, borderRadius: 16, padding: 15, marginTop: 16 },
+  resultKicker: { color: "#55D6E8", fontSize: 8, fontWeight: "900", letterSpacing: 1.2 },
+  resultTitle: { color: "#F4F8FC", fontSize: 20, fontWeight: "900", marginTop: 5 },
+  resultGrid: { flexDirection: "row", gap: 10, marginTop: 13 },
+  resultCell: { flex: 1, backgroundColor: "#0D1D2C", borderRadius: 10, padding: 11 },
+  resultLabel: { color: "#91A4B8", fontSize: 7, fontWeight: "900" },
+  resultNumber: { color: "#F4F8FC", fontSize: 22, fontWeight: "900", marginTop: 4 },
+  resultPoints: { color: "#9ADBC7", fontSize: 9, marginTop: 2 },
+  totalScore: { color: "#D0E2DC", fontSize: 9, fontWeight: "900", marginTop: 14 },
+  note: { color: "#6F849A", fontSize: 9, lineHeight: 15, marginTop: 17 },
 });
