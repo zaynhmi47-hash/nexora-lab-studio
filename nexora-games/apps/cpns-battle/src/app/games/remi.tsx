@@ -56,6 +56,7 @@ export default function RemiScreen() {
   const [phase, setPhase] = useState<Phase>("draw");
   const [status, setStatus] = useState<Status>("playing");
   const [message, setMessage] = useState("Giliran Anda. Ambil satu kartu dari tumpukan.");
+  const [animationKey, setAnimationKey] = useState(0);
 
   const draw = () => {
     if (turn !== "player" || phase !== "draw" || status !== "playing") return;
@@ -64,6 +65,7 @@ export default function RemiScreen() {
       setMessage("Tumpukan habis. Ronde berakhir; mulai ulang untuk bermain lagi.");
       return;
     }
+    setAnimationKey((value) => value + 1);
     setHand((current) => [...current, deck[0]]);
     setDeck((current) => current.slice(1));
     setPhase("discard");
@@ -79,6 +81,7 @@ export default function RemiScreen() {
     const card = hand.find((item) => item.id === selected[0]);
     if (!card) return;
 
+    setAnimationKey((value) => value + 1);
     setHand((current) => current.filter((item) => item.id !== card.id));
     setDiscard((current) => [card, ...current]);
     setSelected([]);
@@ -105,6 +108,7 @@ export default function RemiScreen() {
         return;
       }
 
+      setAnimationKey((value) => value + 1);
       const drawn = [...botHand, deck[0]];
       const nextDeck = deck.slice(1);
       const discardIndex = drawn.reduce(
@@ -158,6 +162,7 @@ export default function RemiScreen() {
           <GameTableScene
             mode="cards"
             height={205}
+            animationKey={animationKey}
             selectedIndex={hand.slice(0, 5).findIndex((card) => card.id === selected[0])}
             onSelect={(index) => {
               const card = hand[index];
