@@ -11,6 +11,7 @@ import {
   drawGapleUntilPlayable,
   selectGapleOpening,
   scoreGapleRound,
+  canGaplePass,
   type GapleTile,
   type GapleRoundResult,
 } from "@nexora/game-core";
@@ -201,12 +202,10 @@ export default function GapleScreen() {
 
   const pass = () => {
     if (turn !== "player" || status !== "playing") return;
-    if (playerCanPlay) {
-      setMessage("Anda masih memiliki langkah yang sah; tidak boleh melewati giliran.");
-      return;
-    }
-    if (stock.length > 0) {
-      setMessage("Stok masih tersedia. Ambil domino hingga menemukan langkah legal sebelum pass.");
+    if (!canGaplePass(hand, stock, left, right)) {
+      setMessage(playerCanPlay
+        ? "Anda masih memiliki langkah yang sah; tidak boleh melewati giliran."
+        : "Stok masih tersedia. Ambil domino hingga menemukan langkah legal sebelum pass.");
       return;
     }
     if (!botCanPlay) {
