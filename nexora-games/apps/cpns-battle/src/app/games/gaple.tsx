@@ -52,7 +52,7 @@ export default function GapleScreen() {
   const [botHand, setBotHand] = useState(initial.bot);
   const [chain, setChain] = useState(initial.chain);
   const [selected, setSelected] = useState<string | null>(null);
-  const [turn, setTurn] = useState<Turn>("player");
+  const [turn, setTurn] = useState<Turn>(initial.turn);\n  const [roundResult, setRoundResult] = useState<GapleRoundResult | null>(null);
   const [status, setStatus] = useState<GameStatus>("playing");
   const [message, setMessage] = useState("Giliran Anda. Pilih domino yang cocok dengan ujung rantai.");
   const [animationKey, setAnimationKey] = useState(0);
@@ -92,7 +92,7 @@ export default function GapleScreen() {
     if (turn !== "bot" || status !== "playing") return;
 
     const timer = setTimeout(() => {
-      const move = findGapleMove(botHand, left, right);
+      const move = chooseGapleBotMove(botHand, left, right);
       if (move) {
         setMotionAction("opponent-play");
         setAnimationKey((value) => value + 1);
@@ -113,41 +113,53 @@ export default function GapleScreen() {
       }
 
       if (stock.length > 0) {
+        const drawnResult = drawGapleUntilPlayable(botHand, stock, left, right);
         setMotionAction("draw");
         setAnimationKey((value) => value + 1);
-        const drawn = stock[0];
-        const nextStock = stock.slice(1);
-        const nextBotHand = [...botHand, drawn];
-        setStock(nextStock);
-        const drawnMove = findGapleMove(nextBotHand, left, right);
+        setBotHand(drawnResult.hand);
+        setStock(drawnResult.stock);
 
-        if (drawnMove) {
-          const remaining = nextBotHand.filter((tile) => tile.id !== drawnMove.tile.id);
-          setChain((current) => drawnMove.side === "left"
-            ? [drawnMove.oriented, ...current]
-            : [...current, drawnMove.oriented]);
+        if (drawnResult.move) {
+          const moveAfterDraw = drawnResult.move;
+          const remaining = drawnResult.hand.filter((tile) => tile.id !== moveAfterDraw.tile.id);
+          setChain((current) => moveAfterDraw.side === "left"
+            ? [moveAfterDraw.oriented, ...current]
+            : [...current, moveAfterDraw.oriented]);
           setBotHand(remaining);
           if (remaining.length === 0) {
+            const result = scoreGapleRound([], hand, "empty-hand", "bot");
+            setRoundResult(result);
             setStatus("bot-won");
-            setMessage("Bot menang setelah mengambil dan memasang domino.");
+            setMessage(`Bot menang setelah mengambil ${drawnResult.drawn.length} domino dan memasang. Skor ronde: ${result.pointsAwarded} poin untuk bot.`);
           } else {
             setTurn("player");
-            setMessage("Bot mengambil satu domino lalu memasangnya. Giliran Anda.");
+            setMessage(`Bot mengambil ${drawnResult.drawn.length} domino hingga menemukan langkah legal, lalu memasangnya. Giliran Anda.`);
           }
+        } else if (!playerCanPlay) {
+          const result = scoreGapleRound(hand, drawnResult.hand, "blocked");
+          setRoundResult(result);
+          setStatus(result.winner === "player" ? "player-won" : result.winner === "bot" ? "bot-won" : "draw");
+          setMessage(`Permainan terkunci. Poin sisa Anda ${result.playerPips}, bot ${result.botPips}. Pemenang: ${result.winner}.`);
         } else {
-          setBotHand(nextBotHand);
           setTurn("player");
-          setMessage("Bot mengambil domino tetapi belum bisa memasang. Giliran Anda.");
+          setMessage("Bot mengambil hingga stok habis tetapi tidak menemukan langkah. Bot pass; giliran Anda.");
         }
         return;
       }
 
-      setTurn("player");
-      setMessage("Bot tidak memiliki langkah dan stok habis. Bot melewati giliran.");
+      if (!playerCanPlay) {
+        const result = scoreGapleRound(hand, botHand, "blocked");
+        setRoundResult(result);
+        setStatus(result.winner === "player" ? "player-won" : result.winner === "bot" ? "bot-won" : "draw");
+        setMessage(`Permainan terkunci. Poin sisa Anda ${result.playerPips}, bot ${result.botPips}. Pemenang: ${result.winner}.`);
+      } else {
+        setTurn("player");
+        setMessage("Bot tidak memiliki langkah dan stok habis. Bot pass; giliran Anda.");
+      }
     }, 650);
 
     return () => clearTimeout(timer);
-  }, [turn, status, botHand, stock, left, right]);
+  }, [turn, status, botHand, stock, left, right, playerCanPlay, hand]);
 
   const draw = () => {
     if (turn !== "player" || status !== "playing") return;
@@ -156,14 +168,18 @@ export default function GapleScreen() {
       return;
     }
     if (!stock.length) {
-      setMessage("Stok habis. Gunakan tombol Lewati giliran.");
+      setMessage("Stok habis. Anda dapat melewati giliran.");
       return;
     }
+    const drawnResult = drawGapleUntilPlayable(hand, stock, left, right);
     setMotionAction("draw");
     setAnimationKey((value) => value + 1);
-    setHand((current) => [...current, stock[0]]);
-    setStock((current) => current.slice(1));
-    setMessage("Domino diambil. Periksa apakah sekarang bisa dipasang.");
+    setHand(drawnResult.hand);
+    setStock(drawnResult.stock);
+    setSelected(drawnResult.move?.tile.id ?? null);
+    setMessage(drawnResult.move
+      ? `Anda mengambil ${drawnResult.drawn.length} domino hingga menemukan langkah legal. Pilih sisi untuk memasang ${drawnResult.move.tile.a}-${drawnResult.move.tile.b}.`
+      : `Anda mengambil ${drawnResult.drawn.length} domino; stok habis dan tidak ada langkah legal. Anda boleh pass.`);
   };
 
   const pass = () => {
@@ -244,7 +260,7 @@ export default function GapleScreen() {
           </ScrollView>
           <Text style={s.message}>{message}</Text>
         </View>
-        <View style={s.opponent}>
+        {roundResult && <View style={s.resultPanel}><Text style={s.resultTitle}>HASIL RONDE</Text><Text style={s.resultText}>Anda: {roundResult.playerPips} · Bot: {roundResult.botPips} poin tersisa</Text><Text style={s.resultText}>Pemenang: {roundResult.winner} · +{roundResult.pointsAwarded} poin</Text></View>}\n        <View style={s.opponent}>
           <View><Text style={s.opponentTitle}>LAWAN BOT</Text><Text style={s.opponentSub}>Domino tersembunyi</Text></View>
           <View style={s.opponentCount}><Text style={s.opponentNumber}>{botHand.length}</Text><Text style={s.opponentSub}>keping</Text></View>
           <Text style={s.opponentPoints}>{countGaplePips(botHand)} poin</Text>
@@ -280,7 +296,7 @@ export default function GapleScreen() {
           <Pressable style={[s.action, s.passAction]} onPress={pass}><Text style={s.actionText}>Lewati giliran</Text></Pressable>
         </View>
         <Pressable style={s.secondary} onPress={reset}><Text style={s.secondaryText}>Mulai ulang</Text></Pressable>
-        <Text style={s.note}>Bot menggunakan strategi sederhana: memasang domino bernilai tertinggi yang legal, mengambil satu keping jika tidak memiliki langkah, dan melewati giliran ketika stok habis. Pada kondisi terkunci, pemenang ditentukan dari nilai sisa terendah.</Text>
+        <Text style={s.note}>Pembukaan menggunakan domino kembar tertinggi (atau nilai tertinggi jika tidak ada kembar). Pemain mengambil dari stok berulang hingga memiliki langkah legal atau stok habis. Pass hanya diizinkan saat tidak ada langkah dan stok kosong. Kondisi terkunci dinilai dari total pip tersisa; pemenang mendapat selisih poin.</Text>
       </ScrollView>
     </SafeAreaView>
   );
@@ -323,5 +339,5 @@ const s = StyleSheet.create({
   hand: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 7 },
   secondary: { borderColor: "#31485E", borderWidth: 1, borderRadius: 12, padding: 13, alignItems: "center", marginTop: 13 },
   secondaryText: { color: "#B7C8D8", fontWeight: "800", fontSize: 11 },
-  note: { color: "#6F849A", fontSize: 9, lineHeight: 15, marginTop: 17 },
+  resultPanel: { backgroundColor: "#14283A", borderRadius: 12, padding: 13, marginTop: 13, gap: 5 },\n  resultTitle: { color: "#55D6E8", fontSize: 9, fontWeight: "900" },\n  resultText: { color: "#D0E2DC", fontSize: 10 },\n  note: { color: "#6F849A", fontSize: 9, lineHeight: 15, marginTop: 17 },
 });
