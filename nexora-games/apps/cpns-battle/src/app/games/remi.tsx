@@ -163,11 +163,11 @@ export default function RemiScreen() {
             mode="cards"
             height={205}
             animationKey={animationKey}
-            selectedIndex={hand.slice(0, 5).findIndex((card) => card.id === selected[0])}
-            onSelect={(index) => {
-              const card = hand[index];
-              if (card && turn === "player" && phase === "discard" && status === "playing") {
-                setSelected([card.id]);
+            pieces={hand.map((card) => ({ id: card.id, accent: card.color }))}
+            selectedId={selected[0] ?? null}
+            onSelect={(id) => {
+              if (turn === "player" && phase === "discard" && status === "playing") {
+                setSelected([id]);
               }
             }}
           />
