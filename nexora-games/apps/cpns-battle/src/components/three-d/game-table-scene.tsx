@@ -16,6 +16,7 @@ type GameTableSceneProps = {
   tablePieces?: GamePiece[];
   opponentCount?: number;
   activeSeat?: "player" | "opponent";
+  motionAction?: "deal" | "draw" | "player-play" | "opponent-play" | "discard" | "turn";
   selectedId?: string | null;
   animationKey?: number;
   onSelect?: (id: string) => void;
@@ -163,7 +164,7 @@ function FloatingProps({
   );
 }
 
-function TablePieces({ mode, pieces }: { mode: GameTablePropsMode; pieces: GamePiece[] }) {
+function TablePieces({ mode, pieces, action }: { mode: GameTablePropsMode; pieces: GamePiece[]; action: string }) {
   const visible = mode === "domino" ? pieces.slice(-9) : pieces.slice(0, 3);
   const spacing = mode === "domino" ? 0.47 : 0.18;
   return (
@@ -173,7 +174,7 @@ function TablePieces({ mode, pieces }: { mode: GameTablePropsMode; pieces: GameP
         const offset = index - center;
         const target: [number, number, number] = [offset * spacing, 0.055 + (mode === "cards" ? index * 0.006 : 0), -0.78];
         return (
-          <MotionPiece key={piece.id} target={target} origin={[offset * spacing * 0.25, 0.7, 0.05]}>
+          <MotionPiece key={piece.id} target={target} origin={action === "opponent-play" ? [offset * spacing * 0.2, 0.62, -1.28] : [offset * spacing * 0.2, 0.62, 0.68]}>
             <group rotation={mode === "cards" ? [-0.03, 0, offset * -0.025] : [0, 0, 0]}>
               {mode === "domino" ? (
                 <>
@@ -307,6 +308,7 @@ export function GameTableScene({
   tablePieces = [],
   opponentCount = 0,
   activeSeat = "player",
+  motionAction = "deal",
   selectedId = null,
   animationKey = 0,
   onSelect,
@@ -325,7 +327,7 @@ export function GameTableScene({
         <directionalLight position={[3, 6, 4]} intensity={1.25} />
         <pointLight position={[-3, 2, -2]} intensity={0.45} color="#55D6E8" />
         <Table />
-        <TablePieces mode={mode} pieces={tablePieces} />
+        <TablePieces mode={mode} pieces={tablePieces} action={motionAction} />
         <OpponentPieces mode={mode} count={opponentCount} />
         <SeatIndicator active={activeSeat === "opponent"} position={[0, 0.025, -1.62]} />
         <SeatIndicator active={activeSeat === "player"} position={[0, 0.025, 1.28]} />
