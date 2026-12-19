@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -61,7 +61,7 @@ export default function RemiScreen() {
   const [animationKey, setAnimationKey] = useState(0);
   const [motionAction, setMotionAction] = useState<"deal" | "draw" | "discard" | "opponent-play">("deal");
 
-  const finishRound = (result: RemiRoundResult, reason: string) => {
+  const finishRound = useCallback((result: RemiRoundResult, reason: string) => {
     if (status !== "playing") return;
     setRoundResult(result);
     setMatchScore((current) => ({
@@ -71,7 +71,7 @@ export default function RemiScreen() {
     setStatus("round-ended");
     setSelected([]);
     setMessage(reason);
-  };
+  }, [status]);
 
   const draw = (fromDiscard = false) => {
     if (turn !== "player" || phase !== "draw" || status !== "playing") return;
@@ -188,7 +188,7 @@ export default function RemiScreen() {
         : "Bot mengambil dari tumpukan dan membuang satu kartu. Giliran Anda.");
     }, 650);
     return () => clearTimeout(timer);
-  }, [turn, status, botHand, deck, discard, hand]);
+  }, [turn, status, botHand, deck, discard, hand, finishRound]);
 
   const startNextRound = () => {
     const next = deal();
@@ -210,8 +210,8 @@ export default function RemiScreen() {
 
   const resetMatch = () => {
     setMatchScore({ player: 0, bot: 0 });
-    setRoundNumber(1);
     startNextRound();
+    setRoundNumber(1);
   };
 
   const statusLabel = status === "round-ended"
