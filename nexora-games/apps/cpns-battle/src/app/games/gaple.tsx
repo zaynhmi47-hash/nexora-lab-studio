@@ -55,6 +55,7 @@ export default function GapleScreen() {
   const [turn, setTurn] = useState<Turn>("player");
   const [status, setStatus] = useState<GameStatus>("playing");
   const [message, setMessage] = useState("Giliran Anda. Pilih domino yang cocok dengan ujung rantai.");
+  const [animationKey, setAnimationKey] = useState(0);
 
   const left = chain[0]?.a ?? 0;
   const right = chain[chain.length - 1]?.b ?? 0;
@@ -69,6 +70,7 @@ export default function GapleScreen() {
       return;
     }
 
+    setAnimationKey((value) => value + 1);
     const nextHand = hand.filter((item) => item.id !== tile.id);
     setChain((current) => side === "left" ? [result.tile, ...current] : [...current, result.tile]);
     setHand(nextHand);
@@ -90,6 +92,7 @@ export default function GapleScreen() {
     const timer = setTimeout(() => {
       const move = findGapleMove(botHand, left, right);
       if (move) {
+        setAnimationKey((value) => value + 1);
         const nextBotHand = botHand.filter((tile) => tile.id !== move.tile.id);
         setChain((current) => move.side === "left"
           ? [move.oriented, ...current]
@@ -107,6 +110,7 @@ export default function GapleScreen() {
       }
 
       if (stock.length > 0) {
+        setAnimationKey((value) => value + 1);
         const drawn = stock[0];
         const nextStock = stock.slice(1);
         const nextBotHand = [...botHand, drawn];
@@ -151,6 +155,7 @@ export default function GapleScreen() {
       setMessage("Stok habis. Gunakan tombol Lewati giliran.");
       return;
     }
+    setAnimationKey((value) => value + 1);
     setHand((current) => [...current, stock[0]]);
     setStock((current) => current.slice(1));
     setMessage("Domino diambil. Periksa apakah sekarang bisa dipasang.");
@@ -212,6 +217,7 @@ export default function GapleScreen() {
           <GameTableScene
             mode="domino"
             height={205}
+            animationKey={animationKey}
             selectedIndex={hand.slice(0, 5).findIndex((tile) => tile.id === selected)}
             onSelect={(index) => {
               const tile = hand[index];
