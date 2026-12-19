@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { GameTableScene } from "@/components/three-d/game-table-scene";
-import { createRemiDeck, validateRemiMeld, type RemiCard } from "@nexora/game-core";
+import { chooseRemiBotDiscard, chooseRemiBotDraw, createRemiDeck, findRemiMelds, getRemiDeadwood, scoreRemiRound, validateRemiMeld, type RemiCard, type RemiMeld } from "@nexora/game-core";
 
 type Card = RemiCard;
 type Turn = "player" | "bot";
@@ -51,7 +51,7 @@ export default function RemiScreen() {
   const [hand, setHand] = useState(initial.player);
   const [botHand, setBotHand] = useState(initial.bot);
   const [selected, setSelected] = useState<string[]>([]);
-  const [discard, setDiscard] = useState<Card[]>([]);
+  const [discard, setDiscard] = useState<Card[]>([]);\n  const [tableMelds, setTableMelds] = useState<RemiMeld[]>([]);\n  const [roundResult, setRoundResult] = useState<ReturnType<typeof scoreRemiRound> | null>(null);
   const [turn, setTurn] = useState<Turn>("player");
   const [phase, setPhase] = useState<Phase>("draw");
   const [status, setStatus] = useState<Status>("playing");
@@ -59,9 +59,9 @@ export default function RemiScreen() {
   const [animationKey, setAnimationKey] = useState(0);
   const [motionAction, setMotionAction] = useState<"deal" | "draw" | "discard" | "opponent-play">("deal");
 
-  const draw = () => {
+  const draw = (fromDiscard = false) => {
     if (turn !== "player" || phase !== "draw" || status !== "playing") return;
-    if (!deck.length) {
+    if (fromDiscard && discard.length) {\n      const [top, ...remaining] = discard;\n      setMotionAction("draw");\n      setAnimationKey((value) => value + 1);\n      setHand((current) => [...current, top]);\n      setDiscard(remaining);\n      setPhase("discard");\n      setMessage("Kartu teratas dari buangan diambil. Pilih satu kartu untuk dibuang.");\n      return;\n    }\n    if (!deck.length) {
       setStatus("round-ended");
       setMessage("Tumpukan habis. Ronde berakhir; mulai ulang untuk bermain lagi.");
       return;
@@ -93,7 +93,7 @@ export default function RemiScreen() {
     setMessage("Kartu dibuang. Bot sedang mengambil dan memilih kartu…");
   };
 
-  const validateMeld = () => {
+  const layMeld = () => {\n    if (turn !== "player" || phase !== "discard" || status !== "playing") return;\n    const cards = hand.filter((card) => selected.includes(card.id));\n    const validation = validateRemiMeld(cards);\n    if (!validation.valid) { setMessage(validation.reason); return; }\n    const meld: RemiMeld = { id: cards.map((card) => card.id).sort().join("|"), kind: validation.kind, cards };\n    setTableMelds((current) => [...current, meld]);\n    setHand((current) => current.filter((card) => !selected.includes(card.id)));\n    setSelected([]);\n    setMessage(`${validation.kind.toUpperCase()} diletakkan di meja. Buang satu kartu tersisa untuk mengakhiri giliran.`);\n  };\n\n  const validateMeld = () => {
     const cards = hand.filter((card) => selected.includes(card.id));
     const result = validateRemiMeld(cards);
     setMessage(result.valid
@@ -130,7 +130,7 @@ export default function RemiScreen() {
     }, 700);
 
     return () => clearTimeout(timer);
-  }, [turn, status, botHand, deck]);
+  }, [turn, status, botHand, deck, discard, hand]);
 
   const reset = () => {
     const next = deal();
@@ -139,7 +139,7 @@ export default function RemiScreen() {
     setHand(next.player);
     setBotHand(next.bot);
     setDeck(next.deck);
-    setDiscard([]);
+    setDiscard([]);\n    setTableMelds([]);\n    setRoundResult(null);
     setSelected([]);
     setTurn("player");
     setPhase("draw");
@@ -196,7 +196,7 @@ export default function RemiScreen() {
               <Text style={s.deckCount}>BUANGAN</Text>
             </View>
           </View>
-          <Text style={s.message}>{message}</Text>
+          <Text style={s.message}>{message}</Text>\n          {discard.length > 0 && <Pressable style={s.takeDiscard} onPress={() => draw(true)}><Text style={s.takeDiscardText}>AMBIL KARTU BUANGAN</Text></Pressable>}
         </View>
         <View style={s.opponent}>
           <View><Text style={s.opponentTitle}>LAWAN BOT</Text><Text style={s.opponentSub}>Kartu tertutup</Text></View>
@@ -221,10 +221,10 @@ export default function RemiScreen() {
             />
           ))}
         </View>
-        <Pressable style={s.primary} onPress={validateMeld} disabled={turn !== "player" || phase !== "discard"}>
+        <View style={s.meldArea}><Text style={s.tableLabel}>KOMBINASI DI MEJA · {tableMelds.length}</Text>{tableMelds.map((meld) => <Text key={meld.id} style={s.meldText}>{meld.kind.toUpperCase()}: {meld.cards.map((card) => card.rank + card.suit).join("  ")}</Text>)}</View>\n        <Text style={s.deadwood}>Deadwood tangan: {getRemiDeadwood(hand)} poin</Text>\n        {roundResult && <Text style={s.message}>Skor ronde — Anda: {roundResult.playerScore} · Bot: {roundResult.botScore}</Text>}\n        <Pressable style={s.primary} onPress={validateMeld} disabled={turn !== "player" || phase !== "discard"}>
           <Text style={s.primaryText}>Validasi kombinasi terpilih</Text>
         </Pressable>
-        <Pressable style={s.primary} onPress={drop} disabled={turn !== "player" || phase !== "discard"}>
+        <Pressable style={s.primary} onPress={layMeld} disabled={turn !== "player" || phase !== "discard"}>\n          <Text style={s.primaryText}>Letakkan SET / RUN ke meja</Text>\n        </Pressable>\n        <Pressable style={s.primary} onPress={drop} disabled={turn !== "player" || phase !== "discard"}>
           <Text style={s.primaryText}>Buang satu kartu terpilih</Text>
         </Pressable>
         <Pressable style={s.secondary} onPress={reset}><Text style={s.secondaryText}>Mulai ulang</Text></Pressable>
@@ -270,5 +270,5 @@ const s = StyleSheet.create({
   primaryText: { color: "#06212B", fontWeight: "900", fontSize: 11 },
   secondary: { borderColor: "#31485E", borderWidth: 1, borderRadius: 12, padding: 13, alignItems: "center", marginTop: 9 },
   secondaryText: { color: "#B7C8D8", fontWeight: "800", fontSize: 11 },
-  note: { color: "#6F849A", fontSize: 9, lineHeight: 15, marginTop: 17 },
+  takeDiscard: { marginTop: 12, alignSelf: "center", borderWidth: 1, borderColor: "#9ADBC7", borderRadius: 9, padding: 9 },\n  takeDiscardText: { color: "#D0E2DC", fontSize: 8, fontWeight: "900" },\n  meldArea: { backgroundColor: "#14283A", borderRadius: 12, padding: 12, marginTop: 16, gap: 6 },\n  meldText: { color: "#9ADBC7", fontSize: 10 },\n  deadwood: { color: "#B7C8D8", fontSize: 10, marginTop: 12 },\n  note: { color: "#6F849A", fontSize: 9, lineHeight: 15, marginTop: 17 },
 });
