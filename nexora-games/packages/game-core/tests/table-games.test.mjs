@@ -89,8 +89,8 @@ test("Gaple opening selects the highest double and removes it from its owner", (
 });
 
 test("Gaple opening falls back to the highest pip tile when no double exists", () => {
-  const opening = selectGapleOpening([tile(1, 5), tile(0, 4)], [tile(3, 6), tile(2, 4)]);
-  assert.equal(opening.tile.id, "3-6");
+  const opening = selectGapleOpening([tile(1, 6), tile(0, 4)], [tile(3, 5), tile(2, 4)]);
+  assert.equal(opening.tile.id, "3-5");
   assert.equal(opening.firstTurn, "bot");
 });
 
