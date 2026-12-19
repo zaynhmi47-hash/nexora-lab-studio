@@ -155,14 +155,15 @@ export default function RemiScreen() {
   useEffect(() => {
     if (turn !== "bot" || status !== "playing") return;
     const timer = setTimeout(() => {
-      if (deck.length === 0) {
-        finishRound(scoreRemiRound(hand, botHand), "Tumpukan habis pada giliran bot. Skor deadwood menentukan hasil ronde.");
+      const discardTop = discard[0] ?? null;
+      if (deck.length === 0 && !discardTop) {
+        finishRound(scoreRemiRound(hand, botHand), "Tumpukan dan buangan habis. Skor deadwood menentukan hasil ronde.");
         return;
       }
 
-      const discardTop = discard[0] ?? null;
-      const takeDiscard = chooseRemiBotDraw(botHand, discardTop) === "discard";
-      const drawnCard = takeDiscard ? discardTop : deck[0];
+      const takeDiscard = Boolean(discardTop) &&
+        (deck.length === 0 || chooseRemiBotDraw(botHand, discardTop) === "discard");
+      const drawnCard = takeDiscard ? discardTop! : deck[0];
       const nextBotHand = [...botHand, drawnCard];
       const nextDeck = takeDiscard ? deck : deck.slice(1);
       const nextDiscard = takeDiscard ? discard.slice(1) : discard;
