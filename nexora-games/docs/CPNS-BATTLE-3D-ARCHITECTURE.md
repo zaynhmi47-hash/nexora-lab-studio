@@ -30,17 +30,17 @@ The first target is mid-range and entry-level Android devices:
 
 The scene maps each player's hand (up to 12 visible pieces), the opponent's concealed hand (up to 10 visual backs), and live table state to stable game IDs. Opponent faces and values are never passed into the renderer; only the hand count is exposed. Two seat rings indicate whose local turn is active. This is presentation-only: local React Native state remains authoritative, and no multiplayer transport is implemented yet. Gaple tiles carry pip values into 3D dot geometry; up to nine chain tiles render across the center table. Remi cards carry suit color accents; the three newest discards render as a compact stack. Player pieces sit in the foreground and table pieces in the center, while accessible React Native controls remain synchronized with the same game state. Taps return the original game ID, so selection does not depend on array position. The scene avoids whole-table movement; motion is attached to individual keyed pieces so unrelated cards and dominoes remain still. Profile frame time, memory, and thermal behavior on physical Android hardware before increasing geometry or effects.
 
+## Remi rules and scoring conventions
+
+The current local Remi practice mode uses a seven-card, Gin-style scoring convention rather than claiming compatibility with every regional Remi variant. Aces are low and worth 1 deadwood point; number cards use pip value; J/Q/K are worth 10. A SET is three or four cards of the same rank with distinct suits. A RUN is three or more consecutive ranks in the same suit; Ace is low only (A-2-3 is valid, Q-K-A is not). The bot selects non-overlapping melds to prioritize card coverage, then chooses a discard that improves remaining hand potential. It takes the top discard only when adding it improves that potential. Round scoring compares remaining deadwood; lower deadwood wins by the point difference, with a 25-point bonus for a zero-deadwood hand. This is an explicitly documented practice-mode scoring profile and should be versioned before online matchmaking.
+
 ## Next implementation stages
 
-1. Tune action trajectories and turn-transition feedback after physical-device profiling.
-2. Add face-value typography and per-object deal, draw, place, and discard trajectories.
-3. Complete standard Remi rules, meld laydown, scoring, and bot strategy.
-4. Complete Gaple rule variants, draw-until-playable behavior, and scoring validation.
-6. Complete standard Remi rules, meld laydown, scoring, and bot strategy.
-7. Complete Gaple rule variants, draw-until-playable behavior, and scoring validation.
-8. Add a game result/replay flow.
-9. Add multiplayer synchronization through Firebase after local rules are complete.
-10. Add asset loading, sound, haptics, accessibility, and device capability fallback.
+1. Complete Gaple rules: draw-until-playable, pass constraints, opening move, and scoring validation.
+2. Add explicit Remi round result/replay presentation and edge-case tests.
+3. Run a complete local rules test cycle on Android and web.
+4. Add multiplayer synchronization through Firebase only after local rules are stable.
+5. Add asset loading, sound, haptics, accessibility, and device capability fallback.
 
 ## Dependency installation
 
