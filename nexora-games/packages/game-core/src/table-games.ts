@@ -103,3 +103,30 @@ export function resolveGaplePlacement(
 export function countGaplePips(tiles: GapleTile[]): number {
   return tiles.reduce((total, tile) => total + tile.a + tile.b, 0);
 }
+
+export function findGapleMove(
+  hand: GapleTile[],
+  leftEnd: number,
+  rightEnd: number,
+): { tile: GapleTile; side: GapleSide; oriented: GapleTile } | null {
+  const playable = hand
+    .flatMap((tile) => (["left", "right"] as const).map((side) => {
+      const result = resolveGaplePlacement(tile, side, leftEnd, rightEnd);
+      return result.valid ? { tile, side, oriented: result.tile } : null;
+    }))
+    .filter((move): move is { tile: GapleTile; side: GapleSide; oriented: GapleTile } => move !== null);
+
+  playable.sort((a, b) => countGaplePips([b.tile]) - countGaplePips([a.tile]));
+  return playable[0] ?? null;
+}
+
+export function resolveGapleBlockedWinner(
+  playerHand: GapleTile[],
+  botHand: GapleTile[],
+): "player" | "bot" | "draw" {
+  const playerPoints = countGaplePips(playerHand);
+  const botPoints = countGaplePips(botHand);
+  if (playerPoints < botPoints) return "player";
+  if (botPoints < playerPoints) return "bot";
+  return "draw";
+}
