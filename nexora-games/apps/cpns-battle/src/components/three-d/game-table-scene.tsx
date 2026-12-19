@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Canvas, useFrame } from "@react-three/fiber/native";
 import type { Group } from "three";
 import { StyleSheet, View } from "react-native";
@@ -48,18 +48,24 @@ function MotionPiece({
 }: {
   target: [number, number, number];
   origin: [number, number, number];
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   const ref = useRef<Group | null>(null);
   const elapsed = useRef(0);
   const settled = useRef(false);
+  const initialized = useRef(false);
+  const start = useRef<[number, number, number]>(origin);
 
   useEffect(() => {
     if (!ref.current) return;
-    ref.current.position.set(...origin);
+    if (!initialized.current) {
+      ref.current.position.set(...origin);
+      initialized.current = true;
+    }
+    start.current = [ref.current.position.x, ref.current.position.y, ref.current.position.z];
     elapsed.current = 0;
     settled.current = false;
-  }, [origin[0], origin[1], origin[2]]);
+  }, [target[0], target[1], target[2], origin[0], origin[1], origin[2]]);
 
   useFrame((_, delta) => {
     if (!ref.current || settled.current) return;
@@ -67,9 +73,9 @@ function MotionPiece({
     const t = elapsed.current;
     const eased = 1 - Math.pow(1 - t, 3);
     ref.current.position.set(
-      origin[0] + (target[0] - origin[0]) * eased,
-      origin[1] + (target[1] - origin[1]) * eased + Math.sin(t * Math.PI) * 0.22,
-      origin[2] + (target[2] - origin[2]) * eased,
+      start.current[0] + (target[0] - start.current[0]) * eased,
+      start.current[1] + (target[1] - start.current[1]) * eased + Math.sin(t * Math.PI) * 0.22,
+      start.current[2] + (target[2] - start.current[2]) * eased,
     );
     ref.current.rotation.x = Math.sin(t * Math.PI) * 0.08;
     if (t >= 1) {
@@ -108,7 +114,7 @@ function FloatingProps({
         const offset = index - center;
         const position: [number, number, number] = [
           offset * spacing,
-          (mode === "cards" ? 0.12 : 0.13) + Math.abs(offset) * 0.018 + (selected ? 0.2 : 0),
+          (mode === "cards" ? 0.12 : 0.13) + Math.abs(offset) * 0.018,
           mode === "cards" ? Math.abs(offset) * 0.045 : 0,
         ];
         return (
@@ -117,7 +123,7 @@ function FloatingProps({
             target={position}
             origin={[position[0] * 0.35, position[1] + 0.72, position[2] + 0.75]}
           >
-            <group rotation={mode === "cards" ? [0.04, 0, offset * -0.055] : [0, 0, offset * -0.012]}>
+            <group position={[0, selected ? 0.2 : 0, 0]} rotation={mode === "cards" ? [0.04, 0, offset * -0.055] : [0, 0, offset * -0.012]}>
               {mode === "cards" ? (
                 <>
                   <mesh onPointerDown={(event) => { event.stopPropagation(); onSelect?.(piece.id); }}>
