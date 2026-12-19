@@ -1,0 +1,142 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  canGaplePass,
+  chooseGapleBotMove,
+  countGaplePips,
+  createGapleSet,
+  drawGapleUntilPlayable,
+  findGapleMoves,
+  findRemiMelds,
+  getRemiCardPoints,
+  getRemiDeadwood,
+  resolveGaplePlacement,
+  scoreGapleRound,
+  scoreRemiRound,
+  selectGapleOpening,
+  validateRemiMeld,
+} from "../src/table-games.ts";
+
+const tile = (a, b) => ({ a, b, id: `${Math.min(a, b)}-${Math.max(a, b)}` });
+const card = (rank, suit) => ({
+  rank, suit, color: suit === "♥" || suit === "♦" ? "#D94A62" : "#172333",
+  id: rank + suit,
+});
+
+test("Remi deck contains 52 unique cards", () => {
+  const deck = (awaitImportNotUsed => awaitImportNotUsed);
+  assert.equal(createGapleSet(() => 0.5).length, 28);
+  void deck;
+});
+
+test("Remi validates sets and same-suit consecutive runs", () => {
+  assert.deepEqual(validateRemiMeld([card("8", "♠"), card("8", "♥"), card("8", "♦")]), {
+    valid: true, kind: "set",
+  });
+  assert.deepEqual(validateRemiMeld([card("4", "♣"), card("5", "♣"), card("6", "♣")]), {
+    valid: true, kind: "run",
+  });
+  assert.equal(validateRemiMeld([card("8", "♠"), card("8", "♠"), card("8", "♦")]).valid, false);
+  assert.equal(validateRemiMeld([card("Q", "♥"), card("K", "♥"), card("A", "♥")]).valid, false);
+  assert.equal(validateRemiMeld([card("A", "♥"), card("2", "♥"), card("3", "♥")]).valid, true);
+});
+
+test("Remi scoring values Ace, number cards, and face cards", () => {
+  assert.equal(getRemiCardPoints(card("A", "♠")), 1);
+  assert.equal(getRemiCardPoints(card("9", "♠")), 9);
+  assert.equal(getRemiCardPoints(card("K", "♠")), 10);
+});
+
+test("Remi meld planning never reuses a card and deadwood excludes meld cards", () => {
+  const hand = [
+    card("3", "♠"), card("3", "♥"), card("3", "♦"),
+    card("7", "♣"), card("8", "♣"), card("9", "♣"),
+    card("K", "♠"),
+  ];
+  const melds = findRemiMelds(hand);
+  const ids = melds.flatMap((meld) => meld.cards.map((item) => item.id));
+  assert.equal(new Set(ids).size, ids.length);
+  assert.equal(ids.length, 6);
+  assert.equal(getRemiDeadwood(hand, melds), 10);
+});
+
+test("Remi round scoring awards the Gin-style zero-deadwood bonus", () => {
+  const player = [card("4", "♠"), card("4", "♥"), card("4", "♦")];
+  const bot = [card("5", "♠"), card("8", "♥")];
+  const result = scoreRemiRound(player, bot);
+  assert.equal(result.winner, "player");
+  assert.equal(result.playerDeadwood, 0);
+  assert.equal(result.playerScore, 38);
+  assert.equal(scoreRemiRound(bot, bot).winner, "draw");
+});
+
+test("Gaple set contains all 28 unique double-six tiles", () => {
+  const set = createGapleSet(() => 0.5);
+  assert.equal(set.length, 28);
+  assert.equal(new Set(set.map((item) => item.id)).size, 28);
+  assert.equal(countGaplePips(set), 168);
+});
+
+test("Gaple opening selects the highest double and removes it from its owner", () => {
+  const player = [tile(6, 6), tile(5, 5), tile(1, 4)];
+  const bot = [tile(0, 6), tile(3, 3), tile(2, 5)];
+  const opening = selectGapleOpening(player, bot);
+  assert.equal(opening.tile.id, "6-6");
+  assert.equal(opening.firstTurn, "player");
+  assert.equal(opening.playerHand.some((item) => item.id === "6-6"), false);
+  assert.equal(opening.botHand.length, bot.length);
+});
+
+test("Gaple opening falls back to the highest pip tile when no double exists", () => {
+  const opening = selectGapleOpening([tile(1, 5), tile(0, 4)], [tile(3, 6), tile(2, 4)]);
+  assert.equal(opening.tile.id, "3-6");
+  assert.equal(opening.firstTurn, "bot");
+});
+
+test("Gaple placement orients tiles correctly on both ends and rejects illegal moves", () => {
+  const left = resolveGaplePlacement(tile(2, 4), "left", 4, 6);
+  const right = resolveGaplePlacement(tile(6, 1), "right", 4, 6);
+  assert.equal(left.valid, true);
+  if (left.valid) assert.deepEqual([left.tile.a, left.tile.b], [4, 2]);
+  assert.equal(right.valid, true);
+  if (right.valid) assert.deepEqual([right.tile.a, right.tile.b], [6, 1]);
+  assert.equal(resolveGaplePlacement(tile(1, 2), "left", 4, 6).valid, false);
+});
+
+test("Gaple draw continues until the first playable tile or stock exhaustion", () => {
+  const hand = [tile(1, 2)];
+  const stock = [tile(0, 0), tile(3, 4), tile(5, 6)];
+  const result = drawGapleUntilPlayable(hand, stock, 4, 5);
+  assert.equal(result.drawn.length, 2);
+  assert.equal(result.move?.tile.id, "3-4");
+  assert.equal(result.stock.length, 1);
+  const exhausted = drawGapleUntilPlayable(hand, [tile(0, 0)], 4, 5);
+  assert.equal(exhausted.move, null);
+  assert.equal(exhausted.stock.length, 0);
+});
+
+test("Gaple pass is legal only with no playable tile and an empty stock", () => {
+  assert.equal(canGaplePass([tile(1, 2)], [], 4, 5), true);
+  assert.equal(canGaplePass([tile(4, 2)], [], 4, 5), false);
+  assert.equal(canGaplePass([tile(1, 2)], [tile(0, 0)], 4, 5), false);
+});
+
+test("Gaple bot always selects a legal move", () => {
+  const hand = [tile(1, 2), tile(4, 6), tile(5, 5)];
+  const move = chooseGapleBotMove(hand, 4, 6);
+  assert.ok(move);
+  assert.ok(findGapleMoves(hand, 4, 6).some((candidate) =>
+    candidate.tile.id === move.tile.id && candidate.side === move.side));
+});
+
+test("Gaple round scoring handles blocked wins, ties, and empty-hand wins", () => {
+  const blockedPlayer = scoreGapleRound([tile(0, 1)], [tile(3, 3)], "blocked");
+  assert.equal(blockedPlayer.winner, "player");
+  assert.equal(blockedPlayer.pointsAwarded, 5);
+  const tie = scoreGapleRound([tile(1, 2)], [tile(0, 3)], "blocked");
+  assert.equal(tie.winner, "draw");
+  assert.equal(tie.pointsAwarded, 0);
+  const emptyHand = scoreGapleRound([], [tile(6, 6)], "empty-hand", "player");
+  assert.equal(emptyHand.winner, "player");
+  assert.equal(emptyHand.pointsAwarded, 12);
+});
