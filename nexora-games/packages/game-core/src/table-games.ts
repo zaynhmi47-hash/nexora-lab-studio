@@ -400,3 +400,13 @@ export function scoreGapleRound(
       : 0;
   return { winner: resolvedWinner, playerPips, botPips, pointsAwarded, reason };
 }
+
+/** A player may pass only when no legal move exists and the stock is empty. */
+export function canGaplePass(
+  hand: GapleTile[],
+  stock: GapleTile[],
+  leftEnd: number,
+  rightEnd: number,
+): boolean {
+  return stock.length === 0 && findGapleMoves(hand, leftEnd, rightEnd).length === 0;
+}
