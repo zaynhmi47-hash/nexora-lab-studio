@@ -14,6 +14,8 @@ type GameTableSceneProps = {
   height?: number;
   pieces: GamePiece[];
   tablePieces?: GamePiece[];
+  opponentCount?: number;
+  activeSeat?: "player" | "opponent";
   selectedId?: string | null;
   animationKey?: number;
   onSelect?: (id: string) => void;
@@ -212,6 +214,71 @@ function TablePieces({ mode, pieces }: { mode: GameTablePropsMode; pieces: GameP
 
 type GameTablePropsMode = "cards" | "domino";
 
+function SeatIndicator({ active, position }: { active: boolean; position: [number, number, number] }) {
+  const ref = useRef<Group | null>(null);
+  useFrame((_, delta) => {
+    if (!ref.current) return;
+    const pulse = 1 + Math.sin(Date.now() * 0.004) * (active ? 0.055 : 0.012);
+    ref.current.scale.setScalar(pulse);
+    ref.current.rotation.y += delta * (active ? 0.35 : 0.08);
+  });
+  return (
+    <group ref={ref} position={position} rotation={[-Math.PI / 2, 0, 0]}>
+      <mesh>
+        <torusGeometry args={[0.24, active ? 0.035 : 0.018, 5, 20]} />
+        <meshStandardMaterial color={active ? "#55D6E8" : "#587181"} emissive={active ? "#1B91A5" : "#142B38"} emissiveIntensity={active ? 0.8 : 0.15} />
+      </mesh>
+      <mesh>
+        <circleGeometry args={[0.17, 16]} />
+        <meshStandardMaterial color={active ? "#164D58" : "#1A303B"} transparent opacity={0.8} />
+      </mesh>
+    </group>
+  );
+}
+
+function OpponentPieces({ mode, count }: { mode: GameTablePropsMode; count: number }) {
+  const visibleCount = Math.min(Math.max(0, count), 10);
+  const spacing = Math.min(0.38, 3.3 / Math.max(1, visibleCount - 1));
+  return (
+    <group position={[0, 0.015, -1.22]}>
+      {Array.from({ length: visibleCount }, (_, index) => {
+        const offset = index - (visibleCount - 1) / 2;
+        return (
+          <group key={index} position={[offset * spacing, 0.035 + index * 0.002, 0]} rotation={mode === "cards" ? [-0.02, 0, offset * -0.035] : [0, 0, offset * -0.012]}>
+            {mode === "cards" ? (
+              <>
+                <mesh>
+                  <boxGeometry args={[0.32, 0.035, 0.48]} />
+                  <meshStandardMaterial color="#183C55" roughness={0.82} />
+                </mesh>
+                <mesh position={[0, 0.021, 0]}>
+                  <boxGeometry args={[0.27, 0.006, 0.42]} />
+                  <meshStandardMaterial color="#55D6E8" roughness={0.75} />
+                </mesh>
+                <mesh position={[0, 0.026, 0]}>
+                  <boxGeometry args={[0.08, 0.006, 0.08]} />
+                  <meshStandardMaterial color="#F2EEE5" />
+                </mesh>
+              </>
+            ) : (
+              <>
+                <mesh>
+                  <boxGeometry args={[0.34, 0.09, 0.19]} />
+                  <meshStandardMaterial color="#183C55" roughness={0.82} />
+                </mesh>
+                <mesh position={[0, 0.048, 0]}>
+                  <boxGeometry args={[0.27, 0.008, 0.13]} />
+                  <meshStandardMaterial color="#55D6E8" roughness={0.75} />
+                </mesh>
+              </>
+            )}
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
 function Table() {
   return (
     <group>
@@ -238,6 +305,8 @@ export function GameTableScene({
   height = 210,
   pieces,
   tablePieces = [],
+  opponentCount = 0,
+  activeSeat = "player",
   selectedId = null,
   animationKey = 0,
   onSelect,
@@ -257,6 +326,9 @@ export function GameTableScene({
         <pointLight position={[-3, 2, -2]} intensity={0.45} color="#55D6E8" />
         <Table />
         <TablePieces mode={mode} pieces={tablePieces} />
+        <OpponentPieces mode={mode} count={opponentCount} />
+        <SeatIndicator active={activeSeat === "opponent"} position={[0, 0.025, -1.62]} />
+        <SeatIndicator active={activeSeat === "player"} position={[0, 0.025, 1.28]} />
         <FloatingProps
           mode={mode}
           pieces={pieces}
