@@ -1,4 +1,4 @@
-import type { FilmAssetRecord, FilmProjectManifest } from "./types.js";
+import type { FilmAssetRecord, FilmProjectManifest } from "./types.ts";
 
 /** Platform adapter: local filesystem, browser storage, or native document provider. */
 export interface FilmProjectRepository {
