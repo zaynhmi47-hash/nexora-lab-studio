@@ -165,6 +165,8 @@ export default function RemiScreen() {
             animationKey={animationKey}
             pieces={hand.map((card) => ({ id: card.id, accent: card.color }))}
             tablePieces={discard.slice(0, 3).map((card) => ({ id: card.id, accent: card.color }))}
+            opponentCount={botHand.length}
+            activeSeat={turn === "player" ? "player" : "opponent"}
             selectedId={selected[0] ?? null}
             onSelect={(id) => {
               if (turn === "player" && phase === "discard" && status === "playing") {
