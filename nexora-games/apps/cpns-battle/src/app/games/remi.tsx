@@ -57,6 +57,7 @@ export default function RemiScreen() {
   const [status, setStatus] = useState<Status>("playing");
   const [message, setMessage] = useState("Giliran Anda. Ambil satu kartu dari tumpukan.");
   const [animationKey, setAnimationKey] = useState(0);
+  const [motionAction, setMotionAction] = useState<"deal" | "draw" | "discard" | "opponent-play">("deal");
 
   const draw = () => {
     if (turn !== "player" || phase !== "draw" || status !== "playing") return;
@@ -65,6 +66,7 @@ export default function RemiScreen() {
       setMessage("Tumpukan habis. Ronde berakhir; mulai ulang untuk bermain lagi.");
       return;
     }
+    setMotionAction("draw");
     setAnimationKey((value) => value + 1);
     setHand((current) => [...current, deck[0]]);
     setDeck((current) => current.slice(1));
@@ -81,6 +83,7 @@ export default function RemiScreen() {
     const card = hand.find((item) => item.id === selected[0]);
     if (!card) return;
 
+    setMotionAction("discard");
     setAnimationKey((value) => value + 1);
     setHand((current) => current.filter((item) => item.id !== card.id));
     setDiscard((current) => [card, ...current]);
@@ -108,6 +111,7 @@ export default function RemiScreen() {
         return;
       }
 
+      setMotionAction("opponent-play");
       setAnimationKey((value) => value + 1);
       const drawn = [...botHand, deck[0]];
       const nextDeck = deck.slice(1);
@@ -130,6 +134,8 @@ export default function RemiScreen() {
 
   const reset = () => {
     const next = deal();
+    setMotionAction("deal");
+    setAnimationKey((value) => value + 1);
     setHand(next.player);
     setBotHand(next.bot);
     setDeck(next.deck);
@@ -167,6 +173,7 @@ export default function RemiScreen() {
             tablePieces={discard.slice(0, 3).map((card) => ({ id: card.id, accent: card.color }))}
             opponentCount={botHand.length}
             activeSeat={turn === "player" ? "player" : "opponent"}
+            motionAction={motionAction}
             selectedId={selected[0] ?? null}
             onSelect={(id) => {
               if (turn === "player" && phase === "discard" && status === "playing") {
