@@ -28,12 +28,12 @@ The first target is mid-range and entry-level Android devices:
 - no large GLTF assets until profiling confirms the budget
 - keep menus, score, accessibility labels, and controls in React Native
 
-The scene uses a very slow idle rotation plus brief event-driven lift/tilt motion. Profile frame time, memory, and thermal behavior on physical Android hardware before increasing geometry or effects.
+The scene now maps each player's full hand (up to 12 visible pieces) to stable game IDs. Gaple tiles carry their pip values into 3D dot geometry; Remi cards carry suit color accents. Taps return the original game ID, so selection does not depend on array position. The scene uses a very slow idle rotation plus brief event-driven lift/tilt motion. Profile frame time, memory, and thermal behavior on physical Android hardware before increasing geometry or effects.
 
 ## Next implementation stages
 
-1. Replace the five-piece illustrative scene with stable-ID 3D objects mapped to the complete hand and table state.
-2. Refine per-object deal, draw, place, and discard trajectories; current event motion is a scene-level first pass.
+1. Refine per-object deal, draw, place, and discard trajectories; current event motion is a scene-level first pass.
+2. Add face-value typography and table-side discard/chain pieces to the 3D scene while retaining accessible React Native controls.
 3. Complete standard Remi rules, meld laydown, scoring, and bot strategy.
 4. Complete Gaple rule variants, draw-until-playable behavior, and scoring validation.
 5. Add opponent seats and a game result/replay flow.
