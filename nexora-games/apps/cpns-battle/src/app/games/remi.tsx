@@ -98,6 +98,7 @@ export default function RemiScreen() {
   const [animationKey, setAnimationKey] = useState(0);
   const [motionAction, setMotionAction] = useState<"deal" | "draw" | "discard" | "opponent-play">("deal");
   const [hydrated, setHydrated] = useState(false);
+  const [restoredSession, setRestoredSession] = useState(false);
   const sessionRef = useRef<RemiSession | null>(null);
   const lastActionAt = useRef(0);
 
@@ -112,6 +113,7 @@ export default function RemiScreen() {
     void loadGameSession("remi", isRemiSession).then((saved) => {
       if (!active) return;
       if (saved) {
+        setRestoredSession(true);
         const state = saved.state;
         setDeck(state.deck);
         setHand(state.hand);
@@ -337,6 +339,7 @@ export default function RemiScreen() {
         <Text style={s.kicker}>CARD TABLE / VS BOT</Text>
         <Text style={s.title}>Remi</Text>
         <Text style={s.sub}>Mode latihan · Gin-style · 7 kartu</Text>
+        <Text style={s.sub}>{!hydrated ? "Memulihkan sesi..." : restoredSession ? "Sesi sebelumnya dipulihkan dari perangkat ini." : "Sesi baru · progres disimpan otomatis."}</Text>
         <View style={s.scoreStrip}>
           <View><Text style={s.scoreCaption}>SKOR ANDA</Text><Text style={s.scoreValue}>{matchScore.player}</Text></View>
           <View style={s.roundPill}><Text style={s.roundText}>RONDE {roundNumber}</Text></View>
