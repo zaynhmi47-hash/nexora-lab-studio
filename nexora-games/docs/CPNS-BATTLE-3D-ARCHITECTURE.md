@@ -15,7 +15,7 @@
 - `cards`: low-poly card stack and table.
 - `domino`: domino tiles and table.
 
-The Remi and Gaple screens embed this scene. React Native controls own the game state, while `@nexora/game-core` owns deterministic card/domino validation and bot move selection. 3D mesh taps feed selection state; they do not decide game legality. Remi now has a player/bot draw-discard cycle. Gaple now has a player/bot turn cycle, legal-move selection, draw/pass behavior, and blocked-game winner resolution. Each stable-ID piece now animates independently: new hand pieces enter from above/front, while newly placed dominoes and newly discarded cards travel from the player-side area toward the table center. Position changes use a short cubic-eased interpolation with a small arc; selection lift is local to the selected piece. Animation is presentation-only and cannot mutate game state.
+The Remi and Gaple screens embed this scene. React Native controls own the game state, while `@nexora/game-core` owns deterministic card/domino validation and bot move selection. 3D mesh taps feed selection state; they do not decide game legality. Remi now has a player/bot draw-discard cycle. Gaple now has a player/bot turn cycle, legal-move selection, draw/pass behavior, and blocked-game winner resolution. Each stable-ID piece now animates independently, with action context supplied by the local screen (`deal`, `draw`, `player-play`, `opponent-play`, or `discard`): new hand pieces enter from above/front, while newly placed dominoes and newly discarded cards travel from the player-side area toward the table center. Position changes use a short cubic-eased interpolation with a small arc; selection lift is local to the selected piece. Animation is presentation-only and cannot mutate game state.
 
 ## Performance budget
 
@@ -32,11 +32,10 @@ The scene maps each player's hand (up to 12 visible pieces), the opponent's conc
 
 ## Next implementation stages
 
-1. Add action-specific choreography and tune trajectories after physical-device profiling; current per-piece motion uses a shared lightweight arc.
+1. Tune action trajectories and turn-transition feedback after physical-device profiling.
 2. Add face-value typography and per-object deal, draw, place, and discard trajectories.
 3. Complete standard Remi rules, meld laydown, scoring, and bot strategy.
 4. Complete Gaple rule variants, draw-until-playable behavior, and scoring validation.
-5. Add action-specific choreography and turn-transition feedback for opponent and player seats.
 6. Complete standard Remi rules, meld laydown, scoring, and bot strategy.
 7. Complete Gaple rule variants, draw-until-playable behavior, and scoring validation.
 8. Add a game result/replay flow.
