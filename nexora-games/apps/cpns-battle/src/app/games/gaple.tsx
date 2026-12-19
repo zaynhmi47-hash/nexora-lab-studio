@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
+import { loadGameSession, saveGameSession } from "@/lib/game-session-storage";
 import {
   createGapleSet,
   resolveGaplePlacement,
@@ -20,6 +21,34 @@ import {
 type Tile = GapleTile;
 type Turn = "player" | "bot";
 type GameStatus = "playing" | "player-won" | "bot-won" | "draw";
+type GapleSession = {
+  stock: Tile[];
+  hand: Tile[];
+  botHand: Tile[];
+  chain: Tile[];
+  selected: string | null;
+  turn: Turn;
+  roundResult: GapleRoundResult | null;
+  status: GameStatus;
+  message: string;
+  animationKey: number;
+  motionAction: "deal" | "draw" | "player-play" | "opponent-play" | "turn";
+};
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isGapleSession = (value: unknown): value is GapleSession => {
+  if (!isRecord(value)) return false;
+  return Array.isArray(value.stock) && Array.isArray(value.hand) &&
+    Array.isArray(value.botHand) && Array.isArray(value.chain) &&
+    (value.selected === null || typeof value.selected === "string") &&
+    (value.turn === "player" || value.turn === "bot") &&
+    (value.roundResult === null || isRecord(value.roundResult)) &&
+    ["playing", "player-won", "bot-won", "draw"].includes(String(value.status)) &&
+    typeof value.message === "string" &&
+    typeof value.animationKey === "number" &&
+    ["deal", "draw", "player-play", "opponent-play", "turn"].includes(String(value.motionAction));
+};
 
 const deal = () => {
   const tiles = createGapleSet();
@@ -67,10 +96,56 @@ export default function GapleScreen() {
     : "Bot memegang domino pembuka. Bot memulai permainan.");
   const [animationKey, setAnimationKey] = useState(0);
   const [motionAction, setMotionAction] = useState<"deal" | "draw" | "player-play" | "opponent-play" | "turn">("deal");
+  const [hydrated, setHydrated] = useState(false);
+  const sessionRef = useRef<GapleSession | null>(null);
   const lastActionAt = useRef(0);
+
+  const session: GapleSession = {
+    stock, hand, botHand, chain, selected, turn, roundResult, status,
+    message, animationKey, motionAction,
+  };
+  sessionRef.current = session;
+
+  useEffect(() => {
+    let active = true;
+    void loadGameSession("gaple", isGapleSession).then((saved) => {
+      if (!active) return;
+      if (saved) {
+        const state = saved.state;
+        setStock(state.stock);
+        setHand(state.hand);
+        setBotHand(state.botHand);
+        setChain(state.chain);
+        setSelected(state.selected);
+        setTurn(state.turn);
+        setRoundResult(state.roundResult);
+        setStatus(state.status);
+        setMessage(state.message);
+        setAnimationKey(state.animationKey);
+        setMotionAction(state.motionAction);
+      }
+      setHydrated(true);
+    });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    void saveGameSession("gaple", session).catch(() => undefined);
+  }, [hydrated, stock, hand, botHand, chain, selected, turn, roundResult, status, message, animationKey, motionAction]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const subscription = AppState.addEventListener("change", (state) => {
+      if ((state === "background" || state === "inactive") && sessionRef.current) {
+        void saveGameSession("gaple", sessionRef.current).catch(() => undefined);
+      }
+    });
+    return () => subscription.remove();
+  }, [hydrated]);
   const claimAction = () => {
     const now = Date.now();
-    if (now - lastActionAt.current < 220) return false;
+    if (!hydrated || now - lastActionAt.current < 220) return false;
     lastActionAt.current = now;
     return true;
   };
@@ -111,7 +186,7 @@ export default function GapleScreen() {
   };
 
   useEffect(() => {
-    if (turn !== "bot" || status !== "playing") return;
+    if (!hydrated || turn !== "bot" || status !== "playing") return;
 
     const timer = setTimeout(() => {
       const move = chooseGapleBotMove(botHand, left, right);
@@ -188,7 +263,7 @@ export default function GapleScreen() {
     }, 650);
 
     return () => clearTimeout(timer);
-  }, [turn, status, botHand, stock, left, right, playerCanPlay, hand]);
+  }, [hydrated, turn, status, botHand, stock, left, right, playerCanPlay, hand]);
 
   const draw = () => {
     if (turn !== "player" || status !== "playing" || !claimAction()) return;
