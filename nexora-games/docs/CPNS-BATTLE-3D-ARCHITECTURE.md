@@ -42,7 +42,7 @@ A player who has no legal placement must draw repeatedly until a legal tile is f
 
 ## Local rules test suite
 
-The game-core package includes a Node built-in test suite covering Remi deck uniqueness, SET/RUN validation, Ace-low behavior, meld overlap, deadwood values, Gin-style scoring, and bot draw/discard decisions. Gaple tests cover the 28-tile set, opening ownership and fallback selection, left/right orientation, illegal placements, draw-until-playable, pass eligibility, bot move legality, blocked-round ties, and empty-hand scoring.
+The game-core package includes a Node built-in test suite covering Remi deck uniqueness, SET/RUN validation, Ace-low behavior, meld overlap, deadwood values, Gin-style scoring, and bot draw/discard decisions. Gaple tests cover the 28-tile set, opening ownership and fallback selection, left/right orientation, illegal placements, draw-until-playable, pass eligibility, bot move legality, blocked-round ties, and empty-hand scoring. A deterministic simulation runs 25 seeded full Gaple rounds and checks after every turn that all 28 tile IDs remain unique across both hands, stock, and the table chain.
 
 Run the suite from the Nexora Games workspace root with Node 24 or later:
 
@@ -58,10 +58,10 @@ pnpm --filter @nexora/game-core test
 
 ## Next implementation stages
 
-1. Run the game-core automated suite and fix any failures found in Codespaces.
-2. Complete a full Remi and Gaple turn-cycle test on Android and web, including round replay and score persistence.
-3. Resolve device-specific rendering, input, and performance issues before enabling multiplayer.
-4. Add Firebase multiplayer synchronization only after local rules are stable, then add sound, haptics, accessibility, and device capability fallback.
+1. Execute the automated game-core suite and both app typecheck/lint commands in Codespaces; resolve any failures.
+2. Complete manual Remi and Gaple turn-cycle checks on Android and web, including replay, score, and blocked-round behavior.
+3. Profile the 3D scene on an entry-level Android device and resolve rendering, input, and performance issues.
+4. Add Firebase multiplayer synchronization only after local rules and platform behavior are verified, then add sound, haptics, and accessibility.
 
 ## Dependency installation
 
