@@ -15,7 +15,7 @@
 - `cards`: low-poly card stack and table.
 - `domino`: domino tiles and table.
 
-The Remi and Gaple screens embed this scene. React Native controls own the game state, while `@nexora/game-core` owns deterministic card/domino validation and bot move selection. 3D mesh taps feed selection state; they do not decide game legality. Remi now supports SET/RUN validation, meld planning, player meld laydown, meld display in the 3D table, deadwood calculation, score comparison, taking the visible discard when it improves the bot hand, and a bot discard choice based on meld coverage/deadwood/potential. Gaple now selects the opening tile from the dealt hands (highest double, otherwise highest pip tile) and assigns the opening turn to its owner. Players and bot draw repeatedly until a legal placement is found or the stock is exhausted. Passing is rejected while a legal move exists or stock remains. The bot prioritizes doubles, high pip value, and endpoint control. Empty-hand wins and blocked rounds return a structured score result; blocked games compare remaining pip totals and award the point difference. Each stable-ID piece now animates independently, with action context supplied by the local screen (`deal`, `draw`, `player-play`, `opponent-play`, or `discard`): new hand pieces enter from above/front, while newly placed dominoes and newly discarded cards travel from the player-side area toward the table center. Position changes use a short cubic-eased interpolation with a small arc; selection lift is local to the selected piece. Animation is presentation-only and cannot mutate game state.
+The Remi and Gaple screens embed this scene. React Native controls own the game state, while `@nexora/game-core` owns deterministic card/domino validation and bot move selection. 3D mesh taps feed selection state; they do not decide game legality. Remi now supports SET/RUN validation, meld planning, player meld laydown, meld display in the 3D table, deadwood calculation, score comparison, taking the visible discard when it improves the bot hand, and a bot discard choice based on meld coverage/deadwood/potential. The Remi screen now presents a round result with each side's deadwood and points, accumulates match score across rounds, supports starting the next round without losing match score, and provides a full match reset. The bot uses the shared draw/discard strategy helpers during its turn. Gaple now selects the opening tile from the dealt hands (highest double, otherwise highest pip tile) and assigns the opening turn to its owner. Players and bot draw repeatedly until a legal placement is found or the stock is exhausted. Passing is rejected while a legal move exists or stock remains. The bot prioritizes doubles, high pip value, and endpoint control. Empty-hand wins and blocked rounds return a structured score result; blocked games compare remaining pip totals and award the point difference. Each stable-ID piece now animates independently, with action context supplied by the local screen (`deal`, `draw`, `player-play`, `opponent-play`, or `discard`): new hand pieces enter from above/front, while newly placed dominoes and newly discarded cards travel from the player-side area toward the table center. Position changes use a short cubic-eased interpolation with a small arc; selection lift is local to the selected piece. Animation is presentation-only and cannot mutate game state.
 
 ## Performance budget
 
@@ -58,10 +58,10 @@ pnpm --filter @nexora/game-core test
 
 ## Next implementation stages
 
-1. Add explicit Remi round result/replay presentation and test the full turn lifecycle.
-2. Run a complete local rules test cycle on Android and web, then resolve device-specific issues.
-3. Add multiplayer synchronization through Firebase only after local rules are stable.
-4. Add asset loading, sound, haptics, accessibility, and device capability fallback.
+1. Run the game-core automated suite and fix any failures found in Codespaces.
+2. Complete a full Remi and Gaple turn-cycle test on Android and web, including round replay and score persistence.
+3. Resolve device-specific rendering, input, and performance issues before enabling multiplayer.
+4. Add Firebase multiplayer synchronization only after local rules are stable, then add sound, haptics, accessibility, and device capability fallback.
 
 ## Dependency installation
 
