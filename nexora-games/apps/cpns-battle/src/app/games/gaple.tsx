@@ -218,10 +218,10 @@ export default function GapleScreen() {
             mode="domino"
             height={205}
             animationKey={animationKey}
-            selectedIndex={hand.slice(0, 5).findIndex((tile) => tile.id === selected)}
-            onSelect={(index) => {
-              const tile = hand[index];
-              if (tile && turn === "player" && status === "playing") setSelected(tile.id);
+            pieces={hand.map((tile) => ({ id: tile.id, values: [tile.a, tile.b] as [number, number] }))}
+            selectedId={selected}
+            onSelect={(id) => {
+              if (turn === "player" && status === "playing") setSelected(id);
             }}
           />
         </View>
