@@ -13,6 +13,7 @@ type GameTableSceneProps = {
   mode: "cards" | "domino";
   height?: number;
   pieces: GamePiece[];
+  tablePieces?: GamePiece[];
   selectedId?: string | null;
   animationKey?: number;
   onSelect?: (id: string) => void;
@@ -150,6 +151,58 @@ function FloatingProps({
   );
 }
 
+function TablePieces({ mode, pieces }: { mode: GameTablePropsMode; pieces: GamePiece[] }) {
+  const visible = mode === "domino" ? pieces.slice(-9) : pieces.slice(0, 3);
+  const spacing = mode === "domino" ? 0.47 : 0.18;
+  return (
+    <group position={[0, 0.055, -0.78]}>
+      {visible.map((piece, index) => {
+        const center = (visible.length - 1) / 2;
+        const offset = index - center;
+        return (
+          <group
+            key={piece.id}
+            position={mode === "domino"
+              ? [offset * spacing, 0, 0]
+              : [offset * spacing, index * 0.006, 0]}
+            rotation={mode === "cards" ? [-0.03, 0, offset * -0.025] : [0, 0, 0]}
+          >
+            {mode === "domino" ? (
+              <>
+                <mesh>
+                  <boxGeometry args={[0.42, 0.12, 0.24]} />
+                  <meshStandardMaterial color="#F2EBDD" roughness={0.65} />
+                </mesh>
+                <mesh position={[0, 0.066, 0]}>
+                  <boxGeometry args={[0.014, 0.012, 0.21]} />
+                  <meshStandardMaterial color="#7A8791" />
+                </mesh>
+                <PipRow value={piece.values?.[0] ?? 0} z={-0.062} />
+                <PipRow value={piece.values?.[1] ?? 0} z={0.062} />
+              </>
+            ) : (
+              <>
+                <mesh>
+                  <boxGeometry args={[0.43, 0.045, 0.68]} />
+                  <meshStandardMaterial color="#F2EEE5" roughness={0.72} />
+                </mesh>
+                <mesh position={[0, 0.025, 0]}>
+                  <boxGeometry args={[0.36, 0.008, 0.61]} />
+                  <meshStandardMaterial color={piece.accent ?? "#183C55"} roughness={0.8} />
+                </mesh>
+                <mesh position={[0, 0.032, 0]}>
+                  <boxGeometry args={[0.1, 0.008, 0.1]} />
+                  <meshStandardMaterial color="#F5F0E6" roughness={0.8} />
+                </mesh>
+              </>
+            )}
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
 type GameTablePropsMode = "cards" | "domino";
 
 function Table() {
@@ -177,6 +230,7 @@ export function GameTableScene({
   mode,
   height = 210,
   pieces,
+  tablePieces = [],
   selectedId = null,
   animationKey = 0,
   onSelect,
@@ -195,6 +249,7 @@ export function GameTableScene({
         <directionalLight position={[3, 6, 4]} intensity={1.25} />
         <pointLight position={[-3, 2, -2]} intensity={0.45} color="#55D6E8" />
         <Table />
+        <TablePieces mode={mode} pieces={tablePieces} />
         <FloatingProps
           mode={mode}
           pieces={pieces}
