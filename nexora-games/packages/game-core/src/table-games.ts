@@ -90,8 +90,8 @@ export function resolveGaplePlacement(
   rightEnd: number,
 ): GaplePlacement {
   if (side === "left") {
-    if (tile.b === leftEnd) return { valid: true, tile: { ...tile, a: tile.b, b: tile.a } };
-    if (tile.a === leftEnd) return { valid: true, tile };
+    if (tile.b === leftEnd) return { valid: true, tile };
+    if (tile.a === leftEnd) return { valid: true, tile: { ...tile, a: tile.b, b: tile.a } };
   } else {
     if (tile.a === rightEnd) return { valid: true, tile };
     if (tile.b === rightEnd) return { valid: true, tile: { ...tile, a: tile.b, b: tile.a } };
