@@ -3,24 +3,55 @@ import { Canvas, useFrame } from "@react-three/fiber/native";
 import type { Group } from "three";
 import { StyleSheet, View } from "react-native";
 
+type GamePiece = {
+  id: string;
+  values?: [number, number];
+  accent?: string;
+};
+
 type GameTableSceneProps = {
   mode: "cards" | "domino";
   height?: number;
-  selectedIndex?: number | null;
+  pieces: GamePiece[];
+  selectedId?: string | null;
   animationKey?: number;
-  onSelect?: (index: number) => void;
+  onSelect?: (id: string) => void;
 };
+
+function PipRow({ value, z = 0 }: { value: number; z?: number }) {
+  const patterns: Record<number, [number, number][]> = {
+    0: [],
+    1: [[0, 0]],
+    2: [[-0.055, -0.055], [0.055, 0.055]],
+    3: [[-0.055, -0.055], [0, 0], [0.055, 0.055]],
+    4: [[-0.055, -0.055], [-0.055, 0.055], [0.055, -0.055], [0.055, 0.055]],
+    5: [[-0.055, -0.055], [-0.055, 0.055], [0, 0], [0.055, -0.055], [0.055, 0.055]],
+    6: [[-0.055, -0.06], [-0.055, 0], [-0.055, 0.06], [0.055, -0.06], [0.055, 0], [0.055, 0.06]],
+  };
+  return (
+    <group>
+      {(patterns[Math.max(0, Math.min(6, value))] ?? []).map(([x, y], index) => (
+        <mesh key={index} position={[x, 0.068, z + y]}>
+          <sphereGeometry args={[0.018, 6, 6]} />
+          <meshStandardMaterial color="#172333" />
+        </mesh>
+      ))}
+    </group>
+  );
+}
 
 function FloatingProps({
   mode,
-  selectedIndex,
+  pieces,
+  selectedId,
   animationKey,
   onSelect,
 }: {
-  mode: GameTableSceneProps["mode"];
-  selectedIndex: number | null;
+  mode: GameTablePropsMode;
+  pieces: GamePiece[];
+  selectedId: string | null;
   animationKey: number;
-  onSelect?: (index: number) => void;
+  onSelect?: (id: string) => void;
 }) {
   const group = useRef<Group | null>(null);
   const progress = useRef(1);
@@ -35,12 +66,12 @@ function FloatingProps({
 
   useFrame((_, delta) => {
     if (!group.current) return;
-    group.current.rotation.y += delta * 0.012;
+    group.current.rotation.y += delta * 0.008;
     if (active.current) {
       progress.current = Math.min(1, progress.current + delta * 2.8);
       const wave = Math.sin(progress.current * Math.PI);
-      group.current.position.y = 0.16 + wave * 0.24;
-      group.current.rotation.x = wave * 0.055;
+      group.current.position.y = 0.16 + wave * 0.2;
+      group.current.rotation.x = wave * 0.04;
       if (progress.current >= 1) {
         active.current = false;
         group.current.position.y = 0.16;
@@ -49,37 +80,47 @@ function FloatingProps({
     }
   });
 
+  const visiblePieces = pieces.slice(0, 12);
+  const spacing = mode === "cards"
+    ? Math.min(0.49, 4.3 / Math.max(1, visiblePieces.length - 1))
+    : Math.min(0.5, 4.3 / Math.max(1, visiblePieces.length - 1));
+
   return (
     <group ref={group} position={[0, 0.16, 0]}>
-      {Array.from({ length: 5 }, (_, i) => {
-        const selected = selectedIndex === i;
-        const position: [number, number, number] =
-          mode === "cards"
-            ? [(i - 2) * 0.48, 0.12 + (i % 2) * 0.035 + (selected ? 0.2 : 0), (i % 2) * 0.12]
-            : [(i - 2) * 0.64, 0.13 + (selected ? 0.2 : 0), 0];
+      {visiblePieces.map((piece, index) => {
+        const selected = selectedId === piece.id;
+        const center = (visiblePieces.length - 1) / 2;
+        const offset = index - center;
+        const position: [number, number, number] = [
+          offset * spacing,
+          (mode === "cards" ? 0.12 : 0.13) + Math.abs(offset) * 0.018 + (selected ? 0.2 : 0),
+          mode === "cards" ? Math.abs(offset) * 0.045 : 0,
+        ];
         return (
           <group
-            key={i}
+            key={piece.id}
             position={position}
-            rotation={mode === "cards" ? [0.04, 0, (i - 2) * -0.12] : [0, 0, i % 2 ? 0.025 : -0.025]}
+            rotation={mode === "cards"
+              ? [0.04, 0, offset * -0.055]
+              : [0, 0, offset * -0.012]}
           >
             {mode === "cards" ? (
               <>
                 <mesh
                   onPointerDown={(event) => {
                     event.stopPropagation();
-                    onSelect?.(i);
+                    onSelect?.(piece.id);
                   }}
                 >
-                  <boxGeometry args={[0.72, 0.045, 1.02]} />
-                  <meshStandardMaterial color={selected ? "#55D6E8" : i === 2 ? "#F8F4E9" : "#DDE7EF"} roughness={0.72} />
+                  <boxGeometry args={[0.43, 0.045, 0.68]} />
+                  <meshStandardMaterial color={selected ? "#55D6E8" : "#F2EEE5"} roughness={0.72} />
                 </mesh>
                 <mesh position={[0, 0.025, 0]}>
-                  <boxGeometry args={[0.64, 0.008, 0.92]} />
-                  <meshStandardMaterial color={selected ? "#0D6672" : i === 2 ? "#D94A62" : "#183C55"} roughness={0.8} />
+                  <boxGeometry args={[0.36, 0.008, 0.61]} />
+                  <meshStandardMaterial color={piece.accent ?? "#183C55"} roughness={0.8} />
                 </mesh>
                 <mesh position={[0, 0.032, 0]}>
-                  <boxGeometry args={[0.16, 0.008, 0.22]} />
+                  <boxGeometry args={[0.1, 0.008, 0.1]} />
                   <meshStandardMaterial color="#F5F0E6" roughness={0.8} />
                 </mesh>
               </>
@@ -88,24 +129,18 @@ function FloatingProps({
                 <mesh
                   onPointerDown={(event) => {
                     event.stopPropagation();
-                    onSelect?.(i);
+                    onSelect?.(piece.id);
                   }}
                 >
-                  <boxGeometry args={[0.58, 0.12, 0.3]} />
+                  <boxGeometry args={[0.43, 0.12, 0.25]} />
                   <meshStandardMaterial color={selected ? "#55D6E8" : "#F2EBDD"} roughness={0.62} />
                 </mesh>
                 <mesh position={[0, 0.066, 0]}>
-                  <boxGeometry args={[0.018, 0.012, 0.26]} />
+                  <boxGeometry args={[0.014, 0.012, 0.22]} />
                   <meshStandardMaterial color="#7A8791" />
                 </mesh>
-                <mesh position={[-0.14, 0.071, 0]}>
-                  <sphereGeometry args={[0.035, 8, 8]} />
-                  <meshStandardMaterial color="#172333" />
-                </mesh>
-                <mesh position={[0.14, 0.071, 0]}>
-                  <sphereGeometry args={[0.035, 8, 8]} />
-                  <meshStandardMaterial color="#172333" />
-                </mesh>
+                <PipRow value={piece.values?.[0] ?? 0} z={-0.065} />
+                <PipRow value={piece.values?.[1] ?? 0} z={0.065} />
               </>
             )}
           </group>
@@ -114,6 +149,8 @@ function FloatingProps({
     </group>
   );
 }
+
+type GameTablePropsMode = "cards" | "domino";
 
 function Table() {
   return (
@@ -139,7 +176,8 @@ function Table() {
 export function GameTableScene({
   mode,
   height = 210,
-  selectedIndex = null,
+  pieces,
+  selectedId = null,
   animationKey = 0,
   onSelect,
 }: GameTableSceneProps) {
@@ -159,7 +197,8 @@ export function GameTableScene({
         <Table />
         <FloatingProps
           mode={mode}
-          selectedIndex={selectedIndex}
+          pieces={pieces}
+          selectedId={selectedId}
           animationKey={animationKey}
           onSelect={onSelect}
         />
