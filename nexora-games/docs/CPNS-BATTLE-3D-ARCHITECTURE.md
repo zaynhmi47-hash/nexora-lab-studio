@@ -15,7 +15,7 @@
 - `cards`: low-poly card stack and table.
 - `domino`: domino tiles and table.
 
-The Remi and Gaple screens embed this scene. Existing React Native controls continue to own the prototype game state. This is intentional: the rendering layer and game-rules layer must remain separate.
+The Remi and Gaple screens embed this scene. React Native controls own the game state, while `@nexora/game-core` owns deterministic card/domino validation and bot move selection. 3D mesh taps feed selection state; they do not decide game legality. Remi now has a player/bot draw-discard cycle. Gaple now has a player/bot turn cycle, legal-move selection, draw/pass behavior, and blocked-game winner resolution.
 
 ## Performance budget
 
