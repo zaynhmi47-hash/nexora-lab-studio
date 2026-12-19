@@ -3,59 +3,91 @@ import { Canvas, useFrame } from "@react-three/fiber/native";
 import type { Group } from "three";
 import { StyleSheet, View } from "react-native";
 
-type GameTableSceneProps = { mode: "cards" | "domino"; height?: number };
+type GameTableSceneProps = {
+  mode: "cards" | "domino";
+  height?: number;
+  selectedIndex?: number | null;
+  onSelect?: (index: number) => void;
+};
 
-function FloatingProps({ mode }: { mode: GameTableSceneProps["mode"] }) {
+function FloatingProps({
+  mode,
+  selectedIndex,
+  onSelect,
+}: {
+  mode: GameTableSceneProps["mode"];
+  selectedIndex: number | null;
+  onSelect?: (index: number) => void;
+}) {
   const group = useRef<Group | null>(null);
   useFrame((_, delta) => {
-    if (group.current) group.current.rotation.y += delta * 0.045;
+    if (group.current) group.current.rotation.y += delta * 0.025;
   });
 
   return (
     <group ref={group} position={[0, 0.16, 0]}>
-      {mode === "cards" ? (
-        <>
-          {Array.from({ length: 5 }, (_, i) => (
-            <group key={i} position={[(i - 2) * 0.48, 0.12 + (i % 2) * 0.035, (i % 2) * 0.12]} rotation={[0.04, 0, (i - 2) * -0.12]}>
-              <mesh castShadow receiveShadow>
-                <boxGeometry args={[0.72, 0.045, 1.02]} />
-                <meshStandardMaterial color={i === 2 ? "#F8F4E9" : "#DDE7EF"} roughness={0.72} />
-              </mesh>
-              <mesh position={[0, 0.025, 0]}>
-                <boxGeometry args={[0.64, 0.008, 0.92]} />
-                <meshStandardMaterial color={i === 2 ? "#D94A62" : "#183C55"} roughness={0.8} />
-              </mesh>
-              <mesh position={[0, 0.032, 0]}>
-                <boxGeometry args={[0.16, 0.008, 0.22]} />
-                <meshStandardMaterial color="#F5F0E6" roughness={0.8} />
-              </mesh>
-            </group>
-          ))}
-        </>
-      ) : (
-        <>
-          {Array.from({ length: 5 }, (_, i) => (
-            <group key={i} position={[(i - 2) * 0.64, 0.13, 0]} rotation={[0, 0, i % 2 ? 0.025 : -0.025]}>
-              <mesh castShadow receiveShadow>
-                <boxGeometry args={[0.58, 0.12, 0.3]} />
-                <meshStandardMaterial color="#F2EBDD" roughness={0.62} />
-              </mesh>
-              <mesh position={[0, 0.066, 0]}>
-                <boxGeometry args={[0.018, 0.012, 0.26]} />
-                <meshStandardMaterial color="#7A8791" />
-              </mesh>
-              <mesh position={[-0.14, 0.071, 0]}>
-                <sphereGeometry args={[0.035, 8, 8]} />
-                <meshStandardMaterial color="#172333" />
-              </mesh>
-              <mesh position={[0.14, 0.071, 0]}>
-                <sphereGeometry args={[0.035, 8, 8]} />
-                <meshStandardMaterial color="#172333" />
-              </mesh>
-            </group>
-          ))}
-        </>
-      )}
+      {Array.from({ length: 5 }, (_, i) => {
+        const selected = selectedIndex === i;
+        const position: [number, number, number] =
+          mode === "cards"
+            ? [(i - 2) * 0.48, 0.12 + (i % 2) * 0.035 + (selected ? 0.2 : 0), (i % 2) * 0.12]
+            : [(i - 2) * 0.64, 0.13 + (selected ? 0.2 : 0), 0];
+        return (
+          <group
+            key={i}
+            position={position}
+            rotation={mode === "cards" ? [0.04, 0, (i - 2) * -0.12] : [0, 0, i % 2 ? 0.025 : -0.025]}
+          >
+            {mode === "cards" ? (
+              <>
+                <mesh
+                  castShadow={false}
+                  onPointerDown={(event) => {
+                    event.stopPropagation();
+                    onSelect?.(i);
+                  }}
+                >
+                  <boxGeometry args={[0.72, 0.045, 1.02]} />
+                  <meshStandardMaterial color={selected ? "#55D6E8" : i === 2 ? "#F8F4E9" : "#DDE7EF"} roughness={0.72} />
+                </mesh>
+                <mesh position={[0, 0.025, 0]}>
+                  <boxGeometry args={[0.64, 0.008, 0.92]} />
+                  <meshStandardMaterial color={selected ? "#0D6672" : i === 2 ? "#D94A62" : "#183C55"} roughness={0.8} />
+                </mesh>
+                <mesh position={[0, 0.032, 0]}>
+                  <boxGeometry args={[0.16, 0.008, 0.22]} />
+                  <meshStandardMaterial color="#F5F0E6" roughness={0.8} />
+                </mesh>
+              </>
+            ) : (
+              <>
+                <mesh
+                  castShadow={false}
+                  onPointerDown={(event) => {
+                    event.stopPropagation();
+                    onSelect?.(i);
+                  }}
+                >
+                  <boxGeometry args={[0.58, 0.12, 0.3]} />
+                  <meshStandardMaterial color={selected ? "#55D6E8" : "#F2EBDD"} roughness={0.62} />
+                </mesh>
+                <mesh position={[0, 0.066, 0]}>
+                  <boxGeometry args={[0.018, 0.012, 0.26]} />
+                  <meshStandardMaterial color="#7A8791" />
+                </mesh>
+                <mesh position={[-0.14, 0.071, 0]}>
+                  <sphereGeometry args={[0.035, 8, 8]} />
+                  <meshStandardMaterial color="#172333" />
+                </mesh>
+                <mesh position={[0.14, 0.071, 0]}>
+                  <sphereGeometry args={[0.035, 8, 8]} />
+                  <meshStandardMaterial color="#172333" />
+                </mesh>
+              </>
+            )}
+          </group>
+        );
+      })}
     </group>
   );
 }
@@ -63,7 +95,7 @@ function FloatingProps({ mode }: { mode: GameTableSceneProps["mode"] }) {
 function Table() {
   return (
     <group>
-      <mesh position={[0, -0.18, 0]} receiveShadow>
+      <mesh position={[0, -0.18, 0]}>
         <boxGeometry args={[5.2, 0.32, 3.5]} />
         <meshStandardMaterial color="#123B35" roughness={0.92} />
       </mesh>
@@ -81,7 +113,12 @@ function Table() {
   );
 }
 
-export function GameTableScene({ mode, height = 210 }: GameTableSceneProps) {
+export function GameTableScene({
+  mode,
+  height = 210,
+  selectedIndex = null,
+  onSelect,
+}: GameTableSceneProps) {
   return (
     <View style={[styles.frame, { height }]}>
       <Canvas
@@ -96,7 +133,7 @@ export function GameTableScene({ mode, height = 210 }: GameTableSceneProps) {
         <directionalLight position={[3, 6, 4]} intensity={1.25} />
         <pointLight position={[-3, 2, -2]} intensity={0.45} color="#55D6E8" />
         <Table />
-        <FloatingProps mode={mode} />
+        <FloatingProps mode={mode} selectedIndex={selectedIndex} onSelect={onSelect} />
       </Canvas>
     </View>
   );
