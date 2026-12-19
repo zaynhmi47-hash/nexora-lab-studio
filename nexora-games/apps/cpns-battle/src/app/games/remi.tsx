@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
+import * as Haptics from "expo-haptics";
 import { GameTableScene } from "@/components/three-d/game-table-scene";
 import {
   chooseRemiBotDiscard,
@@ -35,7 +36,7 @@ function CardFace({ card, selected, onPress }: {
   onPress: () => void;
 }) {
   return (
-    <Pressable onPress={onPress} style={[s.card, selected && s.selected]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`Kartu ${card.rank} ${card.suit}${selected ? ", dipilih" : ""}`} accessibilityState={{ selected }} onPress={onPress} style={[s.card, selected && s.selected]}>
       <Text style={[s.rank, { color: card.color }]}>{card.rank}</Text>
       <Text style={[s.suit, { color: card.color }]}>{card.suit}</Text>
     </Pressable>
@@ -60,6 +61,15 @@ export default function RemiScreen() {
   const [message, setMessage] = useState("Giliran Anda. Ambil satu kartu dari tumpukan.");
   const [animationKey, setAnimationKey] = useState(0);
   const [motionAction, setMotionAction] = useState<"deal" | "draw" | "discard" | "opponent-play">("deal");
+  const lastActionAt = useRef(0);
+  const claimAction = () => {
+    const now = Date.now();
+    if (now - lastActionAt.current < 220) return false;
+    lastActionAt.current = now;
+    return true;
+  };
+  const selectionFeedback = () => { void Haptics.selectionAsync().catch(() => undefined); };
+  const successFeedback = () => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined); };
 
   const finishRound = useCallback((result: RemiRoundResult, reason: string) => {
     if (status !== "playing") return;
@@ -74,7 +84,8 @@ export default function RemiScreen() {
   }, [status]);
 
   const draw = (fromDiscard = false) => {
-    if (turn !== "player" || phase !== "draw" || status !== "playing") return;
+    if (turn !== "player" || phase !== "draw" || status !== "playing" || !claimAction()) return;
+    selectionFeedback();
     if (fromDiscard && discard.length > 0) {
       const [top, ...remaining] = discard;
       setMotionAction("draw");
@@ -98,7 +109,7 @@ export default function RemiScreen() {
   };
 
   const drop = () => {
-    if (turn !== "player" || phase !== "discard" || status !== "playing") return;
+    if (turn !== "player" || phase !== "discard" || status !== "playing" || !claimAction()) return;
     if (selected.length !== 1) {
       setMessage("Pilih tepat satu kartu untuk dibuang.");
       return;
@@ -106,6 +117,7 @@ export default function RemiScreen() {
     const card = hand.find((item) => item.id === selected[0]);
     if (!card) return;
     const remaining = hand.filter((item) => item.id !== card.id);
+    successFeedback();
     setMotionAction("discard");
     setAnimationKey((value) => value + 1);
     setHand(remaining);
@@ -121,13 +133,14 @@ export default function RemiScreen() {
   };
 
   const layMeld = () => {
-    if (turn !== "player" || phase !== "discard" || status !== "playing") return;
+    if (turn !== "player" || phase !== "discard" || status !== "playing" || !claimAction()) return;
     const cards = hand.filter((card) => selected.includes(card.id));
     const validation = validateRemiMeld(cards);
     if (!validation.valid) {
       setMessage(validation.reason);
       return;
     }
+    successFeedback();
     const meld: RemiMeld = {
       id: cards.map((card) => card.id).sort().join("|"),
       kind: validation.kind,
@@ -145,6 +158,8 @@ export default function RemiScreen() {
   };
 
   const validateMeld = () => {
+    if (turn !== "player" || phase !== "discard" || status !== "playing" || !claimAction()) return;
+    selectionFeedback();
     const cards = hand.filter((card) => selected.includes(card.id));
     const result = validateRemiMeld(cards);
     setMessage(result.valid
@@ -192,6 +207,8 @@ export default function RemiScreen() {
   }, [turn, status, botHand, deck, discard, hand, finishRound]);
 
   const startNextRound = () => {
+    if (!claimAction()) return;
+    selectionFeedback();
     const next = deal();
     setMotionAction("deal");
     setAnimationKey((value) => value + 1);
@@ -210,6 +227,8 @@ export default function RemiScreen() {
   };
 
   const resetMatch = () => {
+    if (!claimAction()) return;
+    selectionFeedback();
     setMatchScore({ player: 0, bot: 0 });
     startNextRound();
     setRoundNumber(1);
@@ -228,7 +247,7 @@ export default function RemiScreen() {
   return (
     <SafeAreaView style={s.safe} edges={["top"]}>
       <ScrollView contentContainerStyle={s.page}>
-        <Pressable onPress={() => router.back()}><Text style={s.back}>‹  GAME HUB</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Kembali ke Game Hub" onPress={() => router.back()}><Text style={s.back}>‹  GAME HUB</Text></Pressable>
         <Text style={s.kicker}>CARD TABLE / VS BOT</Text>
         <Text style={s.title}>Remi</Text>
         <Text style={s.sub}>Mode latihan · Gin-style · 7 kartu</Text>
@@ -294,6 +313,7 @@ export default function RemiScreen() {
               selected={selected.includes(card.id)}
               onPress={() => {
                 if (turn !== "player" || phase !== "discard" || status !== "playing") return;
+                selectionFeedback();
                 setSelected((current) => current.includes(card.id)
                   ? current.filter((id) => id !== card.id)
                   : [...current, card.id]);
