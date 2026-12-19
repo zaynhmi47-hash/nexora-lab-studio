@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
+import * as Haptics from "expo-haptics";
 import {
   createGapleSet,
   resolveGaplePlacement,
@@ -42,7 +43,7 @@ function TileView({
   active?: boolean;
 }) {
   return (
-    <Pressable onPress={onPress} style={[s.tile, active && s.active]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`Domino ${tile.a} dan ${tile.b}${active ? ", dipilih" : ""}`} accessibilityState={{ selected: active }} onPress={onPress} style={[s.tile, active && s.active]}>
       <View style={s.half}><Text style={s.pip}>{tile.a}</Text></View>
       <View style={s.split} />
       <View style={s.half}><Text style={s.pip}>{tile.b}</Text></View>
@@ -66,6 +67,15 @@ export default function GapleScreen() {
     : "Bot memegang domino pembuka. Bot memulai permainan.");
   const [animationKey, setAnimationKey] = useState(0);
   const [motionAction, setMotionAction] = useState<"deal" | "draw" | "player-play" | "opponent-play" | "turn">("deal");
+  const lastActionAt = useRef(0);
+  const claimAction = () => {
+    const now = Date.now();
+    if (now - lastActionAt.current < 220) return false;
+    lastActionAt.current = now;
+    return true;
+  };
+  const selectionFeedback = () => { void Haptics.selectionAsync().catch(() => undefined); };
+  const successFeedback = () => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined); };
 
   const left = chain[0]?.a ?? 0;
   const right = chain[chain.length - 1]?.b ?? 0;
@@ -73,13 +83,14 @@ export default function GapleScreen() {
   const botCanPlay = findGapleMoves(botHand, left, right).length > 0;
 
   const play = (tile: Tile, side: "left" | "right") => {
-    if (turn !== "player" || status !== "playing") return;
+    if (turn !== "player" || status !== "playing" || !claimAction()) return;
     const result = resolveGaplePlacement(tile, side, left, right);
     if (!result.valid) {
       setMessage(result.reason);
       return;
     }
 
+    successFeedback();
     setMotionAction("player-play");
     setAnimationKey((value) => value + 1);
     const nextHand = hand.filter((item) => item.id !== tile.id);
@@ -180,7 +191,7 @@ export default function GapleScreen() {
   }, [turn, status, botHand, stock, left, right, playerCanPlay, hand]);
 
   const draw = () => {
-    if (turn !== "player" || status !== "playing") return;
+    if (turn !== "player" || status !== "playing" || !claimAction()) return;
     if (playerCanPlay) {
       setMessage("Anda masih memiliki domino yang bisa dipasang.");
       return;
@@ -189,6 +200,7 @@ export default function GapleScreen() {
       setMessage("Stok habis. Anda dapat melewati giliran.");
       return;
     }
+    selectionFeedback();
     const drawnResult = drawGapleUntilPlayable(hand, stock, left, right);
     setMotionAction("draw");
     setAnimationKey((value) => value + 1);
@@ -201,7 +213,7 @@ export default function GapleScreen() {
   };
 
   const pass = () => {
-    if (turn !== "player" || status !== "playing") return;
+    if (turn !== "player" || status !== "playing" || !claimAction()) return;
     if (!canGaplePass(hand, stock, left, right)) {
       setMessage(playerCanPlay
         ? "Anda masih memiliki langkah yang sah; tidak boleh melewati giliran."
@@ -217,11 +229,14 @@ export default function GapleScreen() {
         : `Permainan terkunci. ${result.winner === "player" ? "Anda" : "Bot"} menang dengan selisih ${result.pointsAwarded} poin.`);
       return;
     }
+    selectionFeedback();
     setTurn("bot");
     setMessage("Anda melewati giliran. Bot akan bermain.");
   };
 
   const reset = () => {
+    if (!claimAction()) return;
+    selectionFeedback();
     const next = deal();
     setMotionAction("deal");
     setAnimationKey((value) => value + 1);
@@ -249,7 +264,7 @@ export default function GapleScreen() {
   return (
     <SafeAreaView style={s.safe} edges={["top"]}>
       <ScrollView contentContainerStyle={s.page}>
-        <Pressable onPress={() => router.back()}><Text style={s.back}>‹  GAME HUB</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Kembali ke Game Hub" onPress={() => router.back()}><Text style={s.back}>‹  GAME HUB</Text></Pressable>
         <Text style={s.kicker}>DOMINO TABLE / VS BOT</Text>
         <Text style={s.title}>Gaple</Text>
         <Text style={s.sub}>Mode latihan · satu lawan satu</Text>
@@ -285,12 +300,12 @@ export default function GapleScreen() {
           <Text style={s.opponentPoints}>Nilai tangan tersembunyi</Text>
         </View>
         <View style={s.actions}>
-          <Pressable disabled={!selected || turn !== "player" || status !== "playing"} style={[s.action, (!selected || turn !== "player" || status !== "playing") && s.actionDisabled]} onPress={() => {
+          <Pressable accessibilityRole="button" accessibilityLabel="Pasang domino di ujung kiri" accessibilityState={{ disabled: !selected || turn !== "player" || status !== "playing" }} disabled={!selected || turn !== "player" || status !== "playing"} style={[s.action, (!selected || turn !== "player" || status !== "playing") && s.actionDisabled]} onPress={() => {
             const tile = hand.find((item) => item.id === selected);
             if (tile) play(tile, "left");
             else setMessage("Pilih satu domino terlebih dahulu.");
           }}><Text style={s.actionText}>Pasang kiri</Text></Pressable>
-          <Pressable disabled={!selected || turn !== "player" || status !== "playing"} style={[s.action, (!selected || turn !== "player" || status !== "playing") && s.actionDisabled]} onPress={() => {
+          <Pressable accessibilityRole="button" accessibilityLabel="Pasang domino di ujung kanan" accessibilityState={{ disabled: !selected || turn !== "player" || status !== "playing" }} disabled={!selected || turn !== "player" || status !== "playing"} style={[s.action, (!selected || turn !== "player" || status !== "playing") && s.actionDisabled]} onPress={() => {
             const tile = hand.find((item) => item.id === selected);
             if (tile) play(tile, "right");
             else setMessage("Pilih satu domino terlebih dahulu.");
@@ -306,13 +321,13 @@ export default function GapleScreen() {
               key={tile.id}
               tile={tile}
               active={selected === tile.id}
-              onPress={() => { if (turn === "player" && status === "playing") setSelected(tile.id === selected ? null : tile.id); }}
+              onPress={() => { if (turn === "player" && status === "playing") { selectionFeedback(); setSelected(tile.id === selected ? null : tile.id); } }}
             />
           ))}
         </View>
         <View style={s.actions}>
-          <Pressable disabled={turn !== "player" || status !== "playing" || playerCanPlay || stock.length === 0} style={[s.action, s.drawAction, (turn !== "player" || status !== "playing" || playerCanPlay || stock.length === 0) && s.actionDisabled]} onPress={draw}><Text style={s.actionText}>Ambil domino</Text></Pressable>
-          <Pressable disabled={turn !== "player" || status !== "playing" || !canGaplePass(hand, stock, left, right)} style={[s.action, s.passAction, (turn !== "player" || status !== "playing" || !canGaplePass(hand, stock, left, right)) && s.actionDisabled]} onPress={pass}><Text style={s.actionText}>Lewati giliran</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Ambil domino dari stok" accessibilityState={{ disabled: turn !== "player" || status !== "playing" || playerCanPlay || stock.length === 0 }} disabled={turn !== "player" || status !== "playing" || playerCanPlay || stock.length === 0} style={[s.action, s.drawAction, (turn !== "player" || status !== "playing" || playerCanPlay || stock.length === 0) && s.actionDisabled]} onPress={draw}><Text style={s.actionText}>Ambil domino</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Lewati giliran" accessibilityState={{ disabled: turn !== "player" || status !== "playing" || !canGaplePass(hand, stock, left, right) }} disabled={turn !== "player" || status !== "playing" || !canGaplePass(hand, stock, left, right)} style={[s.action, s.passAction, (turn !== "player" || status !== "playing" || !canGaplePass(hand, stock, left, right)) && s.actionDisabled]} onPress={pass}><Text style={s.actionText}>Lewati giliran</Text></Pressable>
         </View>
         <Pressable style={s.secondary} onPress={reset}><Text style={s.secondaryText}>Mulai ulang</Text></Pressable>
         <Text style={s.note}>Pembukaan menggunakan domino kembar tertinggi (atau nilai tertinggi jika tidak ada kembar). Pemain mengambil dari stok berulang hingga memiliki langkah legal atau stok habis. Pass hanya diizinkan saat tidak ada langkah dan stok kosong. Kondisi terkunci dinilai dari total pip tersisa; pemenang mendapat selisih poin.</Text>
