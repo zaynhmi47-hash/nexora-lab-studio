@@ -97,6 +97,7 @@ export default function GapleScreen() {
   const [animationKey, setAnimationKey] = useState(0);
   const [motionAction, setMotionAction] = useState<"deal" | "draw" | "player-play" | "opponent-play" | "turn">("deal");
   const [hydrated, setHydrated] = useState(false);
+  const [restoredSession, setRestoredSession] = useState(false);
   const sessionRef = useRef<GapleSession | null>(null);
   const lastActionAt = useRef(0);
 
@@ -111,6 +112,7 @@ export default function GapleScreen() {
     void loadGameSession("gaple", isGapleSession).then((saved) => {
       if (!active) return;
       if (saved) {
+        setRestoredSession(true);
         const state = saved.state;
         setStock(state.stock);
         setHand(state.hand);
@@ -343,6 +345,7 @@ export default function GapleScreen() {
         <Text style={s.kicker}>DOMINO TABLE / VS BOT</Text>
         <Text style={s.title}>Gaple</Text>
         <Text style={s.sub}>Mode latihan · satu lawan satu</Text>
+        <Text style={s.sub}>{!hydrated ? "Memulihkan sesi..." : restoredSession ? "Sesi sebelumnya dipulihkan dari perangkat ini." : "Sesi baru · progres disimpan otomatis."}</Text>
         <View style={s.status}><Text style={s.statusText}>{resultLabel}</Text><Text style={s.stockText}>STOK {stock.length}</Text></View>
         <View style={{ marginTop: 14 }}>
           <GameTableScene
