@@ -270,3 +270,133 @@ export function scoreRemiRound(
     botScore: playerWins ? 0 : margin + bonus,
   };
 }
+
+
+export type GapleMove = {
+  tile: GapleTile;
+  side: GapleSide;
+  oriented: GapleTile;
+};
+
+export function findGapleMoves(
+  hand: GapleTile[],
+  leftEnd: number,
+  rightEnd: number,
+): GapleMove[] {
+  const moves: GapleMove[] = [];
+  for (const tile of hand) {
+    for (const side of ["left", "right"] as const) {
+      const result = resolveGaplePlacement(tile, side, leftEnd, rightEnd);
+      if (result.valid) moves.push({ tile, side, oriented: result.tile });
+    }
+  }
+  return moves;
+}
+
+/** Selects the highest double as the opening tile; otherwise the highest pip total. */
+export function selectGapleOpening(
+  playerHand: GapleTile[],
+  botHand: GapleTile[],
+): {
+  tile: GapleTile;
+  firstTurn: "player" | "bot";
+  playerHand: GapleTile[];
+  botHand: GapleTile[];
+} {
+  const all = [
+    ...playerHand.map((tile) => ({ tile, owner: "player" as const })),
+    ...botHand.map((tile) => ({ tile, owner: "bot" as const })),
+  ];
+  all.sort((a, b) => {
+    const aDouble = a.tile.a === a.tile.b ? 1 : 0;
+    const bDouble = b.tile.a === b.tile.b ? 1 : 0;
+    return bDouble - aDouble ||
+      Math.max(b.tile.a, b.tile.b) - Math.max(a.tile.a, a.tile.b) ||
+      countGaplePips([b.tile]) - countGaplePips([a.tile]);
+  });
+  const opening = all[0];
+  return {
+    tile: opening.tile,
+    firstTurn: opening.owner,
+    playerHand: playerHand.filter((tile) => tile.id !== opening.tile.id),
+    botHand: botHand.filter((tile) => tile.id !== opening.tile.id),
+  };
+}
+
+/** Draws repeatedly until a legal placement exists or the stock is exhausted. */
+export function drawGapleUntilPlayable(
+  hand: GapleTile[],
+  stock: GapleTile[],
+  leftEnd: number,
+  rightEnd: number,
+): { hand: GapleTile[]; stock: GapleTile[]; drawn: GapleTile[]; move: GapleMove | null } {
+  let nextHand = [...hand];
+  let nextStock = [...stock];
+  const drawn: GapleTile[] = [];
+  let move = findGapleMoves(nextHand, leftEnd, rightEnd)[0] ?? null;
+
+  while (!move && nextStock.length > 0) {
+    const tile = nextStock[0];
+    nextStock = nextStock.slice(1);
+    nextHand = [...nextHand, tile];
+    drawn.push(tile);
+    move = findGapleMoves(nextHand, leftEnd, rightEnd)[0] ?? null;
+  }
+
+  return { hand: nextHand, stock: nextStock, drawn, move };
+}
+
+/** Prefer doubles and high-value tiles, while retaining control of likely future endpoints. */
+export function chooseGapleBotMove(
+  hand: GapleTile[],
+  leftEnd: number,
+  rightEnd: number,
+): GapleMove | null {
+  const moves = findGapleMoves(hand, leftEnd, rightEnd);
+  if (!moves.length) return null;
+
+  const endpointFrequency = new Map<number, number>();
+  for (const tile of hand) {
+    endpointFrequency.set(tile.a, (endpointFrequency.get(tile.a) ?? 0) + 1);
+    endpointFrequency.set(tile.b, (endpointFrequency.get(tile.b) ?? 0) + 1);
+  }
+
+  return moves.sort((a, b) => {
+    const score = (move: GapleMove) => {
+      const remaining = hand.filter((tile) => tile.id !== move.tile.id);
+      const control = (endpointFrequency.get(move.oriented.a) ?? 0) +
+        (endpointFrequency.get(move.oriented.b) ?? 0);
+      const remainingPips = countGaplePips(remaining);
+      return (move.tile.a === move.tile.b ? 5 : 0) +
+        countGaplePips([move.tile]) * 2 + control * 3 - remainingPips * 0.05;
+    };
+    return score(b) - score(a);
+  })[0];
+}
+
+export type GapleRoundResult = {
+  winner: "player" | "bot" | "draw";
+  playerPips: number;
+  botPips: number;
+  pointsAwarded: number;
+  reason: "empty-hand" | "blocked";
+};
+
+export function scoreGapleRound(
+  playerHand: GapleTile[],
+  botHand: GapleTile[],
+  reason: GapleRoundResult["reason"],
+  winner?: "player" | "bot" | "draw",
+): GapleRoundResult {
+  const playerPips = countGaplePips(playerHand);
+  const botPips = countGaplePips(botHand);
+  const resolvedWinner = winner ?? (
+    playerPips < botPips ? "player" : botPips < playerPips ? "bot" : "draw"
+  );
+  const pointsAwarded = resolvedWinner === "player"
+    ? Math.max(0, botPips - playerPips)
+    : resolvedWinner === "bot"
+      ? Math.max(0, playerPips - botPips)
+      : 0;
+  return { winner: resolvedWinner, playerPips, botPips, pointsAwarded, reason };
+}
