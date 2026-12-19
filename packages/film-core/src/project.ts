@@ -1,4 +1,4 @@
-import { FILM_PROJECT_SCHEMA_VERSION, type FilmProjectManifest } from "./types.js";
+import { FILM_PROJECT_SCHEMA_VERSION, type FilmProjectManifest } from "./types.ts";
 
 export function createEmptyFilmProject(
   input: { id: string; name: string; ownerId?: string; now?: Date },
@@ -17,9 +17,7 @@ export function createEmptyFilmProject(
   };
 }
 
-export function validateFilmProjectManifest(
-  value: unknown,
-): value is FilmProjectManifest {
+export function validateFilmProjectManifest(value: unknown): value is FilmProjectManifest {
   if (!value || typeof value !== "object") return false;
   const manifest = value as Partial<FilmProjectManifest>;
   if (manifest.schemaVersion !== FILM_PROJECT_SCHEMA_VERSION) return false;
