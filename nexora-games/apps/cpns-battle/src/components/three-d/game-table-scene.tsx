@@ -41,6 +41,47 @@ function PipRow({ value, z = 0 }: { value: number; z?: number }) {
   );
 }
 
+function MotionPiece({
+  target,
+  origin,
+  children,
+}: {
+  target: [number, number, number];
+  origin: [number, number, number];
+  children: React.ReactNode;
+}) {
+  const ref = useRef<Group | null>(null);
+  const elapsed = useRef(0);
+  const settled = useRef(false);
+
+  useEffect(() => {
+    if (!ref.current) return;
+    ref.current.position.set(...origin);
+    elapsed.current = 0;
+    settled.current = false;
+  }, [origin[0], origin[1], origin[2]]);
+
+  useFrame((_, delta) => {
+    if (!ref.current || settled.current) return;
+    elapsed.current = Math.min(1, elapsed.current + delta / 0.42);
+    const t = elapsed.current;
+    const eased = 1 - Math.pow(1 - t, 3);
+    ref.current.position.set(
+      origin[0] + (target[0] - origin[0]) * eased,
+      origin[1] + (target[1] - origin[1]) * eased + Math.sin(t * Math.PI) * 0.22,
+      origin[2] + (target[2] - origin[2]) * eased,
+    );
+    ref.current.rotation.x = Math.sin(t * Math.PI) * 0.08;
+    if (t >= 1) {
+      settled.current = true;
+      ref.current.position.set(...target);
+      ref.current.rotation.x = 0;
+    }
+  });
+
+  return <group ref={ref}>{children}</group>;
+}
+
 function FloatingProps({
   mode,
   pieces,
@@ -54,40 +95,13 @@ function FloatingProps({
   animationKey: number;
   onSelect?: (id: string) => void;
 }) {
-  const group = useRef<Group | null>(null);
-  const progress = useRef(1);
-  const active = useRef(false);
-
-  useEffect(() => {
-    if (animationKey > 0) {
-      progress.current = 0;
-      active.current = true;
-    }
-  }, [animationKey]);
-
-  useFrame((_, delta) => {
-    if (!group.current) return;
-    group.current.rotation.y += delta * 0.008;
-    if (active.current) {
-      progress.current = Math.min(1, progress.current + delta * 2.8);
-      const wave = Math.sin(progress.current * Math.PI);
-      group.current.position.y = 0.16 + wave * 0.2;
-      group.current.rotation.x = wave * 0.04;
-      if (progress.current >= 1) {
-        active.current = false;
-        group.current.position.y = 0.16;
-        group.current.rotation.x = 0;
-      }
-    }
-  });
-
+  // animationKey is retained as an event sequence for future action-specific choreography.
+  void animationKey;
   const visiblePieces = pieces.slice(0, 12);
-  const spacing = mode === "cards"
-    ? Math.min(0.49, 4.3 / Math.max(1, visiblePieces.length - 1))
-    : Math.min(0.5, 4.3 / Math.max(1, visiblePieces.length - 1));
+  const spacing = Math.min(0.49, 4.3 / Math.max(1, visiblePieces.length - 1));
 
   return (
-    <group ref={group} position={[0, 0.16, 0]}>
+    <group position={[0, 0.16, 0.62]}>
       {visiblePieces.map((piece, index) => {
         const selected = selectedId === piece.id;
         const center = (visiblePieces.length - 1) / 2;
@@ -98,53 +112,43 @@ function FloatingProps({
           mode === "cards" ? Math.abs(offset) * 0.045 : 0,
         ];
         return (
-          <group
+          <MotionPiece
             key={piece.id}
-            position={position}
-            rotation={mode === "cards"
-              ? [0.04, 0, offset * -0.055]
-              : [0, 0, offset * -0.012]}
+            target={position}
+            origin={[position[0] * 0.35, position[1] + 0.72, position[2] + 0.75]}
           >
-            {mode === "cards" ? (
-              <>
-                <mesh
-                  onPointerDown={(event) => {
-                    event.stopPropagation();
-                    onSelect?.(piece.id);
-                  }}
-                >
-                  <boxGeometry args={[0.43, 0.045, 0.68]} />
-                  <meshStandardMaterial color={selected ? "#55D6E8" : "#F2EEE5"} roughness={0.72} />
-                </mesh>
-                <mesh position={[0, 0.025, 0]}>
-                  <boxGeometry args={[0.36, 0.008, 0.61]} />
-                  <meshStandardMaterial color={piece.accent ?? "#183C55"} roughness={0.8} />
-                </mesh>
-                <mesh position={[0, 0.032, 0]}>
-                  <boxGeometry args={[0.1, 0.008, 0.1]} />
-                  <meshStandardMaterial color="#F5F0E6" roughness={0.8} />
-                </mesh>
-              </>
-            ) : (
-              <>
-                <mesh
-                  onPointerDown={(event) => {
-                    event.stopPropagation();
-                    onSelect?.(piece.id);
-                  }}
-                >
-                  <boxGeometry args={[0.43, 0.12, 0.25]} />
-                  <meshStandardMaterial color={selected ? "#55D6E8" : "#F2EBDD"} roughness={0.62} />
-                </mesh>
-                <mesh position={[0, 0.066, 0]}>
-                  <boxGeometry args={[0.014, 0.012, 0.22]} />
-                  <meshStandardMaterial color="#7A8791" />
-                </mesh>
-                <PipRow value={piece.values?.[0] ?? 0} z={-0.065} />
-                <PipRow value={piece.values?.[1] ?? 0} z={0.065} />
-              </>
-            )}
-          </group>
+            <group rotation={mode === "cards" ? [0.04, 0, offset * -0.055] : [0, 0, offset * -0.012]}>
+              {mode === "cards" ? (
+                <>
+                  <mesh onPointerDown={(event) => { event.stopPropagation(); onSelect?.(piece.id); }}>
+                    <boxGeometry args={[0.43, 0.045, 0.68]} />
+                    <meshStandardMaterial color={selected ? "#55D6E8" : "#F2EEE5"} roughness={0.72} />
+                  </mesh>
+                  <mesh position={[0, 0.025, 0]}>
+                    <boxGeometry args={[0.36, 0.008, 0.61]} />
+                    <meshStandardMaterial color={piece.accent ?? "#183C55"} roughness={0.8} />
+                  </mesh>
+                  <mesh position={[0, 0.032, 0]}>
+                    <boxGeometry args={[0.1, 0.008, 0.1]} />
+                    <meshStandardMaterial color="#F5F0E6" roughness={0.8} />
+                  </mesh>
+                </>
+              ) : (
+                <>
+                  <mesh onPointerDown={(event) => { event.stopPropagation(); onSelect?.(piece.id); }}>
+                    <boxGeometry args={[0.43, 0.12, 0.25]} />
+                    <meshStandardMaterial color={selected ? "#55D6E8" : "#F2EBDD"} roughness={0.62} />
+                  </mesh>
+                  <mesh position={[0, 0.066, 0]}>
+                    <boxGeometry args={[0.014, 0.012, 0.22]} />
+                    <meshStandardMaterial color="#7A8791" />
+                  </mesh>
+                  <PipRow value={piece.values?.[0] ?? 0} z={-0.065} />
+                  <PipRow value={piece.values?.[1] ?? 0} z={0.065} />
+                </>
+              )}
+            </group>
+          </MotionPiece>
         );
       })}
     </group>
@@ -155,48 +159,45 @@ function TablePieces({ mode, pieces }: { mode: GameTablePropsMode; pieces: GameP
   const visible = mode === "domino" ? pieces.slice(-9) : pieces.slice(0, 3);
   const spacing = mode === "domino" ? 0.47 : 0.18;
   return (
-    <group position={[0, 0.055, -0.78]}>
+    <group>
       {visible.map((piece, index) => {
         const center = (visible.length - 1) / 2;
         const offset = index - center;
+        const target: [number, number, number] = [offset * spacing, 0.055 + (mode === "cards" ? index * 0.006 : 0), -0.78];
         return (
-          <group
-            key={piece.id}
-            position={mode === "domino"
-              ? [offset * spacing, 0, 0]
-              : [offset * spacing, index * 0.006, 0]}
-            rotation={mode === "cards" ? [-0.03, 0, offset * -0.025] : [0, 0, 0]}
-          >
-            {mode === "domino" ? (
-              <>
-                <mesh>
-                  <boxGeometry args={[0.42, 0.12, 0.24]} />
-                  <meshStandardMaterial color="#F2EBDD" roughness={0.65} />
-                </mesh>
-                <mesh position={[0, 0.066, 0]}>
-                  <boxGeometry args={[0.014, 0.012, 0.21]} />
-                  <meshStandardMaterial color="#7A8791" />
-                </mesh>
-                <PipRow value={piece.values?.[0] ?? 0} z={-0.062} />
-                <PipRow value={piece.values?.[1] ?? 0} z={0.062} />
-              </>
-            ) : (
-              <>
-                <mesh>
-                  <boxGeometry args={[0.43, 0.045, 0.68]} />
-                  <meshStandardMaterial color="#F2EEE5" roughness={0.72} />
-                </mesh>
-                <mesh position={[0, 0.025, 0]}>
-                  <boxGeometry args={[0.36, 0.008, 0.61]} />
-                  <meshStandardMaterial color={piece.accent ?? "#183C55"} roughness={0.8} />
-                </mesh>
-                <mesh position={[0, 0.032, 0]}>
-                  <boxGeometry args={[0.1, 0.008, 0.1]} />
-                  <meshStandardMaterial color="#F5F0E6" roughness={0.8} />
-                </mesh>
-              </>
-            )}
-          </group>
+          <MotionPiece key={piece.id} target={target} origin={[offset * spacing * 0.25, 0.7, 0.05]}>
+            <group rotation={mode === "cards" ? [-0.03, 0, offset * -0.025] : [0, 0, 0]}>
+              {mode === "domino" ? (
+                <>
+                  <mesh>
+                    <boxGeometry args={[0.42, 0.12, 0.24]} />
+                    <meshStandardMaterial color="#F2EBDD" roughness={0.65} />
+                  </mesh>
+                  <mesh position={[0, 0.066, 0]}>
+                    <boxGeometry args={[0.014, 0.012, 0.21]} />
+                    <meshStandardMaterial color="#7A8791" />
+                  </mesh>
+                  <PipRow value={piece.values?.[0] ?? 0} z={-0.062} />
+                  <PipRow value={piece.values?.[1] ?? 0} z={0.062} />
+                </>
+              ) : (
+                <>
+                  <mesh>
+                    <boxGeometry args={[0.43, 0.045, 0.68]} />
+                    <meshStandardMaterial color="#F2EEE5" roughness={0.72} />
+                  </mesh>
+                  <mesh position={[0, 0.025, 0]}>
+                    <boxGeometry args={[0.36, 0.008, 0.61]} />
+                    <meshStandardMaterial color={piece.accent ?? "#183C55"} roughness={0.8} />
+                  </mesh>
+                  <mesh position={[0, 0.032, 0]}>
+                    <boxGeometry args={[0.1, 0.008, 0.1]} />
+                    <meshStandardMaterial color="#F5F0E6" roughness={0.8} />
+                  </mesh>
+                </>
+              )}
+            </group>
+          </MotionPiece>
         );
       })}
     </group>
