@@ -206,8 +206,8 @@ export default function RemiScreen() {
     return () => clearTimeout(timer);
   }, [turn, status, botHand, deck, discard, hand, finishRound]);
 
-  const startNextRound = () => {
-    if (!claimAction()) return;
+  const startNextRound = (skipActionGuard = false) => {
+    if (!skipActionGuard && !claimAction()) return;
     selectionFeedback();
     const next = deal();
     setMotionAction("deal");
@@ -230,7 +230,7 @@ export default function RemiScreen() {
     if (!claimAction()) return;
     selectionFeedback();
     setMatchScore({ player: 0, bot: 0 });
-    startNextRound();
+    startNextRound(true);
     setRoundNumber(1);
   };
 
