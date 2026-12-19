@@ -113,6 +113,8 @@ export default function GapleScreen() {
   const [animationKey, setAnimationKey] = useState(0);
   const [motionAction, setMotionAction] = useState<"deal" | "draw" | "player-play" | "opponent-play" | "turn">("deal");
   const [hydrated, setHydrated] = useState(false);
+  const [appIsActive, setAppIsActive] = useState(AppState.currentState !== "background" && AppState.currentState !== "inactive");
+  const [saveFailed, setSaveFailed] = useState(false);
   const [restoreNotice, setRestoreNotice] = useState<"restored" | "invalid" | "unavailable" | "missing">("missing");
   const sessionRef = useRef<GapleSession | null>(null);
   const lastActionAt = useRef(0);
@@ -149,7 +151,13 @@ export default function GapleScreen() {
 
   useEffect(() => {
     if (!hydrated) return;
-    void saveGameSession("gaple", session).catch(() => undefined);
+    let active = true;
+    void saveGameSession("gaple", session).then(() => {
+      if (active) setSaveFailed(false);
+    }).catch(() => {
+      if (active) setSaveFailed(true);
+    });
+    return () => { active = false; };
   }, [hydrated, stock, hand, botHand, chain, selected, turn, roundResult, status, message, animationKey, motionAction]);
 
   useEffect(() => {
@@ -161,6 +169,13 @@ export default function GapleScreen() {
     });
     return () => subscription.remove();
   }, [hydrated]);
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      setAppIsActive(state === "active");
+    });
+    return () => subscription.remove();
+  }, []);
+
   const claimAction = () => {
     const now = Date.now();
     if (!hydrated || now - lastActionAt.current < 220) return false;
@@ -204,7 +219,7 @@ export default function GapleScreen() {
   };
 
   useEffect(() => {
-    if (!hydrated || turn !== "bot" || status !== "playing") return;
+    if (!hydrated || !appIsActive || turn !== "bot" || status !== "playing") return;
 
     const timer = setTimeout(() => {
       const move = chooseGapleBotMove(botHand, left, right);
@@ -281,7 +296,7 @@ export default function GapleScreen() {
     }, 650);
 
     return () => clearTimeout(timer);
-  }, [hydrated, turn, status, botHand, stock, left, right, playerCanPlay, hand]);
+  }, [hydrated, appIsActive, turn, status, botHand, stock, left, right, playerCanPlay, hand]);
 
   const draw = () => {
     if (turn !== "player" || status !== "playing" || !claimAction()) return;
@@ -361,7 +376,7 @@ export default function GapleScreen() {
         <Text style={s.kicker}>DOMINO TABLE / VS BOT</Text>
         <Text style={s.title}>Gaple</Text>
         <Text style={s.sub}>Mode latihan · satu lawan satu</Text>
-        <Text style={s.sub}>{!hydrated ? "Memulihkan sesi..." : restoreNotice === "restored" ? "Sesi sebelumnya dipulihkan dari perangkat ini." : restoreNotice === "invalid" ? "Data sesi tidak valid. Pertandingan baru dimulai." : restoreNotice === "unavailable" ? "Penyimpanan tidak tersedia. Progres mungkin tidak tersimpan." : "Sesi baru · progres disimpan otomatis."}</Text>
+        <Text style={s.sub}>{!hydrated ? "Memulihkan sesi..." : restoreNotice === "restored" ? "Sesi sebelumnya dipulihkan dari perangkat ini." : restoreNotice === "invalid" ? "Data sesi tidak valid. Pertandingan baru dimulai." : restoreNotice === "unavailable" ? "Penyimpanan tidak tersedia. Progres mungkin tidak tersimpan." : saveFailed ? "Gagal menyimpan sesi. Periksa ruang penyimpanan perangkat." : "Sesi tersimpan otomatis di perangkat."}</Text>
         <View style={s.status}><Text style={s.statusText}>{resultLabel}</Text><Text style={s.stockText}>STOK {stock.length}</Text></View>
         <View style={{ marginTop: 14 }}>
           <GameTableScene
