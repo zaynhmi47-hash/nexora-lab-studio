@@ -60,7 +60,9 @@ export default function GapleScreen() {
   const [turn, setTurn] = useState<Turn>(initial.turn);
   const [roundResult, setRoundResult] = useState<GapleRoundResult | null>(null);
   const [status, setStatus] = useState<GameStatus>("playing");
-  const [message, setMessage] = useState(initial.turn === "player"\n    ? "Giliran Anda. Pilih domino yang cocok dengan ujung rantai."\n    : "Bot memegang domino pembuka. Bot memulai permainan.");
+  const [message, setMessage] = useState(initial.turn === "player"
+    ? "Giliran Anda. Pilih domino yang cocok dengan ujung rantai."
+    : "Bot memegang domino pembuka. Bot memulai permainan.");
   const [animationKey, setAnimationKey] = useState(0);
   const [motionAction, setMotionAction] = useState<"deal" | "draw" | "player-play" | "opponent-play" | "turn">("deal");
 
@@ -227,7 +229,9 @@ export default function GapleScreen() {
     setTurn(next.turn);
     setRoundResult(null);
     setStatus("playing");
-    setMessage(next.turn === "player"\n      ? "Permainan baru dimulai. Anda memegang domino pembuka."\n      : "Permainan baru dimulai. Bot memegang domino pembuka dan akan bermain.");
+    setMessage(next.turn === "player"
+      ? "Permainan baru dimulai. Anda memegang domino pembuka."
+      : "Permainan baru dimulai. Bot memegang domino pembuka dan akan bermain.");
   };
 
   const resultLabel = status === "player-won"
