@@ -56,7 +56,7 @@ function MotionPiece({
   animationKey?: number;
 }) {
   const ref = useRef<Group | null>(null);
-  const elapsed = useRef(0);
+  const elapsed = useRef(0);\n  const intervalFrames = useRef(0);
   const settled = useRef(false);
   const initialized = useRef(false);
   const start = useRef<[number, number, number]>(origin);
@@ -312,7 +312,7 @@ function FrameDiagnostics() {
   const elapsed = useRef(0);
 
   useFrame((_, delta) => {
-    const frameMs = Math.min(250, delta * 1000);
+    const frameMs = Math.min(250, delta * 1000);\n    intervalFrames.current += 1;
     frames.current.push(frameMs);
     if (frames.current.length > 120) frames.current.shift();
     elapsed.current += delta;
@@ -320,7 +320,7 @@ function FrameDiagnostics() {
     elapsed.current %= 1;
     const samples = [...frames.current].sort((a, b) => a - b);
     const p95 = samples.length ? samples[Math.min(samples.length - 1, Math.ceil(samples.length * 0.95) - 1)] : 0;
-    setMetrics({ fps: frames.current.length, p95 });
+    setMetrics({ fps: intervalFrames.current, p95 });\n    intervalFrames.current = 0;
   });
 
   return (
