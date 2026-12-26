@@ -1,0 +1,57 @@
+name: Nexora Games Quality Gate
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "nexora-games/**"
+      - ".github/workflows/nexora-games-quality.yml"
+  pull_request:
+    paths:
+      - "nexora-games/**"
+      - ".github/workflows/nexora-games-quality.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: nexora-games-quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  game-quality:
+    name: Rules, types, and app lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: nexora-games
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.15.0
+          run_install: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: nexora-games/pnpm-lock.yaml
+
+      - name: Install workspace
+        run: pnpm install --frozen-lockfile
+
+      - name: Run deterministic game rules and simulation tests
+        run: pnpm test
+
+      - name: Typecheck shared game core
+        run: pnpm --filter @nexora/game-core typecheck
+
+      - name: Typecheck CPNS Battle app
+        run: pnpm --filter cpns-battle typecheck
+
+      - name: Lint CPNS Battle app
+        run: pnpm --filter cpns-battle lint
