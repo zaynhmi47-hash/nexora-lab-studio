@@ -116,3 +116,7 @@ Do not enable Firebase multiplayer or cloud session synchronization until:
 2. all required complete-cycle and recovery scenarios pass on a physical Android device;
 3. memory and frame-pacing measurements meet the acceptance targets or have an explicitly approved device-tier fallback; and
 4. any discovered defects are fixed and retested.
+
+### In-app 3D diagnostics
+
+In development builds, the table scene displays a compact FPS estimate and rolling 95th-percentile frame time. Frame samples are bounded to the most recent 120 frames; React state is updated once per second rather than on every render frame. The Canvas render loop is paused while the app is inactive/backgrounded and resumes when active. These diagnostics are development-only and are not a substitute for Android system profiling. React Native does not expose reliable process memory and thermal metrics through this scene; collect those separately with Android Studio Profiler or Android platform tools on a physical device. Do not add per-frame logging or production telemetry to the render loop.
