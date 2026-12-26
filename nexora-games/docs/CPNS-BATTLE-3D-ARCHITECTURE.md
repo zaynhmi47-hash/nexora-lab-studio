@@ -81,3 +81,38 @@ pnpm --filter cpns-battle lint
 ```
 
 For native device testing, create/rebuild the Expo development client after adding `expo-gl`; a previously installed client may not contain the native GL module.
+
+## Game QA and low-end Android performance gate
+
+The repository now has a GitHub Actions quality gate at `.github/workflows/nexora-games-quality.yml`. It runs on changes under `nexora-games/`, pull requests that touch the workspace, and manual dispatch. It installs the pinned pnpm workspace with a frozen lockfile, runs the deterministic rules/simulation suite, typechecks game-core and CPNS Battle, and runs the app lint task. A green workflow is required before treating source-level QA as passed; it does not replace physical-device testing.
+
+### Required complete-cycle scenarios
+
+- Remi: fresh deal → player draw → legal and illegal meld attempts → lay down meld → discard → bot draw/meld/discard → round completion → next round → full match reset.
+- Gaple: opening ownership for both seats → legal placement on both ends → draw-until-playable → forced pass after stock exhaustion → blocked scoring and tie → empty-hand win → reset.
+- Recovery: save during player turn and bot turn → force-close/relaunch → verify exact hand/stock/chain/score restoration → background/foreground while bot is pending → verify one bot action only → reset and relaunch.
+- Fault injection: missing key, malformed JSON, unknown schema version, duplicate/missing inventory IDs, stale selected ID, and AsyncStorage read/write rejection. Invalid state must never be restored as a playable match.
+
+### Entry-level Android acceptance targets
+
+Use a physical Android device representative of the minimum supported class, in a release-like build, with the same test route repeated at least three times after a cold launch.
+
+| Metric | Acceptance target |
+| --- | --- |
+| 3D frame pacing | Sustained 30 FPS target; 95th-percentile frame time at or below 33.3 ms during idle table and normal play |
+| Interaction response | Selection and play feedback visible within 100 ms under normal thermal conditions |
+| Scene stability | No crash, GL context loss loop, or steadily increasing memory across 10 consecutive rounds |
+| Memory | Record baseline, peak, and post-match memory; investigate growth that does not settle after leaving the game screen |
+| Thermal behavior | No persistent severe throttling during a 15-minute session |
+| Session recovery | Exact state restored after force-stop; no duplicate bot move after resume |
+| Storage failure | Gameplay remains available and the HUD reports that the latest save failed |
+
+Record device model, Android version, build type, test duration, FPS/frame-time sample, memory baseline/peak/final, and observed failures. Do not infer device performance from emulator results alone. If the 3D target is missed, reduce visible opponent backs/table pieces and geometry before adding effects or assets. Keep shadows, post-processing, and high-DPR rendering disabled for the low-end profile.
+
+### Release gate
+
+Do not enable Firebase multiplayer or cloud session synchronization until:
+1. the GitHub Actions quality workflow is green;
+2. all required complete-cycle and recovery scenarios pass on a physical Android device;
+3. memory and frame-pacing measurements meet the acceptance targets or have an explicitly approved device-tier fallback; and
+4. any discovered defects are fixed and retested.
