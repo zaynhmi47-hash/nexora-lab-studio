@@ -1,7 +1,7 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Canvas, useFrame } from "@react-three/fiber/native";
 import type { Group } from "three";
-import { StyleSheet, Text, View } from "react-native";
+import { AppState, StyleSheet, Text, View } from "react-native";
 
 type GamePiece = {
   id: string;
@@ -305,6 +305,31 @@ function Table() {
   );
 }
 
+
+function FrameDiagnostics() {
+  const [metrics, setMetrics] = useState({ fps: 0, p95: 0 });
+  const frames = useRef<number[]>([]);
+  const elapsed = useRef(0);
+
+  useFrame((_, delta) => {
+    const frameMs = Math.min(250, delta * 1000);
+    frames.current.push(frameMs);
+    if (frames.current.length > 120) frames.current.shift();
+    elapsed.current += delta;
+    if (elapsed.current < 1) return;
+    elapsed.current %= 1;
+    const samples = [...frames.current].sort((a, b) => a - b);
+    const p95 = samples.length ? samples[Math.min(samples.length - 1, Math.ceil(samples.length * 0.95) - 1)] : 0;
+    setMetrics({ fps: frames.current.length, p95 });
+  });
+
+  return (
+    <View pointerEvents="none" style={styles.diagnostics}>
+      <Text style={styles.diagnosticsText}>FPS ~{metrics.fps} · P95 {metrics.p95.toFixed(1)} ms</Text>
+    </View>
+  );
+}
+
 export function GameTableScene({
   mode,
   height = 210,
@@ -319,12 +344,12 @@ export function GameTableScene({
 }: GameTableSceneProps) {
   return (
     <View style={[styles.frame, { height }]}>
-      <View pointerEvents="none" style={styles.turnOverlay}><View style={[styles.turnDot, activeSeat === "opponent" && styles.opponentDot]} /><Text style={styles.turnText}>{activeSeat === "player" ? "GILIRAN ANDA" : "GILIRAN BOT"}</Text></View>
+      {__DEV__ && <View pointerEvents="none" style={styles.diagnosticsHud}><FrameDiagnostics /></View>}\n      <View pointerEvents="none" style={styles.turnOverlay}><View style={[styles.turnDot, activeSeat === "opponent" && styles.opponentDot]} /><Text style={styles.turnText}>{activeSeat === "player" ? "GILIRAN ANDA" : "GILIRAN BOT"}</Text></View>
       <Canvas
         camera={{ position: [0, 4.2, 6.3], fov: 38, near: 0.1, far: 40 }}
         dpr={1}
         gl={{ antialias: false, alpha: true, powerPreference: "low-power" }}
-        frameloop="always"
+        frameloop={appActive ? "always" : "never"}
         shadows={false}
       >
         <color attach="background" args={["#0B1B27"]} />
@@ -349,7 +374,7 @@ export function GameTableScene({
 }
 
 const styles = StyleSheet.create({
-  turnOverlay: { position: "absolute", zIndex: 2, top: 10, left: 10, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 20, backgroundColor: "rgba(8,17,31,0.82)", borderWidth: 1, borderColor: "#285064" },
+  diagnosticsHud: { position: "absolute", zIndex: 3, top: 10, right: 8 },\n  diagnostics: { backgroundColor: "rgba(8,17,31,0.82)", borderRadius: 8, paddingHorizontal: 7, paddingVertical: 5 },\n  diagnosticsText: { color: "#B7C8D8", fontSize: 8, fontWeight: "700", fontVariant: ["tabular-nums"] },\n  turnOverlay: { position: "absolute", zIndex: 2, top: 10, left: 10, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 20, backgroundColor: "rgba(8,17,31,0.82)", borderWidth: 1, borderColor: "#285064" },
   turnDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: "#55D6E8" },
   opponentDot: { backgroundColor: "#F0B56B" },
   turnText: { color: "#E8F4FA", fontSize: 8, fontWeight: "900", letterSpacing: 0.8 },
