@@ -120,3 +120,12 @@ Do not enable Firebase multiplayer or cloud session synchronization until:
 ### In-app 3D diagnostics
 
 In development builds, the table scene displays a compact FPS estimate and rolling 95th-percentile frame time. Frame samples are bounded to the most recent 120 frames; React state is updated once per second rather than on every render frame. The Canvas render loop is paused while the app is inactive/backgrounded and resumes when active. These diagnostics are development-only and are not a substitute for Android system profiling. React Native does not expose reliable process memory and thermal metrics through this scene; collect those separately with Android Studio Profiler or Android platform tools on a physical device. Do not add per-frame logging or production telemetry to the render loop.
+
+
+## Extracted session-integrity validators
+
+Remi and Gaple persisted-state validation now lives in the pure `@nexora/game-core` module `src/game-session-validation.ts`, rather than inside React Native screens. The screens pass the exported validators directly to the local session loader. This keeps recovery rules independently testable in Node without importing React Native or AsyncStorage.
+
+The Remi validator checks canonical rank/suit/color/ID combinations, a complete 52-card inventory with no duplicates, valid semantic SET/RUN melds, meld identity, selected-card references, nonnegative match scores and result values, and phase/status/result consistency. The Gaple validator checks all 28 canonical double-six tiles, unique inventory, a connected oriented chain, selected-tile references, nonnegative and hand-consistent round pip totals, winner/status agreement, and score-difference consistency.
+
+A separate Node test file, `tests/game-session-validation.test.mjs`, covers valid snapshots and representative corruption cases for both games, including a valid Remi table meld. It is included by the existing `tests/*.test.mjs` test command. These tests have been authored but have not yet been executed in Codespaces or CI; a passing workflow is still required before marking automated QA complete.
