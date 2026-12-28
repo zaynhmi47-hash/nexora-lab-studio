@@ -14,6 +14,7 @@ import {
   selectGapleOpening,
   scoreGapleRound,
   canGaplePass,
+  isGapleSessionSnapshot,
   type GapleTile,
   type GapleRoundResult,
 } from "@nexora/game-core";
@@ -34,38 +35,6 @@ type GapleSession = {
   animationKey: number;
   motionAction: "deal" | "draw" | "player-play" | "opponent-play" | "turn";
 };
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const isGapleTile = (value: unknown): value is Tile => {
-  if (!isRecord(value) || !Number.isInteger(value.a) || !Number.isInteger(value.b) ||
-      (value.a as number) < 0 || (value.a as number) > 6 ||
-      (value.b as number) < 0 || (value.b as number) > 6 ||
-      typeof value.id !== "string") return false;
-  return value.id === `${Math.min(value.a as number, value.b as number)}-${Math.max(value.a as number, value.b as number)}`;
-};
-
-const isGapleSession = (value: unknown): value is GapleSession => {
-  if (!isRecord(value) || !Array.isArray(value.stock) || !Array.isArray(value.hand) ||
-      !Array.isArray(value.botHand) || !Array.isArray(value.chain)) return false;
-  const allTiles = [...value.stock, ...value.hand, ...value.botHand, ...value.chain];
-  if (!allTiles.every(isGapleTile)) return false;
-  const ids = allTiles.map((tile: Tile) => tile.id);
-  if (ids.length !== 28 || new Set(ids).size !== 28 || value.chain.length < 1) return false;
-  if (value.selected !== null &&
-      (typeof value.selected !== "string" || !value.hand.some((tile: Tile) => tile.id === value.selected))) return false;
-  if (!Number.isInteger(value.animationKey) || (value.animationKey as number) < 0) return false;
-  if (value.roundResult !== null && (!isRecord(value.roundResult) ||
-      !["player", "bot", "draw"].includes(String(value.roundResult.winner)) ||
-      !["empty-hand", "blocked"].includes(String(value.roundResult.reason)) ||
-      ![value.roundResult.playerPips, value.roundResult.botPips, value.roundResult.pointsAwarded].every(Number.isFinite))) return false;
-  return (value.turn === "player" || value.turn === "bot") &&
-    ["playing", "player-won", "bot-won", "draw"].includes(String(value.status)) &&
-    (value.status === "playing") === (value.roundResult === null) &&
-    typeof value.message === "string" &&
-    ["deal", "draw", "player-play", "opponent-play", "turn"].includes(String(value.motionAction));
-};
-
 const deal = () => {
   const tiles = createGapleSet();
   const opening = selectGapleOpening(tiles.slice(0, 7), tiles.slice(7, 14));
@@ -127,7 +96,7 @@ export default function GapleScreen() {
 
   useEffect(() => {
     let active = true;
-    void loadGameSession("gaple", isGapleSession).then((saved) => {
+    void loadGameSession("gaple", isGapleSessionSnapshot).then((saved) => {
       if (!active) return;
       setRestoreNotice(saved.status);
       if (saved.status === "restored") {
