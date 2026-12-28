@@ -9,14 +9,13 @@ import {
   resolveGaplePlacement,
   countGaplePips,
   findGapleMoves,
-  chooseGapleBotMove,
-  drawGapleUntilPlayable,
   selectGapleOpening,
   scoreGapleRound,
   canGaplePass,
   isGapleSessionSnapshot,
   createTurnExecutionGate,
   createGameSessionLifecycle,
+  resolveGapleBotTurn,
   type GapleTile,
   type GapleRoundResult,
 } from "@nexora/game-core";
@@ -88,6 +87,7 @@ export default function GapleScreen() {
   const [saveFailed, setSaveFailed] = useState(false);
   const [restoreNotice, setRestoreNotice] = useState<"restored" | "invalid" | "unavailable" | "missing">("missing");
   const sessionRef = useRef<GapleSession | null>(null);
+  const pendingBotCommitRef = useRef<GapleSession | null>(null);
   const lastActionAt = useRef(0);
   const botTurnGate = useRef(createTurnExecutionGate()).current;
   const lifecycle = useRef(createGameSessionLifecycle(
@@ -100,7 +100,7 @@ export default function GapleScreen() {
     stock, hand, botHand, chain, selected, turn, roundResult, status,
     message, animationKey, motionAction,
   };
-  sessionRef.current = session;
+  sessionRef.current = pendingBotCommitRef.current ?? session;
 
   useEffect(() => {
     let active = true;
@@ -206,84 +206,38 @@ export default function GapleScreen() {
     let executed = false;
     const timer = setTimeout(() => {
       executed = true;
-      const move = chooseGapleBotMove(botHand, left, right);
-      if (move) {
-        setMotionAction("opponent-play");
-        setAnimationKey((value) => value + 1);
-        const nextBotHand = botHand.filter((tile) => tile.id !== move.tile.id);
-        setChain((current) => move.side === "left"
-          ? [move.oriented, ...current]
-          : [...current, move.oriented]);
-        setBotHand(nextBotHand);
+      const current = sessionRef.current;
+      if (!current) return;
+      const result = resolveGapleBotTurn(current);
+      if (!result.applied) return;
 
-        if (nextBotHand.length === 0) {
-          const result = scoreGapleRound(hand, [], "empty-hand", "bot");
-          setRoundResult(result);
-          setStatus("bot-won");
-          setMessage(`Bot menang. Semua domino bot terpasang dan memperoleh ${result.pointsAwarded} poin.`);
-        } else {
-          setTurn("player");
-          setMessage("Bot memasang domino. Giliran Anda.");
-        }
-        return;
-      }
-
-      if (stock.length > 0) {
-        const drawnResult = drawGapleUntilPlayable(botHand, stock, left, right);
-        setMotionAction("draw");
-        setAnimationKey((value) => value + 1);
-        setBotHand(drawnResult.hand);
-        setStock(drawnResult.stock);
-
-        if (drawnResult.move) {
-          const moveAfterDraw = chooseGapleBotMove(drawnResult.hand, left, right);
-          if (!moveAfterDraw) {
-            setTurn("player");
-            setMessage("Bot mengambil domino tetapi belum menemukan langkah yang dapat dipasang.");
-            return;
-          }
-          const remaining = drawnResult.hand.filter((tile) => tile.id !== moveAfterDraw.tile.id);
-          setChain((current) => moveAfterDraw.side === "left"
-            ? [moveAfterDraw.oriented, ...current]
-            : [...current, moveAfterDraw.oriented]);
-          setBotHand(remaining);
-          if (remaining.length === 0) {
-            const result = scoreGapleRound([], hand, "empty-hand", "bot");
-            setRoundResult(result);
-            setStatus("bot-won");
-            setMessage(`Bot menang setelah mengambil ${drawnResult.drawn.length} domino dan memasang. Skor ronde: ${result.pointsAwarded} poin untuk bot.`);
-          } else {
-            setTurn("player");
-            setMessage(`Bot mengambil ${drawnResult.drawn.length} domino hingga menemukan langkah legal, lalu memasangnya. Giliran Anda.`);
-          }
-        } else if (!playerCanPlay) {
-          const result = scoreGapleRound(hand, drawnResult.hand, "blocked");
-          setRoundResult(result);
-          setStatus(result.winner === "player" ? "player-won" : result.winner === "bot" ? "bot-won" : "draw");
-          setMessage(`Permainan terkunci. Poin sisa Anda ${result.playerPips}, bot ${result.botPips}. Pemenang: ${result.winner}.`);
-        } else {
-          setTurn("player");
-          setMessage("Bot mengambil hingga stok habis tetapi tidak menemukan langkah. Bot pass; giliran Anda.");
-        }
-        return;
-      }
-
-      if (!playerCanPlay) {
-        const result = scoreGapleRound(hand, botHand, "blocked");
-        setRoundResult(result);
-        setStatus(result.winner === "player" ? "player-won" : result.winner === "bot" ? "bot-won" : "draw");
-        setMessage(`Permainan terkunci. Poin sisa Anda ${result.playerPips}, bot ${result.botPips}. Pemenang: ${result.winner}.`);
-      } else {
-        setTurn("player");
-        setMessage("Bot tidak memiliki langkah dan stok habis. Bot pass; giliran Anda.");
-      }
+      // Commit the complete bot transition before publishing any UI fields.
+      // Background checkpoints keep this pending snapshot authoritative.
+      const next = result.snapshot;
+      pendingBotCommitRef.current = next;
+      sessionRef.current = next;
+      void lifecycle.persist(next).then((saved) => {
+        setSaveFailed(!saved);
+        pendingBotCommitRef.current = null;
+        setStock(next.stock);
+        setHand(next.hand);
+        setBotHand(next.botHand);
+        setChain(next.chain);
+        setSelected(next.selected);
+        setTurn(next.turn);
+        setRoundResult(next.roundResult);
+        setStatus(next.status);
+        setMessage(next.message);
+        setAnimationKey(next.animationKey);
+        setMotionAction(next.motionAction);
+      });
     }, 650);
 
     return () => {
       clearTimeout(timer);
       if (!executed) botTurnGate.release();
     };
-  }, [hydrated, appIsActive, turn, status, botHand, stock, left, right, playerCanPlay, hand]);
+  }, [hydrated, appIsActive, turn, status, lifecycle]);
 
   useEffect(() => {
     if (turn !== "bot" || status !== "playing") botTurnGate.release();
