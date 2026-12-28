@@ -85,6 +85,7 @@ export default function RemiScreen() {
   const [restoreNotice, setRestoreNotice] = useState<"restored" | "invalid" | "unavailable" | "missing">("missing");
   const sessionRef = useRef<RemiSession | null>(null);
   const lastActionAt = useRef(0);
+  const botTurnLocked = useRef(false);
 
   const session: RemiSession = {
     deck, hand, botHand, selected, discard, tableMelds, roundResult,
@@ -253,8 +254,11 @@ export default function RemiScreen() {
   };
 
   useEffect(() => {
-    if (!hydrated || !appIsActive || turn !== "bot" || status !== "playing") return;
+    if (!hydrated || !appIsActive || turn !== "bot" || status !== "playing" || botTurnLocked.current) return;
+    botTurnLocked.current = true;
+    let executed = false;
     const timer = setTimeout(() => {
+      executed = true;
       const discardTop = discard[0] ?? null;
       if (deck.length === 0 && !discardTop) {
         finishRound(scoreRemiRound(hand, botHand), "Tumpukan dan buangan habis. Skor deadwood menentukan hasil ronde.");
@@ -288,8 +292,15 @@ export default function RemiScreen() {
         ? "Bot mengambil kartu buangan dan membuang satu kartu. Giliran Anda."
         : "Bot mengambil dari tumpukan dan membuang satu kartu. Giliran Anda.");
     }, 650);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      if (!executed) botTurnLocked.current = false;
+    };
   }, [hydrated, appIsActive, turn, status, botHand, deck, discard, hand, finishRound]);
+
+  useEffect(() => {
+    if (turn !== "bot" || status !== "playing") botTurnLocked.current = false;
+  }, [turn, status]);
 
   const startNextRound = (skipActionGuard = false) => {
     if (!skipActionGuard && !claimAction()) return;
