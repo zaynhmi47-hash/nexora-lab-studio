@@ -67,10 +67,14 @@ export function createGameSessionStore(
     } catch {
       return { status: "invalid" };
     }
-    if (!isSessionEnvelope(parsed, gameId, schemaVersion, isValid)) {
+    try {
+      if (!isSessionEnvelope(parsed, gameId, schemaVersion, isValid)) {
+        return { status: "invalid" };
+      }
+      return { status: "restored", state: parsed.state, updatedAt: parsed.updatedAt };
+    } catch {
       return { status: "invalid" };
     }
-    return { status: "restored", state: parsed.state, updatedAt: parsed.updatedAt };
   };
 
   const save = <T>(gameId: string, state: T): Promise<void> => {
@@ -92,11 +96,15 @@ export function createGameSessionStore(
     return next;
   };
 
-  const clear = async (gameId: string): Promise<void> => {
+  const clear = (gameId: string): Promise<void> => {
     const key = keyFor(gameId);
-    const pending = writeQueues.get(key);
-    if (pending) await pending.catch(() => undefined);
-    await driver.removeItem(key);
+    const previous = writeQueues.get(key) ?? Promise.resolve();
+    const next = previous.catch(() => undefined).then(() => driver.removeItem(key));
+    writeQueues.set(key, next);
+    void next.finally(() => {
+      if (writeQueues.get(key) === next) writeQueues.delete(key);
+    }).catch(() => undefined);
+    return next;
   };
 
   return { load, save, clear, keyFor };
