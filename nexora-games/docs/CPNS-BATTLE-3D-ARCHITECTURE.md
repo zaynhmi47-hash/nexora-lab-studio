@@ -138,3 +138,10 @@ The versioned session envelope and persistence orchestration now live in the pur
 `createGameSessionStore` accepts a minimal asynchronous driver (`getItem`, `setItem`, `removeItem`) plus optional schema version, key prefix, and clock. This makes persistence behavior testable without a React Native runtime. Reads distinguish missing, malformed/invalid, and unavailable storage. Writes are serialized per game; failed writes do not poison later writes. Clears are queued through the same per-game sequence so a concurrent save cannot silently race a clear. Validator exceptions are treated as invalid persisted data.
 
 The Node test suite adds nine persistence tests covering round-trip, missing/unavailable distinction, corrupt JSON and envelopes, throwing validators, ordered writes, recovery after write failure, clear ordering/removal errors, and envelope validation. The tests are committed but have not been run in this environment. CI and device verification remain outstanding.
+
+
+## Recovery fault-injection hardening
+
+The Remi and Gaple bot-turn effects now use a component-lifetime execution lock. The lock is acquired before scheduling the delayed bot action, preventing a rerender caused by intermediate state updates from scheduling a second bot action for the same active turn. If the app backgrounds before the timer fires, cleanup releases the lock so the action can be rescheduled on foreground. Once execution begins, the lock remains held until the turn changes or the round ends. A cold process restart creates a fresh lock and resumes from the last committed snapshot; the bot action is therefore replayed only when the persisted state still says it is the bot's turn.
+
+The persistence test driver now exercises fault scenarios across process boundaries: a rejected write preserves the prior committed snapshot, repeated cold restarts restore the exact same committed state, and a deliberately delayed earlier write cannot overtake a later write. These are deterministic adapter-level tests; Android force-stop, OS process death during native AsyncStorage writes, and physical-device bot timing still require runtime verification.
