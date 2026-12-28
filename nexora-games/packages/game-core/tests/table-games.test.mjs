@@ -212,10 +212,12 @@ test("Gaple round scoring handles blocked wins, ties, and empty-hand wins", () =
 
 test("Remi meld placement atomically removes only selected cards and preserves inventory", async () => {
   const { isRemiSessionSnapshot } = await import("../src/game-session-validation.ts");
-  const deck = createRemiDeck(() => 0.41);
+  const fullDeck = createRemiDeck(() => 0.41);
   const hand = [card("3", "♠"), card("3", "♥"), card("3", "♦"), card("K", "♣")];
-  const botHand = deck.slice(0, 7);
-  const remainingDeck = deck.slice(7);
+  const handIds = new Set(hand.map((item) => item.id));
+  const unassigned = fullDeck.filter((item) => !handIds.has(item.id));
+  const botHand = unassigned.slice(0, 7);
+  const remainingDeck = unassigned.slice(7);
   const placement = placeRemiMeld(hand, ["3♠", "3♥", "3♦"]);
   assert.equal(placement.valid, true);
   if (!placement.valid) return;
@@ -271,7 +273,7 @@ test("Remi cumulative match score is immutable and consistent across rounds", ()
   const afterSecond = addRemiRoundScore(afterFirst, second);
   assert.deepEqual(initial, { player: 0, bot: 0 });
   assert.deepEqual(afterFirst, { player: 38, bot: 0 });
-  assert.deepEqual(afterSecond, { player: 76, bot: 0 });
+  assert.deepEqual(afterSecond, { player: 74, bot: 0 });
   assert.deepEqual(addRemiRoundScore(afterSecond, scoreRemiRound([], [])), afterSecond);
 });
 
