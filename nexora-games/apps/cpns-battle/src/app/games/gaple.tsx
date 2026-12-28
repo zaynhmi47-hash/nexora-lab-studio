@@ -16,6 +16,7 @@ import {
   canGaplePass,
   isGapleSessionSnapshot,
   createTurnExecutionGate,
+  createGameSessionLifecycle,
   type GapleTile,
   type GapleRoundResult,
 } from "@nexora/game-core";
@@ -89,6 +90,11 @@ export default function GapleScreen() {
   const sessionRef = useRef<GapleSession | null>(null);
   const lastActionAt = useRef(0);
   const botTurnGate = useRef(createTurnExecutionGate()).current;
+  const lifecycle = useRef(createGameSessionLifecycle(
+    "gaple",
+    { load: loadGameSession, save: saveGameSession },
+    isGapleSessionSnapshot,
+  )).current;
 
   const session: GapleSession = {
     stock, hand, botHand, chain, selected, turn, roundResult, status,
@@ -98,7 +104,7 @@ export default function GapleScreen() {
 
   useEffect(() => {
     let active = true;
-    void loadGameSession("gaple", isGapleSessionSnapshot).then((saved) => {
+    void lifecycle.hydrate((saved) => {
       if (!active) return;
       setRestoreNotice(saved.status);
       if (saved.status === "restored") {
@@ -115,9 +121,8 @@ export default function GapleScreen() {
         setAnimationKey(state.animationKey);
         setMotionAction(state.motionAction);
       }
-    }).catch(() => {
-      if (active) setRestoreNotice("unavailable");
-    }).finally(() => {
+
+    }).then(() => {
       if (active) setHydrated(true);
     });
     return () => { active = false; };
@@ -126,10 +131,8 @@ export default function GapleScreen() {
   useEffect(() => {
     if (!hydrated) return;
     let active = true;
-    void saveGameSession("gaple", session).then(() => {
-      if (active) setSaveFailed(false);
-    }).catch(() => {
-      if (active) setSaveFailed(true);
+    void lifecycle.persist(session).then((saved) => {
+      if (active) setSaveFailed(!saved);
     });
     return () => { active = false; };
   }, [hydrated, stock, hand, botHand, chain, selected, turn, roundResult, status, message, animationKey, motionAction]);
@@ -139,10 +142,8 @@ export default function GapleScreen() {
     let active = true;
     const subscription = AppState.addEventListener("change", (state) => {
       if ((state === "background" || state === "inactive") && sessionRef.current) {
-        void saveGameSession("gaple", sessionRef.current).then(() => {
-          if (active) setSaveFailed(false);
-        }).catch(() => {
-          if (active) setSaveFailed(true);
+        void lifecycle.saveOnBackground(sessionRef.current).then((saved) => {
+          if (active) setSaveFailed(!saved);
         });
       }
     });
