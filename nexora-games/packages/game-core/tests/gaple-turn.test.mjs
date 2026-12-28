@@ -55,11 +55,14 @@ test("Gaple bot draws through stock until it can play, then commits once", () =>
 });
 
 test("Gaple blocked round scores from the final hands and restores a valid snapshot", () => {
-  const chainIds = ["0-1", "1-2", "0-2", "0-3", "1-3", "1-4", "0-4", "0-5", "1-5", "1-6", "0-6"];
+  const chainIds = [
+    "0-1", "1-1", "1-2", "0-2", "0-0", "0-3", "1-3",
+    "1-4", "0-4", "0-5", "1-5", "1-6", "0-6",
+  ];
   const current = makeSnapshot({
     chainIds,
-    botIds: ["2-2", "2-3", "2-4", "2-5", "2-6"],
-    handIds: ["3-3", "3-4", "3-5", "3-6", "4-4", "4-5", "4-6", "5-5", "5-6", "6-6"],
+    botIds: ["2-2", "2-3", "2-4", "2-5", "2-6", "3-3", "3-4"],
+    handIds: ["3-5", "3-6", "4-4", "4-5", "4-6", "5-5", "5-6", "6-6"],
     stockIds: [],
   });
   const result = resolveGapleBotTurn(current);
