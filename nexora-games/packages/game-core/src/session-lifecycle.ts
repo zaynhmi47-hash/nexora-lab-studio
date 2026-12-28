@@ -1,4 +1,4 @@
-import type { SessionLoadResult } from "./session-persistence";
+import type { SessionLoadResult } from "./session-persistence.ts";
 
 export type SessionLifecycleStore<T> = {
   load(gameId: string, isValid: (state: unknown) => state is T): Promise<SessionLoadResult<T>>;
