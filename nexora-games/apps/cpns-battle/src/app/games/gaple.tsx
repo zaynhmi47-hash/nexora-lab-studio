@@ -15,6 +15,7 @@ import {
   scoreGapleRound,
   canGaplePass,
   isGapleSessionSnapshot,
+  createTurnExecutionGate,
   type GapleTile,
   type GapleRoundResult,
 } from "@nexora/game-core";
@@ -87,7 +88,7 @@ export default function GapleScreen() {
   const [restoreNotice, setRestoreNotice] = useState<"restored" | "invalid" | "unavailable" | "missing">("missing");
   const sessionRef = useRef<GapleSession | null>(null);
   const lastActionAt = useRef(0);
-  const botTurnLocked = useRef(false);
+  const botTurnGate = useRef(createTurnExecutionGate()).current;
 
   const session: GapleSession = {
     stock, hand, botHand, chain, selected, turn, roundResult, status,
@@ -189,8 +190,7 @@ export default function GapleScreen() {
   };
 
   useEffect(() => {
-    if (!hydrated || !appIsActive || turn !== "bot" || status !== "playing" || botTurnLocked.current) return;
-    botTurnLocked.current = true;
+    if (!hydrated || !appIsActive || turn !== "bot" || status !== "playing" || !botTurnGate.tryAcquire()) return;
     let executed = false;
     const timer = setTimeout(() => {
       executed = true;
@@ -269,12 +269,12 @@ export default function GapleScreen() {
 
     return () => {
       clearTimeout(timer);
-      if (!executed) botTurnLocked.current = false;
+      if (!executed) botTurnGate.release();
     };
   }, [hydrated, appIsActive, turn, status, botHand, stock, left, right, playerCanPlay, hand]);
 
   useEffect(() => {
-    if (turn !== "bot" || status !== "playing") botTurnLocked.current = false;
+    if (turn !== "bot" || status !== "playing") botTurnGate.release();
   }, [turn, status]);
 
   const draw = () => {
