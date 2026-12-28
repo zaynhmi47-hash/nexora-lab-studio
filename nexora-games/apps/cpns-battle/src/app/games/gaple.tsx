@@ -115,7 +115,10 @@ export default function GapleScreen() {
         setAnimationKey(state.animationKey);
         setMotionAction(state.motionAction);
       }
-      setHydrated(true);
+    }).catch(() => {
+      if (active) setRestoreNotice("unavailable");
+    }).finally(() => {
+      if (active) setHydrated(true);
     });
     return () => { active = false; };
   }, []);
@@ -135,7 +138,11 @@ export default function GapleScreen() {
     if (!hydrated) return;
     const subscription = AppState.addEventListener("change", (state) => {
       if ((state === "background" || state === "inactive") && sessionRef.current) {
-        void saveGameSession("gaple", sessionRef.current).catch(() => undefined);
+        void saveGameSession("gaple", sessionRef.current).then(() => {
+          setSaveFailed(false);
+        }).catch(() => {
+          setSaveFailed(true);
+        });
       }
     });
     return () => subscription.remove();
@@ -355,7 +362,7 @@ export default function GapleScreen() {
         <Text style={s.kicker}>DOMINO TABLE / VS BOT</Text>
         <Text style={s.title}>Gaple</Text>
         <Text style={s.sub}>Mode latihan · satu lawan satu</Text>
-        <Text style={s.sub}>{!hydrated ? "Memulihkan sesi..." : restoreNotice === "restored" ? "Sesi sebelumnya dipulihkan dari perangkat ini." : restoreNotice === "invalid" ? "Data sesi tidak valid. Pertandingan baru dimulai." : restoreNotice === "unavailable" ? "Penyimpanan tidak tersedia. Progres mungkin tidak tersimpan." : saveFailed ? "Gagal menyimpan sesi. Periksa ruang penyimpanan perangkat." : "Sesi tersimpan otomatis di perangkat."}</Text>
+        <Text style={s.sub}>{!hydrated ? "Memulihkan sesi..." : saveFailed ? "Gagal menyimpan sesi. Periksa ruang penyimpanan perangkat." : restoreNotice === "restored" ? "Sesi sebelumnya dipulihkan dari perangkat ini." : restoreNotice === "invalid" ? "Data sesi tidak valid. Pertandingan baru dimulai." : restoreNotice === "unavailable" ? "Penyimpanan tidak tersedia. Progres mungkin tidak tersimpan." : "Sesi tersimpan otomatis di perangkat."}</Text>
         <View style={s.status}><Text style={s.statusText}>{resultLabel}</Text><Text style={s.stockText}>STOK {stock.length}</Text></View>
         <View style={{ marginTop: 14 }}>
           <GameTableScene
