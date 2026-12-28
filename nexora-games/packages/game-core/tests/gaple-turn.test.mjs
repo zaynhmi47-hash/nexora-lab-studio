@@ -65,6 +65,21 @@ test("Gaple blocked round scores from the final hands and restores a valid snaps
     handIds: ["3-5", "3-6", "4-4", "4-5", "4-6", "5-5", "5-6", "6-6"],
     stockIds: [],
   });
+  current.chain = [
+    { a: 0, b: 1, id: "0-1" },
+    { a: 1, b: 1, id: "1-1" },
+    { a: 1, b: 2, id: "1-2" },
+    { a: 2, b: 0, id: "0-2" },
+    { a: 0, b: 0, id: "0-0" },
+    { a: 0, b: 3, id: "0-3" },
+    { a: 3, b: 1, id: "1-3" },
+    { a: 1, b: 4, id: "1-4" },
+    { a: 4, b: 0, id: "0-4" },
+    { a: 0, b: 5, id: "0-5" },
+    { a: 5, b: 1, id: "1-5" },
+    { a: 1, b: 6, id: "1-6" },
+    { a: 6, b: 0, id: "0-6" },
+  ];
   const result = resolveGapleBotTurn(current);
   assert.equal(result.applied, true);
   assert.notEqual(result.snapshot.status, "playing");
