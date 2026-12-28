@@ -3,7 +3,7 @@ import type {
   GameConfig,
   GameSession,
   GameStatus,
-} from "./types";
+} from "./types.ts";
 
 export function createGameSession(
   config: GameConfig,
