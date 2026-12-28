@@ -185,6 +185,10 @@ export default function RemiScreen() {
   const draw = (fromDiscard = false) => {
     if (turn !== "player" || phase !== "draw" || status !== "playing" || !claimAction()) return;
     selectionFeedback();
+    if (deck.length === 0) {
+      finishRound(scoreRemiRound(hand, botHand), "Tumpukan habis. Skor deadwood menentukan hasil ronde.");
+      return;
+    }
     if (fromDiscard && discard.length > 0) {
       const [top, ...remaining] = discard;
       setMotionAction("draw");
@@ -193,10 +197,6 @@ export default function RemiScreen() {
       setDiscard(remaining);
       setPhase("discard");
       setMessage("Kartu teratas dari buangan diambil. Pilih kartu untuk dibuang atau bentuk kombinasi.");
-      return;
-    }
-    if (deck.length === 0) {
-      finishRound(scoreRemiRound(hand, botHand), "Tumpukan habis. Skor deadwood menentukan hasil ronde.");
       return;
     }
     setMotionAction("draw");
@@ -271,14 +271,13 @@ export default function RemiScreen() {
     let executed = false;
     const timer = setTimeout(() => {
       executed = true;
-      const discardTop = discard[0] ?? null;
-      if (deck.length === 0 && !discardTop) {
-        finishRound(scoreRemiRound(hand, botHand), "Tumpukan dan buangan habis. Skor deadwood menentukan hasil ronde.");
+      if (deck.length === 0) {
+        finishRound(scoreRemiRound(hand, botHand), "Tumpukan habis. Skor deadwood menentukan hasil ronde.");
         return;
       }
-
+      const discardTop = discard[0] ?? null;
       const takeDiscard = Boolean(discardTop) &&
-        (deck.length === 0 || chooseRemiBotDraw(botHand, discardTop) === "discard");
+        chooseRemiBotDraw(botHand, discardTop) === "discard";
       const drawnCard = takeDiscard ? discardTop! : deck[0];
       const nextBotHand = [...botHand, drawnCard];
       const nextDeck = takeDiscard ? deck : deck.slice(1);
@@ -404,7 +403,7 @@ export default function RemiScreen() {
             </View>
           </View>
           <Text style={s.message}>{message}</Text>
-          {discard.length > 0 && <Pressable style={s.takeDiscard} onPress={() => draw(true)} disabled={status !== "playing" || turn !== "player" || phase !== "draw"}><Text style={s.takeDiscardText}>AMBIL KARTU BUANGAN</Text></Pressable>}
+          {discard.length > 0 && <Pressable style={s.takeDiscard} onPress={() => draw(true)} disabled={status !== "playing" || turn !== "player" || phase !== "draw" || deck.length === 0}><Text style={s.takeDiscardText}>AMBIL KARTU BUANGAN</Text></Pressable>}
         </View>
         <View style={s.opponent}>
           <View><Text style={s.opponentTitle}>LAWAN BOT</Text><Text style={s.opponentSub}>Kartu tertutup</Text></View>
