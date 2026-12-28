@@ -2,7 +2,7 @@
 import type {
   AnswerResult,
   GameQuestion,
-} from "./types";
+} from "./types.ts";
 
 export function evaluateAnswer(
   question: GameQuestion,
