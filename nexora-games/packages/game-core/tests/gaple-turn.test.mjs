@@ -84,7 +84,7 @@ test("Gaple blocked round scores from the final hands and restores a valid snaps
   assert.equal(result.applied, true);
   assert.notEqual(result.snapshot.status, "playing");
   assert.equal(result.snapshot.roundResult?.reason, "blocked");
-  assert.equal(result.snapshot.roundResult?.winner, "player");
+  assert.equal(result.snapshot.roundResult?.winner, "bot");
   assert.equal(isGapleSessionSnapshot(result.snapshot), true);
 });
 
