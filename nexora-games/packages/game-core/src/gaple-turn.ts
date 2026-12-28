@@ -57,7 +57,6 @@ export function resolveGapleBotTurn(
   });
 
   const placeMove = (
-    botHand: GapleTile[],
     chain: GapleTile[],
     move: NonNullable<ReturnType<typeof chooseGapleBotMove>>,
   ) => move.side === "left"
@@ -67,7 +66,7 @@ export function resolveGapleBotTurn(
   const immediateMove = chooseGapleBotMove(current.botHand, leftEnd, rightEnd);
   if (immediateMove) {
     const nextBotHand = current.botHand.filter((tile) => tile.id !== immediateMove.tile.id);
-    const nextChain = placeMove(nextBotHand, current.chain, immediateMove);
+    const nextChain = placeMove(current.chain, immediateMove);
     if (nextBotHand.length === 0) {
       return finish(
         current.hand, nextBotHand, nextChain, current.stock,
@@ -93,7 +92,7 @@ export function resolveGapleBotTurn(
     const move = chooseGapleBotMove(drawn.hand, leftEnd, rightEnd);
     if (move) {
       const nextBotHand = drawn.hand.filter((tile) => tile.id !== move.tile.id);
-      const nextChain = placeMove(nextBotHand, current.chain, move);
+      const nextChain = placeMove(current.chain, move);
       if (nextBotHand.length === 0) {
         return finish(
           current.hand, nextBotHand, nextChain, drawn.stock,
