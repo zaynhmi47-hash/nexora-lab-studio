@@ -249,6 +249,7 @@ test("Remi completes deterministic full rounds with an intact 52-card inventory"
           bot: matchScore.bot + roundResult.botScore,
         };
         status = "round-ended";
+        assertSnapshot();
         break;
       }
 
