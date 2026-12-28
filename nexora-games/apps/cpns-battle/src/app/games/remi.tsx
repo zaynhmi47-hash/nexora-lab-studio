@@ -12,6 +12,7 @@ import {
   getRemiDeadwood,
   scoreRemiRound,
   validateRemiMeld,
+  isRemiSessionSnapshot,
   type RemiCard,
   type RemiMeld,
   type RemiRoundResult,
@@ -38,55 +39,6 @@ type RemiSession = {
   animationKey: number;
   motionAction: "deal" | "draw" | "discard" | "opponent-play";
 };
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const isRemiCard = (value: unknown): value is RemiCard => {
-  if (!isRecord(value)) return false;
-  const suits = ["♠", "♥", "♦", "♣"];
-  const ranks = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
-  if (typeof value.rank !== "string" || typeof value.suit !== "string" ||
-      typeof value.color !== "string" || typeof value.id !== "string") return false;
-  if (!ranks.includes(value.rank) || !suits.includes(value.suit)) return false;
-  const expectedColor = ["♥", "♦"].includes(value.suit) ? "#D94A62" : "#172333";
-  return value.id === value.rank + value.suit && value.color === expectedColor;
-};
-
-const isRemiSession = (value: unknown): value is RemiSession => {
-  if (!isRecord(value) || !Array.isArray(value.deck) || !Array.isArray(value.hand) ||
-      !Array.isArray(value.botHand) || !Array.isArray(value.selected) ||
-      !Array.isArray(value.discard) || !Array.isArray(value.tableMelds)) return false;
-  if (![...value.deck, ...value.hand, ...value.botHand, ...value.discard].every(isRemiCard)) return false;
-  if (!value.tableMelds.every((meld: unknown) => {
-    if (!isRecord(meld) || !Array.isArray(meld.cards) || !meld.cards.every(isRemiCard)) return false;
-    const ids = meld.cards.map((card: RemiCard) => card.id);
-    return (meld.kind === "set" || meld.kind === "run") &&
-      typeof meld.id === "string" && meld.id === [...ids].sort().join("|") &&
-      new Set(ids).size === ids.length && ids.length >= 3;
-  })) return false;
-  const allIds = [
-    ...value.deck, ...value.hand, ...value.botHand, ...value.discard,
-    ...value.tableMelds.flatMap((meld: RemiMeld) => meld.cards),
-  ].map((card: RemiCard) => card.id);
-  if (allIds.length !== 52 || new Set(allIds).size !== 52) return false;
-  if (!value.selected.every((id: unknown) => typeof id === "string" && value.hand.some((card: RemiCard) => card.id === id))) return false;
-  if (!isRecord(value.matchScore) || !Number.isInteger(value.matchScore.player) ||
-      !Number.isInteger(value.matchScore.bot) || (value.matchScore.player as number) < 0 ||
-      (value.matchScore.bot as number) < 0) return false;
-  if (!Number.isInteger(value.roundNumber) || (value.roundNumber as number) < 1 ||
-      !Number.isInteger(value.animationKey) || (value.animationKey as number) < 0) return false;
-  if (value.roundResult !== null && (!isRecord(value.roundResult) ||
-      !["player", "bot", "draw"].includes(String(value.roundResult.winner)) ||
-      ![value.roundResult.playerDeadwood, value.roundResult.botDeadwood,
-        value.roundResult.playerScore, value.roundResult.botScore].every(Number.isFinite))) return false;
-  return (value.turn === "player" || value.turn === "bot") &&
-    (value.phase === "draw" || value.phase === "discard") &&
-    (value.status === "playing" || value.status === "round-ended") &&
-    (value.status === "round-ended") === (value.roundResult !== null) &&
-    typeof value.message === "string" &&
-    ["deal", "draw", "discard", "opponent-play"].includes(String(value.motionAction));
-};
-
 const deal = () => {
   const cards = createRemiDeck();
   return {
@@ -142,7 +94,7 @@ export default function RemiScreen() {
 
   useEffect(() => {
     let active = true;
-    void loadGameSession("remi", isRemiSession).then((saved) => {
+    void loadGameSession("remi", isRemiSessionSnapshot).then((saved) => {
       if (!active) return;
       setRestoreNotice(saved.status);
       if (saved.status === "restored") {
