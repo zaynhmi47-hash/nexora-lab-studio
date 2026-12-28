@@ -140,6 +140,57 @@ export function getRemiCardPoints(card: RemiCard): number {
 }
 
 export type RemiMeld = { id: string; kind: "set" | "run"; cards: RemiCard[] };
+
+export type RemiMeldPlacement =
+  | { valid: true; meld: RemiMeld; remainingHand: RemiCard[] }
+  | { valid: false; reason: string };
+
+/** Atomically validates and removes a selected meld from a hand. */
+export function placeRemiMeld(
+  hand: RemiCard[],
+  selectedIds: string[],
+  existingMelds: RemiMeld[] = [],
+): RemiMeldPlacement {
+  if (new Set(selectedIds).size !== selectedIds.length || selectedIds.length < 3) {
+    return { valid: false, reason: "Pilih minimal tiga kartu yang berbeda." };
+  }
+  const handIds = hand.map((card) => card.id);
+  if (new Set(handIds).size !== handIds.length) {
+    return { valid: false, reason: "Tangan berisi identitas kartu duplikat." };
+  }
+  const tableIds = existingMelds.flatMap((meld) => meld.cards.map((card) => card.id));
+  if (new Set(tableIds).size !== tableIds.length ||
+      handIds.some((id) => tableIds.includes(id))) {
+    return { valid: false, reason: "Inventaris kartu pada meja tidak konsisten." };
+  }
+  if (!selectedIds.every((id) => handIds.includes(id))) {
+    return { valid: false, reason: "Kartu pilihan tidak tersedia di tangan." };
+  }
+  const cards = selectedIds.map((id) => hand.find((card) => card.id === id)!);
+  const validation = validateRemiMeld(cards);
+  if (!validation.valid) return validation;
+  const meld: RemiMeld = {
+    id: cards.map((card) => card.id).sort().join("|"),
+    kind: validation.kind,
+    cards,
+  };
+  return {
+    valid: true,
+    meld,
+    remainingHand: hand.filter((card) => !selectedIds.includes(card.id)),
+  };
+}
+
+/** Adds one completed round result without mutating the prior match score. */
+export function addRemiRoundScore(
+  current: { player: number; bot: number },
+  result: RemiRoundResult,
+): { player: number; bot: number } {
+  return {
+    player: current.player + result.playerScore,
+    bot: current.bot + result.botScore,
+  };
+}
 export type RemiBotDecision = {
   discard: RemiCard;
   takeDiscardPile: boolean;
