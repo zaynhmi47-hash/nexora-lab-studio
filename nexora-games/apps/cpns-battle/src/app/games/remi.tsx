@@ -138,16 +138,20 @@ export default function RemiScreen() {
 
   useEffect(() => {
     if (!hydrated) return;
+    let active = true;
     const subscription = AppState.addEventListener("change", (state) => {
       if ((state === "background" || state === "inactive") && sessionRef.current) {
         void saveGameSession("remi", sessionRef.current).then(() => {
-          setSaveFailed(false);
+          if (active) setSaveFailed(false);
         }).catch(() => {
-          setSaveFailed(true);
+          if (active) setSaveFailed(true);
         });
       }
     });
-    return () => subscription.remove();
+    return () => {
+      active = false;
+      subscription.remove();
+    };
   }, [hydrated]);
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
