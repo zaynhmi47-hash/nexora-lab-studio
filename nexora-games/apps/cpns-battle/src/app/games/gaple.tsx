@@ -87,6 +87,7 @@ export default function GapleScreen() {
   const [restoreNotice, setRestoreNotice] = useState<"restored" | "invalid" | "unavailable" | "missing">("missing");
   const sessionRef = useRef<GapleSession | null>(null);
   const lastActionAt = useRef(0);
+  const botTurnLocked = useRef(false);
 
   const session: GapleSession = {
     stock, hand, botHand, chain, selected, turn, roundResult, status,
@@ -188,9 +189,11 @@ export default function GapleScreen() {
   };
 
   useEffect(() => {
-    if (!hydrated || !appIsActive || turn !== "bot" || status !== "playing") return;
-
+    if (!hydrated || !appIsActive || turn !== "bot" || status !== "playing" || botTurnLocked.current) return;
+    botTurnLocked.current = true;
+    let executed = false;
     const timer = setTimeout(() => {
+      executed = true;
       const move = chooseGapleBotMove(botHand, left, right);
       if (move) {
         setMotionAction("opponent-play");
@@ -264,8 +267,15 @@ export default function GapleScreen() {
       }
     }, 650);
 
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      if (!executed) botTurnLocked.current = false;
+    };
   }, [hydrated, appIsActive, turn, status, botHand, stock, left, right, playerCanPlay, hand]);
+
+  useEffect(() => {
+    if (turn !== "bot" || status !== "playing") botTurnLocked.current = false;
+  }, [turn, status]);
 
   const draw = () => {
     if (turn !== "player" || status !== "playing" || !claimAction()) return;
