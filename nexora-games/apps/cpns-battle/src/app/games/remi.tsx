@@ -117,7 +117,10 @@ export default function RemiScreen() {
         setAnimationKey(state.animationKey);
         setMotionAction(state.motionAction);
       }
-      setHydrated(true);
+    }).catch(() => {
+      if (active) setRestoreNotice("unavailable");
+    }).finally(() => {
+      if (active) setHydrated(true);
     });
     return () => { active = false; };
   }, []);
@@ -137,7 +140,11 @@ export default function RemiScreen() {
     if (!hydrated) return;
     const subscription = AppState.addEventListener("change", (state) => {
       if ((state === "background" || state === "inactive") && sessionRef.current) {
-        void saveGameSession("remi", sessionRef.current).catch(() => undefined);
+        void saveGameSession("remi", sessionRef.current).then(() => {
+          setSaveFailed(false);
+        }).catch(() => {
+          setSaveFailed(true);
+        });
       }
     });
     return () => subscription.remove();
@@ -347,7 +354,7 @@ export default function RemiScreen() {
         <Text style={s.kicker}>CARD TABLE / VS BOT</Text>
         <Text style={s.title}>Remi</Text>
         <Text style={s.sub}>Mode latihan · Gin-style · 7 kartu</Text>
-        <Text style={s.sub}>{!hydrated ? "Memulihkan sesi..." : restoreNotice === "restored" ? "Sesi sebelumnya dipulihkan dari perangkat ini." : restoreNotice === "invalid" ? "Data sesi tidak valid. Pertandingan baru dimulai." : restoreNotice === "unavailable" ? "Penyimpanan tidak tersedia. Progres mungkin tidak tersimpan." : saveFailed ? "Gagal menyimpan sesi. Periksa ruang penyimpanan perangkat." : "Sesi tersimpan otomatis di perangkat."}</Text>
+        <Text style={s.sub}>{!hydrated ? "Memulihkan sesi..." : saveFailed ? "Gagal menyimpan sesi. Periksa ruang penyimpanan perangkat." : restoreNotice === "restored" ? "Sesi sebelumnya dipulihkan dari perangkat ini." : restoreNotice === "invalid" ? "Data sesi tidak valid. Pertandingan baru dimulai." : restoreNotice === "unavailable" ? "Penyimpanan tidak tersedia. Progres mungkin tidak tersimpan." : "Sesi tersimpan otomatis di perangkat."}</Text>
         <View style={s.scoreStrip}>
           <View><Text style={s.scoreCaption}>SKOR ANDA</Text><Text style={s.scoreValue}>{matchScore.player}</Text></View>
           <View style={s.roundPill}><Text style={s.roundText}>RONDE {roundNumber}</Text></View>
