@@ -87,6 +87,7 @@ export default function RemiScreen() {
   const [saveFailed, setSaveFailed] = useState(false);
   const [restoreNotice, setRestoreNotice] = useState<"restored" | "invalid" | "unavailable" | "missing">("missing");
   const sessionRef = useRef<RemiSession | null>(null);
+  const pendingBotCommitRef = useRef<RemiSession | null>(null);
   const lastActionAt = useRef(0);
   const botTurnGate = useRef(createTurnExecutionGate()).current;
   const lifecycle = useRef(createGameSessionLifecycle(
@@ -99,7 +100,7 @@ export default function RemiScreen() {
     deck, hand, botHand, selected, discard, tableMelds, roundResult,
     matchScore, roundNumber, turn, phase, status, message, animationKey, motionAction,
   };
-  sessionRef.current = session;
+  sessionRef.current = pendingBotCommitRef.current ?? session;
 
   useEffect(() => {
     let active = true;
@@ -271,9 +272,11 @@ export default function RemiScreen() {
       // A cold restart therefore restores either the previous bot turn or
       // the fully committed next turn, never a partially updated card set.
       const next = result.snapshot;
+      pendingBotCommitRef.current = next;
       sessionRef.current = next;
       void lifecycle.persist(next).then((saved) => {
         setSaveFailed(!saved);
+        pendingBotCommitRef.current = null;
         setDeck(next.deck);
         setHand(next.hand);
         setBotHand(next.botHand);
