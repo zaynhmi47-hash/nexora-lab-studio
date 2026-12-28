@@ -129,3 +129,12 @@ Remi and Gaple persisted-state validation now lives in the pure `@nexora/game-co
 The Remi validator checks canonical rank/suit/color/ID combinations, a complete 52-card inventory with no duplicates, valid semantic SET/RUN melds, meld identity, selected-card references, nonnegative match scores and result values, and phase/status/result consistency. The Gaple validator checks all 28 canonical double-six tiles, unique inventory, a connected oriented chain, selected-tile references, nonnegative and hand-consistent round pip totals, winner/status agreement, and score-difference consistency.
 
 A separate Node test file, `tests/game-session-validation.test.mjs`, covers valid snapshots and representative corruption cases for both games, including a valid Remi table meld. It is included by the existing `tests/*.test.mjs` test command. These tests have been authored but have not yet been executed in Codespaces or CI; a passing workflow is still required before marking automated QA complete.
+
+
+## Persistence adapter testability
+
+The versioned session envelope and persistence orchestration now live in the pure `@nexora/game-core` module `src/session-persistence.ts`. The application adapter in `apps/cpns-battle/src/lib/game-session-storage.ts` supplies AsyncStorage as a driver and retains the existing game-specific key prefix and schema version.
+
+`createGameSessionStore` accepts a minimal asynchronous driver (`getItem`, `setItem`, `removeItem`) plus optional schema version, key prefix, and clock. This makes persistence behavior testable without a React Native runtime. Reads distinguish missing, malformed/invalid, and unavailable storage. Writes are serialized per game; failed writes do not poison later writes. Clears are queued through the same per-game sequence so a concurrent save cannot silently race a clear. Validator exceptions are treated as invalid persisted data.
+
+The Node test suite adds nine persistence tests covering round-trip, missing/unavailable distinction, corrupt JSON and envelopes, throwing validators, ordered writes, recovery after write failure, clear ordering/removal errors, and envelope validation. The tests are committed but have not been run in this environment. CI and device verification remain outstanding.
