@@ -119,12 +119,24 @@ export function isGapleSessionSnapshot(value: unknown): value is GapleSessionSna
     const botPips = (value.botHand as GapleTile[]).reduce((sum, tile) => sum + tile.a + tile.b, 0);
     if (value.roundResult.playerPips !== playerPips || value.roundResult.botPips !== botPips) return false;
   }
+  const result = value.roundResult as Record<string, unknown> | null;
+  if (result) {
+    const playerPips = (value.hand as GapleTile[]).reduce((sum, tile) => sum + tile.a + tile.b, 0);
+    const botPips = (value.botHand as GapleTile[]).reduce((sum, tile) => sum + tile.a + tile.b, 0);
+    const expectedWinner = result.reason === "empty-hand"
+      ? playerPips === 0 ? "player" : botPips === 0 ? "bot" : null
+      : playerPips < botPips ? "player" : botPips < playerPips ? "bot" : "draw";
+    const expectedPoints = result.winner === "player"
+      ? Math.max(0, botPips - playerPips)
+      : result.winner === "bot" ? Math.max(0, playerPips - botPips) : 0;
+    if (result.winner !== expectedWinner || result.pointsAwarded !== expectedPoints) return false;
+  }
   return (value.turn === "player" || value.turn === "bot") &&
     ["playing", "player-won", "bot-won", "draw"].includes(String(value.status)) &&
-    (value.status === "playing") === (value.roundResult === null) &&
-    (value.status === "player-won" ? value.roundResult?.winner === "player" :
-      value.status === "bot-won" ? value.roundResult?.winner === "bot" :
-        value.status === "draw" ? value.roundResult?.winner === "draw" : true) &&
+    (value.status === "playing") === (result === null) &&
+    (value.status === "player-won" ? result?.winner === "player" :
+      value.status === "bot-won" ? result?.winner === "bot" :
+        value.status === "draw" ? result?.winner === "draw" : true) &&
     typeof value.message === "string" &&
     ["deal", "draw", "player-play", "opponent-play", "turn"].includes(String(value.motionAction));
 }
