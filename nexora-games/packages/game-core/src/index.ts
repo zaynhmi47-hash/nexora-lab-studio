@@ -8,3 +8,4 @@ export * from "./session-persistence";
 export * from "./turn-execution-gate";
 export * from "./session-lifecycle";
 export * from "./remi-turn";
+export * from "./gaple-turn";
