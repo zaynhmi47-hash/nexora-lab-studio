@@ -3,3 +3,4 @@ export * from "./types";
 export * from "./session";
 export * from "./scoring";
 export * from "./table-games";
+export * from "./game-session-validation";
