@@ -1,4 +1,4 @@
-import { validateRemiMeld, type RemiCard, type RemiMeld, type RemiRoundResult, type GapleTile, type GapleRoundResult } from "./table-games";
+import { validateRemiMeld, type RemiCard, type RemiMeld, type RemiRoundResult, type GapleTile, type GapleRoundResult } from "./table-games.ts";
 
 export type RemiSessionSnapshot = {
   deck: RemiCard[];
