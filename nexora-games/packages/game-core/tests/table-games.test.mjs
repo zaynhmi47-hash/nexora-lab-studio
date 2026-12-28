@@ -4,6 +4,7 @@ import {
   canGaplePass,
   chooseGapleBotMove,
   countGaplePips,
+  addRemiRoundScore,
   chooseRemiBotDiscard,
   chooseRemiBotDraw,
   createGapleSet,
@@ -11,6 +12,7 @@ import {
   drawGapleUntilPlayable,
   findGapleMoves,
   findRemiMelds,
+  placeRemiMeld,
   getRemiCardPoints,
   getRemiDeadwood,
   resolveGaplePlacement,
@@ -206,6 +208,72 @@ test("Gaple round scoring handles blocked wins, ties, and empty-hand wins", () =
   assert.equal(emptyHand.pointsAwarded, 12);
 });
 
+
+
+test("Remi meld placement atomically removes only selected cards and preserves inventory", async () => {
+  const { isRemiSessionSnapshot } = await import("../src/game-session-validation.ts");
+  const deck = createRemiDeck(() => 0.41);
+  const hand = [card("3", "♠"), card("3", "♥"), card("3", "♦"), card("K", "♣")];
+  const botHand = deck.slice(0, 7);
+  const remainingDeck = deck.slice(7);
+  const placement = placeRemiMeld(hand, ["3♠", "3♥", "3♦"]);
+  assert.equal(placement.valid, true);
+  if (!placement.valid) return;
+  assert.deepEqual(placement.remainingHand.map((item) => item.id), ["K♣"]);
+  assert.equal(placement.meld.kind, "set");
+  const snapshot = {
+    deck: remainingDeck,
+    hand: placement.remainingHand,
+    botHand,
+    selected: [],
+    discard: [],
+    tableMelds: [placement.meld],
+    roundResult: null,
+    matchScore: { player: 0, bot: 0 },
+    roundNumber: 1,
+    turn: "player",
+    phase: "discard",
+    status: "playing",
+    message: "Meld diletakkan",
+    animationKey: 1,
+    motionAction: "draw",
+  };
+  assert.equal(isRemiSessionSnapshot(snapshot), true);
+  const inventory = [...snapshot.deck, ...snapshot.hand, ...snapshot.botHand, ...snapshot.discard,
+    ...snapshot.tableMelds.flatMap((meld) => meld.cards)];
+  assert.equal(inventory.length, 52);
+  assert.equal(new Set(inventory.map((item) => item.id)).size, 52);
+});
+
+test("Remi meld placement rejects duplicate, missing, invalid, and already-tabled cards", () => {
+  const hand = [card("3", "♠"), card("3", "♥"), card("3", "♦"), card("K", "♣")];
+  assert.equal(placeRemiMeld(hand, ["3♠", "3♠", "3♦"]).valid, false);
+  assert.equal(placeRemiMeld(hand, ["3♠", "3♥", "missing"]).valid, false);
+  assert.equal(placeRemiMeld(hand, ["3♠", "3♥", "K♣"]).valid, false);
+  const existing = [{ id: "3♠|3♥|3♦", kind: "set", cards: hand.slice(0, 3) }];
+  assert.equal(placeRemiMeld(hand, ["3♠", "3♥", "3♦"], existing).valid, false);
+  assert.equal(placeRemiMeld(hand, ["3♠", "3♥", "3♦"], [
+    { ...existing[0], cards: [...existing[0].cards, existing[0].cards[0]] },
+  ]).valid, false);
+});
+
+test("Remi cumulative match score is immutable and consistent across rounds", () => {
+  const first = scoreRemiRound(
+    [card("4", "♠"), card("4", "♥"), card("4", "♦")],
+    [card("5", "♠"), card("8", "♥")],
+  );
+  const second = scoreRemiRound(
+    [card("K", "♠"), card("K", "♥"), card("K", "♦")],
+    [card("2", "♠"), card("9", "♥")],
+  );
+  const initial = { player: 0, bot: 0 };
+  const afterFirst = addRemiRoundScore(initial, first);
+  const afterSecond = addRemiRoundScore(afterFirst, second);
+  assert.deepEqual(initial, { player: 0, bot: 0 });
+  assert.deepEqual(afterFirst, { player: 38, bot: 0 });
+  assert.deepEqual(afterSecond, { player: 76, bot: 0 });
+  assert.deepEqual(addRemiRoundScore(afterSecond, scoreRemiRound([], [])), afterSecond);
+});
 
 test("Remi completes deterministic full rounds with an intact 52-card inventory", async () => {
   const { isRemiSessionSnapshot } = await import("../src/game-session-validation.ts");
