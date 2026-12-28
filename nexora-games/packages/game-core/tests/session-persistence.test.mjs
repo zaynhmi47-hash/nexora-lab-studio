@@ -133,3 +133,59 @@ test("envelope validator rejects arrays, null, wrong IDs, and invalid state", ()
   assert.equal(isSessionEnvelope({ schemaVersion: 1, gameId: "wrong", updatedAt: 1, state: { turn: 1 } }, "remi", 1, validState), false);
   assert.equal(isSessionEnvelope({ schemaVersion: 1, gameId: "remi", updatedAt: 1, state: { turn: -1 } }, "remi", 1, validState), false);
 });
+
+
+test("a failed interrupted write leaves the last committed snapshot recoverable after restart", async () => {
+  const driver = createMemoryDriver();
+  const firstProcess = createGameSessionStore(driver, { now: () => 100 });
+  await firstProcess.save("remi", { turn: 4 });
+  driver.setFailures({ set: true });
+  await assert.rejects(firstProcess.save("remi", { turn: 5 }), /simulated write failure/);
+
+  // A new store instance models a cold process restart over the same device storage.
+  driver.setFailures({});
+  const restartedProcess = createGameSessionStore(driver, { now: () => 200 });
+  assert.deepEqual(await restartedProcess.load("remi", validState), {
+    status: "restored", state: { turn: 4 }, updatedAt: 100,
+  });
+});
+
+test("repeated cold restarts restore the same committed snapshot without mutating it", async () => {
+  const driver = createMemoryDriver();
+  const writer = createGameSessionStore(driver, { now: () => 300 });
+  const committed = { turn: 12, inventory: ["a", "b", "c"] };
+  await writer.save("gaple", committed);
+
+  for (let restart = 0; restart < 5; restart += 1) {
+    const processStore = createGameSessionStore(driver, { now: () => 400 + restart });
+    const restored = await processStore.load("gaple", (value) =>
+      typeof value === "object" && value !== null &&
+      Number.isInteger(value.turn) && Array.isArray(value.inventory));
+    assert.equal(restored.status, "restored");
+    assert.deepEqual(restored.state, committed);
+    assert.equal(restored.updatedAt, 300);
+  }
+});
+
+test("a delayed earlier write cannot overtake a later write in the same process", async () => {
+  const data = new Map();
+  const writes = [];
+  let releaseFirst;
+  const driver = {
+    async getItem(key) { return data.get(key) ?? null; },
+    async setItem(key, value) {
+      writes.push(JSON.parse(value).state.turn);
+      if (writes.length === 1) await new Promise((resolve) => { releaseFirst = resolve; });
+      data.set(key, value);
+    },
+    async removeItem(key) { data.delete(key); },
+  };
+  const store = createGameSessionStore(driver, { now: (() => { let n = 0; return () => ++n; })() });
+  const first = store.save("remi", { turn: 1 });
+  await new Promise((resolve) => setImmediate(resolve));
+  const second = store.save("remi", { turn: 2 });
+  releaseFirst();
+  await Promise.all([first, second]);
+  assert.deepEqual((await store.load("remi", validState)).state, { turn: 2 });
+  assert.deepEqual(writes, [1, 2]);
+});
