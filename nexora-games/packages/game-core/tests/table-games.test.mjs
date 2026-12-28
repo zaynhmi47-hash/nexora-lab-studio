@@ -205,3 +205,107 @@ test("Gaple round scoring handles blocked wins, ties, and empty-hand wins", () =
   assert.equal(emptyHand.winner, "player");
   assert.equal(emptyHand.pointsAwarded, 12);
 });
+
+
+test("Remi completes deterministic full rounds with an intact 52-card inventory", async () => {
+  const { isRemiSessionSnapshot } = await import("../src/game-session-validation.ts");
+
+  for (let seed = 1; seed <= 12; seed += 1) {
+    let randomState = seed;
+    const random = () => {
+      randomState = (randomState * 48271) % 2147483647;
+      return (randomState - 1) / 2147483646;
+    };
+    const shuffled = createRemiDeck(random);
+    let deck = shuffled.slice(14);
+    let hand = shuffled.slice(0, 7);
+    let botHand = shuffled.slice(7, 14);
+    let discard = [];
+    let turn = "player";
+    let roundResult = null;
+    let status = "playing";
+    let matchScore = { player: 0, bot: 0 };
+    let animationKey = 0;
+    let steps = 0;
+
+    const assertSnapshot = () => {
+      const snapshot = {
+        deck, hand, botHand, selected: [], discard, tableMelds: [], roundResult,
+        matchScore, roundNumber: 1, turn, phase: "draw", status,
+        message: "Simulation QA", animationKey, motionAction: "draw",
+      };
+      assert.equal(isRemiSessionSnapshot(snapshot), true, `seed ${seed}, step ${steps}: valid session snapshot`);
+      const ids = [...deck, ...hand, ...botHand, ...discard].map((item) => item.id);
+      assert.equal(ids.length, 52, `seed ${seed}, step ${steps}: card inventory size`);
+      assert.equal(new Set(ids).size, 52, `seed ${seed}, step ${steps}: unique card identity`);
+    };
+
+    assertSnapshot();
+    while (status === "playing" && steps < 100) {
+      if (deck.length === 0) {
+        roundResult = scoreRemiRound(hand, botHand);
+        matchScore = {
+          player: matchScore.player + roundResult.playerScore,
+          bot: matchScore.bot + roundResult.botScore,
+        };
+        status = "round-ended";
+        break;
+      }
+
+      if (turn === "player") {
+        hand = [...hand, deck[0]];
+        deck = deck.slice(1);
+        const discarded = chooseRemiBotDiscard(hand);
+        assert.ok(discarded, `seed ${seed}: player must have a discard`);
+        hand = hand.filter((item) => item.id !== discarded.id);
+        discard = [discarded, ...discard];
+        turn = "bot";
+      } else {
+        const top = discard[0] ?? null;
+        const takeDiscard = Boolean(top) && chooseRemiBotDraw(botHand, top) === "discard";
+        const drawn = takeDiscard ? top : deck[0];
+        botHand = [...botHand, drawn];
+        if (takeDiscard) discard = discard.slice(1);
+        else deck = deck.slice(1);
+        const discarded = chooseRemiBotDiscard(botHand);
+        assert.ok(discarded, `seed ${seed}: bot must have a discard`);
+        botHand = botHand.filter((item) => item.id !== discarded.id);
+        discard = [discarded, ...discard];
+        if (getRemiDeadwood(botHand) === 0) {
+          roundResult = scoreRemiRound(hand, botHand);
+          matchScore = {
+            player: matchScore.player + roundResult.playerScore,
+            bot: matchScore.bot + roundResult.botScore,
+          };
+          status = "round-ended";
+        } else {
+          turn = "player";
+        }
+      }
+
+      steps += 1;
+      animationKey += 1;
+      assertSnapshot();
+    }
+
+    assert.equal(status, "round-ended", `seed ${seed}: round must terminate`);
+    assert.ok(roundResult);
+    assert.equal(roundResult.playerScore > 0 && roundResult.botScore > 0, false);
+    assert.equal(steps <= 100, true);
+
+    const nextRoundDeck = createRemiDeck(random);
+    const nextRound = {
+      deck: nextRoundDeck.slice(14),
+      hand: nextRoundDeck.slice(0, 7),
+      botHand: nextRoundDeck.slice(7, 14),
+      selected: [], discard: [], tableMelds: [], roundResult: null,
+      matchScore, roundNumber: 2, turn: "player", phase: "draw",
+      status: "playing", message: "Ronde berikutnya", animationKey: animationKey + 1,
+      motionAction: "deal",
+    };
+    assert.equal(isRemiSessionSnapshot(nextRound), true, `seed ${seed}: next round snapshot`);
+    assert.equal(isRemiSessionSnapshot({
+      ...nextRound, matchScore: { player: 0, bot: 0 }, roundNumber: 1,
+    }), true, `seed ${seed}: reset match snapshot`);
+  }
+});
