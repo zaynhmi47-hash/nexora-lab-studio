@@ -11,6 +11,8 @@ import {
   createRemiDeck,
   getRemiDeadwood,
   scoreRemiRound,
+  addRemiRoundScore,
+  placeRemiMeld,
   validateRemiMeld,
   isRemiSessionSnapshot,
   createTurnExecutionGate,
@@ -173,10 +175,7 @@ export default function RemiScreen() {
   const finishRound = useCallback((result: RemiRoundResult, reason: string) => {
     if (status !== "playing") return;
     setRoundResult(result);
-    setMatchScore((current) => ({
-      player: current.player + result.playerScore,
-      bot: current.bot + result.botScore,
-    }));
+    setMatchScore((current) => addRemiRoundScore(current, result));
     setStatus("round-ended");
     setSelected([]);
     setMessage(reason);
@@ -233,27 +232,20 @@ export default function RemiScreen() {
 
   const layMeld = () => {
     if (turn !== "player" || phase !== "discard" || status !== "playing" || !claimAction()) return;
-    const cards = hand.filter((card) => selected.includes(card.id));
-    const validation = validateRemiMeld(cards);
-    if (!validation.valid) {
-      setMessage(validation.reason);
+    const placement = placeRemiMeld(hand, selected, tableMelds);
+    if (!placement.valid) {
+      setMessage(placement.reason);
       return;
     }
     successFeedback();
-    const meld: RemiMeld = {
-      id: cards.map((card) => card.id).sort().join("|"),
-      kind: validation.kind,
-      cards,
-    };
-    const remaining = hand.filter((card) => !selected.includes(card.id));
-    setTableMelds((current) => [...current, meld]);
-    setHand(remaining);
+    setTableMelds((current) => [...current, placement.meld]);
+    setHand(placement.remainingHand);
     setSelected([]);
-    if (remaining.length === 0) {
+    if (placement.remainingHand.length === 0) {
       finishRound(scoreRemiRound([], botHand), "Semua kartu Anda membentuk meld. Ronde selesai.");
       return;
     }
-    setMessage(`${validation.kind.toUpperCase()} diletakkan di meja. Buang satu kartu untuk mengakhiri giliran.`);
+    setMessage(`${placement.meld.kind.toUpperCase()} diletakkan di meja. Buang satu kartu untuk mengakhiri giliran.`);
   };
 
   const validateMeld = () => {
