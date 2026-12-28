@@ -6,8 +6,6 @@ import * as Haptics from "expo-haptics";
 import { loadGameSession, saveGameSession } from "@/lib/game-session-storage";
 import { GameTableScene } from "@/components/three-d/game-table-scene";
 import {
-  chooseRemiBotDiscard,
-  chooseRemiBotDraw,
   createRemiDeck,
   getRemiDeadwood,
   scoreRemiRound,
@@ -17,6 +15,7 @@ import {
   isRemiSessionSnapshot,
   createTurnExecutionGate,
   createGameSessionLifecycle,
+  resolveRemiBotTurn,
   type RemiCard,
   type RemiMeld,
   type RemiRoundResult,
@@ -263,43 +262,40 @@ export default function RemiScreen() {
     let executed = false;
     const timer = setTimeout(() => {
       executed = true;
-      if (deck.length === 0) {
-        finishRound(scoreRemiRound(hand, botHand), "Tumpukan habis. Skor deadwood menentukan hasil ronde.");
-        return;
-      }
-      const discardTop = discard[0] ?? null;
-      const takeDiscard = Boolean(discardTop) &&
-        chooseRemiBotDraw(botHand, discardTop) === "discard";
-      const drawnCard = takeDiscard ? discardTop! : deck[0];
-      const nextBotHand = [...botHand, drawnCard];
-      const nextDeck = takeDiscard ? deck : deck.slice(1);
-      const nextDiscard = takeDiscard ? discard.slice(1) : discard;
-      const discardedCard = chooseRemiBotDiscard(nextBotHand);
-      if (!discardedCard) {
-        finishRound(scoreRemiRound(hand, botHand), "Bot tidak memiliki kartu untuk melanjutkan. Ronde selesai.");
-        return;
-      }
-      const remainingBot = nextBotHand.filter((card) => card.id !== discardedCard.id);
-      setMotionAction("opponent-play");
-      setAnimationKey((value) => value + 1);
-      setBotHand(remainingBot);
-      setDeck(nextDeck);
-      setDiscard([discardedCard, ...nextDiscard]);
-      if (getRemiDeadwood(remainingBot) === 0) {
-        finishRound(scoreRemiRound(hand, remainingBot), "Bot menyelesaikan seluruh kartu dalam kombinasi.");
-        return;
-      }
-      setTurn("player");
-      setPhase("draw");
-      setMessage(takeDiscard
-        ? "Bot mengambil kartu buangan dan membuang satu kartu. Giliran Anda."
-        : "Bot mengambil dari tumpukan dan membuang satu kartu. Giliran Anda.");
+      const current = sessionRef.current;
+      if (!current) return;
+      const result = resolveRemiBotTurn(current);
+      if (!result.applied) return;
+
+      // Write the complete next snapshot before publishing it to the UI.
+      // A cold restart therefore restores either the previous bot turn or
+      // the fully committed next turn, never a partially updated card set.
+      const next = result.snapshot;
+      sessionRef.current = next;
+      void lifecycle.persist(next).then((saved) => {
+        setSaveFailed(!saved);
+        setDeck(next.deck);
+        setHand(next.hand);
+        setBotHand(next.botHand);
+        setSelected(next.selected);
+        setDiscard(next.discard);
+        setTableMelds(next.tableMelds);
+        setRoundResult(next.roundResult);
+        setMatchScore(next.matchScore);
+        setRoundNumber(next.roundNumber);
+        setTurn(next.turn);
+        setPhase(next.phase);
+        setStatus(next.status);
+        setMessage(next.message);
+        setAnimationKey(next.animationKey);
+        setMotionAction(next.motionAction);
+      });
     }, 650);
     return () => {
       clearTimeout(timer);
       if (!executed) botTurnGate.release();
     };
-  }, [hydrated, appIsActive, turn, status, botHand, deck, discard, hand, finishRound]);
+  }, [hydrated, appIsActive, turn, status, lifecycle]);
 
   useEffect(() => {
     if (turn !== "bot" || status !== "playing") botTurnGate.release();
