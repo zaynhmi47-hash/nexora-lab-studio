@@ -14,6 +14,7 @@ import {
   validateRemiMeld,
   isRemiSessionSnapshot,
   createTurnExecutionGate,
+  createGameSessionLifecycle,
   type RemiCard,
   type RemiMeld,
   type RemiRoundResult,
@@ -87,6 +88,11 @@ export default function RemiScreen() {
   const sessionRef = useRef<RemiSession | null>(null);
   const lastActionAt = useRef(0);
   const botTurnGate = useRef(createTurnExecutionGate()).current;
+  const lifecycle = useRef(createGameSessionLifecycle(
+    "remi",
+    { load: loadGameSession, save: saveGameSession },
+    isRemiSessionSnapshot,
+  )).current;
 
   const session: RemiSession = {
     deck, hand, botHand, selected, discard, tableMelds, roundResult,
@@ -96,7 +102,7 @@ export default function RemiScreen() {
 
   useEffect(() => {
     let active = true;
-    void loadGameSession("remi", isRemiSessionSnapshot).then((saved) => {
+    void lifecycle.hydrate((saved) => {
       if (!active) return;
       setRestoreNotice(saved.status);
       if (saved.status === "restored") {
@@ -117,9 +123,8 @@ export default function RemiScreen() {
         setAnimationKey(state.animationKey);
         setMotionAction(state.motionAction);
       }
-    }).catch(() => {
-      if (active) setRestoreNotice("unavailable");
-    }).finally(() => {
+
+    }).then(() => {
       if (active) setHydrated(true);
     });
     return () => { active = false; };
@@ -128,10 +133,8 @@ export default function RemiScreen() {
   useEffect(() => {
     if (!hydrated) return;
     let active = true;
-    void saveGameSession("remi", session).then(() => {
-      if (active) setSaveFailed(false);
-    }).catch(() => {
-      if (active) setSaveFailed(true);
+    void lifecycle.persist(session).then((saved) => {
+      if (active) setSaveFailed(!saved);
     });
     return () => { active = false; };
   }, [hydrated, deck, hand, botHand, selected, discard, tableMelds, roundResult, matchScore, roundNumber, turn, phase, status, message, animationKey, motionAction]);
@@ -141,10 +144,8 @@ export default function RemiScreen() {
     let active = true;
     const subscription = AppState.addEventListener("change", (state) => {
       if ((state === "background" || state === "inactive") && sessionRef.current) {
-        void saveGameSession("remi", sessionRef.current).then(() => {
-          if (active) setSaveFailed(false);
-        }).catch(() => {
-          if (active) setSaveFailed(true);
+        void lifecycle.saveOnBackground(sessionRef.current).then((saved) => {
+          if (active) setSaveFailed(!saved);
         });
       }
     });
