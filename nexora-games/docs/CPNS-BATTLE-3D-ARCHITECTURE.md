@@ -198,3 +198,10 @@ A shared end-to-end game-core regression file, `tests/session-recovery-regressio
 The suite also injects a rejected checkpoint and confirms that the previously committed bot-turn snapshot remains recoverable; the same deterministic resolver then produces the expected next snapshot. Additional cases reject malformed JSON and cross-game validator/envelope combinations, and verify that Remi and Gaple can independently retry after storage failure without crossing their game keys. The new file is automatically included by the existing `tests/*.test.mjs` command.
 
 This is deterministic game-core and storage-driver coverage, not proof of native AsyncStorage durability under abrupt OS process death. Node tests, TypeScript checks, lint, GitHub Actions, and physical Android force-stop/background tests must still be run before the recovery gate is considered passed. Firebase multiplayer remains disabled.
+
+
+## Recovery stress regression expansion
+
+The unified recovery regression now adds two cross-boundary cases for both local games. First, a failed Gaple background checkpoint must leave the previous committed 28-tile snapshot recoverable; after a cold store recreation, the bot resolver must deterministically produce the same next snapshot and preserve the full tile inventory. Second, Remi foreground persistence and Gaple background checkpointing are issued concurrently through independent lifecycle coordinators sharing one driver. After a cold restart, each game must restore its own exact committed snapshot, and replaying either bot resolver must be a no-op.
+
+These cases extend the earlier Remi failed-checkpoint coverage and game-key isolation checks. They remain deterministic tests against the pure storage driver, not a simulation of Android's native AsyncStorage implementation or operating-system process termination. The new cases are included automatically by `pnpm --filter @nexora/game-core test`. They have been authored and committed but have not been executed in this environment. CI, TypeScript/lint checks, and physical-device recovery testing remain outstanding; Firebase multiplayer stays disabled.
