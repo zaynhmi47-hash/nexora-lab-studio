@@ -189,3 +189,12 @@ Gaple bot execution now uses the pure game-core transition `resolveGapleBotTurn`
 The screen persists the complete result before publishing its fields to React state. A pending-commit reference remains authoritative for background checkpoints while the write is in flight. If the process restarts before a commit is durable, the saved bot-turn snapshot can be replayed deterministically; if the next snapshot was committed, the bot turn is not applied again. The resolver does not randomize or reshuffle tiles, so replaying the same prior snapshot yields the same decision.
 
 The new `tests/gaple-turn.test.mjs` covers a normal bot placement, draw-until-playable, blocked-round scoring, empty-hand completion, replay idempotence, and no-op behavior outside an active bot turn. It validates resulting snapshots against the complete 28-tile inventory and chain/result invariants. These tests are authored but have not yet been executed in Node or CI. As with Remi, this is a serialized local-storage recovery boundary, not a native storage transaction guarantee; physical Android force-stop and storage-failure tests remain required.
+
+
+## Unified Remi and Gaple recovery regression
+
+A shared end-to-end game-core regression file, `tests/session-recovery-regression.test.mjs`, now composes the real versioned session store, lifecycle coordinator, game-specific snapshot validators, and deterministic bot-turn resolvers. It verifies both games across a save → bot transition → committed checkpoint → cold store recreation → restore → replay sequence. The committed state must restore byte-for-structure equivalently, and replay must be a no-op so cards, dominoes, and Remi match score are not applied twice.
+
+The suite also injects a rejected checkpoint and confirms that the previously committed bot-turn snapshot remains recoverable; the same deterministic resolver then produces the expected next snapshot. Additional cases reject malformed JSON and cross-game validator/envelope combinations, and verify that Remi and Gaple can independently retry after storage failure without crossing their game keys. The new file is automatically included by the existing `tests/*.test.mjs` command.
+
+This is deterministic game-core and storage-driver coverage, not proof of native AsyncStorage durability under abrupt OS process death. Node tests, TypeScript checks, lint, GitHub Actions, and physical Android force-stop/background tests must still be run before the recovery gate is considered passed. Firebase multiplayer remains disabled.
