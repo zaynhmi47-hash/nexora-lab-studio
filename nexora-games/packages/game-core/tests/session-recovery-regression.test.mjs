@@ -159,3 +159,58 @@ test("unified recovery: retry after a storage failure writes the latest snapshot
   assert.deepEqual((await store.load("remi", isRemiSessionSnapshot)).state, remiNext);
   assert.deepEqual((await store.load("gaple", isGapleSessionSnapshot)).state, gapleNext);
 });
+
+
+test("unified recovery: failed Gaple background checkpoint preserves the last 28-tile state and can replay", async () => {
+  const driver = memoryDriver();
+  const store = createGameSessionStore(driver, { now: () => 900 });
+  const lifecycle = createGameSessionLifecycle("gaple", store, isGapleSessionSnapshot);
+  const initial = gapleSnapshot();
+  await lifecycle.hydrate();
+  assert.equal(await lifecycle.persist(initial), true);
+
+  const next = resolveGapleBotTurn(initial).snapshot;
+  driver.failWrites(true);
+  assert.equal(await lifecycle.saveOnBackground(next), false);
+  driver.failWrites(false);
+
+  const coldStore = createGameSessionStore(driver, { now: () => 1000 });
+  const restored = await coldStore.load("gaple", isGapleSessionSnapshot);
+  assert.equal(restored.status, "restored");
+  assert.deepEqual(restored.state, initial);
+  const replay = resolveGapleBotTurn(restored.state);
+  assert.equal(replay.applied, true);
+  assert.deepEqual(replay.snapshot, next);
+  assert.equal(isGapleSessionSnapshot(replay.snapshot), true);
+});
+
+test("unified recovery: concurrent Remi and Gaple checkpoints remain isolated across cold restart", async () => {
+  const driver = memoryDriver();
+  const store = createGameSessionStore(driver, { now: (() => { let n = 1000; return () => ++n; })() });
+  const remiLife = createGameSessionLifecycle("remi", store, isRemiSessionSnapshot);
+  const gapleLife = createGameSessionLifecycle("gaple", store, isGapleSessionSnapshot);
+  const remiInitial = remiSnapshot();
+  const gapleInitial = gapleSnapshot();
+  await Promise.all([remiLife.hydrate(), gapleLife.hydrate()]);
+  assert.deepEqual(await Promise.all([
+    remiLife.persist(remiInitial), gapleLife.persist(gapleInitial),
+  ]), [true, true]);
+
+  const remiNext = resolveRemiBotTurn(remiInitial).snapshot;
+  const gapleNext = resolveGapleBotTurn(gapleInitial).snapshot;
+  assert.deepEqual(await Promise.all([
+    remiLife.persist(remiNext), gapleLife.saveOnBackground(gapleNext),
+  ]), [true, true]);
+
+  const coldStore = createGameSessionStore(driver, { now: () => 2000 });
+  const [remiRestored, gapleRestored] = await Promise.all([
+    coldStore.load("remi", isRemiSessionSnapshot),
+    coldStore.load("gaple", isGapleSessionSnapshot),
+  ]);
+  assert.equal(remiRestored.status, "restored");
+  assert.equal(gapleRestored.status, "restored");
+  assert.deepEqual(remiRestored.state, remiNext);
+  assert.deepEqual(gapleRestored.state, gapleNext);
+  assert.equal(resolveRemiBotTurn(remiRestored.state).applied, false);
+  assert.equal(resolveGapleBotTurn(gapleRestored.state).applied, false);
+});
